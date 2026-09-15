@@ -1,0 +1,34 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/day_accent</item>
+        <item name="android:colorControlActivated">@color/day_accent</item>
+        <item name="android:colorControlNormal">@color/day_muted</item>
+        <item name="android:colorPrimary">@color/day_surface</item>
+        <item name="android:colorPrimaryDark">@color/day_background</item>
+        <item name="android:colorBackground">@color/day_background</item>
+        <item name="android:colorBackgroundFloating">@color/day_surface</item>
+        <item name="android:textColorPrimary">@color/day_foreground</item>
+        <item name="android:textColorSecondary">@color/day_muted</item>
+        <item name="android:textColorHint">@color/day_muted</item>
+        <item name="android:windowBackground">@color/day_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+    <style name="AppThemeDark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/night_accent</item>
+        <item name="android:colorControlActivated">@color/night_accent</item>
+        <item name="android:colorControlNormal">@color/night_muted</item>
+        <item name="android:colorPrimary">@color/night_surface</item>
+        <item name="android:colorPrimaryDark">@color/night_background</item>
+        <item name="android:colorBackground">@color/night_background</item>
+        <item name="android:colorBackgroundFloating">@color/night_surface</item>
+        <item name="android:textColorPrimary">@color/night_foreground</item>
+        <item name="android:textColorSecondary">@color/night_muted</item>
+        <item name="android:textColorHint">@color/night_muted</item>
+        <item name="android:windowBackground">@color/night_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

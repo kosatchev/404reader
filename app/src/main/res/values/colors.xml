@@ -1,0 +1,13 @@
+<resources>
+    <color name="day_background">#F5F3EF</color>
+    <color name="day_surface">#FFFEFC</color>
+    <color name="day_foreground">#233047</color>
+    <color name="day_muted">#606D81</color>
+    <color name="day_accent">#5263AB</color>
+    <color name="night_background">#11151E</color>
+    <color name="night_surface">#1B2230</color>
+    <color name="night_foreground">#E6EAF3</color>
+    <color name="night_muted">#A6B1C4</color>
+    <color name="night_accent">#B7C4FF</color>
+    <color name="launcher_background">#5263AB</color>
+</resources>

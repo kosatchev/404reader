@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'app.reader404'
+    compileSdk 37
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'app.reader404'
+        minSdk 26
+        targetSdk 35
+        versionCode 4
+        versionName '0.1'
+        testInstrumentationRunner 'app.reader404.AcceptanceRunner'
+    }
+    sourceSets { debug { assets.srcDirs += ['../testdata'] } }
+    signingConfigs {
+        local {
+            storeFile rootProject.file('.signing/404reader.p12')
+            storePassword System.getenv('READER_SIGNING_STOREPASSWORD')
+            keyAlias 'reader404'
+            keyPassword System.getenv('READER_SIGNING_KEYPASSWORD')
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.local }
+        release { signingConfig signingConfigs.local; minifyEnabled false }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    testOptions { unitTests.includeAndroidResources = true }
+    lint { abortOnError true; checkReleaseBuilds true }
+}
+dependencies { testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.16.1' }
+
+tasks.withType(Test).configureEach { maxHeapSize = '512m'; maxParallelForks = 1 }

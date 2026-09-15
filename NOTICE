@@ -1,0 +1,11 @@
+404reader
+Copyright 2026 404reader contributors
+
+Original 404reader code, build scripts, documentation and original artwork are
+licensed under the Apache License, Version 2.0, unless otherwise stated.
+See LICENSE for the complete license text.
+
+Third-party libraries, fonts, OCR models and sample documents retain their
+respective copyrights and licenses. The project license does not replace them.
+Their notices and license texts are retained in app/src/main/assets/NOTICE_*.txt,
+third_party/ and the accompanying testdata license files.

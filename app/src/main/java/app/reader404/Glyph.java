@@ -1,0 +1,102 @@
+package app.reader404;
+
+import android.content.Context;
+import android.graphics.*;
+import android.view.View;
+
+final class Glyph extends View {
+  public Glyph(Context c) {
+    this(c, "file", AppPalette.forMode(false).foreground());
+  }
+
+  final String kind;
+  final int color;
+  final Paint p = new Paint(3);
+
+  Glyph(Context c, String kind, int color) {
+    super(c);
+    this.kind = kind;
+    this.color = color;
+    setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+  }
+
+  void line(Canvas c, float... points) {
+    Path path = new Path();
+    path.moveTo(points[0], points[1]);
+    for (int i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i + 1]);
+    c.drawPath(path, p);
+  }
+
+  @Override
+  protected void onDraw(Canvas c) {
+    super.onDraw(c);
+    c.save();
+    float s = Math.min(getWidth(), getHeight()) / 48f;
+    c.translate((getWidth() - 24 * s) / 2, (getHeight() - 24 * s) / 2);
+    c.scale(s, s);
+    p.setColor(color);
+    p.setStrokeWidth(1.8f);
+    p.setStrokeCap(Paint.Cap.ROUND);
+    p.setStrokeJoin(Paint.Join.ROUND);
+    p.setStyle(Paint.Style.STROKE);
+    switch (kind) {
+      case "home" -> {
+        line(c, 3, 11, 12, 3, 21, 11);
+        line(c, 5, 10, 5, 21, 10, 21, 10, 15, 14, 15, 14, 21, 19, 21, 19, 10);
+      }
+      case "folder", "open" -> {
+        line(c, 3, 6, 10, 6, 12, 9, 21, 9, 21, 20, 3, 20, 3, 6);
+        if (kind.equals("open")) line(c, 8, 14, 12, 11, 16, 14);
+      }
+      case "bookmark" -> line(c, 6, 3, 18, 3, 18, 21, 12, 17, 6, 21, 6, 3);
+      case "history" -> {
+        c.drawCircle(12, 12, 9, p);
+        line(c, 12, 6, 12, 12, 16, 14);
+      }
+      case "back" -> {
+        line(c, 14, 5, 7, 12, 14, 19);
+        line(c, 7, 12, 21, 12);
+      }
+      case "forward" -> {
+        line(c, 10, 5, 17, 12, 10, 19);
+        line(c, 3, 12, 17, 12);
+      }
+      case "up" -> line(c, 5, 15, 12, 8, 19, 15);
+      case "down" -> line(c, 5, 9, 12, 16, 19, 9);
+      case "close" -> {
+        line(c, 6, 6, 18, 18);
+        line(c, 18, 6, 6, 18);
+      }
+      case "plus" -> {
+        line(c, 5, 12, 19, 12);
+        line(c, 12, 5, 12, 19);
+      }
+      case "search" -> {
+        c.drawCircle(10, 10, 6, p);
+        line(c, 15, 15, 21, 21);
+      }
+      case "copy" -> {
+        c.drawRoundRect(8, 7, 20, 21, 2, 2, p);
+        line(c, 15, 3, 4, 3, 4, 16);
+      }
+      case "code" -> {
+        line(c, 7, 5, 1, 12, 7, 19);
+        line(c, 17, 5, 23, 12, 17, 19);
+        line(c, 14, 3, 10, 21);
+      }
+      case "more" -> {
+        p.setStyle(Paint.Style.FILL);
+        c.drawCircle(12, 5, 1.8f, p);
+        c.drawCircle(12, 12, 1.8f, p);
+        c.drawCircle(12, 19, 1.8f, p);
+      }
+      default -> {
+        line(c, 5, 2, 15, 2, 20, 7, 20, 22, 5, 22, 5, 2);
+        line(c, 14, 2, 14, 8, 20, 8);
+        line(c, 8, 13, 16, 13);
+        line(c, 8, 17, 16, 17);
+      }
+    }
+    c.restore();
+  }
+}

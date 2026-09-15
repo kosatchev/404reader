@@ -1,0 +1,720 @@
+package app.reader404;
+
+import android.app.*;
+import android.content.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.DocumentsContract;
+import android.view.*;
+import android.webkit.WebView;
+import android.widget.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+
+/** Runs against the real Android WebView and the debug-only SAF fixture provider. */
+public final class AcceptanceRunner extends Instrumentation {
+  MainActivity a;
+  int passed;
+  final StringBuilder report = new StringBuilder();
+  final String tree = "content://app.reader404.fixtures/tree/root%2Fsite";
+
+  interface Check {
+    void run() throws Exception;
+  }
+
+  interface Condition {
+    boolean get() throws Exception;
+  }
+
+  @Override
+  public void onCreate(Bundle args) {
+    super.onCreate(args);
+    start();
+  }
+
+  void ui(Runnable r) {
+    AtomicReference<Throwable> error = new AtomicReference<>();
+    runOnMainSync(
+        () -> {
+          try {
+            r.run();
+          } catch (Throwable e) {
+            error.set(e);
+          }
+        });
+    if (error.get() != null) throw new AssertionError(error.get());
+  }
+
+  void check(boolean b, String reason) {
+    if (!b) throw new AssertionError(reason);
+  }
+
+  void until(Condition c) throws Exception {
+    long end = System.currentTimeMillis() + 60000;
+    while (System.currentTimeMillis() < end) {
+      if (c.get()) return;
+      Thread.sleep(100);
+    }
+    throw new AssertionError("Timed out waiting for UI");
+  }
+
+  boolean state(java.util.function.BooleanSupplier c) {
+    AtomicBoolean b = new AtomicBoolean();
+    ui(() -> b.set(c.getAsBoolean()));
+    return b.get();
+  }
+
+  void step(String name, Check c) throws Exception {
+    c.run();
+    passed++;
+    String line = "PASS " + passed + " " + name + "\n";
+    report.append(line);
+    Bundle b = new Bundle();
+    b.putString("stream", line);
+    sendStatus(0, b);
+  }
+
+  String js(String expression) throws Exception {
+    CountDownLatch latch = new CountDownLatch(1);
+    AtomicReference<String> value = new AtomicReference<>();
+    ui(
+        () ->
+            a.page.evaluateJavascript(
+                expression,
+                v -> {
+                  value.set(v);
+                  latch.countDown();
+                }));
+    check(latch.await(30, TimeUnit.SECONDS), "JS callback");
+    return value.get();
+  }
+
+  void jsTrue(String expr) throws Exception {
+    until(() -> "true".equals(js(expr)));
+  }
+
+  DocRef ref(String path) throws Exception {
+    Uri uri = a.storage.resolve(tree, path);
+    DocRef r = new DocRef(uri.toString());
+    r.tree = tree;
+    r.path = path;
+    r.name = a.storage.name(uri);
+    r.mime = a.storage.mime(uri);
+    return r;
+  }
+
+  void open(String path) throws Exception {
+    DocRef r = ref(path);
+    ui(() -> a.open(r, true, true, false));
+    until(() -> state(() -> a.ready && a.current.id().equals(r.id())));
+  }
+
+  void source() throws Exception {
+    ui(
+        () -> {
+          if (!a.sourceOpen) a.toggleSource();
+        });
+    until(() -> state(() -> a.sourceReady));
+  }
+
+  void search(String query, boolean code) throws Exception {
+    ui(
+        () -> {
+          a.startSearch(code);
+          a.searchInput.setText(query);
+        });
+    until(() -> state(() -> !a.busySearch && a.searchCount.getText().length() > 0));
+  }
+
+  void dismissDialog() throws Exception {
+    sendKeySync(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK));
+    sendKeySync(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
+    Thread.sleep(200);
+  }
+
+  boolean hasText(View v, String text) {
+    if (v instanceof TextView t && t.getText().toString().contains(text)) return true;
+    if (v instanceof android.view.ViewGroup g)
+      for (int i = 0; i < g.getChildCount(); i++) if (hasText(g.getChildAt(i), text)) return true;
+    return false;
+  }
+
+  Switch findSwitch(View v, String text) {
+    if (v instanceof Switch s && s.getText().toString().equals(text)) return s;
+    if (v instanceof android.view.ViewGroup g)
+      for (int i = 0; i < g.getChildCount(); i++) {
+        Switch result = findSwitch(g.getChildAt(i), text);
+        if (result != null) return result;
+      }
+    return null;
+  }
+
+  @Override
+  public void onStart() {
+    Bundle result = new Bundle();
+    try {
+      a =
+          (MainActivity)
+              startActivitySync(
+                  new Intent(getTargetContext(), MainActivity.class)
+                      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+      android.content.pm.PackageInfo web = WebView.getCurrentWebViewPackage();
+      report.append(
+          "Android "
+              + Build.VERSION.RELEASE
+              + " API "
+              + Build.VERSION.SDK_INT
+              + "; WebView "
+              + (web == null ? "unknown" : web.versionName)
+              + "\n");
+      step(
+          "First launch, four sections and offline defaults",
+          () ->
+              ui(
+                  () -> {
+                    check(a.bottom.getChildCount() == 4, "four tabs");
+                    check(!a.prefs.getBoolean("network", false), "network disabled");
+                    check(!a.prefs.getBoolean("autohide", false), "autohide disabled");
+                    check(a.current == null, "empty welcome");
+                  }));
+      step(
+          "SAF tree stored once and children resolved",
+          () -> {
+            ui(
+                () -> {
+                  a.store.folder(tree, "Test site");
+                  a.store.folder(tree, "Test site");
+                  check(a.store.folders().size() == 1, "deduplicated root");
+                });
+            check(
+                a.storage.children(tree, "").stream().anyMatch(e -> e.name().equals("index.html")),
+                "provider list");
+          });
+      step(
+          "HTML with local CSS, image and script",
+          () -> {
+            open("index.html");
+            jsTrue(
+                "getComputedStyle(document.getElementById('banner')).color==='rgb(19, 105, 84)' &&"
+                    + " document.getElementById('local-image').naturalWidth===1 &&"
+                    + " document.getElementById('script-status').textContent==='script ran'");
+          });
+      step(
+          "UTF-8 name with spaces and parent-relative resources",
+          () -> {
+            js("document.getElementById('next').click()");
+            until(() -> state(() -> a.ready && a.current.name.equals("кириллица с пробелом.html")));
+            jsTrue("document.getElementById('local-image').naturalWidth===1");
+            js("document.getElementById('parent').click()");
+            until(() -> state(() -> a.ready && a.current.name.equals("index.html")));
+          });
+      step(
+          "Back and forward document route",
+          () -> {
+            ui(() -> a.moveRoute(-1));
+            until(() -> state(() -> a.ready && a.current.name.equals("кириллица с пробелом.html")));
+            ui(() -> a.moveRoute(1));
+            until(() -> state(() -> a.ready && a.current.name.equals("index.html")));
+          });
+      step(
+          "Page search counts case-insensitive matches",
+          () -> {
+            search("needle", false);
+            ui(() -> check(a.searchTotal == 3, "three visible matches, got " + a.searchTotal));
+            ui(() -> a.finder.next(true));
+            until(() -> state(() -> a.searchCurrent == 2));
+          });
+      step(
+          "Rapid search discards stale counts",
+          () -> {
+            ui(
+                () -> {
+                  a.searchInput.setText("Needle");
+                  a.searchInput.setText("no-such-phrase");
+                });
+            until(
+                () ->
+                    state(
+                        () ->
+                            !a.busySearch
+                                && a.searchCount.getText().length() > 0
+                                && a.searchTotal == 0));
+            ui(() -> a.closeSearch());
+          });
+      step(
+          "Lazy inspector and source-only search",
+          () -> {
+            check(!state(() -> a.sourceReady), "source not prepared in advance");
+            source();
+            search("source-only-marker", true);
+            ui(() -> check(a.searchTotal == 1, "one source match"));
+            ui(() -> a.closeSearch());
+          });
+      step(
+          "Complete source clipboard",
+          () ->
+              ui(
+                  () -> {
+                    a.copySource();
+                    android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager)
+                            a.getSystemService(Context.CLIPBOARD_SERVICE);
+                    check(
+                        cm.getPrimaryClip().getItemAt(0).getText().toString().equals(a.sourceText),
+                        "full original source");
+                  }));
+      step(
+          "Expanded inspector, rotation and single Back",
+          () -> {
+            ui(
+                () -> {
+                  a.expanded = true;
+                  a.sourceLayout();
+                  a.hidePanels(true);
+                  a.setRequestedOrientation(
+                      android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+                });
+            Thread.sleep(1000);
+            ui(
+                () -> {
+                  check(a.expanded && a.sourceOpen, "retained inspector");
+                  a.onBackPressed();
+                  check(!a.sourceOpen && !a.finding && !a.panelsHidden, "ordinary view");
+                  a.setRequestedOrientation(
+                      android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                });
+          });
+      step(
+          "Bookmark/history deduplication and independent deletion",
+          () ->
+              ui(
+                  () -> {
+                    a.store.bookmark(a.current, true);
+                    a.store.bookmark(a.current, true);
+                    a.store.visited(a.current);
+                    a.store.visited(a.current);
+                    check(a.store.documents(false).size() == 1, "one bookmark");
+                    check(
+                        a.store.documents(true).stream()
+                                .filter(r -> r.id().equals(a.current.id()))
+                                .count()
+                            == 1,
+                        "one history entry");
+                    a.store.remove("history", a.current.id());
+                    check(a.store.bookmarked(a.current), "bookmark retained");
+                    check(a.store.get(a.current.id()) != null, "position retained");
+                  }));
+      step(
+          "Folder filtering and excluded formats",
+          () -> {
+            ui(
+                () -> {
+                  a.folderTree = tree;
+                  a.folderPath = "";
+                  a.folderView = null;
+                  a.showScreen("folders");
+                });
+            until(() -> state(() -> !a.folderEntries.isEmpty()));
+            ui(
+                () -> {
+                  check(a.folderEntries.get(0).directory(), "directories first");
+                  check(
+                      a.folderEntries.stream()
+                          .noneMatch(e -> e.name().endsWith(".chm") || e.name().endsWith(".bin")),
+                      "unsupported hidden");
+                  a.filterInput.setText("INDEX");
+                  check(a.folderList.getAdapter().getCount() == 1, "case-insensitive filter");
+                  a.onBackPressed();
+                  check(a.folderFilter.isEmpty(), "Back clears filter");
+                  a.showScreen("home");
+                });
+          });
+      step(
+          "Cancelled picker preserves state",
+          () -> {
+            String id = a.current.id();
+            ui(
+                () -> {
+                  a.showScreen("bookmarks");
+                  a.onActivityResult(MainActivity.FILE_PICK, Activity.RESULT_CANCELED, null);
+                  check(a.screen.equals("bookmarks") && a.current.id().equals(id), "cancel");
+                  a.showScreen("home");
+                });
+          });
+      step(
+          "JavaScript off preserves search and source tools",
+          () -> {
+            ui(
+                () -> {
+                  a.openAux("settings");
+                  findSwitch(a.body, a.s(R.string.javascript)).setChecked(false);
+                  a.leaveAux();
+                });
+            until(
+                () ->
+                    state(
+                        () ->
+                            a.ready
+                                && a.page != null
+                                && !a.page.getSettings().getJavaScriptEnabled()));
+            search("script off", false);
+            ui(() -> check(a.searchTotal == 1, "document script disabled"));
+            ui(() -> a.closeSearch());
+            source();
+            search("source-only-marker", true);
+            ui(
+                () -> {
+                  check(a.searchTotal == 1, "source search remains");
+                  a.closeSearch();
+                  a.closeSource();
+                });
+          });
+      step(
+          "Standalone CSS, JS, JSON, TXT and empty file",
+          () -> {
+            for (String p :
+                new String[] {
+                  "assets/style.css", "assets/main.js", "sample.json", "sample.txt", "empty.txt"
+                }) {
+              open(p);
+              until(() -> state(() -> a.sourceReady));
+              ui(() -> check(a.standalone && a.expanded && a.page == null, "text-only view"));
+              if (p.equals("empty.txt")) ui(() -> check(a.sourceText.isEmpty(), "empty valid"));
+            }
+          });
+      step(
+          "XML, XHTML and SVG render and expose source",
+          () -> {
+            ui(() -> a.prefs.edit().putBoolean("javascript", true).apply());
+            for (String p : new String[] {"sample.xml", "sample.xhtml", "sample.svg"}) {
+              open(p);
+              source();
+              ui(
+                  () ->
+                      check(!a.standalone && !a.sourceText.isEmpty(), "rendered plus source " + p));
+              ui(() -> a.closeSource());
+            }
+          });
+      step(
+          "UTF-8 BOM, UTF-16 BOM, Windows-1251",
+          () -> {
+            for (String p : new String[] {"utf8-bom.html", "utf16.html", "windows1251.html"}) {
+              open(p);
+              source();
+              ui(() -> check(a.sourceText.contains("Привет"), "Cyrillic " + p));
+              ui(() -> a.closeSource());
+            }
+          });
+      step(
+          "Position survives help and reopening",
+          () -> {
+            open("index.html");
+            ui(() -> a.page.scrollTo(0, 1500));
+            Thread.sleep(300);
+            ui(
+                () -> {
+                  a.savePosition();
+                  check(a.current.y > 0, "saved position");
+                  a.openAux("help");
+                  a.leaveAux();
+                  check(a.page.getScrollY() > 0, "help retains position");
+                });
+            DocRef saved = a.store.get(a.current.id());
+            ui(() -> a.open(saved, false, false, false));
+            until(() -> state(() -> a.ready));
+            Thread.sleep(500);
+            ui(() -> check(a.page.getScrollY() > 500, "restored position"));
+          });
+      step(
+          "Cancelled source stays closed",
+          () -> {
+            ui(
+                () -> {
+                  a.toggleSource();
+                  a.closeSource();
+                });
+            Thread.sleep(700);
+            ui(() -> check(!a.sourceOpen && !a.sourceReady, "source cancellation"));
+          });
+      step(
+          "Two fast opens respect latest action",
+          () -> {
+            DocRef first = ref("index.html"), second = ref("sample.txt");
+            ui(
+                () -> {
+                  a.open(first, true, true, false);
+                  a.open(second, true, true, false);
+                });
+            until(() -> state(() -> a.ready && a.current.name.equals("sample.txt")));
+            Thread.sleep(500);
+            ui(() -> check(a.sourceText.startsWith("Plain text"), "latest source"));
+          });
+      step(
+          "Large source uses plain text fallback",
+          () -> {
+            open("long.txt");
+            until(() -> state(() -> a.sourceReady));
+            ui(() -> check(a.sourceText.length() > TextCodec.HIGHLIGHT_LIMIT, "large readable"));
+          });
+      step(
+          "Oversized source fails clearly without partial text",
+          () -> {
+            DocRef r = ref("too-large.txt");
+            ui(() -> a.open(r, true, true, false));
+            until(
+                () ->
+                    state(
+                        () ->
+                            a.current.name.equals("too-large.txt")
+                                && hasText(a.sourceHost, a.s(R.string.source_limit))));
+            ui(() -> check(!a.sourceReady, "no partial source"));
+            open("index.html");
+            ui(() -> a.closeSource());
+          });
+      step(
+          "Single-file dependency hint and matching folder grant",
+          () -> {
+            DocRef r = ref("index.html");
+            r.tree = "";
+            r.path = "";
+            ui(
+                () -> {
+                  a.store.remove("folders", tree);
+                  a.open(r, true, true, false);
+                });
+            until(() -> state(() -> a.ready && a.hint.getVisibility() == View.VISIBLE));
+            ui(
+                () -> {
+                  a.attachFolder = true;
+                  a.onActivityResult(
+                      MainActivity.TREE_PICK,
+                      Activity.RESULT_OK,
+                      new Intent()
+                          .setData(Uri.parse(tree))
+                          .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                });
+            until(() -> state(() -> a.ready && a.current.tree.equals(tree)));
+            jsTrue("document.getElementById('local-image').naturalWidth===1");
+          });
+      step(
+          "Invalid MHTML and ordinary email do not enter history",
+          () -> {
+            int before = a.store.documents(true).size();
+            for (String path : new String[] {"broken.mhtml", "mail.mht"}) {
+              Uri uri = archiveUri(path);
+              ui(() -> a.openUri(uri, "multipart/related"));
+              Thread.sleep(700);
+              dismissDialog();
+            }
+            check(a.store.documents(true).size() == before, "no invalid history");
+          });
+      step(
+          "Python MIME MHTML: text, embedded style and image offline",
+          () -> {
+            ui(() -> a.openUri(archiveUri("python-mime.mhtml"), "multipart/related"));
+            until(() -> state(() -> a.ready && a.archive));
+            jsTrue(
+                "document.body.innerText.includes('Archive text') &&"
+                    + " document.getElementById('local-image').naturalWidth===1 &&"
+                    + " getComputedStyle(document.getElementById('banner')).color==='rgb(19, 105,"
+                    + " 84)'");
+            source();
+            ui(
+                () -> {
+                  check(
+                      a.sourceText.contains("multipart/related")
+                          && a.sourceText.contains("Content-Location"),
+                      "raw MIME source");
+                  a.closeSource();
+                });
+          });
+      step(
+          "WebView saveWebArchive MHTML: text, style, image offline",
+          () -> {
+            open("index.html");
+            ui(() -> a.closeSource());
+            File file = new File(a.getFilesDir(), "webview-produced.mht");
+            CountDownLatch done = new CountDownLatch(1);
+            AtomicReference<String> value = new AtomicReference<>();
+            ui(
+                () ->
+                    a.page.saveWebArchive(
+                        file.getAbsolutePath(),
+                        false,
+                        p -> {
+                          value.set(p);
+                          done.countDown();
+                        }));
+            check(done.await(60, TimeUnit.SECONDS) && value.get() != null, "created archive");
+            ui(() -> a.openUri(Uri.fromFile(file), "multipart/related"));
+            until(() -> state(() -> a.ready && a.archive && a.current.name.equals(file.getName())));
+            jsTrue(
+                "document.body.innerText.includes('Offline documentation') &&"
+                    + " document.getElementById('local-image').naturalWidth===1 &&"
+                    + " getComputedStyle(document.getElementById('banner')).color==='rgb(19, 105,"
+                    + " 84)'");
+          });
+      step("Network policy blocks external resources, fetch and WebSocket", this::networkTest);
+      step(
+          "Blocked external web link preserves history",
+          () -> {
+            int before = a.store.documents(true).size();
+            ui(() -> a.openUri(Uri.parse("https://example.invalid/offline"), "text/html"));
+            Thread.sleep(300);
+            dismissDialog();
+            check(a.store.documents(true).size() == before, "blocked link not recorded");
+          });
+      step(
+          "History clearing keeps bookmark, document and position",
+          () ->
+              ui(
+                  () -> {
+                    a.store.bookmark(a.current, true);
+                    a.store.clearHistory();
+                    a.openAux("help");
+                    a.leaveAux();
+                    check(a.store.documents(true).isEmpty(), "history stays empty");
+                    check(a.store.bookmarked(a.current), "bookmark retained");
+                    check(a.store.get(a.current.id()) != null, "position retained");
+                  }));
+      step(
+          "Cold activity restart restores document and preferences",
+          () -> {
+            String id = a.current.id();
+            ui(() -> a.finish());
+            until(() -> a.isDestroyed());
+            a =
+                (MainActivity)
+                    startActivitySync(
+                        new Intent(getTargetContext(), MainActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            until(() -> state(() -> a.ready && a.current.id().equals(id)));
+            ui(
+                () ->
+                    check(
+                        !a.prefs.getBoolean("network", false) && !a.store.folders().isEmpty(),
+                        "persistent preferences"));
+          });
+      step(
+          "Rendered page survives oversized inspector source",
+          () -> {
+            open("too-large.html");
+            ui(
+                () -> {
+                  if (!a.sourceOpen) a.toggleSource();
+                });
+            until(() -> state(() -> hasText(a.sourceHost, a.s(R.string.source_limit))));
+            ui(
+                () -> {
+                  check(a.ready && a.page != null && !a.sourceReady, "page remains readable");
+                  a.closeSource();
+                });
+          });
+      step(
+          "Three themes preserve reading",
+          () -> {
+            for (int theme : new int[] {1, 2, 0}) {
+              ui(
+                  () -> {
+                    a.prefs.edit().putInt("theme", theme).apply();
+                    a.applyTheme();
+                  });
+              until(() -> state(() -> a.ready && a.page != null));
+              ui(() -> check(a.dark == a.isDark(), "theme applied"));
+            }
+          });
+      report.append("Completed " + passed + " device scenarios.\n");
+      result.putString("stream", report.toString());
+      writeReport();
+      finish(Activity.RESULT_OK, result);
+    } catch (Throwable e) {
+      report.append("FAIL " + e + "\n");
+      StringWriter stack = new StringWriter();
+      e.printStackTrace(new PrintWriter(stack));
+      report.append(stack);
+      result.putString("stream", report.toString());
+      result.putString("shortMsg", e.toString());
+      writeReport();
+      finish(Activity.RESULT_CANCELED, result);
+    }
+  }
+
+  Uri archiveUri(String name) {
+    return DocumentsContract.buildDocumentUriUsingTree(
+        Uri.parse("content://app.reader404.fixtures/tree/root%2Farchives"),
+        "root/archives/" + name);
+  }
+
+  void networkTest() throws Exception {
+    AtomicInteger hits = new AtomicInteger();
+    ServerSocket socket = new ServerSocket(19091);
+    socket.setSoTimeout(500);
+    AtomicBoolean running = new AtomicBoolean(true);
+    Thread server =
+        new Thread(
+            () -> {
+              while (running.get())
+                try (Socket c = socket.accept()) {
+                  hits.incrementAndGet();
+                  c.setSoTimeout(2000);
+                  BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream()));
+                  in.readLine();
+                  String l;
+                  while ((l = in.readLine()) != null && !l.isEmpty()) {}
+                  byte[] body = "<html>network allowed</html>".getBytes(StandardCharsets.UTF_8);
+                  OutputStream out = c.getOutputStream();
+                  out.write(
+                      ("HTTP/1.1 200 OK\r\n"
+                              + "Access-Control-Allow-Origin: *\r\n"
+                              + "Content-Type: text/html\r\n"
+                              + "Content-Length: "
+                              + body.length
+                              + "\r\nConnection: close\r\n\r\n")
+                          .getBytes(StandardCharsets.US_ASCII));
+                  out.write(body);
+                } catch (IOException ignored) {
+                }
+            });
+    server.start();
+    try {
+      open("network.html");
+      Thread.sleep(1500);
+      check(hits.get() == 0, "no external requests, got " + hits.get());
+      jsTrue("getComputedStyle(document.getElementById('banner')).color==='rgb(19, 105, 84)'");
+      ui(
+          () -> {
+            a.openAux("settings");
+            findSwitch(a.body, a.s(R.string.network)).setChecked(true);
+            a.leaveAux();
+          });
+      until(() -> state(() -> a.ready && a.page != null));
+      until(() -> hits.get() > 0);
+      ui(
+          () -> {
+            a.openAux("settings");
+            findSwitch(a.body, a.s(R.string.network)).setChecked(false);
+            a.leaveAux();
+          });
+      until(() -> state(() -> a.ready && a.page != null));
+      Thread.sleep(500);
+      int stopped = hits.get();
+      Thread.sleep(1000);
+      check(hits.get() == stopped, "requests stop when disabled");
+    } finally {
+      running.set(false);
+      socket.close();
+      server.join(3000);
+    }
+  }
+
+  void writeReport() {
+    try (FileOutputStream out =
+        new FileOutputStream(new File(getTargetContext().getFilesDir(), "acceptance.txt"))) {
+      out.write(report.toString().getBytes(StandardCharsets.UTF_8));
+    } catch (Exception ignored) {
+    }
+  }
+}

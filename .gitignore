@@ -1,0 +1,55 @@
+# Local tooling, caches and generated builds
+.gradle/
+.kotlin/
+.cache/
+/build/
+/app/build/
+/artifacts/
+/dist/
+local.properties
+__pycache__/
+*.py[cod]
+*.log
+
+# Private signing inputs and machine configuration
+.signing/
+*.keystore
+*.jks
+*.p12
+.env
+.env.*
+!.env.example
+
+# Editors
+.idea/
+.vscode/
+*.iml
+.DS_Store
+*~
+
+# Agent configuration and local working notes
+.agents/
+.codex/
+.claude/
+.cursor/
+.gemini/
+.opencode/
+AGENTS.md
+CLAUDE.md
+CODEX.md
+GEMINI.md
+SKILL.md
+.github/agents/
+.github/instructions/
+.github/copilot-instructions.md
+/docs/MIGRATION_JOURNAL_RU.md
+
+# Release files and test receipts stay outside Git
+/releases/
+/art/pdf-host-preview.png
+
+# Vendored CI and generated HTML documentation are not build inputs
+/third_party/**/.github/
+/third_party/**/.travis.yml
+/third_party/libtiff/doc/html-prebuilt/
+/local/

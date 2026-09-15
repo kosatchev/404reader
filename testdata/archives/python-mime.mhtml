@@ -1,0 +1,34 @@
+From: fixture@example.invalid
+Subject: 404reader Python MIME fixture
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="404reader-fixture-boundary"
+
+--404reader-fixture-boundary
+Content-Type: text/html
+Content-Transfer-Encoding: base64
+MIME-Version: 1.0
+Content-Location: https://archive.example.invalid/index.html
+
+PCFkb2N0eXBlIGh0bWw+PG1ldGEgY2hhcnNldD0idXRmLTgiPjx0aXRsZT5QeXRob24gTUlNRSBh
+cmNoaXZlPC90aXRsZT48bGluayByZWw9InN0eWxlc2hlZXQiIGhyZWY9InN0eWxlLmNzcyI+PGgx
+IGlkPSJiYW5uZXIiPkFyY2hpdmUgdGV4dDwvaDE+PGltZyBpZD0ibG9jYWwtaW1hZ2UiIHNyYz0i
+cGl4ZWwucG5nIj4=
+
+--404reader-fixture-boundary
+Content-Type: text/css
+Content-Transfer-Encoding: base64
+MIME-Version: 1.0
+Content-Location: https://archive.example.invalid/style.css
+
+I2Jhbm5lciB7IGNvbG9yOiByZ2IoMTksIDEwNSwgODQpOyB9
+
+--404reader-fixture-boundary
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+MIME-Version: 1.0
+Content-Location: https://archive.example.invalid/pixel.png
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQzgwBAAFjANFNzpMe
+AAAAAElFTkSuQmCC
+
+--404reader-fixture-boundary--
