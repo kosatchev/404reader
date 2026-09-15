@@ -1,0 +1,146 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag, for example v0.1
+        required: true
+        type: string
+      publish:
+        description: Publish the verified GitHub Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  CMAKE_BUILD_PARALLEL_LEVEL: '2'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      CI_SOURCE_DIRECTORY: ${{ github.workspace }}/release-source
+    timeout-minutes: 120
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      source_commit: ${{ steps.version.outputs.source_commit }}
+      controller_commit: ${{ steps.version.outputs.controller_commit }}
+      new_tag: ${{ steps.version.outputs.new_tag }}
+    steps:
+      # Build the exact selected tag with the release tooling from the default branch.
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select exact release sources
+        id: version
+        run: |
+          release_args=(prepare --tag "$RELEASE_TAG")
+          python3 tools/release_ci.py "${release_args[@]}"
+      - name: Check signing configuration
+        env:
+          READER_SIGNING_KEYSTORE_BASE64: ${{ secrets.READER_SIGNING_KEYSTORE_BASE64 }}
+          READER_SIGNING_STOREPASSWORD: ${{ secrets.READER_SIGNING_STOREPASSWORD }}
+          READER_SIGNING_KEYALIAS: ${{ secrets.READER_SIGNING_KEYALIAS }}
+          READER_SIGNING_KEYPASSWORD: ${{ secrets.READER_SIGNING_KEYPASSWORD }}
+        run: python3 tools/release_ci.py preflight
+      - uses: actions/setup-java@v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4.0.1
+      - uses: gradle/actions/setup-gradle@v6.3.0
+      - name: Install Android tooling for selected snapshot
+        env:
+          RELEASE_SDK: ${{ steps.version.outputs.sdk }}
+          RELEASE_NATIVE: ${{ steps.version.outputs.native }}
+        run: |
+          sdkmanager "platforms;android-$RELEASE_SDK" 'build-tools;36.0.0'
+      - name: Test and lint selected sources without signing credentials
+        run: python3 tools/release_ci.py checks
+      - name: Restore and verify release signing key
+        id: signing
+        env:
+          READER_SIGNING_KEYSTORE_BASE64: ${{ secrets.READER_SIGNING_KEYSTORE_BASE64 }}
+          READER_SIGNING_STOREPASSWORD: ${{ secrets.READER_SIGNING_STOREPASSWORD }}
+          READER_SIGNING_KEYALIAS: ${{ secrets.READER_SIGNING_KEYALIAS }}
+          READER_SIGNING_KEYPASSWORD: ${{ secrets.READER_SIGNING_KEYPASSWORD }}
+        run: python3 tools/release_ci.py prepare-signing
+      - name: Build and verify release APKs
+        env:
+          READER_SIGNING_STOREFILE: ${{ steps.signing.outputs.store_file }}
+          READER_SIGNING_STOREPASSWORD: ${{ secrets.READER_SIGNING_STOREPASSWORD }}
+          READER_SIGNING_KEYALIAS: ${{ secrets.READER_SIGNING_KEYALIAS }}
+          READER_SIGNING_KEYPASSWORD: ${{ secrets.READER_SIGNING_KEYPASSWORD }}
+        run: python3 tools/release_ci.py build
+      - name: Remove private signing files
+        if: ${{ always() && steps.signing.outputs.directory != '' }}
+        env:
+          SIGNING_DIRECTORY: ${{ steps.signing.outputs.directory }}
+        run: python3 tools/release_ci.py cleanup --directory "$SIGNING_DIRECTORY"
+      - name: Package exact source snapshot and provenance
+        run: python3 tools/release_ci.py finish
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: release-${{ steps.version.outputs.tag }}
+          path: ${{ env.CI_SOURCE_DIRECTORY }}/artifacts/release/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Upload verification reports
+        if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: release-checks-${{ github.run_id }}
+          path: |
+            ${{ env.CI_SOURCE_DIRECTORY }}/app/build/reports/
+            ${{ env.CI_SOURCE_DIRECTORY }}/app/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  publish:
+    if: ${{ inputs.publish }}
+    needs: build
+    concurrency:
+      group: publish-${{ needs.build.outputs.tag }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      CI_SOURCE_DIRECTORY: ${{ github.workspace }}/release-source
+      RELEASE_TAG: ${{ needs.build.outputs.tag }}
+      CREATE_RELEASE_TAG: ${{ needs.build.outputs.new_tag }}
+      RELEASE_SOURCE_COMMIT: ${{ needs.build.outputs.source_commit }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.controller_commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Checkout built source snapshot
+        run: python3 tools/release_ci.py checkout --commit "$RELEASE_SOURCE_COMMIT"
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          name: release-${{ needs.build.outputs.tag }}
+          path: ${{ env.CI_SOURCE_DIRECTORY }}/artifacts/release/
+      - name: Publish verified GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          release_args=(publish --tag "$RELEASE_TAG")
+          if [[ "$CREATE_RELEASE_TAG" == true ]]; then
+            release_args+=(--allow-new-tag)
+          fi
+          python3 tools/release_ci.py "${release_args[@]}"
