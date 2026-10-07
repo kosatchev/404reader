@@ -57,8 +57,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v4.0.1
-      - uses: gradle/actions/setup-gradle@v6.3.0
+      - uses: android-actions/setup-android@v4.0.4
+      - uses: gradle/actions/setup-gradle@v6.4.0
       - name: Install Android tooling for selected snapshot
         env:
           RELEASE_SDK: ${{ steps.version.outputs.sdk }}
