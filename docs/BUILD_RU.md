@@ -1,27 +1,29 @@
 # Сборка 404reader
 
 Самостоятельное Android-приложение, без кода и ресурсов приложения-ориентира.
-CHM не входит в выпуск 0.1.
+CHM и OCR не входят в выпуск 0.2.
 
 ## Сборочный контракт
 
 - Идентификатор и namespace: `app.reader404`.
-- Версия: `0.1`, код версии `4`.
+- Версия: `0.2`, код версии `5`.
 - Android 8.0 и новее: minSdk 26; targetSdk 35; compileSdk 37.
-- Полный JDK 17, Gradle 9.7.1, Android Gradle Plugin 9.4.0, Build Tools 36.0.0.
-- Java 17, нативный интерфейс Android, системный WebView.
+- Полный JDK 21, Gradle 9.7.1, Android Gradle Plugin 9.4.0, Build Tools 36.0.0.
+- Код приложения — Java 17; сборочный JDK 21 нужен для Java 21 bytecode PDFium.
+  Нативный интерфейс Android, системный WebView и PDFium для PDF.
 - SQLite хранит папки, документы, закладки, историю и позиции. SharedPreferences — настройки.
-- В приложении нет внешних runtime-библиотек, рекламы, аналитики, регистрации и серверной части.
+- PDF использует PdfiumAndroidKt 2.0.3 и его runtime-зависимости; список находится
+  в `releases/checks/runtime-dependencies.txt`. Рекламы, аналитики, регистрации и серверной части нет.
 - Разрешение `INTERNET` нужно только для явно разрешённых сетевых документов и ресурсов.
   Доступ к файлам и папкам выдаёт системный выбор Android; широкие разрешения хранилища не запрашиваются.
 
 ## Команды
 
-Установите JDK 17, Android SDK Platform 37 и Build Tools 36.0.0.
+Установите JDK 21, Android SDK Platform 37 и Build Tools 36.0.0.
 Задайте `ANDROID_HOME` либо создайте игнорируемый `local.properties` с `sdk.dir=/путь/к/sdk`.
 
 ```sh
-export JAVA_HOME=/путь/к/jdk-17
+export JAVA_HOME=/путь/к/jdk-21
 export ANDROID_HOME=/путь/к/android-sdk
 python3 tools/build_release.py
 ```
@@ -83,3 +85,24 @@ Android-сценарии выполняют действия в тестовой
 
 Секреты, SDK, кэш Gradle, локальный ключ и промежуточные файлы не входят в исходники.
 Текущая локальная SDK-конфигурация относится к этой машине и не переносится как контракт.
+
+## Контрольные PDF
+
+PDF-образцы находятся в `testdata/pdf` и включаются только в debug.
+Для повторного создания и проверки настольным PDFium:
+
+```sh
+python3 -m venv .cache/pdf-host
+.cache/pdf-host/bin/pip install -r tools/requirements-pdf-tests.txt
+.cache/pdf-host/bin/python tools/create_pdf_fixtures.py
+.cache/pdf-host/bin/python tools/check_pdf_engine.py
+```
+
+Генератор использует DejaVu Sans из `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`.
+Настольная проверка PDFium не заменяет Android JNI. Десять PDF-сценариев входят
+в `AcceptanceRunner`; полный запуск выполняет 42 сценария на реальном Android.
+Открытие тестового защищённого PDF: пароль `reader404`.
+
+Нативные AAR поступают из Maven Central; локальный NDK для сборки приложения
+не требуется. `tools/verify_apk.py` проверяет ABI, ELF-выравнивание 16 КБ
+для 64-битных библиотек и zipalign. Подпись сверяется с 0.1, если её APK доступен.
