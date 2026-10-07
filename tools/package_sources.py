@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Package the reviewable 0.1 sources without SDK, caches or private signing keys."""
+"""Package reviewable sources without SDK, caches or private signing keys."""
 from pathlib import Path
 import os
 import subprocess
 from datetime import datetime, timezone
 import argparse
-import hashlib,zipfile,shutil
+import hashlib,zipfile
+from release_config import STEM
 root=Path(__file__).resolve().parents[1]
-patterns=['.gitignore', 'README.md', 'LICENSE', 'NOTICE', 'build.gradle', 'settings.gradle', 'gradle.properties', 'gradlew', 'gradlew.bat', 'gradle/wrapper/**/*', 'app/build.gradle', 'app/src/**/*', 'art/**/*', 'docs/**/*', 'testdata/**/*', 'tools/*.py']
+patterns=['.gitignore', 'README.md', 'LICENSE', 'NOTICE', 'build.gradle', 'settings.gradle', 'gradle.properties', 'gradlew', 'gradlew.bat', 'gradle/wrapper/**/*', 'app/build.gradle', 'app/src/**/*', 'art/**/*', 'docs/**/*', 'testdata/**/*', 'tools/*.py', 'tools/*.txt']
 patterns += ['.github/workflows/*.yml', 'tools/*.gradle', 'tools/tests/test_release_ci.py']
 LOCAL_PARTS = {
     '.git', '.agents', '.codex', '.claude', '.cursor', '.gemini',
@@ -54,31 +55,21 @@ def archive_date(root):
     return datetime.fromtimestamp(max(315532800, int(epoch)), timezone.utc).timetuple()[:6]
 
 paths=set()
-for pattern in patterns:
-    paths.update(p for p in root.glob(pattern) if p.is_file() and '__pycache__' not in p.parts)
+for pattern in patterns:paths.update(p for p in root.glob(pattern) if p.is_file() and '__pycache__' not in p.parts)
 paths={p for p in paths if include_source(p.relative_to(root))}
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--output-dir', type=Path, default=root/'releases')
 args=parser.parse_args()
-out=args.output_dir.resolve();out.mkdir(parents=True,exist_ok=True)
-archive=out/'404reader-0.1-sources.zip'
+out=args.output_dir.resolve();out.mkdir(parents=True,exist_ok=True);archive=out/(STEM+'-sources.zip')
 with zipfile.ZipFile(archive,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
     for p in sorted(paths):
-        relative=p.relative_to(root).as_posix()
-        info=zipfile.ZipInfo('404reader-0.1/'+relative,date_time=archive_date(root))
-        info.create_system=3
-        info.external_attr=(0o100000 | (p.stat().st_mode & 0o777)) << 16
-        info.compress_type=zipfile.ZIP_DEFLATED
-        z.writestr(info,p.read_bytes())
+        name=STEM+'/'+p.relative_to(root).as_posix();info=zipfile.ZipInfo(name,date_time=archive_date(root));info.create_system=3;info.external_attr=(0o100000|(p.stat().st_mode&0o777))<<16;info.compress_type=zipfile.ZIP_DEFLATED;z.writestr(info,p.read_bytes())
 with zipfile.ZipFile(archive) as z:
     assert z.testzip() is None
-    required={'404reader-0.1/LICENSE','404reader-0.1/NOTICE','404reader-0.1/app/src/main/java/app/reader404/MainActivity.java','404reader-0.1/app/src/main/AndroidManifest.xml','404reader-0.1/gradle/wrapper/gradle-wrapper.jar','404reader-0.1/app/src/test/java/app/reader404/ActivityTest.java','404reader-0.1/testdata/site/index.html','404reader-0.1/art/icon.svg','404reader-0.1/art/icon-512.png','404reader-0.1/app/src/main/java/app/reader404/AppPalette.java','404reader-0.1/app/src/main/res/mipmap-anydpi/ic_launcher.xml'}
-    assert required.issubset(set(z.namelist())), required-set(z.namelist())
+    required=['LICENSE','NOTICE','app/src/main/java/app/reader404/MainActivity.java','app/src/main/java/app/reader404/PdfiumEngine.java','app/src/main/java/app/reader404/PdfReaderSession.java','app/src/main/AndroidManifest.xml','gradle/wrapper/gradle-wrapper.jar','app/src/test/java/app/reader404/PdfReaderTest.java','testdata/pdf/reader.pdf','tools/requirements-pdf-tests.txt','art/icon.svg','app/src/main/res/mipmap-anydpi/ic_launcher.xml',]
+    assert {STEM+'/'+path for path in required}.issubset(set(z.namelist()))
     assert not any('/.signing/' in n or '/.cache/' in n or n.endswith('/local.properties') for n in z.namelist())
-source_update=out/'404reader-0.1-r4-sources.zip'
-shutil.copy2(archive,source_update)
-items=[out/'404reader-0.1.apk',out/'404reader-0.1-r4.apk',archive,source_update]
+items=[out/(STEM+'.apk'),archive]
 items=[p for p in items if p.is_file()]
 (out/'SHA256SUMS').write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in items))
-print(str(archive))
-print('Files:',len(paths),'Bytes:',archive.stat().st_size)
+print(archive);print('Files:',len(paths),'Bytes:',archive.stat().st_size)

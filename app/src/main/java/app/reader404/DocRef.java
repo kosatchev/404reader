@@ -6,6 +6,8 @@ import org.json.JSONObject;
 final class DocRef {
   String uri, tree = "", path = "", name = "", title = "", mime = "", fragment = "";
   float x, y, codeY;
+  int pdfPage;
+  float pdfZoom = 1, pdfOffset, pdfX;
 
   DocRef(String uri) {
     this.uri = uri;
@@ -49,6 +51,10 @@ final class DocRef {
       j.put("x", x);
       j.put("y", y);
       j.put("codeY", codeY);
+      j.put("pdfPage", pdfPage);
+      j.put("pdfZoom", pdfZoom);
+      j.put("pdfOffset", pdfOffset);
+      j.put("pdfX", pdfX);
     } catch (Exception ignored) {
     }
     return j;
@@ -65,6 +71,10 @@ final class DocRef {
     r.x = (float) j.optDouble("x", 0);
     r.y = (float) j.optDouble("y", 0);
     r.codeY = (float) j.optDouble("codeY", 0);
+    r.pdfPage = j.optInt("pdfPage", 0);
+    r.pdfZoom = (float) j.optDouble("pdfZoom", 1);
+    r.pdfOffset = (float) j.optDouble("pdfOffset", 0);
+    r.pdfX = (float) j.optDouble("pdfX", 0);
     return r;
   }
 }

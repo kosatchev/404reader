@@ -28,6 +28,16 @@ android {
     testOptions { unitTests.includeAndroidResources = true }
     lint { abortOnError true; checkReleaseBuilds true }
 }
-dependencies { testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.16.1' }
+dependencies { implementation 'io.legere:pdfiumandroid:2.0.3'; testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.16.1' }
 
 tasks.withType(Test).configureEach { maxHeapSize = '512m'; maxParallelForks = 1 }
+
+// Included in release receipts so native/runtime dependencies remain reviewable.
+tasks.register('writeRuntimeDependencies') {
+    doLast {
+        def report = layout.buildDirectory.file('reports/runtime-dependencies.txt').get().asFile
+        report.parentFile.mkdirs()
+        report.text = configurations.releaseRuntimeClasspath.incoming.resolutionResult.allComponents
+            .findAll { it.moduleVersion != null }.collect { it.moduleVersion.toString() }.sort().join('\n') + '\n'
+    }
+}

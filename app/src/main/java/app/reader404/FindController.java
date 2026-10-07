@@ -3,23 +3,20 @@ package app.reader404;
 import android.webkit.WebView;
 
 /** Serializes asynchronous WebView searches so stale queries cannot update the counter. */
-final class FindController implements WebView.FindListener {
-  interface Result {
-    void update(int current, int total, boolean busy);
-  }
+final class FindController implements WebView.FindListener, TextSearch {
 
   final WebView view;
-  final Result result;
+  final TextSearch.Result result;
   String wanted = "", running = "";
   boolean busy, active = true;
 
-  FindController(WebView v, Result r) {
+  FindController(WebView v, TextSearch.Result r) {
     view = v;
     result = r;
     v.setFindListener(this);
   }
 
-  void query(String q) {
+  public void query(String q) {
     wanted = q;
     if (q.isEmpty()) {
       view.clearMatches();
@@ -51,11 +48,11 @@ final class FindController implements WebView.FindListener {
     }
   }
 
-  void next(boolean forward) {
+  public void next(boolean forward) {
     if (active && !busy && !wanted.isEmpty()) view.findNext(forward);
   }
 
-  void close() {
+  public void close() {
     active = false;
     view.clearMatches();
     view.setFindListener(null);

@@ -97,7 +97,7 @@ final class SiteServer {
             || mime.contains("javascript")) {
           BufferedInputStream buffered = new BufferedInputStream(in);
           buffered.mark(8192);
-          byte[] b = MainActivity.readHead(buffered, 8192);
+          byte[] b = DocumentLoader.readHead(buffered, 8192);
           buffered.reset();
           encoding = TextCodec.encoding(b);
           in = buffered;

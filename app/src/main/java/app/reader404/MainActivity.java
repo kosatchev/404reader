@@ -29,6 +29,9 @@ public final class MainActivity extends Activity {
   SharedPreferences prefs;
   LibraryStore store;
   StorageAccess storage;
+  DocumentLoader loader;
+  DocumentLoader.PdfFactory pdfFactory = PdfiumEngine::new;
+  ReaderSession readerSession;
   SiteServer server;
   LinearLayout root, header, bottom, home, reading, sourcePanel, sourceBar, hint, searchBox;
   FrameLayout body, homeFrame, pageHost, sourceHost;
@@ -62,11 +65,10 @@ public final class MainActivity extends Activity {
       pendingRemote = "";
   String sourceHtml = "";
   List<StorageAccess.Entry> folderEntries = new ArrayList<>();
-  final List<DocRef> route = new ArrayList<>();
-  int routeIndex = -1;
+  final DocumentRoute navigation = new DocumentRoute();
   int loadEpoch, sourceEpoch, folderEpoch;
   Future<?> loadTask, sourceTask, folderTask;
-  FindController finder;
+  TextSearch finder;
   boolean finding, busySearch;
   int searchCurrent, searchTotal;
   volatile HttpURLConnection sourceConnection;
@@ -92,6 +94,9 @@ public final class MainActivity extends Activity {
     super.onCreate(state);
     store = new LibraryStore(this);
     storage = new StorageAccess(this);
+    loader =
+        new DocumentLoader(
+            this, storage, store, (file, password) -> pdfFactory.open(file, password));
     server = new SiteServer(storage);
     server.network = prefs.getBoolean("network", false);
     server.missingLocal =
@@ -107,7 +112,10 @@ public final class MainActivity extends Activity {
                 });
     File[] stale =
         getCacheDir()
-            .listFiles((dir, name) -> name.startsWith("archive-") && name.endsWith(".mht"));
+            .listFiles(
+                (dir, name) ->
+                    (name.startsWith("archive-") && name.endsWith(".mht"))
+                        || (name.startsWith("pdf-") && name.endsWith(".pdf")));
     if (stale != null) for (File file : stale) file.delete();
     ServiceWorkerController.getInstance()
         .getServiceWorkerWebSettings()
@@ -140,12 +148,7 @@ public final class MainActivity extends Activity {
       folderPath = state.getString("path", "");
       folderFilter = state.getString("filter", "");
       returnScreen = state.getString("return", "");
-      try {
-        JSONArray a = new JSONArray(state.getString("route", "[]"));
-        for (int i = 0; i < a.length(); i++) route.add(DocRef.fromJson(a.getJSONObject(i)));
-        routeIndex = state.getInt("routeIndex", -1);
-      } catch (Exception ignored) {
-      }
+      navigation.restore(state);
     }
     Uri incoming = getIntent().getData();
     if (incoming != null) handleIntent(getIntent());
@@ -455,11 +458,14 @@ public final class MainActivity extends Activity {
     if (screen.equals("home")) {
       header.addView(icon("open", R.string.open_file, this::pickFile));
       View back = icon("back", R.string.back, () -> moveRoute(-1));
-      back.setEnabled(routeIndex > 0);
+      back.setEnabled(
+          (readerSession != null && readerSession.canNavigate(-1)) || navigation.index > 0);
       back.setAlpha(back.isEnabled() ? 1 : .28f);
       header.addView(back);
       View forward = icon("forward", R.string.forward, () -> moveRoute(1));
-      forward.setEnabled(routeIndex >= 0 && routeIndex < route.size() - 1);
+      forward.setEnabled(
+          (readerSession != null && readerSession.canNavigate(1))
+              || navigation.index >= 0 && navigation.index < navigation.entries.size() - 1);
       forward.setAlpha(forward.isEnabled() ? 1 : .28f);
       header.addView(forward);
     }
@@ -547,7 +553,7 @@ public final class MainActivity extends Activity {
           .setCheckable(true)
           .setChecked(ready && current != null && store.bookmarked(current))
           .setEnabled(ready);
-      if (!standalone)
+      if (!standalone && (readerSession == null || readerSession.sourceAvailable()))
         m.add(0, 3, 2, s(sourceOpen ? R.string.close_source : R.string.show_source))
             .setEnabled(ready);
       m.add(0, 4, 3, s(R.string.hide_panels)).setEnabled(ready);
@@ -714,96 +720,11 @@ public final class MainActivity extends Activity {
     open(r, true, true, false);
   }
 
-  record Prepared(DocRef ref, boolean text, boolean archive, boolean dependencies, File cache) {}
-
-  Prepared prepare(DocRef ref, int epoch) throws Exception {
-    DocRef r = ref.copy();
-    r.title = "";
-    Uri uri = Uri.parse(r.uri);
-    if (!r.tree.isEmpty() && "content".equals(uri.getScheme())) {
-      uri = storage.resolve(r.tree, r.path);
-      r.uri = uri.toString();
-    }
-    if ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) {
-      if (r.name.isEmpty()) r.name = uri.getHost();
-      return new Prepared(r, false, false, false, null);
-    }
-    r.name = storage.name(uri);
-    if (r.mime.isEmpty()) r.mime = storage.mime(uri);
-    String ext = DocumentKind.extension(r.name);
-    if (ext.equals("chm")) throw new IOException("unsupported");
-    boolean isArchive = DocumentKind.archive(r.name, r.mime),
-        isText = DocumentKind.text(r.name, r.mime);
-    if (!isArchive
-        && !DocumentKind.supported(r.name)
-        && !Arrays.asList(
-                "text/html",
-                "application/xhtml+xml",
-                "application/xml",
-                "text/xml",
-                "image/svg+xml",
-                "text/plain",
-                "text/css",
-                "text/javascript",
-                "application/javascript",
-                "application/json")
-            .contains(r.mime)) throw new IOException("unsupported");
-    byte[] head;
-    try (InputStream in = storage.open(uri)) {
-      head = readHead(in, 8192);
-    }
-    String encoding = TextCodec.encoding(head);
-    String sample = new String(head, java.nio.charset.Charset.forName(encoding));
-    if (!encoding.startsWith("UTF-16") && sample.indexOf(0) >= 0)
-      throw new IOException("unsupported");
-    File cache = null;
-    if (isArchive) {
-      byte[] bytes;
-      try {
-        bytes = TextCodec.read(storage.open(uri), TextCodec.ARCHIVE_LIMIT);
-      } catch (IOException e) {
-        if ("limit".equals(e.getMessage())) throw new IOException("archive_limit");
-        throw e;
-      }
-      if (!TextCodec.isArchive(bytes)) throw new IOException("archive");
-      cache = new File(getCacheDir(), "archive-" + epoch + ".mht");
-      try (FileOutputStream out = new FileOutputStream(cache)) {
-        out.write(bytes);
-      }
-    }
-    if (r.tree.isEmpty() && "content".equals(uri.getScheme()))
-      for (LibraryStore.Folder f : store.folders()) {
-        String path = storage.relative(f.uri(), uri);
-        if (path != null) {
-          r.tree = f.uri();
-          r.path = path;
-          break;
-        }
-      }
-    Matcher title = Pattern.compile("(?is)<title\\b[^>]*>(.*?)</title>").matcher(sample);
-    if (!isArchive && title.find())
-      r.title =
-          android.text.Html.fromHtml(title.group(1), android.text.Html.FROM_HTML_MODE_LEGACY)
-              .toString()
-              .trim();
-    return new Prepared(
-        r,
-        isText,
-        isArchive,
-        !isText && !isArchive && r.tree.isEmpty() && TextCodec.localDependencies(sample),
-        cache);
-  }
-
-  static byte[] readHead(InputStream in, int limit) throws IOException {
-    ByteArrayOutputStream out = new ByteArrayOutputStream();
-    byte[] b = new byte[Math.min(8192, limit)];
-    int n;
-    while (out.size() < limit && (n = in.read(b, 0, Math.min(b.length, limit - out.size()))) != -1)
-      out.write(b, 0, n);
-    return out.toByteArray();
-  }
-
   void open(DocRef ref, boolean append, boolean visit, boolean restoring) {
+    open(ref, append, visit, restoring, null);
+  }
+
+  void open(DocRef ref, boolean append, boolean visit, boolean restoring, String password) {
     Uri requested = Uri.parse(ref.uri);
     if (("http".equals(requested.getScheme()) || "https".equals(requested.getScheme()))
         && !prefs.getBoolean("network", false)) {
@@ -827,41 +748,68 @@ public final class MainActivity extends Activity {
         io.submit(
             () -> {
               try {
-                Prepared result = prepare(ref, epoch);
+                DocumentLoader.Prepared result = loader.prepare(ref, epoch, password);
                 main.post(
                     () -> {
                       if (epoch != loadEpoch || isDestroyed()) {
-                        if (result.cache != null) result.cache.delete();
+                        result.discard();
                         return;
                       }
+                      closeReader();
                       boolean wasStandalone = standalone;
-                      current = result.ref;
-                      if (wasStandalone && !result.text && !(finding && searchCode)) {
+                      current = result.ref();
+                      if (wasStandalone && !result.text() && !(finding && searchCode)) {
                         sourceOpen = false;
                         expanded = false;
                       }
-                      standalone = result.text;
-                      archive = result.archive;
+                      standalone = result.text();
+                      archive = result.archive();
                       ready = false;
                       sourceReady = false;
                       sourceText = "";
                       sourceHtml = "";
-                      if (append) {
-                        while (route.size() > routeIndex + 1) route.remove(route.size() - 1);
-                        route.add(current.copy());
-                        routeIndex = route.size() - 1;
-                      } else if (routeIndex < 0) {
-                        route.add(current.copy());
-                        routeIndex = 0;
-                      } else if (routeIndex < route.size()) route.set(routeIndex, current.copy());
+                      navigation.accept(current, append);
                       hintDismissed = false;
-                      hint.setVisibility(result.dependencies ? View.VISIBLE : View.GONE);
+                      hint.setVisibility(result.dependencies() ? View.VISIBLE : View.GONE);
                       sourceHost.removeAllViews();
                       if (code != null) {
                         code.destroy();
                         code = null;
                       }
-                      if (standalone) {
+                      if (result.pdf() != null) {
+                        sourceOpen = false;
+                        expanded = false;
+                        standalone = false;
+                        sourceReady = false;
+                        pageHost.removeAllViews();
+                        PdfReaderSession pdf =
+                            new PdfReaderSession(
+                                new PdfReaderSession.Host(
+                                    this,
+                                    palette,
+                                    store,
+                                    current,
+                                    () -> {
+                                      if (!isDestroyed()) {
+                                        updateHeader();
+                                        main.removeCallbacks(persist);
+                                        main.postDelayed(persist, 500);
+                                      }
+                                    },
+                                    this::pdfLink),
+                                result.pdf(),
+                                result.cache());
+                        readerSession = pdf;
+                        pageHost.addView(pdf.root, new FrameLayout.LayoutParams(-1, -1));
+                        ready = true;
+                        commit(visit);
+                        progress.setVisibility(View.GONE);
+                        sourceLayout();
+                        if (finding) {
+                          searchCode = false;
+                          attachFinder();
+                        }
+                      } else if (standalone) {
                         pageHost.removeAllViews();
                         if (page != null) {
                           page.destroy();
@@ -872,7 +820,7 @@ public final class MainActivity extends Activity {
                         sourceLayout();
                         loadSource(true, visit, restoring);
                       } else {
-                        createPage(epoch, visit, restoring, result.cache);
+                        createPage(epoch, visit, restoring, result.cache());
                         sourceLayout();
                         if (sourceOpen) loadSource(false, false, false);
                       }
@@ -884,10 +832,70 @@ public final class MainActivity extends Activity {
                       if (epoch != loadEpoch || isDestroyed()) return;
                       progress.setVisibility(View.GONE);
                       if (restoring) prefs.edit().remove("last").apply();
-                      openFailure(e, () -> open(ref, append, visit, false));
+                      if ("pdf_password".equals(e.getMessage()))
+                        passwordDialog(ref, append, visit, restoring, password != null);
+                      else openFailure(e, () -> open(ref, append, visit, false));
                     });
               }
             });
+  }
+
+  void closeReader() {
+    ready = false;
+    if (readerSession != null) {
+      readerSession.close();
+      readerSession = null;
+      page = null;
+    } else if (page != null) {
+      page.stopLoading();
+      page.destroy();
+      page = null;
+    }
+  }
+
+  void passwordDialog(DocRef ref, boolean append, boolean visit, boolean restoring, boolean wrong) {
+    EditText input = new EditText(this);
+    input.setSingleLine(true);
+    input.setInputType(
+        android.text.InputType.TYPE_CLASS_TEXT
+            | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    input.setHint(R.string.pdf_password);
+    input.setContentDescription(s(R.string.pdf_password));
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.pdf_password)
+        .setMessage(wrong ? R.string.pdf_password_wrong : R.string.pdf_password_prompt)
+        .setView(input)
+        .setNegativeButton(R.string.cancel, null)
+        .setPositiveButton(
+            R.string.open_file,
+            (d, w) -> open(ref, append, visit, restoring, input.getText().toString()))
+        .show();
+  }
+
+  void pdfLink(String url) {
+    Uri uri = Uri.parse(url);
+    String scheme = uri.getScheme();
+    if (!Arrays.asList("http", "https", "mailto", "tel").contains(scheme)) {
+      toast(R.string.unsupported);
+      return;
+    }
+    if (("http".equals(scheme) || "https".equals(scheme)) && !prefs.getBoolean("network", false)) {
+      toast(R.string.network_off);
+      return;
+    }
+    new AlertDialog.Builder(this)
+        .setMessage(url)
+        .setNegativeButton(R.string.cancel, null)
+        .setPositiveButton(
+            R.string.pdf_open_link,
+            (d, w) -> {
+              try {
+                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+              } catch (ActivityNotFoundException e) {
+                toast(R.string.no_handler);
+              }
+            })
+        .show();
   }
 
   void openFailure(Exception e, Runnable retry) {
@@ -897,6 +905,10 @@ public final class MainActivity extends Activity {
     else if ("unsupported".equals(e.getMessage())) error = R.string.unsupported;
     else if ("archive".equals(e.getMessage())) error = R.string.archive_error;
     else if ("archive_limit".equals(e.getMessage())) error = R.string.archive_limit;
+    else if ("pdf_limit".equals(e.getMessage())) error = R.string.pdf_limit;
+    else if ("pdf_pages_limit".equals(e.getMessage())) error = R.string.pdf_pages_limit;
+    else if ("pdf_invalid".equals(e.getMessage()) || "pdf_engine".equals(e.getMessage()))
+      error = R.string.pdf_invalid;
     else if ("encoding".equals(e.getMessage())) error = R.string.encoding_error;
     else if ("limit".equals(e.getMessage())) error = R.string.source_limit;
     new AlertDialog.Builder(this)
@@ -979,13 +991,10 @@ public final class MainActivity extends Activity {
   }
 
   void createPage(int epoch, boolean visit, boolean restoring, File archiveCache) {
-    if (page != null) {
-      page.stopLoading();
-      pageHost.removeAllViews();
-      page.destroy();
-    }
+    closeReader();
     page = new WebView(this);
     WebView viewing = page;
+    readerSession = new WebReaderSession(viewing);
     configure(viewing, false);
     pageHost.removeAllViews();
     pageHost.addView(viewing, new FrameLayout.LayoutParams(-1, -1));
@@ -1122,6 +1131,10 @@ public final class MainActivity extends Activity {
               r.x = stored.x;
               r.y = stored.y;
               r.codeY = stored.codeY;
+              r.pdfPage = stored.pdfPage;
+              r.pdfZoom = stored.pdfZoom;
+              r.pdfOffset = stored.pdfOffset;
+              r.pdfX = stored.pdfX;
             }
             main.post(
                 () -> {
@@ -1141,7 +1154,7 @@ public final class MainActivity extends Activity {
     if (visit) store.visited(current);
     else store.save(current);
     prefs.edit().putString("last", current.id()).apply();
-    if (routeIndex >= 0 && routeIndex < route.size()) route.set(routeIndex, current.copy());
+    navigation.update(current);
   }
 
   void loadPageError(int reason) {
@@ -1161,20 +1174,28 @@ public final class MainActivity extends Activity {
   }
 
   void moveRoute(int delta) {
-    int index = routeIndex + delta;
-    if (index < 0 || index >= route.size()) return;
+    if (readerSession != null && readerSession.canNavigate(delta)) {
+      readerSession.navigate(delta);
+      return;
+    }
+    int index = navigation.index + delta;
+    if (index < 0 || index >= navigation.entries.size()) return;
     savePosition();
-    DocRef r = route.get(index).copy();
+    DocRef r = navigation.entries.get(index).copy();
     DocRef stored = store.get(r.id());
     if (stored != null) {
       r.x = stored.x;
       r.y = stored.y;
       r.codeY = stored.codeY;
+      r.pdfPage = stored.pdfPage;
+      r.pdfZoom = stored.pdfZoom;
+      r.pdfOffset = stored.pdfOffset;
+      r.pdfX = stored.pdfX;
     }
     int epoch = loadEpoch;
     open(r, false, true, false);
     if (loadEpoch != epoch) {
-      routeIndex = index;
+      navigation.index = index;
       updateHeader();
     }
   }
@@ -1194,23 +1215,17 @@ public final class MainActivity extends Activity {
 
   void savePosition() {
     if (current == null || !ready) return;
-    if (page != null && !standalone) {
-      float scale = page.getScale();
-      if (scale > 0) {
-        current.x = page.getScrollX() / scale;
-        current.y = page.getScrollY() / scale;
-      }
-    }
+    if (readerSession != null && !standalone) readerSession.savePosition(current);
     if (code != null && sourceReady) {
       float scale = code.getScale();
       if (scale > 0) current.codeY = code.getScrollY() / scale;
     }
     store.save(current);
-    if (routeIndex >= 0 && routeIndex < route.size()) route.set(routeIndex, current.copy());
+    navigation.update(current);
   }
 
   void toggleSource() {
-    if (!ready || standalone) return;
+    if (!ready || standalone || readerSession != null && !readerSession.sourceAvailable()) return;
     if (sourceOpen) closeSource();
     else {
       sourceOpen = true;
@@ -1241,10 +1256,12 @@ public final class MainActivity extends Activity {
   }
 
   void sourceLayout() {
-    boolean visible = standalone || sourceOpen;
+    boolean pdf = readerSession instanceof PdfReaderSession;
+    boolean visible = !pdf && (standalone || sourceOpen);
     pageHost.setVisibility(visible && expanded ? View.GONE : View.VISIBLE);
     sourcePanel.setVisibility(visible ? View.VISIBLE : View.GONE);
-    sourceButton.setVisibility(ready && !visible && !panelsHidden ? View.VISIBLE : View.GONE);
+    sourceButton.setVisibility(
+        ready && !pdf && !visible && !panelsHidden ? View.VISIBLE : View.GONE);
     showControls.setVisibility(panelsHidden ? View.VISIBLE : View.GONE);
     sourceBar.removeAllViews();
     TextView caption = text(s(archive ? R.string.archive_source : R.string.source), 14, fg);
@@ -1274,7 +1291,13 @@ public final class MainActivity extends Activity {
     }
     searchBox.setVisibility(finding ? View.VISIBLE : View.GONE);
     if (finding) {
-      searchTarget.setText(s(searchCode ? R.string.search_code : R.string.search_page));
+      searchTarget.setText(
+          s(
+              searchCode
+                  ? R.string.search_code
+                  : readerSession instanceof PdfReaderSession
+                      ? R.string.pdf_search_document
+                      : R.string.search_page));
       if (!searchInput.getText().toString().equals(query)) searchInput.setText(query);
     }
   }
@@ -1471,17 +1494,20 @@ public final class MainActivity extends Activity {
   void attachFinder() {
     detachFinder();
     if (!finding) return;
-    WebView target = searchCode ? code : page;
-    if (target == null || searchCode && !sourceReady) return;
-    finder =
-        new FindController(
-            target,
-            (current, total, busy) -> {
-              searchCurrent = current;
-              searchTotal = total;
-              busySearch = busy;
-              updateCounter();
-            });
+    TextSearch.Result result =
+        (current, total, busy) -> {
+          searchCurrent = current;
+          searchTotal = total;
+          busySearch = busy;
+          updateCounter();
+        };
+    if (searchCode) {
+      if (code == null || !sourceReady) return;
+      finder = new FindController(code, result);
+    } else {
+      if (readerSession == null) return;
+      finder = readerSession.find(result);
+    }
     finder.query(query);
   }
 
@@ -1898,6 +1924,28 @@ public final class MainActivity extends Activity {
     TextView about = text(s(R.string.about_body), 16, fg);
     about.setPadding(0, dp(8), 0, dp(12));
     content.addView(about);
+    content.addView(button(R.string.pdf_licenses, this::showLicenses));
+  }
+
+  void showLicenses() {
+    try {
+      String notice =
+          new String(
+              TextCodec.read(getAssets().open("NOTICE_PDF.txt"), 2 * 1024 * 1024),
+              StandardCharsets.UTF_8);
+      TextView text = text(notice, 14, fg);
+      text.setTextIsSelectable(true);
+      text.setPadding(dp(20), dp(16), dp(20), dp(24));
+      ScrollView scroll = new ScrollView(this);
+      scroll.addView(text);
+      new AlertDialog.Builder(this)
+          .setTitle(R.string.pdf_licenses)
+          .setView(scroll)
+          .setPositiveButton(R.string.close, null)
+          .show();
+    } catch (IOException e) {
+      toast(R.string.open_error);
+    }
   }
 
   void section(LinearLayout parent, int label) {
@@ -1936,12 +1984,8 @@ public final class MainActivity extends Activity {
             if (sourceTask != null) sourceTask.cancel(true);
             if (sourceConnection != null) sourceConnection.disconnect();
             detachFinder();
-            if (page != null) {
-              pageHost.removeAllViews();
-              page.stopLoading();
-              page.destroy();
-              page = null;
-            }
+            pageHost.removeAllViews();
+            closeReader();
           }
         });
   }
@@ -1966,15 +2010,13 @@ public final class MainActivity extends Activity {
     dark = isDark();
     setTheme(dark ? R.style.AppThemeDark : R.style.AppTheme);
     detachFinder();
-    if (page != null) {
-      page.destroy();
-      page = null;
-    }
+    closeReader();
     if (code != null) {
       code.destroy();
       code = null;
     }
     folderView = null;
+    ready = false;
     DocRef ref = current == null ? null : current.copy();
     String destination = screen;
     build();
@@ -2019,13 +2061,14 @@ public final class MainActivity extends Activity {
       showScreen("home");
       return;
     }
+    if (readerSession != null && readerSession.dismissTransientUI()) return;
     if (finding || (!standalone && sourceOpen) || panelsHidden) {
       closeSearch();
       if (!standalone) closeSource();
       hidePanels(false);
       return;
     }
-    if (routeIndex > 0) {
+    if ((readerSession != null && readerSession.canNavigate(-1)) || navigation.index > 0) {
       moveRoute(-1);
       return;
     }
@@ -2052,10 +2095,7 @@ public final class MainActivity extends Activity {
     out.putString("path", folderPath);
     out.putString("filter", folderFilter);
     out.putString("return", returnScreen);
-    JSONArray a = new JSONArray();
-    for (DocRef r : route) a.put(r.json());
-    out.putString("route", a.toString());
-    out.putInt("routeIndex", routeIndex);
+    navigation.save(out);
     super.onSaveInstanceState(out);
   }
 
@@ -2081,10 +2121,7 @@ public final class MainActivity extends Activity {
     main.removeCallbacksAndMessages(null);
     if (sourceConnection != null) sourceConnection.disconnect();
     io.shutdownNow();
-    if (page != null) {
-      page.stopLoading();
-      page.destroy();
-    }
+    closeReader();
     if (code != null) code.destroy();
     store.close();
     super.onDestroy();

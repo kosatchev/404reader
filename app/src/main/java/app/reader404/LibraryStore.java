@@ -10,7 +10,7 @@ final class LibraryStore extends SQLiteOpenHelper {
   record Folder(String uri, String name) {}
 
   LibraryStore(Context c) {
-    super(c, "library.db", null, 1);
+    super(c, "library.db", null, 2);
   }
 
   @Override
@@ -19,10 +19,45 @@ final class LibraryStore extends SQLiteOpenHelper {
     db.execSQL("CREATE TABLE bookmarks (uri TEXT PRIMARY KEY)");
     db.execSQL("CREATE TABLE history (uri TEXT PRIMARY KEY, time INTEGER NOT NULL)");
     db.execSQL("CREATE TABLE folders (uri TEXT PRIMARY KEY, name TEXT NOT NULL)");
+    createPdfBookmarks(db);
   }
 
   @Override
-  public void onUpgrade(SQLiteDatabase d, int a, int b) {}
+  public void onUpgrade(SQLiteDatabase d, int a, int b) {
+    if (a < 2) createPdfBookmarks(d);
+  }
+
+  private void createPdfBookmarks(SQLiteDatabase db) {
+    db.execSQL(
+        "CREATE TABLE IF NOT EXISTS pdf_bookmarks (uri TEXT NOT NULL, page INTEGER NOT NULL,"
+            + " PRIMARY KEY(uri,page))");
+  }
+
+  synchronized List<Integer> pdfBookmarks(DocRef ref) {
+    List<Integer> result = new ArrayList<>();
+    try (Cursor c =
+        getReadableDatabase()
+            .rawQuery(
+                "SELECT page FROM pdf_bookmarks WHERE uri=? ORDER BY page",
+                new String[] {ref.id()})) {
+      while (c.moveToNext()) result.add(c.getInt(0));
+    }
+    return result;
+  }
+
+  synchronized void pdfBookmark(DocRef ref, int page, boolean on) {
+    if (on) {
+      bookmark(ref, true);
+      ContentValues v = new ContentValues();
+      v.put("uri", ref.id());
+      v.put("page", page);
+      getWritableDatabase()
+          .insertWithOnConflict("pdf_bookmarks", null, v, SQLiteDatabase.CONFLICT_IGNORE);
+    } else
+      getWritableDatabase()
+          .delete(
+              "pdf_bookmarks", "uri=? AND page=?", new String[] {ref.id(), Integer.toString(page)});
+  }
 
   synchronized void save(DocRef r) {
     ContentValues v = new ContentValues();

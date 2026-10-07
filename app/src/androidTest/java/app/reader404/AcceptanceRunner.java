@@ -626,6 +626,7 @@ public final class AcceptanceRunner extends Instrumentation {
               ui(() -> check(a.dark == a.isDark(), "theme applied"));
             }
           });
+      pdfTests();
       report.append("Completed " + passed + " device scenarios.\n");
       result.putString("stream", report.toString());
       writeReport();
@@ -640,6 +641,157 @@ public final class AcceptanceRunner extends Instrumentation {
       writeReport();
       finish(Activity.RESULT_CANCELED, result);
     }
+  }
+
+  File pdfFixture(String name) throws Exception {
+    File file = new File(getTargetContext().getFilesDir(), name);
+    try (InputStream in = getTargetContext().getAssets().open("pdf/" + name);
+        OutputStream out = new FileOutputStream(file)) {
+      byte[] buffer = new byte[32768];
+      int n;
+      while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+    }
+    return file;
+  }
+
+  void pdfTests() throws Exception {
+    File normal = pdfFixture("reader.pdf"),
+        locked = pdfFixture("password.pdf"),
+        large = pdfFixture("large.pdf"),
+        broken = pdfFixture("broken.pdf");
+    step(
+        "PDF native open, outline, mixed page sizes",
+        () -> {
+          try (PdfEngine engine = new PdfiumEngine(normal, null)) {
+            check(engine.sizes().size() == 4, "four PDF pages");
+            check(engine.outline().size() >= 4, "outline");
+            check(engine.sizes().get(0).height() > engine.sizes().get(0).width(), "portrait");
+            check(engine.sizes().get(1).width() > engine.sizes().get(1).height(), "landscape");
+          }
+        });
+    step(
+        "PDF native whole-document and Cyrillic search",
+        () -> {
+          try (PdfEngine engine = new PdfiumEngine(normal, null)) {
+            int count = 0;
+            for (int page = 0; page < 4; page++)
+              count += engine.search(page, "needle", () -> false).size();
+            check(count == 4, "all matches");
+            check(engine.search(0, "Кириллица", () -> false).size() == 1, "Unicode search");
+          }
+        });
+    step(
+        "PDF native text and normalized highlight coordinates",
+        () -> {
+          try (PdfEngine engine = new PdfiumEngine(normal, null)) {
+            check(engine.text(0).contains("ёжик"), "Unicode extraction");
+            for (int page = 0; page < 3; page++)
+              for (var match : engine.search(page, "needle", () -> false)) {
+                var bounds = engine.bounds(match);
+                check(!bounds.isEmpty(), "bounds exist");
+                for (var b : bounds)
+                  check(
+                      b.left >= 0
+                          && b.top >= 0
+                          && b.right <= 1
+                          && b.bottom <= 1
+                          && b.width() > 0
+                          && b.height() > 0,
+                      "normalized bounds");
+              }
+          }
+        });
+    step(
+        "PDF native bitmap tiles, links and image-only page",
+        () -> {
+          try (PdfEngine engine = new PdfiumEngine(normal, null)) {
+            var bitmap = engine.render(0, 420, 600, 0, 0, 420, 600);
+            check(bitmap.getWidth() == 420, "rendered bitmap");
+            bitmap.recycle();
+            check(
+                engine.links(0).stream().anyMatch(link -> link.page() != null && link.page() == 1),
+                "internal link");
+            check(engine.text(3).isEmpty(), "scan has no text without OCR");
+            bitmap = engine.render(3, 420, 600, 0, 0, 420, 600);
+            bitmap.recycle();
+          }
+        });
+    step(
+        "PDF native password handling",
+        () -> {
+          try (PdfEngine ignored = new PdfiumEngine(locked, "wrong")) {
+            throw new AssertionError("wrong password accepted");
+          } catch (IOException e) {
+            check("pdf_password".equals(e.getMessage()), "password prompt error");
+          }
+          try (PdfEngine engine = new PdfiumEngine(locked, "reader404")) {
+            check(engine.sizes().size() == 4, "password accepted");
+          }
+        });
+    step(
+        "PDF native invalid input and 300-page search",
+        () -> {
+          try (PdfEngine ignored = new PdfiumEngine(broken, null)) {
+            throw new AssertionError("broken PDF accepted");
+          } catch (IOException expected) {
+          }
+          try (PdfEngine engine = new PdfiumEngine(large, null)) {
+            int count = 0;
+            for (int page = 0; page < engine.sizes().size(); page++)
+              count += engine.search(page, "needle", () -> false).size();
+            check(count == 300, "large document search");
+          }
+        });
+    step(
+        "PDF app opens and renders visible tiles",
+        () -> {
+          ui(() -> a.openUri(Uri.fromFile(normal), "application/pdf"));
+          until(() -> state(() -> a.ready && a.readerSession instanceof PdfReaderSession));
+          until(() -> state(() -> ((PdfReaderSession) a.readerSession).canvas.tiles.size() > 0));
+          ui(() -> check(a.sourceButton.getVisibility() == View.GONE, "binary source is hidden"));
+        });
+    step(
+        "PDF app search, navigation and page bookmarks",
+        () -> {
+          search("needle", false);
+          ui(() -> check(a.searchTotal == 4, "document search results"));
+          ui(
+              () -> {
+                a.closeSearch();
+                PdfReaderSession pdf = (PdfReaderSession) a.readerSession;
+                pdf.go(2);
+                a.store.pdfBookmark(a.current, 2, true);
+                a.savePosition();
+                check(a.store.pdfBookmarks(a.current).contains(2), "page bookmark");
+                check(a.store.get(a.current.id()).pdfPage == 2, "saved page");
+                pdf.nightPages(true);
+                check(pdf.canvas.night, "independent PDF night mode");
+              });
+        });
+    step(
+        "PDF app restores page after theme change",
+        () -> {
+          ui(
+              () -> {
+                a.prefs.edit().putInt("theme", 2).apply();
+                a.applyTheme();
+              });
+          until(() -> state(() -> a.ready && a.readerSession instanceof PdfReaderSession));
+          ui(
+              () -> {
+                PdfReaderSession pdf = (PdfReaderSession) a.readerSession;
+                check(pdf.canvas.currentPage() == 2, "PDF page restored");
+                check(pdf.canvas.night, "PDF page theme retained");
+              });
+        });
+    step(
+        "HTML remains usable after closing PDF",
+        () -> {
+          open("index.html");
+          ui(() -> check(a.readerSession instanceof WebReaderSession, "web reader restored"));
+          source();
+          ui(() -> check(a.sourceReady, "HTML inspector retained"));
+        });
   }
 
   Uri archiveUri(String name) {

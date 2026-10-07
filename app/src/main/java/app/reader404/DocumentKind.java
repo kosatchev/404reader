@@ -9,7 +9,7 @@ final class DocumentKind {
   }
 
   static boolean supported(String name) {
-    return "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|"
+    return "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|"
             .contains("|" + extension(name) + "|")
         && !extension(name).isEmpty();
   }
@@ -18,6 +18,7 @@ final class DocumentKind {
     if (extension(name).equals("chm")) return false;
     return supported(name)
         || java.util.Arrays.asList(
+                "application/pdf",
                 "text/html",
                 "application/xhtml+xml",
                 "application/xml",
@@ -34,6 +35,10 @@ final class DocumentKind {
                 "text/mht",
                 "text/mhtml")
             .contains(mime);
+  }
+
+  static boolean pdf(String name, String mime) {
+    return extension(name).equals("pdf") || "application/pdf".equals(mime);
   }
 
   static boolean text(String name, String mime) {
@@ -58,6 +63,7 @@ final class DocumentKind {
 
   static String mime(String name) {
     return switch (extension(name)) {
+      case "pdf" -> "application/pdf";
       case "html", "htm" -> "text/html";
       case "xhtml", "xht" -> "application/xhtml+xml";
       case "xml" -> "application/xml";
