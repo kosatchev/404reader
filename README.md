@@ -1,28 +1,34 @@
-# 404reader 0.2
+# 404reader 0.3
 
-Локальный просмотрщик документов для Android 8.0 и новее.
+**English** · [Русский](README_RU.md)
 
-Интернет-ресурсы выключены по умолчанию. Интерфейс — русский и английский.
+An offline document reader for Android 8.0 and later.
 
-Версия **0.2 (5)** — pdf.
+Internet resources are disabled by default. The interface is available in English and Russian.
 
-- HTML/XHTML, MHT/MHTML, XML и SVG из выбранных папок.
-- Локальные ссылки, картинки, CSS и JavaScript.
-- Поиск по странице и исходнику, подсветка кода и номера строк.
-- Продолжение чтения, закладки документов, история и светлая/тёмная темы.
-- Просмотр PDF, поиск по текстовому слою, оглавление и ссылки.
-- Выделение и копирование текста, закладки страниц и сохранение позиции.
+Version **0.3 (8)** — Offline PDF OCR.
 
-## Сборка
+- Open HTML/XHTML, MHT/MHTML, XML and SVG from selected folders.
+- Follow local links and load images, CSS and JavaScript.
+- Search pages and source code, with syntax highlighting and line numbers.
+- Resume reading, bookmark documents, browse history and use light or dark themes.
+- Read PDFs, search their text layer, and use the table of contents and links.
+- Select and copy text, bookmark pages and save the reading position.
+- Offline Fast and Best OCR in English and Russian, with search and copying of recognized text.
+- Recognize a page or an entire document, with progress and cancellation.
+- Zoom, crop all four margins separately for each page, and read in paged or continuous mode.
+- Zoom out to a thumbnail grid; choose its size in the menu.
 
-Нужны JDK 21, Android SDK и Gradle Wrapper из репозитория.
+## Build
+
+Use JDK 21, the Android SDK and the Gradle wrapper included in this repository.
 
 ```sh
 python3 tools/build_release.py
 ```
 
-[Инструкция по сборке](docs/BUILD_RU.md) · [Изменения выпуска](docs/RELEASE_0.2_RU.md)
+[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.3_RU.md)
 
-Собственный код — [Apache-2.0](LICENSE), [уведомление проекта](NOTICE). Сторонние компоненты сохраняют свои лицензии.
+Project code is licensed under [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Third-party components retain their own licenses.
 
-[Сборка и публикация в GitHub Actions](docs/RELEASE_BUILD_RU.md).
+[GitHub Actions builds (Russian)](docs/RELEASE_BUILD_RU.md).
