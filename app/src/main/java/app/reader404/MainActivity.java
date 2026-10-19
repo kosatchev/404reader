@@ -30,7 +30,8 @@ public final class MainActivity extends Activity {
   LibraryStore store;
   StorageAccess storage;
   DocumentLoader loader;
-  DocumentLoader.PdfFactory pdfFactory = PdfiumEngine::new;
+  DocumentLoader.PdfFactory pdfFactory =
+      (file, password) -> OcrPdfEngine.open(this, file, password);
   ReaderSession readerSession;
   SiteServer server;
   LinearLayout root, header, bottom, home, reading, sourcePanel, sourceBar, hint, searchBox;
@@ -899,6 +900,7 @@ public final class MainActivity extends Activity {
   }
 
   void openFailure(Exception e, Runnable retry) {
+    android.util.Log.e("404reader", "Document opening failed", e);
     int error = R.string.open_error;
     if (e instanceof SecurityException) error = R.string.access_error;
     else if (e instanceof FileNotFoundException) error = R.string.not_found;
@@ -907,16 +909,60 @@ public final class MainActivity extends Activity {
     else if ("archive_limit".equals(e.getMessage())) error = R.string.archive_limit;
     else if ("pdf_limit".equals(e.getMessage())) error = R.string.pdf_limit;
     else if ("pdf_pages_limit".equals(e.getMessage())) error = R.string.pdf_pages_limit;
-    else if ("pdf_invalid".equals(e.getMessage()) || "pdf_engine".equals(e.getMessage()))
-      error = R.string.pdf_invalid;
+    else if ("pdf_invalid".equals(e.getMessage())) error = R.string.pdf_invalid;
+    else if ("pdf_engine".equals(e.getMessage())) error = R.string.pdf_engine_error;
     else if ("encoding".equals(e.getMessage())) error = R.string.encoding_error;
     else if ("limit".equals(e.getMessage())) error = R.string.source_limit;
+    boolean pdfError = e.getMessage() != null && e.getMessage().startsWith("pdf_");
     new AlertDialog.Builder(this)
         .setTitle(R.string.open_error)
         .setMessage(error)
         .setNegativeButton(R.string.cancel, null)
         .setNeutralButton(R.string.retry, (d, w) -> retry.run())
-        .setPositiveButton(R.string.open_file, (d, w) -> pickFile())
+        .setPositiveButton(
+            pdfError ? R.string.error_details : R.string.open_file,
+            (d, w) -> {
+              if (pdfError) openErrorDetails(e);
+              else pickFile();
+            })
+        .show();
+  }
+
+  void openErrorDetails(Exception e) {
+    StringWriter stack = new StringWriter();
+    e.printStackTrace(new PrintWriter(stack));
+    String details =
+        s(R.string.about_body).split("\n")[0]
+            + "\nAndroid "
+            + android.os.Build.VERSION.RELEASE
+            + " (API "
+            + android.os.Build.VERSION.SDK_INT
+            + ")"
+            + "\n"
+            + android.os.Build.MANUFACTURER
+            + " "
+            + android.os.Build.MODEL
+            + "\nABI "
+            + java.util.Arrays.toString(android.os.Build.SUPPORTED_ABIS)
+            + "\n\n"
+            + stack;
+    TextView text = new TextView(this);
+    text.setText(details);
+    text.setTextIsSelectable(true);
+    text.setPadding(dp(20), dp(16), dp(20), dp(16));
+    ScrollView scroll = new ScrollView(this);
+    scroll.addView(text);
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.error_details)
+        .setView(scroll)
+        .setNegativeButton(R.string.back, null)
+        .setPositiveButton(
+            android.R.string.copy,
+            (dialog, which) -> {
+              ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                  .setPrimaryClip(
+                      android.content.ClipData.newPlainText(s(R.string.error_details), details));
+            })
         .show();
   }
 
@@ -1920,11 +1966,72 @@ public final class MainActivity extends Activity {
     toggle(content, R.string.javascript, R.string.javascript_desc, "javascript", true, true);
     toggle(content, R.string.network, R.string.network_desc, "network", false, true);
     toggle(content, R.string.autohide, R.string.autohide_desc, "autohide", false, false);
+    section(content, R.string.ocr_section);
+    content.addView(
+        item(
+            s(R.string.ocr_quality),
+            s(OcrProfile.selected(prefs).label),
+            "code",
+            this::ocrQualityDialog));
+    content.addView(text(s(R.string.ocr_quality_desc), 14, muted));
+    content.addView(
+        button(
+            R.string.ocr_clear,
+            () ->
+                confirm(
+                    s(R.string.ocr_clear),
+                    s(R.string.ocr_clear_question),
+                    R.string.clear,
+                    this::clearOcrCache)));
     section(content, R.string.about);
     TextView about = text(s(R.string.about_body), 16, fg);
     about.setPadding(0, dp(8), 0, dp(12));
     content.addView(about);
     content.addView(button(R.string.pdf_licenses, this::showLicenses));
+  }
+
+  void ocrQualityDialog() {
+    OcrProfile[] profiles = OcrProfile.values();
+    String[] labels = {s(R.string.ocr_fast), s(R.string.ocr_best)};
+    new AlertDialog.Builder(this)
+        .setTitle(R.string.ocr_quality)
+        .setSingleChoiceItems(
+            labels,
+            OcrProfile.selected(prefs).ordinal(),
+            (dialog, index) -> {
+              dialog.dismiss();
+              OcrProfile selected = profiles[index];
+              prefs.edit().putString("ocr_profile", selected.id).apply();
+              if (readerSession instanceof PdfReaderSession pdf) pdf.ocrProfileChanged(selected);
+              if (screen.equals("settings")) {
+                body.removeAllViews();
+                showSettings();
+              }
+            })
+        .setNegativeButton(R.string.cancel, null)
+        .show();
+  }
+
+  void clearOcrCache() {
+    if (readerSession instanceof PdfReaderSession pdf) pdf.cancelOcr();
+    android.content.Context app = getApplicationContext();
+    io.execute(
+        () -> {
+          try {
+            OcrCache.clear(app);
+            main.post(
+                () -> {
+                  if (isDestroyed()) return;
+                  if (readerSession instanceof PdfReaderSession pdf) pdf.refreshOcr();
+                  toast(R.string.ocr_cleared);
+                });
+          } catch (RuntimeException e) {
+            main.post(
+                () -> {
+                  if (!isDestroyed()) toast(R.string.ocr_error);
+                });
+          }
+        });
   }
 
   void showLicenses() {
@@ -1933,6 +2040,11 @@ public final class MainActivity extends Activity {
           new String(
               TextCodec.read(getAssets().open("NOTICE_PDF.txt"), 2 * 1024 * 1024),
               StandardCharsets.UTF_8);
+      notice +=
+          "\n\n"
+              + new String(
+                  TextCodec.read(getAssets().open("NOTICE_OCR.txt"), 2 * 1024 * 1024),
+                  StandardCharsets.UTF_8);
       TextView text = text(notice, 14, fg);
       text.setTextIsSelectable(true);
       text.setPadding(dp(20), dp(16), dp(20), dp(24));

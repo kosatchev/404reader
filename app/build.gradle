@@ -28,7 +28,7 @@ android {
     testOptions { unitTests.includeAndroidResources = true }
     lint { abortOnError true; checkReleaseBuilds true }
 }
-dependencies { implementation 'io.legere:pdfiumandroid:2.0.3'; testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.16.1' }
+dependencies { implementation 'io.legere:pdfiumandroid:2.0.3'; implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'; implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'; testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.16.1' }
 
 tasks.withType(Test).configureEach { maxHeapSize = '512m'; maxParallelForks = 1 }
 

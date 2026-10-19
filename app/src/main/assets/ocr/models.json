@@ -1,0 +1,42 @@
+{
+  "engine": "Tesseract4Android 4.9.0 / Tesseract 5.5.1",
+  "languages": "rus+eng",
+  "models": [
+    {
+      "profile": "fast",
+      "language": "rus",
+      "commit": "87416418657359cb625c412a48b6e1d6d41c29bd",
+      "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/rus.traineddata",
+      "asset": "ocr/fast/tessdata/rus.traineddata",
+      "bytes": 3861738,
+      "sha256": "e16e5e036cce1d9ec2b00063cf8b54472625b9e14d893a169e2b0dedeb4df225"
+    },
+    {
+      "profile": "fast",
+      "language": "eng",
+      "commit": "87416418657359cb625c412a48b6e1d6d41c29bd",
+      "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata",
+      "asset": "ocr/fast/tessdata/eng.traineddata",
+      "bytes": 4113088,
+      "sha256": "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"
+    },
+    {
+      "profile": "best",
+      "language": "rus",
+      "commit": "e12c65a915945e4c28e237a9b52bc4a8f39a0cec",
+      "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/rus.traineddata",
+      "asset": "ocr/best/tessdata/rus.traineddata",
+      "bytes": 15301764,
+      "sha256": "b617eb6830ffabaaa795dd87ea7fd251adfe9cf0efe05eb9a2e8128b7728d6b6"
+    },
+    {
+      "profile": "best",
+      "language": "eng",
+      "commit": "e12c65a915945e4c28e237a9b52bc4a8f39a0cec",
+      "url": "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/eng.traineddata",
+      "asset": "ocr/best/tessdata/eng.traineddata",
+      "bytes": 15400601,
+      "sha256": "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba"
+    }
+  ]
+}

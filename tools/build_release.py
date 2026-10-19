@@ -25,6 +25,7 @@ if not keystore.exists():
     keystore.parent.mkdir(exist_ok=True)
     subprocess.run([str(jdk/'bin/keytool'),'-genkeypair','-keystore',str(keystore),'-storetype','PKCS12','-storepass:env','READER_SIGNING_STOREPASSWORD','-keypass:env','READER_SIGNING_KEYPASSWORD','-alias','reader404','-keyalg','RSA','-keysize','3072','-validity','10000','-dname','CN=404reader local build,O=404reader'],check=True,env=env)
 keystore.parent.chmod(0o700);keystore.chmod(0o600)
+subprocess.run([sys.executable,str(root/'tools/fetch_ocr_models.py'),'--verify'],check=True)
 command=['./gradlew','--no-daemon','--max-workers=1']
 if args.offline:command.append('--offline')
 command += [':app:testDebugUnitTest',':app:lintDebug',':app:lintRelease',':app:assembleRelease',':app:assembleDebug',':app:assembleDebugAndroidTest',':app:writeRuntimeDependencies']

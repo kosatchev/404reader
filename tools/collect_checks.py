@@ -15,7 +15,27 @@ for variant in ['debug','release']:
 apk=json.loads((out/'apk-verification.json').read_text());assert apk['versionCode']==VERSION_CODE
 host=json.loads((out/'pdf-engine-host.json').read_text()) if (out/'pdf-engine-host.json').exists() else None
 if host:assert all(c['status']=='passed' for c in host['checks'])
-summary={'project':'404reader','applicationId':APPLICATION_ID,'version':VERSION,'versionCode':VERSION_CODE,'date':datetime.datetime.now(datetime.timezone.utc).isoformat(),'unitTests':sum(s['tests'] for s in suites),'suites':suites,'lint':lint,'releaseBuild':'passed','androidTestApkBuild':'passed','apk':apk,'desktopPdfiumChecks':len(host['checks']) if host else 0,'realPdfAcceptance':'not_run','realWebViewAcceptance':'not_run','preparedDeviceScenarios':42,'ocr':False,'chm':False}
+ocrHost=json.loads((out/'ocr-engine-host.json').read_text()) if (out/'ocr-engine-host.json').exists() else None
+if ocrHost:assert all(c['status']=='passed' for c in ocrHost['checks'])
+summary={'project':'404reader','applicationId':APPLICATION_ID,'version':VERSION,'versionCode':VERSION_CODE,'date':datetime.datetime.now(datetime.timezone.utc).isoformat(),'unitTests':sum(s['tests'] for s in suites),'suites':suites,'lint':lint,'releaseBuild':'passed','androidTestApkBuild':'passed','apk':apk,'desktopPdfiumChecks':len(host['checks']) if host else 0,'realPdfAcceptance':'not_run','realWebViewAcceptance':'not_run','realOcrAcceptance':'not_run','desktopOcrChecks':len(ocrHost['checks']) if ocrHost else 0,'preparedDeviceScenarios':47,'ocr':True,'chm':False}
+androidPdf=json.loads((out/'android-pdf-engine.json').read_text()) if (out/'android-pdf-engine.json').exists() else None
+if androidPdf:
+    assert androidPdf['apkSha256']==apk['sha256'] and androidPdf['versionCode']==VERSION_CODE
+    assert all(c['status']=='passed' for c in androidPdf['checks'])
+summary['androidPdfEngineChecks']=len(androidPdf['checks']) if androidPdf else 0
+summary['androidPdfEngine']='passed' if androidPdf else 'not_run'
+if androidPdf:summary['realPdfAcceptance']='partial_native_engine_only'
+viewport=json.loads((out/'android-pdf-viewport.json').read_text()) if (out/'android-pdf-viewport.json').exists() else None
+if viewport:
+    assert viewport['apkSha256']==apk['sha256'] and viewport['versionCode']==VERSION_CODE
+    assert all(c['status']=='passed' for c in viewport['checks'])
+summary['androidPdfViewportChecks']=len(viewport['checks']) if viewport else 0
+summary['androidPdfViewport']='passed' if viewport else 'not_run'
+if viewport:summary['realPdfAcceptance']='partial_native_engine_and_viewport'
+attempt=json.loads((out/'android-emulator-attempt.json').read_text()) if (out/'android-emulator-attempt.json').exists() else None
+if attempt and attempt.get('versionCode')==VERSION_CODE:
+    summary['androidProbeEnvironment']=attempt['status']
+    summary['androidProbeEnvironmentReason']=attempt['reason']
 (out/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2)+'\n')
-(out/'runtime-environment.txt').write_text(f'404reader {VERSION} build {VERSION_CODE}\nAndroid ID: {APPLICATION_ID}\nHost JUnit/Robolectric tests: {summary["unitTests"]} passed.\nDesktop PDFium checks: {summary["desktopPdfiumChecks"]}; Android JNI acceptance is separate.\nAndroid/WebView/PDFium on-device acceptance: NOT RUN. No adb device is connected; previous software-emulator attempts were unstable without KVM.\nPrepared Android acceptance scenarios: 42 (32 original and 10 PDF).\nOCR and CHM are not included in version 0.2.\n')
-print(json.dumps({'tests':summary['unitTests'],'desktopPdfiumChecks':summary['desktopPdfiumChecks'],'lint':lint,'deviceAcceptance':'not_run'},indent=2))
+(out/'runtime-environment.txt').write_text(f'404reader {VERSION} build {VERSION_CODE}\nAndroid ID: {APPLICATION_ID}\nHost JUnit/Robolectric tests: {summary["unitTests"]} passed.\nDesktop PDFium checks: {summary["desktopPdfiumChecks"]}; Android JNI acceptance is separate.\nDesktop OCR checks: {summary["desktopOcrChecks"]} with the bundled models and libtesseract 5.3.4; Android uses Tesseract 5.5.1.\nFull Android/WebView/PDFium/Tesseract acceptance: NOT RUN. Physical phone acceptance: NOT RUN.\nAndroid PDF engine probe checks: {summary["androidPdfEngineChecks"]}; see android-pdf-engine.json when present. This probe does not exercise the Activity UI or Tesseract.\nAndroid PDF viewport probe checks: {summary["androidPdfViewportChecks"]}; real Canvas pixels and ScaleGestureDetector when present.\nPrepared Android acceptance scenarios: 47 (32 original, 10 PDF and 5 OCR).\nOCR fast/best with Russian and English is bundled in version 0.3. CHM is not included.\n')
+print(json.dumps({'tests':summary['unitTests'],'desktopPdfiumChecks':summary['desktopPdfiumChecks'],'desktopOcrChecks':summary['desktopOcrChecks'],'lint':lint,'androidPdfEngine':summary['androidPdfEngine'],'androidPdfEngineChecks':summary['androidPdfEngineChecks'],'androidPdfViewportChecks':summary['androidPdfViewportChecks'],'fullDeviceAcceptance':'not_run'},indent=2))

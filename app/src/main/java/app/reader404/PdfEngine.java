@@ -11,7 +11,11 @@ interface PdfEngine extends AutoCloseable {
 
   record Link(RectF bounds, Integer page, String uri) {}
 
-  record Match(int page, int start, int count) {}
+  record Match(int page, int start, int count, boolean ocr) {
+    Match(int page, int start, int count) {
+      this(page, start, count, false);
+    }
+  }
 
   record Selection(int page, int start, int end, String text, List<RectF> bounds) {}
 

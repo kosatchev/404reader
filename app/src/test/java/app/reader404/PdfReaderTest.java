@@ -286,6 +286,71 @@ public class PdfReaderTest {
   }
 
   @Test
+  public void pdfMenuPersistsCropColumnsAndTwoReadingModesWithoutOldThumbnailDialog()
+      throws Exception {
+    PdfReaderSession pdf = openPdf();
+    PopupMenu menu = pdf.tools(pdf.next);
+    assertNull(menu.getMenu().findItem(2));
+    assertEquals(2, menu.getMenu().findItem(11).getSubMenu().size());
+    assertFalse(menu.getMenu().findItem(13).isChecked());
+    menu.getMenu().performIdentifierAction(13, 0);
+    assertTrue(pdf.canvas.cropEnabled);
+    assertTrue(a.prefs.getBoolean("pdf_crop_margins", false));
+    menu = pdf.tools(pdf.next);
+    menu.getMenu().performIdentifierAction(104, 0);
+    assertEquals(4, pdf.canvas.thumbnailColumns);
+    assertEquals(4, a.prefs.getInt("pdf_thumbnail_columns", 0));
+    menu = pdf.tools(pdf.next);
+    menu.getMenu().performIdentifierAction(21, 0);
+    assertEquals(PdfReadMode.PAGED, pdf.canvas.readMode);
+    assertTrue(pdf.canvas.layout.paged);
+    a.open(a.current.copy(), false, false, false);
+    await(() -> a.ready && a.readerSession != pdf);
+    PdfReaderSession replacement = (PdfReaderSession) a.readerSession;
+    assertEquals(PdfReadMode.PAGED, replacement.canvas.readMode);
+    assertEquals(4, replacement.canvas.thumbnailColumns);
+    assertTrue(replacement.canvas.cropEnabled);
+  }
+
+  @Test
+  public void realPdfiumClassInitializesWithRequiredCoroutineRuntime() {
+    assertNotNull(io.legere.pdfiumandroid.PdfiumCore.Companion.getSurfaceMutex());
+  }
+
+  @Test
+  public void missingPdfEngineHasDistinctErrorAndCopyableDetails() throws Exception {
+    a.pdfFactory =
+        (file, password) -> {
+          throw new IOException(
+              "pdf_engine", new UnsatisfiedLinkError("missing native PDF engine"));
+        };
+    File file = new File(a.getFilesDir(), "valid.pdf");
+    Files.write(file.toPath(), "%PDF-1.7\nvalid header".getBytes());
+    a.openUri(Uri.fromFile(file), "application/pdf");
+    await(
+        () ->
+            ShadowAlertDialog.getLatestAlertDialog() != null
+                && ShadowAlertDialog.getLatestAlertDialog().isShowing());
+    AlertDialog error = ShadowAlertDialog.getLatestAlertDialog();
+    assertEquals(
+        a.getString(R.string.pdf_engine_error), Shadows.shadowOf(error).getMessage().toString());
+    error.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    AlertDialog details = ShadowAlertDialog.getLatestAlertDialog();
+    assertNotSame(error, details);
+    details.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    android.content.ClipboardManager clipboard =
+        (android.content.ClipboardManager)
+            a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+    String text = clipboard.getPrimaryClip().getItemAt(0).getText().toString();
+    assertTrue(text.contains("UnsatisfiedLinkError"));
+    assertTrue(text.contains("missing native PDF engine"));
+    assertTrue(text.contains("API 29"));
+    assertTrue(text.contains("ABI"));
+  }
+
+  @Test
   public void passwordIsRetriedAndNeverStored() throws Exception {
     a.pdfFactory =
         (file, password) -> {

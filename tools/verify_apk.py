@@ -33,7 +33,32 @@ for config,file in icon_files:
 assert has_monochrome
 with zipfile.ZipFile(apk) as z:
     assert z.testzip() is None
+    # References alone do not prove a dependency is packaged: read actual DEX class definitions.
+    import struct
+    defined_classes=set()
+    for dexname in z.namelist():
+        if not re.fullmatch(r'classes(?:\d+)?\.dex',dexname):continue
+        dex=z.read(dexname)
+        assert dex[:4]==b'dex\n',dexname
+        _,strings_offset=struct.unpack_from('<II',dex,56)
+        _,types_offset=struct.unpack_from('<II',dex,64)
+        class_count,classes_offset=struct.unpack_from('<II',dex,96)
+        for index in range(class_count):
+            class_index=struct.unpack_from('<I',dex,classes_offset+32*index)[0]
+            string_index=struct.unpack_from('<I',dex,types_offset+4*class_index)[0]
+            string_offset=struct.unpack_from('<I',dex,strings_offset+4*string_index)[0]
+            while dex[string_offset]&128:string_offset+=1
+            string_offset+=1
+            end=dex.index(b'\0',string_offset)
+            defined_classes.add(dex[string_offset:end].decode('utf-8',errors='replace'))
+    required_pdf_classes={'Lio/legere/pdfiumandroid/PdfiumCore;','Lkotlinx/coroutines/sync/MutexKt;','Lkotlinx/coroutines/sync/MutexImpl;','Lkotlinx/coroutines/android/HandlerDispatcher;'}
+    assert required_pdf_classes<=defined_classes, 'PDF runtime classes missing: '+str(required_pdf_classes-defined_classes)
     assert 'assets/NOTICE_PDF.txt' in z.namelist()
+    assert 'assets/NOTICE_OCR.txt' in z.namelist()
+    ocrModels=json.loads(z.read('assets/ocr/models.json'))
+    assert {(m['profile'],m['language']) for m in ocrModels['models']}=={('fast','rus'),('fast','eng'),('best','rus'),('best','eng')}
+    for model in ocrModels['models']:
+        data=z.read('assets/'+model['asset']);assert len(data)==model['bytes'] and hashlib.sha256(data).hexdigest()==model['sha256'],model['asset']
     native=[]
     import struct
     for name in z.namelist():
@@ -50,7 +75,8 @@ with zipfile.ZipFile(apk) as z:
                     fileoffset,address=struct.unpack_from('<QQ',data,off+8)
                     assert alignment>=16384 and fileoffset%16384==address%16384,name
             native.append({'file':name,'bits':64 if is64 else 32,'loadAlignments':alignments})
-    assert len(native)==8,native
+    assert len(native)==24,native
+    assert {item['file'].split('/')[-1] for item in native}=={'libpdfium.so','libpdfiumandroid.so','libtesseract.so','libleptonica.so','libjpeg.so','libpngx.so'}
     assert {item['file'].split('/')[1] for item in native}=={'arm64-v8a','armeabi-v7a','x86','x86_64'}
     (root/'releases/checks/native-libraries.json').write_text(json.dumps(native,indent=2)+'\n')
     assert not any(name.startswith(('assets/site/','assets/archives/','assets/pdf/')) for name in z.namelist())
@@ -71,6 +97,12 @@ if previous.exists():
     oldSigner=subprocess.run([str(signerTool),'verify','--print-certs',str(previous)],capture_output=True,text=True,check=True).stdout
     sameSigner=currentDigest==re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-f]+)',oldSigner).group(1)
     assert sameSigner,'Signing identity changed from 0.1'
-result={'applicationId' :'app.reader404','versionName':VERSION,'versionCode':VERSION_CODE,'minSdk':26,'targetSdk':35,'debuggable':False,'permissions':permissions,'testProviderPresent':False,'testAssetsPresent':False,'adaptiveIcon':True,'monochromeIcon':True,'native64BitPageAlignment':16384,'nativeLibraries':len(native),'ocrIncluded':False,'sameSignerAs0_1':sameSigner,'sizeBytes':apk.stat().st_size,'sha256':sha}
+sameSigner02=None
+previous02=root/'releases/404reader-0.2.apk'
+if previous02.exists():
+    signer02=subprocess.run([str(signerTool),'verify','--print-certs',str(previous02)],capture_output=True,text=True,check=True).stdout
+    sameSigner02=currentDigest==re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-f]+)',signer02).group(1)
+    assert sameSigner02,'Signing identity changed from 0.2'
+result={'applicationId'  :'app.reader404','versionName':VERSION,'versionCode':VERSION_CODE,'minSdk':26,'targetSdk':35,'debuggable':False,'permissions':permissions,'testProviderPresent':False,'testAssetsPresent':False,'adaptiveIcon':True,'monochromeIcon':True,'native64BitPageAlignment':16384,'nativeLibraries':len(native),'pdfRuntimeDependenciesPresent':True,'ocrIncluded':True,'ocrProfiles':['fast','best'],'ocrLanguages':['rus','eng'],'bundledOcrModels':ocrModels['models'],'sameSignerAs0_1':sameSigner,'sameSignerAs0_2':sameSigner02,'sizeBytes':apk.stat().st_size,'sha256':sha}
 (out/'apk-verification.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps(result,ensure_ascii=False,indent=2))

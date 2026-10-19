@@ -37,35 +37,53 @@ final class PdfCanvas extends View {
             1,
             0
           });
-  final android.util.LongSparseArray<Tile> tileKeys = new android.util.LongSparseArray<>();
-
   static final int TILE = 512;
 
   record Tile(int page, int width, int height, int x, int y, int w, int h) {}
 
+  record Anchor(int page, float x, float y, float screenX, float screenY) {}
+
   interface Host {
     void tile(Tile tile);
+
+    void preview(int page);
+
+    void crop(int page);
+
+    void openPage(int page);
 
     void pageChanged(int page);
 
     void tap(int page, float x, float y);
 
     void select(int page, float x, float y, Integer anchor);
+
+    default void selectionCleared() {}
   }
 
   final List<PdfEngine.PageSize> pages;
   final Host host;
   final AppPalette palette;
-  final Paint paint = new Paint(3);
+  final Paint paint = new Paint(3), labelPaint = new Paint(3);
+  final android.util.LongSparseArray<Tile> tileKeys = new android.util.LongSparseArray<>();
   final Set<Tile> pending = new HashSet<>();
+  final Set<Integer> previewPending = new HashSet<>(),
+      previewFailed = new HashSet<>(),
+      cropPending = new HashSet<>();
   final LruCache<Tile, Bitmap> tiles;
+  final LruCache<Integer, Bitmap> previews;
+  final PdfMargins.Bounds[] margins;
   final OverScroller fling;
   final ScaleGestureDetector scale;
   final GestureDetector gestures;
+  volatile Set<Tile> wantedTiles = Collections.emptySet();
+  volatile Set<Integer> wantedPages = Collections.emptySet();
+  volatile boolean closed;
   PdfPageLayout layout;
+  PdfReadMode readMode;
+  int thumbnailColumns, focusedPage, visiblePage = -1, highlightPage = -1;
   float zoom = 1, sx, sy;
-  int visiblePage = -1, highlightPage = -1;
-  boolean night, closed, draggingSelection;
+  boolean cropEnabled, night, scaling, draggingSelection;
   Integer anchor;
   PdfEngine.Selection selection;
   List<RectF> highlights = Collections.emptyList();
@@ -77,13 +95,21 @@ final class PdfCanvas extends View {
       List<PdfEngine.PageSize> pages,
       DocRef initial,
       AppPalette palette,
-      Host host) {
+      Host host,
+      int columns,
+      boolean crop,
+      PdfReadMode mode) {
     super(context);
     this.pages = pages;
     this.initial = initial.copy();
     this.palette = palette;
     this.host = host;
-    zoom = PdfPageLayout.clamp(initial.pdfZoom, 1, 5);
+    thumbnailColumns = Math.max(2, Math.min(6, columns));
+    cropEnabled = crop;
+    readMode = mode;
+    focusedPage = Math.max(0, Math.min(pages.size() - 1, initial.pdfPage));
+    margins = new PdfMargins.Bounds[pages.size()];
+    zoom = PdfPageLayout.clamp(initial.pdfZoom, minZoom(), 5);
     tiles =
         new LruCache<>(
             (int)
@@ -95,6 +121,19 @@ final class PdfCanvas extends View {
             return bitmap.getAllocationByteCount();
           }
         };
+    previews =
+        new LruCache<>(
+            (int)
+                Math.max(
+                    4 * 1024 * 1024,
+                    Math.min(8 * 1024 * 1024, Runtime.getRuntime().maxMemory() / 16))) {
+          @Override
+          protected int sizeOf(Integer page, Bitmap bitmap) {
+            return bitmap.getAllocationByteCount();
+          }
+        };
+    labelPaint.setTextSize(12 * getResources().getDisplayMetrics().scaledDensity);
+    labelPaint.setTextAlign(Paint.Align.CENTER);
     fling = new OverScroller(context);
     setFocusable(true);
     setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -103,67 +142,102 @@ final class PdfCanvas extends View {
             context,
             new ScaleGestureDetector.SimpleOnScaleGestureListener() {
               @Override
-              public boolean onScale(ScaleGestureDetector detector) {
-                setZoom(
-                    zoom * detector.getScaleFactor(), detector.getFocusX(), detector.getFocusY());
+              public boolean onScaleBegin(ScaleGestureDetector d) {
+                scaling = true;
+                draggingSelection = false;
+                clearSelection();
+                fling.forceFinished(true);
+                wantedTiles = Collections.emptySet();
                 return true;
               }
+
+              @Override
+              public boolean onScale(ScaleGestureDetector d) {
+                setZoom(zoom * d.getScaleFactor(), d.getFocusX(), d.getFocusY());
+                return true;
+              }
+
+              @Override
+              public void onScaleEnd(ScaleGestureDetector d) {
+                scaling = false;
+                if (zoom < 1) {
+                  int columns =
+                      zoom < .95f
+                          ? Math.max(2, Math.min(thumbnailColumns, Math.round(1 / zoom)))
+                          : 1;
+                  setZoom(1f / columns, d.getFocusX(), d.getFocusY());
+                }
+                invalidate();
+              }
             });
+    scale.setQuickScaleEnabled(false);
     gestures =
         new GestureDetector(
             context,
             new GestureDetector.SimpleOnGestureListener() {
               @Override
-              public boolean onDown(android.view.MotionEvent e) {
+              public boolean onDown(MotionEvent e) {
                 fling.forceFinished(true);
                 return true;
               }
 
               @Override
-              public boolean onScroll(
-                  android.view.MotionEvent first, android.view.MotionEvent e, float dx, float dy) {
-                if (!scale.isInProgress()) scroll(dx, dy);
+              public boolean onScroll(MotionEvent first, MotionEvent e, float dx, float dy) {
+                if (!scaling) scroll(dx, dy);
                 return true;
               }
 
               @Override
-              public boolean onFling(
-                  android.view.MotionEvent first, android.view.MotionEvent e, float vx, float vy) {
-                if (layout != null) {
-                  fling.fling(
-                      (int) sx,
-                      (int) sy,
-                      (int) -vx,
-                      (int) -vy,
-                      0,
-                      (int) Math.max(0, layout.width - getWidth() + gap() * 2),
-                      0,
-                      (int) maxScroll());
-                  postInvalidateOnAnimation();
+              public boolean onFling(MotionEvent first, MotionEvent e, float vx, float vy) {
+                if (layout == null || scaling) return true;
+                if (layout.paged && zoom <= 1.02f && first != null) {
+                  if (Math.abs(vx) > Math.abs(vy) * 1.25f
+                      && Math.abs(e.getX() - first.getX()) > gap() * 3) {
+                    turn(vx < 0 ? 1 : -1);
+                    return true;
+                  }
+                  if (Math.abs(vy) > Math.abs(vx) * 1.5f
+                      && Math.abs(e.getY() - first.getY()) > gap() * 4
+                      && ((vy < 0 && sy >= maxScroll() - 1) || (vy > 0 && sy <= 1))) {
+                    turn(vy < 0 ? 1 : -1);
+                    return true;
+                  }
                 }
+                fling.fling(
+                    (int) sx,
+                    (int) sy,
+                    (int) -vx,
+                    (int) -vy,
+                    0,
+                    (int) maxX(),
+                    0,
+                    (int) maxScroll());
+                postInvalidateOnAnimation();
                 return true;
               }
 
               @Override
-              public boolean onDoubleTap(android.view.MotionEvent e) {
-                setZoom(zoom > 1.5f ? 1 : 2.5f, e.getX(), e.getY());
+              public boolean onDoubleTap(MotionEvent e) {
+                if (overview()) openThumbnail(e.getX(), e.getY());
+                else setZoom(zoom > 1.5f ? 1 : 2.5f, e.getX(), e.getY());
                 return true;
               }
 
               @Override
-              public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
+              public boolean onSingleTapConfirmed(MotionEvent e) {
                 performClick();
                 if (selection != null) {
                   clearSelection();
                   return true;
                 }
-                hit(e.getX(), e.getY(), false, null);
+                if (overview()) openThumbnail(e.getX(), e.getY());
+                else hit(e.getX(), e.getY(), false, null);
                 return true;
               }
 
               @Override
-              public void onLongPress(android.view.MotionEvent e) {
-                if (!scale.isInProgress()) hit(e.getX(), e.getY(), true, null);
+              public void onLongPress(MotionEvent e) {
+                if (!scaling && !overview()) hit(e.getX(), e.getY(), true, null);
               }
             });
   }
@@ -172,8 +246,56 @@ final class PdfCanvas extends View {
     return Math.round(12 * getResources().getDisplayMetrics().density);
   }
 
+  float minZoom() {
+    return 1f / thumbnailColumns;
+  }
+
+  boolean overview() {
+    return zoom < .999f;
+  }
+
   float left() {
-    return Math.max(gap(), (getWidth() - layout.width) / 2f);
+    return Math.max(gap(), (getWidth() - layout.span) / 2f);
+  }
+
+  float pageLeft(int p) {
+    return left() + layout.left[p] - sx;
+  }
+
+  float fullLeft(int p) {
+    return pageLeft(p) - layout.crops[p].left() * layout.fullWidth[p];
+  }
+
+  float fullTop(int p) {
+    return layout.top[p] - sy - layout.crops[p].top() * layout.fullHeight[p];
+  }
+
+  float pointX(int p, float x) {
+    return fullLeft(p) + x * layout.fullWidth[p];
+  }
+
+  float pointY(int p, float y) {
+    return fullTop(p) + y * layout.fullHeight[p];
+  }
+
+  void rebuild() {
+    int columns = Math.max(1, Math.min(thumbnailColumns, (int) Math.floor(1 / zoom + .0001f)));
+    float width = Math.max(1, getWidth() - gap() * 2 - gap() * (columns - 1)) * zoom;
+    boolean paged = readMode == PdfReadMode.PAGED && !overview();
+    float spacing = overview() || !cropEnabled ? gap() : 0;
+    layout =
+        new PdfPageLayout(
+            pages,
+            width,
+            spacing,
+            columns,
+            cropEnabled ? margins : null,
+            paged,
+            focusedPage,
+            overview() ? Math.max(gap() * 1.8f, labelPaint.getFontSpacing() + gap() * .5f) : 0);
+    // Grid columns use the same horizontal spacing even when a cropped reading strip has no gap.
+    wantedTiles = Collections.emptySet();
+    wantedPages = Collections.emptySet();
   }
 
   @Override
@@ -183,7 +305,7 @@ final class PdfCanvas extends View {
       position = new DocRef("");
       save(position);
     }
-    layout = new PdfPageLayout(pages, Math.max(1, w - gap() * 2) * zoom, gap());
+    rebuild();
     if (position != null) restore(position);
     initial = null;
     constrain();
@@ -191,19 +313,27 @@ final class PdfCanvas extends View {
   }
 
   void restore(DocRef ref) {
-    int page = Math.max(0, Math.min(pages.size() - 1, ref.pdfPage));
-    sy = layout.top[page] + PdfPageLayout.clamp(ref.pdfOffset, 0, 1) * layout.height[page];
-    sx = PdfPageLayout.clamp(ref.pdfX, 0, 1) * layout.width;
+    focusedPage = Math.max(0, Math.min(pages.size() - 1, ref.pdfPage));
+    if (layout.paged && layout.activePage != focusedPage) rebuild();
+    var crop = layout.crops[focusedPage];
+    sy =
+        layout.top[focusedPage]
+            + (PdfPageLayout.clamp(ref.pdfOffset, crop.top(), crop.bottom()) - crop.top())
+                * layout.fullHeight[focusedPage];
+    sx =
+        (PdfPageLayout.clamp(ref.pdfX, crop.left(), crop.right()) - crop.left())
+            * layout.fullWidth[focusedPage];
     constrain();
   }
 
   void position(DocRef ref) {
+    zoom = PdfPageLayout.clamp(ref.pdfZoom, minZoom(), 5);
+    focusedPage = Math.max(0, Math.min(pages.size() - 1, ref.pdfPage));
     if (layout == null) {
       initial = ref.copy();
-      zoom = PdfPageLayout.clamp(ref.pdfZoom, 1, 5);
       return;
     }
-    setZoom(ref.pdfZoom, getWidth() / 2f, getHeight() / 2f);
+    rebuild();
     restore(ref);
     notifyPage();
     invalidate();
@@ -212,46 +342,134 @@ final class PdfCanvas extends View {
   void save(DocRef ref) {
     ref.pdfZoom = zoom;
     if (layout != null) {
-      int p = layout.pageAt(sy + gap());
+      int p = currentPage();
       ref.pdfPage = p;
-      ref.pdfOffset = PdfPageLayout.clamp((sy - layout.top[p]) / layout.height[p], 0, 1);
-      ref.pdfX = PdfPageLayout.clamp(sx / layout.width, 0, 1);
+      ref.pdfOffset =
+          PdfPageLayout.clamp(
+              layout.crops[p].top() + (sy - layout.top[p]) / layout.fullHeight[p], 0, 1);
+      ref.pdfX = PdfPageLayout.clamp(layout.crops[p].left() + sx / layout.fullWidth[p], 0, 1);
     }
+  }
+
+  Anchor anchorAt(float x, float y) {
+    int p = layout.closest(sx + x - left(), sy + y);
+    return new Anchor(
+        p,
+        PdfPageLayout.clamp((x - fullLeft(p)) / layout.fullWidth[p], 0, 1),
+        PdfPageLayout.clamp((y - fullTop(p)) / layout.fullHeight[p], 0, 1),
+        x,
+        y);
+  }
+
+  void restoreAnchor(Anchor a) {
+    focusedPage = a.page();
+    sx =
+        left()
+            + layout.left[a.page()]
+            + (a.x() - layout.crops[a.page()].left()) * layout.fullWidth[a.page()]
+            - a.screenX();
+    sy =
+        layout.top[a.page()]
+            + (a.y() - layout.crops[a.page()].top()) * layout.fullHeight[a.page()]
+            - a.screenY();
+    constrain();
   }
 
   void setZoom(float value, float focusX, float focusY) {
     if (layout == null) return;
-    float next = PdfPageLayout.clamp(value, 1, 5);
-    if (Math.abs(next - zoom) < .005f) return;
+    float next = PdfPageLayout.clamp(value, minZoom(), 5);
+    if (Math.abs(next - zoom) < .0001f) return;
     fling.forceFinished(true);
-    int p = layout.pageAt(sy + focusY);
-    float relative = (sy + focusY - layout.top[p]) / layout.height[p];
-    float oldWidth = layout.width;
-    float localX = (sx + focusX - left()) / oldWidth;
+    Anchor a = anchorAt(focusX, focusY);
+    focusedPage = a.page();
     zoom = next;
-    layout = new PdfPageLayout(pages, Math.max(1, getWidth() - gap() * 2) * zoom, gap());
-    sx = localX * layout.width - focusX + left();
-    sy = layout.top[p] + relative * layout.height[p] - focusY;
-    constrain();
+    if (overview()) clearSelection();
+    rebuild();
+    restoreAnchor(a);
+    notifyPage();
     invalidate();
   }
 
   void fit() {
-    setZoom(1, getWidth() / 2f, getHeight() / 2f);
+    if (overview()) {
+      DocRef position = new DocRef("");
+      save(position);
+      position.pdfZoom = 1;
+      position(position);
+    } else setZoom(1, getWidth() / 2f, getHeight() / 2f);
+  }
+
+  void columns(int count) {
+    boolean atMinimum = Math.abs(zoom - minZoom()) < .005f;
+    DocRef position = new DocRef("");
+    save(position);
+    thumbnailColumns = Math.max(2, Math.min(6, count));
+    zoom = atMinimum ? minZoom() : Math.max(zoom, minZoom());
+    if (layout != null) {
+      rebuild();
+      restore(position);
+      notifyPage();
+      invalidate();
+    }
+  }
+
+  void crop(boolean enabled) {
+    if (cropEnabled == enabled) return;
+    Anchor a = layout == null ? null : anchorAt(getWidth() / 2f, getHeight() / 2f);
+    cropEnabled = enabled;
+    if (layout != null) {
+      rebuild();
+      restoreAnchor(a);
+      notifyPage();
+      invalidate();
+    }
+  }
+
+  void mode(PdfReadMode mode) {
+    if (readMode == mode) return;
+    DocRef position = new DocRef("");
+    save(position);
+    readMode = mode;
+    clearSelection();
+    if (layout != null) {
+      rebuild();
+      restore(position);
+      notifyPage();
+      invalidate();
+    }
   }
 
   void go(int page, float fraction) {
+    page = Math.max(0, Math.min(pages.size() - 1, page));
+    focusedPage = page;
     if (layout == null) {
-      initial.pdfPage = Math.max(0, Math.min(pages.size() - 1, page));
+      initial.pdfPage = page;
       initial.pdfOffset = fraction;
       return;
     }
     fling.forceFinished(true);
-    page = Math.max(0, Math.min(pages.size() - 1, page));
-    sy = layout.top[page] + PdfPageLayout.clamp(fraction, 0, 1) * layout.height[page];
+    if (layout.paged && layout.activePage != page) rebuild();
+    var crop = layout.crops[page];
+    sy =
+        layout.top[page]
+            + (PdfPageLayout.clamp(fraction, crop.top(), crop.bottom()) - crop.top())
+                * layout.fullHeight[page];
     constrain();
     notifyPage();
     invalidate();
+  }
+
+  void turn(int delta) {
+    int p = currentPage() + delta;
+    if (p >= 0 && p < pages.size()) host.openPage(p);
+  }
+
+  void openThumbnail(float x, float y) {
+    int page = layout.hit(x + sx - left(), y + sy);
+    if (page < 0) return;
+    focusedPage = page;
+    setZoom(1, x, y);
+    host.openPage(page);
   }
 
   void scroll(float dx, float dy) {
@@ -263,19 +481,29 @@ final class PdfCanvas extends View {
     invalidate();
   }
 
+  float maxX() {
+    return Math.max(0, layout.span + gap() * 2 - getWidth());
+  }
+
   float maxScroll() {
-    return Math.max(layout.total - getHeight(), layout.top[pages.size() - 1]);
+    return Math.max(layout.total - getHeight(), layout.rowTop[layout.rowTop.length - 1]);
   }
 
   void constrain() {
     if (layout != null) {
-      sx = PdfPageLayout.clamp(sx, 0, layout.width + gap() * 2 - getWidth());
+      sx = PdfPageLayout.clamp(sx, 0, maxX());
       sy = PdfPageLayout.clamp(sy, 0, maxScroll());
     }
   }
 
   int currentPage() {
-    return layout == null ? initial == null ? 0 : initial.pdfPage : layout.pageAt(sy + gap());
+    if (layout == null) return focusedPage;
+    if (layout.paged) return layout.activePage;
+    int first = layout.pageAt(sy + (overview() || !cropEnabled ? gap() : 0));
+    return focusedPage >= first
+            && focusedPage <= layout.lastAt(sy + (overview() || !cropEnabled ? gap() : 0))
+        ? focusedPage
+        : first;
   }
 
   void notifyPage() {
@@ -297,65 +525,175 @@ final class PdfCanvas extends View {
     }
   }
 
+  int rasterWidth(int p) {
+    return Math.max(1, Math.min(65536, (int) Math.ceil(layout.fullWidth[p] / 64) * 64));
+  }
+
+  int rasterHeight(int p, int width) {
+    return Math.max(
+        1,
+        Math.round(
+            Math.min(16000000f, (float) width * pages.get(p).height() / pages.get(p).width())));
+  }
+
   @Override
   protected void onDraw(Canvas canvas) {
     canvas.drawColor(palette.background());
     if (layout == null || closed) return;
     notifyPage();
-    int first = layout.pageAt(sy), last = layout.pageAt(sy + getHeight());
-    float left = left() - sx;
-    paint.setColorFilter(night ? NIGHT_FILTER : null);
-    for (int p = first; p <= last; p++) {
-      float top = layout.top[p] - sy;
-      int width = Math.max(1, Math.round(layout.width)),
-          height = Math.max(1, Math.round(layout.height[p]));
-      paint.setColor(night ? palette.codeBackground() : Color.WHITE);
-      ColorFilter filter = paint.getColorFilter();
-      paint.setColorFilter(null);
-      canvas.drawRect(left, top, left + width, top + height, paint);
-      paint.setColorFilter(filter);
-      int x0 = Math.max(0, (int) (-left) / TILE),
-          x1 = Math.min((width - 1) / TILE, (int) (getWidth() - left) / TILE);
-      int y0 = Math.max(0, (int) (-top) / TILE),
-          y1 = Math.min((height - 1) / TILE, (int) (getHeight() - top) / TILE);
-      for (int y = y0; y <= y1; y++)
-        for (int x = x0; x <= x1; x++) {
-          Tile tile =
-              tile(
-                  p,
-                  width,
-                  height,
-                  x * TILE,
-                  y * TILE,
-                  Math.min(TILE, width - x * TILE),
-                  Math.min(TILE, height - y * TILE));
-          Bitmap b = tiles.get(tile);
-          if (b != null && !b.isRecycled())
-            canvas.drawBitmap(b, left + tile.x(), top + tile.y(), paint);
-          else if (pending.size() < 48 && pending.add(tile)) host.tile(tile);
-        }
+    List<Integer> previewRequests = new ArrayList<>(), cropRequests = new ArrayList<>();
+    List<Tile> tileRequests = new ArrayList<>();
+    Set<Tile> demand = new HashSet<>();
+    Set<Integer> pageDemand = new HashSet<>();
+    int firstPage = layout.pageAt(sy), lastPage = layout.lastAt(sy + getHeight());
+    Map<Integer, List<Map.Entry<Tile, Bitmap>>> cachedPages = new HashMap<>();
+    for (var entry : tiles.snapshot().entrySet()) {
+      int page = entry.getKey().page();
+      if (page >= firstPage && page <= lastPage)
+        cachedPages.computeIfAbsent(page, ignored -> new ArrayList<>()).add(entry);
     }
-    paint.setColorFilter(null);
-    drawBounds(canvas, highlightPage, highlights, 0x77EBAE35);
-    if (selection != null) {
-      drawBounds(canvas, selection.page(), selection.bounds(), 0x776E98FF);
-      paint.setColor(palette.accent());
-      if (!selection.bounds().isEmpty()) {
-        RectF a = selection.bounds().get(0),
-            b = selection.bounds().get(selection.bounds().size() - 1);
-        float y = layout.top[selection.page()] - sy;
-        canvas.drawCircle(
-            left + a.left * layout.width,
-            y + a.bottom * layout.height[selection.page()],
-            gap() * .65f,
+    for (int p = firstPage; p <= lastPage; p++) {
+      List<Map.Entry<Tile, Bitmap>> oldTiles = cachedPages.getOrDefault(p, Collections.emptyList());
+      if (!oldTiles.isEmpty()) oldTiles.sort(Comparator.comparingInt(e -> e.getKey().width()));
+      boolean fullPageCached = false;
+      for (var entry : oldTiles) {
+        Tile tile = entry.getKey();
+        if (tile.x() == 0
+            && tile.y() == 0
+            && tile.w() == tile.width()
+            && tile.h() == tile.height()
+            && !entry.getValue().isRecycled()) fullPageCached = true;
+      }
+      float x = pageLeft(p), y = layout.top[p] - sy;
+      RectF visible = new RectF(x, y, x + layout.width, y + layout.height[p]);
+      if (y > getHeight() || visible.bottom + layout.labelHeight < 0) continue;
+      pageDemand.add(p);
+      Bitmap preview = previews.get(p);
+      if (preview == null
+          && !fullPageCached
+          && !previewFailed.contains(p)
+          && previewPending.size() < 64
+          && previewPending.add(p)) previewRequests.add(p);
+      if (cropEnabled && margins[p] == null && cropPending.size() < 32 && cropPending.add(p))
+        cropRequests.add(p);
+      paint.setColorFilter(null);
+      paint.setColor(night ? palette.codeBackground() : Color.WHITE);
+      canvas.drawRect(visible, paint);
+      int saved = canvas.save();
+      canvas.clipRect(visible);
+      paint.setColorFilter(night ? NIGHT_FILTER : null);
+      if (preview != null && !preview.isRecycled())
+        canvas.drawBitmap(
+            preview,
+            null,
+            new RectF(
+                fullLeft(p),
+                fullTop(p),
+                fullLeft(p) + layout.fullWidth[p],
+                fullTop(p) + layout.fullHeight[p]),
             paint);
-        canvas.drawCircle(
-            left + b.right * layout.width,
-            y + b.bottom * layout.height[selection.page()],
-            gap() * .65f,
-            paint);
+      int width = rasterWidth(p), height = rasterHeight(p, width);
+      // Keep the last rendered image visible across zoom levels until replacement tiles arrive.
+      for (var entry : oldTiles)
+        if (entry.getKey().page() == p
+            && entry.getKey().width() != width
+            && !entry.getValue().isRecycled()) drawTile(canvas, entry.getKey(), entry.getValue());
+      RectF viewport = new RectF(visible);
+      if (viewport.intersect(0, 0, getWidth(), getHeight())) {
+        int x0 =
+            Math.max(0, (int) ((viewport.left - fullLeft(p)) / layout.fullWidth[p] * width) / TILE);
+        int x1 =
+            Math.min(
+                (width - 1) / TILE,
+                Math.max(
+                        x0,
+                        (int)
+                                Math.ceil(
+                                    (viewport.right - fullLeft(p)) / layout.fullWidth[p] * width)
+                            - 1)
+                    / TILE);
+        int y0 =
+            Math.max(0, (int) ((viewport.top - fullTop(p)) / layout.fullHeight[p] * height) / TILE);
+        int y1 =
+            Math.min(
+                (height - 1) / TILE,
+                Math.max(
+                        y0,
+                        (int)
+                                Math.ceil(
+                                    (viewport.bottom - fullTop(p)) / layout.fullHeight[p] * height)
+                            - 1)
+                    / TILE);
+        for (int ty = y0; ty <= y1; ty++)
+          for (int tx = x0; tx <= x1; tx++) {
+            Tile tile =
+                tile(
+                    p,
+                    width,
+                    height,
+                    tx * TILE,
+                    ty * TILE,
+                    Math.min(TILE, width - tx * TILE),
+                    Math.min(TILE, height - ty * TILE));
+            Bitmap image = tiles.get(tile);
+            if (image != null && !image.isRecycled()) drawTile(canvas, tile, image);
+            if (!scaling) {
+              demand.add(tile);
+              if (image == null && pending.size() < 48 && pending.add(tile)) tileRequests.add(tile);
+            }
+          }
+      }
+      canvas.restoreToCount(saved);
+      if (overview()) {
+        labelPaint.setColor(palette.foreground());
+        canvas.drawText(
+            Integer.toString(p + 1),
+            x + layout.width / 2,
+            visible.bottom + gap() * .25f - labelPaint.getFontMetrics().ascent,
+            labelPaint);
       }
     }
+    // Publish immutable demand before any worker can start a newly enqueued render.
+    wantedTiles = Collections.unmodifiableSet(demand);
+    wantedPages = Collections.unmodifiableSet(pageDemand);
+    for (int page : previewRequests) host.preview(page);
+    for (int page : cropRequests) host.crop(page);
+    for (Tile tile : tileRequests) host.tile(tile);
+    paint.setColorFilter(null);
+    if (!overview()) {
+      drawBounds(canvas, highlightPage, highlights, 0x77EBAE35);
+      if (selection != null && (!layout.paged || layout.activePage == selection.page())) {
+        drawBounds(canvas, selection.page(), selection.bounds(), 0x776E98FF);
+        paint.setColor(palette.accent());
+        if (!selection.bounds().isEmpty()) {
+          RectF a = selection.bounds().get(0),
+              b = selection.bounds().get(selection.bounds().size() - 1);
+          canvas.drawCircle(
+              pointX(selection.page(), a.left),
+              pointY(selection.page(), a.bottom),
+              gap() * .65f,
+              paint);
+          canvas.drawCircle(
+              pointX(selection.page(), b.right),
+              pointY(selection.page(), b.bottom),
+              gap() * .65f,
+              paint);
+        }
+      }
+    }
+  }
+
+  void drawTile(Canvas canvas, Tile tile, Bitmap bitmap) {
+    int p = tile.page();
+    canvas.drawBitmap(
+        bitmap,
+        null,
+        new RectF(
+            fullLeft(p) + tile.x() / (float) tile.width() * layout.fullWidth[p],
+            fullTop(p) + tile.y() / (float) tile.height() * layout.fullHeight[p],
+            fullLeft(p) + (tile.x() + tile.w()) / (float) tile.width() * layout.fullWidth[p],
+            fullTop(p) + (tile.y() + tile.h()) / (float) tile.height() * layout.fullHeight[p]),
+        paint);
   }
 
   Tile tile(int page, int width, int height, int x, int y, int w, int h) {
@@ -370,16 +708,22 @@ final class PdfCanvas extends View {
   }
 
   void drawBounds(Canvas canvas, int page, List<RectF> bounds, int color) {
-    if (page < 0 || page >= pages.size()) return;
+    if (page < 0 || page >= pages.size() || (layout.paged && layout.activePage != page)) return;
     paint.setColor(color);
-    float top = layout.top[page] - sy, left = left() - sx;
+    int save = canvas.save();
+    canvas.clipRect(
+        pageLeft(page),
+        layout.top[page] - sy,
+        pageLeft(page) + layout.width,
+        layout.top[page] - sy + layout.height[page]);
     for (RectF r : bounds)
       canvas.drawRect(
-          left + r.left * layout.width,
-          top + r.top * layout.height[page],
-          left + r.right * layout.width,
-          top + r.bottom * layout.height[page],
+          pointX(page, r.left),
+          pointY(page, r.top),
+          pointX(page, r.right),
+          pointY(page, r.bottom),
           paint);
+    canvas.restoreToCount(save);
   }
 
   void tileReady(Tile tile, Bitmap bitmap) {
@@ -392,18 +736,48 @@ final class PdfCanvas extends View {
     invalidate();
   }
 
+  void previewReady(int page, Bitmap bitmap, boolean failed) {
+    previewPending.remove(page);
+    if (closed) {
+      if (bitmap != null) bitmap.recycle();
+      return;
+    }
+    if (bitmap != null) previews.put(page, bitmap);
+    if (failed) previewFailed.add(page);
+    invalidate();
+  }
+
+  void cropReady(int page, PdfMargins.Bounds bounds) {
+    cropPending.remove(page);
+    if (closed) return;
+    if (bounds != null) {
+      Anchor position = layout == null ? null : anchorAt(getWidth() / 2f, getHeight() / 2f);
+      margins[page] = bounds;
+      if (cropEnabled && position != null) {
+        rebuild();
+        restoreAnchor(position);
+        notifyPage();
+      }
+    }
+    invalidate();
+  }
+
   boolean wanted(Tile tile) {
-    return !closed
-        && layout != null
-        && Math.round(layout.width) == tile.width()
-        && tile.page() >= layout.pageAt(sy) - 1
-        && tile.page() <= layout.pageAt(sy + getHeight()) + 1;
+    return !closed && wantedTiles.contains(tile);
+  }
+
+  boolean pageWanted(int page) {
+    return !closed && wantedPages.contains(page);
   }
 
   void highlight(int page, List<RectF> bounds) {
     highlightPage = page;
     highlights = bounds;
     if (!bounds.isEmpty() && layout != null) {
+      if (overview()) {
+        focusedPage = page;
+        setZoom(1, getWidth() / 2f, getHeight() / 2f);
+      }
       go(page, bounds.get(0).top);
       sy = Math.max(0, sy - getHeight() * .25f);
       constrain();
@@ -414,44 +788,55 @@ final class PdfCanvas extends View {
   void clearSelection() {
     selection = null;
     anchor = null;
+    host.selectionCleared();
     invalidate();
   }
 
   void hit(float x, float y, boolean select, Integer anchor) {
     if (layout == null) return;
-    int p = layout.pageAt(y + sy);
-    float nx = (x + sx - left()) / layout.width, ny = (y + sy - layout.top[p]) / layout.height[p];
-    if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return;
+    int p = layout.hit(x + sx - left(), y + sy);
+    if (p < 0) return;
+    float nx = (x - fullLeft(p)) / layout.fullWidth[p],
+        ny = (y - fullTop(p)) / layout.fullHeight[p];
     if (select) host.select(p, nx, ny, anchor);
     else host.tap(p, nx, ny);
   }
 
   @Override
-  @android.annotation.SuppressLint(
-      "ClickableViewAccessibility") // GestureDetector calls performClick in onSingleTapConfirmed.
-  public boolean onTouchEvent(android.view.MotionEvent event) {
+  @android.annotation.SuppressLint("ClickableViewAccessibility")
+  public boolean onTouchEvent(MotionEvent event) {
     if (closed) return false;
-    if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN
+    if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
+      draggingSelection = false;
+      MotionEvent cancel = MotionEvent.obtain(event);
+      cancel.setAction(MotionEvent.ACTION_CANCEL);
+      gestures.onTouchEvent(cancel);
+      cancel.recycle();
+    }
+    if (event.getActionMasked() == MotionEvent.ACTION_DOWN
         && selection != null
         && layout != null
-        && !selection.bounds().isEmpty()) {
+        && !selection.bounds().isEmpty()
+        && !overview()) {
       RectF a = selection.bounds().get(0),
           b = selection.bounds().get(selection.bounds().size() - 1);
-      float x = event.getX() + sx - left(), y = event.getY() + sy - layout.top[selection.page()];
       float threshold = gap() * 2.5f;
-      if (Math.hypot(x - a.left * layout.width, y - a.bottom * layout.height[selection.page()])
+      if (Math.hypot(
+              event.getX() - pointX(selection.page(), a.left),
+              event.getY() - pointY(selection.page(), a.bottom))
           < threshold) {
         draggingSelection = true;
         anchor = selection.end() - 1;
       } else if (Math.hypot(
-              x - b.right * layout.width, y - b.bottom * layout.height[selection.page()])
+              event.getX() - pointX(selection.page(), b.right),
+              event.getY() - pointY(selection.page(), b.bottom))
           < threshold) {
         draggingSelection = true;
         anchor = selection.start();
       }
     }
-    if (draggingSelection) {
-      if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
+    if (draggingSelection && event.getPointerCount() == 1) {
+      if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
         long now = android.os.SystemClock.uptimeMillis();
         if (now - lastSelection > 70) {
           lastSelection = now;
@@ -460,13 +845,14 @@ final class PdfCanvas extends View {
         if (event.getY() < gap() * 3) scroll(0, -gap());
         if (event.getY() > getHeight() - gap() * 3) scroll(0, gap());
       }
-      if (event.getActionMasked() == android.view.MotionEvent.ACTION_UP
-          || event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL)
-        draggingSelection = false;
+      if (event.getActionMasked() == MotionEvent.ACTION_UP
+          || event.getActionMasked() == MotionEvent.ACTION_CANCEL) draggingSelection = false;
       return true;
     }
     scale.onTouchEvent(event);
-    if (!scale.isInProgress()) gestures.onTouchEvent(event);
+    if (!scaling
+        && event.getPointerCount() == 1
+        && event.getActionMasked() != MotionEvent.ACTION_POINTER_UP) gestures.onTouchEvent(event);
     return true;
   }
 
@@ -486,12 +872,11 @@ final class PdfCanvas extends View {
 
   @Override
   public boolean performAccessibilityAction(int action, Bundle args) {
-    if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) {
-      scroll(0, getHeight() * .8f);
-      return true;
-    }
-    if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
-      scroll(0, -getHeight() * .8f);
+    if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        || action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) {
+      int direction = action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ? 1 : -1;
+      if (layout != null && layout.paged) turn(direction);
+      else scroll(0, direction * getHeight() * .8f);
       return true;
     }
     return super.performAccessibilityAction(action, args);
@@ -500,9 +885,14 @@ final class PdfCanvas extends View {
   void close() {
     closed = true;
     fling.forceFinished(true);
+    wantedTiles = Collections.emptySet();
+    wantedPages = Collections.emptySet();
     tiles.evictAll();
+    previews.evictAll();
     tileKeys.clear();
     pending.clear();
+    previewPending.clear();
+    cropPending.clear();
     clearSelection();
   }
 }

@@ -20,7 +20,7 @@ final class PdfiumEngine implements PdfEngine {
     ParcelFileDescriptor fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
     PdfDocument opened = null;
     try {
-      opened = new PdfiumCore().newDocument(fd, password);
+      opened = openCore().newDocument(fd, password);
       int count = opened.getPageCount();
       if (count < 1 || count > MAX_PAGES) throw new IOException("pdf_pages_limit");
       for (var size : opened.getPageSizes(72)) {
@@ -38,6 +38,14 @@ final class PdfiumEngine implements PdfEngine {
       if (e instanceof IOException) throw (IOException) e;
       if (e instanceof Error) throw (Error) e;
       throw new IOException("pdf_invalid", e);
+    }
+  }
+
+  private static PdfiumCore openCore() throws IOException {
+    try {
+      return new PdfiumCore();
+    } catch (RuntimeException | LinkageError e) {
+      throw new IOException("pdf_engine", e);
     }
   }
 

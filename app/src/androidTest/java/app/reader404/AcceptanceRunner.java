@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.*;
 public final class AcceptanceRunner extends Instrumentation {
   MainActivity a;
   int passed;
+  String suite = "";
   final StringBuilder report = new StringBuilder();
   final String tree = "content://app.reader404.fixtures/tree/root%2Fsite";
 
@@ -32,6 +33,7 @@ public final class AcceptanceRunner extends Instrumentation {
   @Override
   public void onCreate(Bundle args) {
     super.onCreate(args);
+    if (args != null) suite = args.getString("suite", "");
     start();
   }
 
@@ -156,6 +158,14 @@ public final class AcceptanceRunner extends Instrumentation {
   public void onStart() {
     Bundle result = new Bundle();
     try {
+      if ("pdf-open".equals(suite)) {
+        pdfOpenTests();
+        report.append("Completed " + passed + " PDF opening scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       a =
           (MainActivity)
               startActivitySync(
@@ -627,6 +637,7 @@ public final class AcceptanceRunner extends Instrumentation {
             }
           });
       pdfTests();
+      ocrTests();
       report.append("Completed " + passed + " device scenarios.\n");
       result.putString("stream", report.toString());
       writeReport();
@@ -652,6 +663,60 @@ public final class AcceptanceRunner extends Instrumentation {
       while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
     }
     return file;
+  }
+
+  void pdfOpenTests() throws Exception {
+    report.append(
+        "Android "
+            + Build.VERSION.RELEASE
+            + " API "
+            + Build.VERSION.SDK_INT
+            + "; ABI "
+            + java.util.Arrays.toString(Build.SUPPORTED_ABIS)
+            + "\n");
+    File normal = pdfFixture("reader.pdf");
+    step(
+        "Real PDFium open, text, search and render",
+        () -> {
+          try (PdfEngine engine = new PdfiumEngine(normal, null)) {
+            check(engine.sizes().size() == 4, "PDF page count");
+            check(engine.text(0).contains("ёжик"), "PDF text");
+            check(engine.search(0, "needle", () -> false).size() == 1, "PDF search");
+            var bitmap = engine.render(0, 420, 600, 0, 0, 420, 600);
+            bitmap.recycle();
+          }
+        });
+    step(
+        "Real OCR decorator opens PDF without recognizing",
+        () -> {
+          try (PdfEngine engine = OcrPdfEngine.open(getTargetContext(), normal, null)) {
+            check(engine.sizes().size() == 4, "OCR PDF page count");
+            check(engine.text(0).contains("ёжик"), "Native text through OCR cache");
+            var bitmap = engine.render(0, 420, 600, 0, 0, 420, 600);
+            bitmap.recycle();
+          }
+        });
+    step(
+        "Real DocumentLoader opens a file URI",
+        () -> {
+          try (LibraryStore store = new LibraryStore(getTargetContext())) {
+            DocumentLoader loader =
+                new DocumentLoader(
+                    getTargetContext(),
+                    new StorageAccess(getTargetContext()),
+                    store,
+                    (file, password) -> OcrPdfEngine.open(getTargetContext(), file, password));
+            DocRef ref = new DocRef(Uri.fromFile(normal).toString());
+            ref.name = normal.getName();
+            ref.mime = "application/pdf";
+            DocumentLoader.Prepared result = loader.prepare(ref, 0, null);
+            try {
+              check(result.pdf() != null && result.pdf().sizes().size() == 4, "Prepared PDF");
+            } finally {
+              result.discard();
+            }
+          }
+        });
   }
 
   void pdfTests() throws Exception {
@@ -791,6 +856,130 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(() -> check(a.readerSession instanceof WebReaderSession, "web reader restored"));
           source();
           ui(() -> check(a.sourceReady, "HTML inspector retained"));
+        });
+  }
+
+  OcrPdfEngine.Outcome recognize(OcrPdfEngine engine, int first, int last, boolean skip)
+      throws Exception {
+    AtomicReference<OcrPdfEngine.Outcome> outcome = new AtomicReference<>();
+    engine.recognize(
+        first,
+        last,
+        skip,
+        new OcrPdfEngine.Listener() {
+          public void progress(int completed, int total, int page, int percent) {}
+
+          public void finished(OcrPdfEngine.Outcome value) {
+            outcome.set(value);
+          }
+        });
+    until(() -> outcome.get() != null);
+    return outcome.get();
+  }
+
+  void ocrTests() throws Exception {
+    File fixture = pdfFixture("ocr-mixed.pdf");
+    step(
+        "OCR fast and best model bundles install offline",
+        () -> {
+          OcrModels models = new OcrModels(getTargetContext());
+          for (OcrProfile profile : OcrProfile.values()) {
+            File directory = models.install(profile, () -> false);
+            check(
+                new File(directory, "tessdata/rus.traineddata").length() > 1000000,
+                "Russian model");
+            check(
+                new File(directory, "tessdata/eng.traineddata").length() > 1000000,
+                "English model");
+          }
+          check(
+              !models.revision(OcrProfile.FAST).equals(models.revision(OcrProfile.BEST)),
+              "distinct model revisions");
+        });
+    step(
+        "Native OCR recognizes Russian and English in both modes",
+        () -> {
+          OcrCache.clear(getTargetContext());
+          OcrPdfEngine engine = (OcrPdfEngine) OcrPdfEngine.open(getTargetContext(), fixture, null);
+          try {
+            for (OcrProfile profile : OcrProfile.values()) {
+              engine.profile(profile);
+              OcrPdfEngine.Outcome outcome = recognize(engine, 0, 0, false);
+              check(outcome.recognized() == 1 && outcome.failed() == 0, "native OCR completed");
+              check(engine.text(0).contains("Москва"), "Russian recognition");
+              check(engine.text(0).contains("ORCHID404"), "English recognition");
+              var matches = engine.search(0, "Москва", () -> false);
+              check(matches.size() == 1 && matches.get(0).ocr(), "OCR search result");
+              check(!engine.bounds(matches.get(0)).isEmpty(), "OCR word rectangles");
+            }
+            engine.profile(OcrProfile.FAST);
+            check(engine.text(0).contains("Москва"), "Fast cache retained");
+          } finally {
+            engine.close();
+          }
+        });
+    step(
+        "Whole-document OCR combines scanned and native text",
+        () -> {
+          OcrPdfEngine engine = (OcrPdfEngine) OcrPdfEngine.open(getTargetContext(), fixture, null);
+          try {
+            engine.profile(OcrProfile.FAST);
+            OcrPdfEngine.Outcome outcome = recognize(engine, 0, 2, true);
+            check(
+                outcome.recognized() == 1 && outcome.skipped() == 2,
+                "cached and native pages skipped");
+            check(engine.text(1).contains("NATIVE404"), "native text retained");
+            check(
+                engine.search(0, "Москва", () -> false).size() == 1
+                    && engine.search(2, "Москва", () -> false).size() == 1,
+                "both scans searchable");
+          } finally {
+            engine.close();
+          }
+        });
+    step(
+        "OCR tools refresh PDF search and quality without reopening",
+        () -> {
+          ui(
+              () -> {
+                a.prefs.edit().putString("ocr_profile", "fast").apply();
+                a.openUri(Uri.fromFile(fixture), "application/pdf");
+              });
+          until(() -> state(() -> a.ready && a.readerSession instanceof PdfReaderSession));
+          search("Москва", false);
+          ui(() -> check(a.searchTotal == 2, "Fast results across both scans"));
+          ui(
+              () -> {
+                a.prefs.edit().putString("ocr_profile", "best").apply();
+                ((PdfReaderSession) a.readerSession).ocrProfileChanged(OcrProfile.BEST);
+              });
+          until(() -> state(() -> !a.busySearch && a.searchTotal == 1));
+          ui(() -> ((PdfReaderSession) a.readerSession).beginOcr(2, 2, false));
+          until(
+              () ->
+                  state(
+                      () ->
+                          !((OcrPdfEngine) ((PdfReaderSession) a.readerSession).engine).busy()
+                              && ((PdfReaderSession) a.readerSession).ocrProgress.getVisibility()
+                                  == View.GONE));
+          until(() -> state(() -> !a.busySearch && a.searchTotal == 2));
+        });
+    step(
+        "Clearing OCR keeps PDF content and page bookmarks",
+        () -> {
+          OcrCache.clear(getTargetContext());
+          ui(
+              () -> {
+                PdfReaderSession pdf = (PdfReaderSession) a.readerSession;
+                pdf.refreshOcr();
+                check(a.store.pdfBookmarks(a.current) != null, "library remains available");
+              });
+          until(() -> state(() -> !a.busySearch && a.searchTotal == 0));
+          ui(
+              () ->
+                  check(
+                      ((PdfReaderSession) a.readerSession).engine.text(1).contains("NATIVE404"),
+                      "source text remains"));
         });
   }
 

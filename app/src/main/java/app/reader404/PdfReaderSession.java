@@ -5,7 +5,6 @@ import android.content.*;
 import android.graphics.*;
 import android.os.*;
 import android.text.InputType;
-import android.util.LruCache;
 import android.view.*;
 import android.widget.*;
 import java.io.File;
@@ -36,22 +35,18 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
   final Map<Integer, List<PdfEngine.Link>> links = new HashMap<>();
   final Set<PdfCanvas.Tile> failedTiles = new HashSet<>();
   final List<DocRef> navigation = new ArrayList<>();
-  final LruCache<Integer, Bitmap> thumbnails =
-      new LruCache<>(8 * 1024 * 1024) {
-        @Override
-        protected int sizeOf(Integer p, Bitmap b) {
-          return b.getAllocationByteCount();
-        }
-      };
-  final Set<Integer> thumbnailPending = new HashSet<>();
   final AtomicInteger selectionEpoch = new AtomicInteger();
-  final AtomicInteger thumbnailEpoch = new AtomicInteger();
   volatile boolean closed;
   int navIndex;
-  boolean renderErrorShown;
+  boolean renderErrorShown, cropErrorShown;
   ActionMode selectionMode;
   Dialog toolDialog;
   PdfSearch search;
+  LinearLayout ocrBar;
+  TextView ocrStatus;
+  ProgressBar ocrProgress;
+  View ocrCancel;
+  int ocrRun;
 
   PdfReaderSession(Host host, PdfEngine engine, File cache) {
     this.host = host;
@@ -59,7 +54,17 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     this.cache = cache;
     root = new LinearLayout(host.activity());
     root.setOrientation(LinearLayout.VERTICAL);
-    canvas = new PdfCanvas(host.activity(), engine.sizes(), host.ref(), host.palette(), this);
+    if (engine instanceof OcrPdfEngine) createOcrBar();
+    canvas =
+        new PdfCanvas(
+            host.activity(),
+            engine.sizes(),
+            host.ref(),
+            host.palette(),
+            this,
+            preferences().getInt("pdf_thumbnail_columns", 3),
+            preferences().getBoolean("pdf_crop_margins", false),
+            PdfReadMode.from(preferences().getString("pdf_read_mode", "continuous")));
     canvas.night = preferences().getBoolean("pdf_night", false);
     root.addView(canvas, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout bar = new LinearLayout(host.activity());
@@ -123,6 +128,79 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
 
   void error(int message) {
     if (!closed) Toast.makeText(host.activity(), message, Toast.LENGTH_LONG).show();
+  }
+
+  @Override
+  public void selectionCleared() {
+    selectionEpoch.incrementAndGet();
+    if (selectionMode != null) {
+      ActionMode mode = selectionMode;
+      selectionMode = null;
+      mode.finish();
+    }
+  }
+
+  @Override
+  public void openPage(int page) {
+    go(page);
+  }
+
+  static int[] rasterSize(PdfEngine.PageSize size, int maxEdge, int maxPixels) {
+    double scale =
+        Math.min(
+            (double) maxEdge / Math.max(size.width(), size.height()),
+            Math.sqrt((double) maxPixels / ((double) size.width() * size.height())));
+    return new int[] {
+      Math.max(1, (int) Math.floor(size.width() * scale)),
+      Math.max(1, (int) Math.floor(size.height() * scale))
+    };
+  }
+
+  @Override
+  public void preview(int page) {
+    task(
+        () -> {
+          if (closed || !canvas.pageWanted(page)) {
+            main.post(() -> canvas.previewReady(page, null, false));
+            return;
+          }
+          try {
+            int[] size = rasterSize(engine.sizes().get(page), 256, 40000);
+            Bitmap image = engine.render(page, size[0], size[1], 0, 0, size[0], size[1]);
+            main.post(() -> canvas.previewReady(page, image, false));
+          } catch (RuntimeException | OutOfMemoryError e) {
+            main.post(() -> canvas.previewReady(page, null, true));
+          }
+        });
+  }
+
+  @Override
+  public void crop(int page) {
+    task(
+        () -> {
+          if (closed || !canvas.pageWanted(page)) {
+            main.post(() -> canvas.cropReady(page, null));
+            return;
+          }
+          Bitmap image = null;
+          try {
+            int[] size = rasterSize(engine.sizes().get(page), 1100, 700000);
+            image = engine.render(page, size[0], size[1], 0, 0, size[0], size[1]);
+            PdfMargins.Bounds bounds = PdfMargins.detect(image);
+            main.post(() -> canvas.cropReady(page, bounds));
+          } catch (RuntimeException | OutOfMemoryError e) {
+            main.post(
+                () -> {
+                  canvas.cropReady(page, PdfMargins.Bounds.FULL);
+                  if (!closed && !cropErrorShown) {
+                    cropErrorShown = true;
+                    error(R.string.pdf_crop_error);
+                  }
+                });
+          } finally {
+            if (image != null) image.recycle();
+          }
+        });
   }
 
   @Override
@@ -295,23 +373,55 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     dialog.show();
   }
 
-  void tools(View anchor) {
+  PopupMenu tools(View anchor) {
     PopupMenu popup = new PopupMenu(host.activity(), anchor);
     android.view.Menu menu = popup.getMenu();
     menu.add(0, 1, 0, s(R.string.pdf_outline));
-    menu.add(0, 2, 1, s(R.string.pdf_thumbnails));
-    menu.add(0, 3, 2, s(R.string.pdf_fit));
+    android.view.SubMenu modes = menu.addSubMenu(0, 11, 1, s(R.string.pdf_read_mode));
+    for (PdfReadMode mode : PdfReadMode.values())
+      modes
+          .add(2, mode == PdfReadMode.CONTINUOUS ? 20 : 21, mode.ordinal(), s(mode.label))
+          .setCheckable(true)
+          .setChecked(canvas.readMode == mode);
+    modes.setGroupCheckable(2, true, true);
+    menu.add(0, 13, 2, s(R.string.pdf_crop_margins))
+        .setCheckable(true)
+        .setChecked(canvas.cropEnabled);
+    android.view.SubMenu columns =
+        menu.addSubMenu(
+            0,
+            12,
+            3,
+            host.activity().getString(R.string.pdf_columns_value, canvas.thumbnailColumns));
+    for (int count = 2; count <= 6; count++)
+      columns
+          .add(3, 100 + count, count, Integer.toString(count))
+          .setCheckable(true)
+          .setChecked(count == canvas.thumbnailColumns);
+    columns.setGroupCheckable(3, true, true);
+    menu.add(0, 3, 4, s(R.string.pdf_fit));
     boolean marked = host.library().pdfBookmarks(host.ref()).contains(canvas.currentPage());
     menu.add(
-        0, 4, 3, s(marked ? R.string.pdf_remove_page_bookmark : R.string.pdf_add_page_bookmark));
-    menu.add(0, 5, 4, s(R.string.pdf_page_bookmarks));
-    menu.add(0, 6, 5, s(R.string.pdf_page_text));
-    menu.add(0, 7, 6, s(R.string.pdf_night)).setCheckable(true).setChecked(canvas.night);
+        0, 4, 5, s(marked ? R.string.pdf_remove_page_bookmark : R.string.pdf_add_page_bookmark));
+    menu.add(0, 5, 6, s(R.string.pdf_page_bookmarks));
+    menu.add(0, 6, 7, s(R.string.pdf_page_text));
+    menu.add(0, 7, 8, s(R.string.pdf_night)).setCheckable(true).setChecked(canvas.night);
+    if (engine instanceof OcrPdfEngine ocr) {
+      menu.add(0, 8, 9, s(R.string.ocr_page)).setEnabled(!ocr.busy());
+      menu.add(0, 9, 10, s(R.string.ocr_document)).setEnabled(!ocr.busy());
+      if (ocr.busy()) menu.add(0, 10, 11, s(R.string.ocr_cancel));
+    }
     popup.setOnMenuItemClickListener(
         item -> {
+          if (item.getItemId() >= 102 && item.getItemId() <= 106) {
+            int count = item.getItemId() - 100;
+            canvas.columns(count);
+            preferences().edit().putInt("pdf_thumbnail_columns", count).apply();
+            host.changed().run();
+            return true;
+          }
           switch (item.getItemId()) {
             case 1 -> outlineDialog();
-            case 2 -> thumbnailDialog();
             case 3 -> canvas.fit();
             case 4 -> {
               host.library().pdfBookmark(host.ref(), canvas.currentPage(), !marked);
@@ -319,13 +429,193 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
             }
             case 5 -> bookmarkDialog();
             case 6 -> textDialog(canvas.currentPage());
-            case 7 -> {
-              nightPages(!canvas.night);
+            case 7 -> nightPages(!canvas.night);
+            case 8 -> startOcr(false);
+            case 9 -> startOcr(true);
+            case 10 -> cancelOcr();
+            case 13 -> {
+              canvas.crop(!canvas.cropEnabled);
+              preferences().edit().putBoolean("pdf_crop_margins", canvas.cropEnabled).apply();
+              host.changed().run();
+            }
+            case 20, 21 -> {
+              PdfReadMode mode =
+                  item.getItemId() == 20 ? PdfReadMode.CONTINUOUS : PdfReadMode.PAGED;
+              canvas.mode(mode);
+              preferences().edit().putString("pdf_read_mode", mode.id).apply();
+              host.changed().run();
             }
           }
           return true;
         });
     popup.show();
+    return popup;
+  }
+
+  void createOcrBar() {
+    ocrBar = new LinearLayout(host.activity());
+    ocrBar.setOrientation(LinearLayout.VERTICAL);
+    ocrBar.setBackgroundColor(host.palette().hintSurface());
+    ocrBar.setPadding(dp(12), 0, dp(4), dp(4));
+    LinearLayout line = new LinearLayout(host.activity());
+    line.setGravity(Gravity.CENTER_VERTICAL);
+    ocrStatus = new TextView(host.activity());
+    ocrStatus.setTextColor(host.palette().foreground());
+    ocrStatus.setTextSize(14);
+    ocrStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    line.addView(ocrStatus, new LinearLayout.LayoutParams(0, -2, 1));
+    ocrCancel =
+        icon(
+            "close",
+            R.string.ocr_cancel,
+            () -> {
+              if (engine instanceof OcrPdfEngine ocr && ocr.busy()) cancelOcr();
+              else ocrBar.setVisibility(View.GONE);
+            });
+    line.addView(ocrCancel);
+    ocrBar.addView(line);
+    ocrProgress = new ProgressBar(host.activity(), null, android.R.attr.progressBarStyleHorizontal);
+    ocrProgress.setMax(100);
+    ocrBar.addView(ocrProgress, new LinearLayout.LayoutParams(-1, dp(3)));
+    ocrBar.setVisibility(View.GONE);
+    root.addView(ocrBar, new LinearLayout.LayoutParams(-1, -2));
+  }
+
+  void startOcr(boolean wholeDocument) {
+    if (!(engine instanceof OcrPdfEngine ocr) || closed || ocr.busy()) return;
+    if (!wholeDocument) {
+      beginOcr(canvas.currentPage(), canvas.currentPage(), false);
+      return;
+    }
+    LinearLayout content = new LinearLayout(host.activity());
+    content.setOrientation(LinearLayout.VERTICAL);
+    content.setPadding(dp(20), dp(8), dp(20), dp(8));
+    TextView description = new TextView(host.activity());
+    description.setTextColor(host.palette().foreground());
+    description.setText(
+        host.activity().getString(R.string.ocr_document_desc, s(ocr.profile().label)));
+    content.addView(description);
+    CheckBox skip = new CheckBox(host.activity());
+    skip.setText(R.string.ocr_skip_ready);
+    skip.setTextColor(host.palette().foreground());
+    skip.setChecked(true);
+    skip.setMinHeight(dp(48));
+    content.addView(skip);
+    toolDialog =
+        new AlertDialog.Builder(host.activity())
+            .setTitle(R.string.ocr_document)
+            .setView(content)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(
+                R.string.ocr_start,
+                (d, w) -> beginOcr(0, engine.sizes().size() - 1, skip.isChecked()))
+            .show();
+  }
+
+  void beginOcr(int first, int last, boolean skip) {
+    if (!(engine instanceof OcrPdfEngine ocr) || closed) return;
+    int token = ++ocrRun;
+    OcrProfile profile = ocr.profile();
+    refreshOcr();
+    ocrBar.setVisibility(View.VISIBLE);
+    ocrProgress.setVisibility(View.VISIBLE);
+    ocrProgress.setProgress(0);
+    ocrCancel.setEnabled(true);
+    ocrCancel.setContentDescription(s(R.string.ocr_cancel));
+    ocrCancel.setTooltipText(s(R.string.ocr_cancel));
+    ocrStatus.setText(
+        host.activity()
+            .getString(
+                R.string.ocr_progress, s(profile.label), first + 1, engine.sizes().size(), 0));
+    ocr.recognize(
+        first,
+        last,
+        skip,
+        new OcrPdfEngine.Listener() {
+          public void progress(int completed, int total, int page, int percent) {
+            main.post(
+                () -> {
+                  if (closed || token != ocrRun) return;
+                  ocrStatus.setText(
+                      host.activity()
+                          .getString(
+                              R.string.ocr_progress,
+                              s(profile.label),
+                              page + 1,
+                              engine.sizes().size(),
+                              percent));
+                  ocrProgress.setProgress(
+                      total == 0 ? 0 : Math.min(100, ((page - first) * 100 + percent) / total));
+                  if (percent == 100
+                      && canvas.selection != null
+                      && canvas.selection.page() == page) {
+                    selectionEpoch.incrementAndGet();
+                    if (selectionMode != null) selectionMode.finish();
+                    canvas.clearSelection();
+                  }
+                });
+          }
+
+          public void finished(OcrPdfEngine.Outcome outcome) {
+            main.post(
+                () -> {
+                  if (closed || token != ocrRun) return;
+                  ocrProgress.setVisibility(View.GONE);
+                  ocrCancel.setEnabled(true);
+                  ocrCancel.setContentDescription(s(R.string.close));
+                  ocrCancel.setTooltipText(s(R.string.close));
+                  String summary =
+                      s(profile.label)
+                          + "\n"
+                          + host.activity()
+                              .getString(
+                                  R.string.ocr_summary,
+                                  outcome.recognized(),
+                                  outcome.skipped(),
+                                  outcome.failed());
+                  if (outcome.cancelled()) summary += "\n" + s(R.string.ocr_cancelled);
+                  else if (outcome.failed() > 0) {
+                    int reason =
+                        switch (outcome.error()) {
+                          case "memory" -> R.string.ocr_memory;
+                          case "models" -> R.string.ocr_models_error;
+                          case "engine" -> R.string.ocr_engine_error;
+                          case "limit" -> R.string.ocr_limit;
+                          default -> R.string.ocr_error;
+                        };
+                    summary += "\n" + s(reason);
+                  }
+                  ocrStatus.setText(summary);
+                  refreshOcr();
+                });
+          }
+        });
+  }
+
+  void cancelOcr() {
+    if (engine instanceof OcrPdfEngine ocr && ocr.busy()) {
+      ocr.cancel();
+      if (ocrStatus != null) {
+        ocrStatus.setText(R.string.ocr_cancelling);
+        ocrCancel.setEnabled(false);
+      }
+    }
+  }
+
+  void ocrProfileChanged(OcrProfile profile) {
+    if (engine instanceof OcrPdfEngine ocr) {
+      cancelOcr();
+      ocr.profile(profile);
+      refreshOcr();
+    }
+  }
+
+  void refreshOcr() {
+    selectionEpoch.incrementAndGet();
+    if (selectionMode != null) selectionMode.finish();
+    canvas.clearSelection();
+    canvas.highlight(-1, Collections.emptyList());
+    if (search != null && search.active) search.query(search.queryText);
   }
 
   void nightPages(boolean enabled) {
@@ -370,102 +660,6 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
             .setItems(labels, (d, index) -> go(pages.get(index)))
             .setNegativeButton(R.string.close, null)
             .show();
-  }
-
-  void thumbnailDialog() {
-    final int token = thumbnailEpoch.incrementAndGet();
-    GridView grid = new GridView(host.activity());
-    grid.setNumColumns(2);
-    grid.setVerticalSpacing(dp(8));
-    grid.setPadding(dp(8), dp(8), dp(8), dp(8));
-    grid.setAdapter(
-        new BaseAdapter() {
-          public int getCount() {
-            return engine.sizes().size();
-          }
-
-          public Object getItem(int p) {
-            return p;
-          }
-
-          public long getItemId(int p) {
-            return p;
-          }
-
-          public View getView(int p, View recycled, android.view.ViewGroup parent) {
-            LinearLayout row = new LinearLayout(host.activity());
-            row.setOrientation(LinearLayout.VERTICAL);
-            row.setGravity(Gravity.CENTER);
-            row.setPadding(dp(4), dp(4), dp(4), dp(4));
-            ImageView image = new ImageView(host.activity());
-            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            image.setTag(p);
-            row.addView(image, new LinearLayout.LayoutParams(-1, dp(160)));
-            TextView label = new TextView(host.activity());
-            label.setText(host.activity().getString(R.string.pdf_page_number, p + 1));
-            label.setTextColor(host.palette().foreground());
-            row.addView(label);
-            row.setContentDescription(label.getText());
-            Bitmap cached = thumbnails.get(p);
-            if (cached != null) image.setImageBitmap(cached);
-            else if (thumbnailPending.add(p))
-              task(
-                  () -> {
-                    if (closed || token != thumbnailEpoch.get()) return;
-                    try {
-                      var size = engine.sizes().get(p);
-                      float ratio = Math.min(180f / size.width(), 240f / size.height());
-                      Bitmap bitmap =
-                          engine.render(
-                              p,
-                              Math.max(1, Math.round(size.width() * ratio)),
-                              Math.max(1, Math.round(size.height() * ratio)),
-                              0,
-                              0,
-                              Math.max(1, Math.round(size.width() * ratio)),
-                              Math.max(1, Math.round(size.height() * ratio)));
-                      main.post(
-                          () -> {
-                            if (closed || token != thumbnailEpoch.get()) {
-                              bitmap.recycle();
-                              return;
-                            }
-                            thumbnailPending.remove(p);
-                            thumbnails.put(p, bitmap);
-                            if (toolDialog != null && toolDialog.isShowing())
-                              notifyDataSetChanged();
-                          });
-                    } catch (RuntimeException | OutOfMemoryError e) {
-                      main.post(
-                          () -> {
-                            if (token == thumbnailEpoch.get()) thumbnailPending.remove(p);
-                          });
-                    }
-                  });
-            return row;
-          }
-        });
-    AlertDialog dialog =
-        new AlertDialog.Builder(host.activity())
-            .setTitle(R.string.pdf_thumbnails)
-            .setView(grid)
-            .setNegativeButton(R.string.close, null)
-            .create();
-    dialog.setOnDismissListener(
-        d -> {
-          thumbnailEpoch.incrementAndGet();
-          thumbnailPending.clear();
-        });
-    grid.setOnItemClickListener(
-        (parent, view, p, id) -> {
-          go(p);
-          dialog.dismiss();
-        });
-    toolDialog = dialog;
-    dialog.show();
-    grid.getLayoutParams().height =
-        Math.min(dp(440), host.activity().getResources().getDisplayMetrics().heightPixels / 2);
-    grid.requestLayout();
   }
 
   @Override
@@ -547,7 +741,10 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
                 () -> {
                   if (closed) return;
                   if (text.isEmpty()) {
-                    error(R.string.pdf_no_text);
+                    error(
+                        engine instanceof OcrPdfEngine
+                            ? R.string.ocr_no_text
+                            : R.string.pdf_no_text);
                     return;
                   }
                   TextView view = new TextView(host.activity());
@@ -579,6 +776,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     List<PdfEngine.Match> matches = Collections.emptyList();
     int index = -1;
     boolean busy;
+    String queryText = "";
 
     PdfSearch(Result result) {
       this.result = result;
@@ -586,6 +784,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
 
     @Override
     public void query(String query) {
+      queryText = query;
       int token = epoch.incrementAndGet();
       matches = Collections.emptyList();
       index = -1;
@@ -681,14 +880,13 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
   public void close() {
     if (closed) return;
     closed = true;
-    thumbnailEpoch.incrementAndGet();
-    thumbnailPending.clear();
+    ocrRun++;
+    if (engine instanceof OcrPdfEngine ocr) ocr.cancel();
     if (search != null) search.close();
     selectionEpoch.incrementAndGet();
     if (selectionMode != null) selectionMode.finish();
     if (toolDialog != null) toolDialog.dismiss();
     canvas.close();
-    thumbnails.evictAll();
     worker.execute(
         () -> {
           try {
