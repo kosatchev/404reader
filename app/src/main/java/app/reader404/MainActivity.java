@@ -116,7 +116,8 @@ public final class MainActivity extends Activity {
             .listFiles(
                 (dir, name) ->
                     (name.startsWith("archive-") && name.endsWith(".mht"))
-                        || (name.startsWith("pdf-") && name.endsWith(".pdf")));
+                        || (name.startsWith("pdf-") && name.endsWith(".pdf"))
+                        || (name.startsWith("chm-") && name.endsWith(".chm")));
     if (stale != null) for (File file : stale) file.delete();
     ServiceWorkerController.getInstance()
         .getServiceWorkerWebSettings()
@@ -716,7 +717,8 @@ public final class MainActivity extends Activity {
     r.uri = uri.buildUpon().fragment(null).build().toString();
     r.tree = "";
     r.path = "";
-    r.fragment = uri.getFragment() == null ? "" : uri.getFragment();
+    if (uri.getFragment() != null || r.chmPath.isEmpty())
+      r.fragment = uri.getFragment() == null ? "" : uri.getFragment();
     if (mime != null) r.mime = mime;
     open(r, true, true, false);
   }
@@ -810,6 +812,18 @@ public final class MainActivity extends Activity {
                           searchCode = false;
                           attachFinder();
                         }
+                      } else if (result.chm() != null) {
+                        sourceOpen = false;
+                        expanded = false;
+                        standalone = false;
+                        sourceReady = false;
+                        pageHost.removeAllViews();
+                        ChmReaderSession chm =
+                            new ChmReaderSession(this, result.chm(), result.cache(), visit);
+                        readerSession = chm;
+                        page = chm.view;
+                        pageHost.addView(chm.root, new FrameLayout.LayoutParams(-1, -1));
+                        chm.start();
                       } else if (standalone) {
                         pageHost.removeAllViews();
                         if (page != null) {
@@ -911,9 +925,14 @@ public final class MainActivity extends Activity {
     else if ("pdf_pages_limit".equals(e.getMessage())) error = R.string.pdf_pages_limit;
     else if ("pdf_invalid".equals(e.getMessage())) error = R.string.pdf_invalid;
     else if ("pdf_engine".equals(e.getMessage())) error = R.string.pdf_engine_error;
+    else if ("chm_invalid".equals(e.getMessage())) error = R.string.chm_invalid;
+    else if ("chm_limit".equals(e.getMessage())) error = R.string.chm_limit;
+    else if ("chm_no_pages".equals(e.getMessage())) error = R.string.chm_no_pages;
     else if ("encoding".equals(e.getMessage())) error = R.string.encoding_error;
     else if ("limit".equals(e.getMessage())) error = R.string.source_limit;
-    boolean pdfError = e.getMessage() != null && e.getMessage().startsWith("pdf_");
+    boolean pdfError =
+        e.getMessage() != null
+            && (e.getMessage().startsWith("pdf_") || e.getMessage().startsWith("chm_"));
     new AlertDialog.Builder(this)
         .setTitle(R.string.open_error)
         .setMessage(error)
@@ -986,10 +1005,16 @@ public final class MainActivity extends Activity {
             ? WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             : WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     w.setCacheMode(WebSettings.LOAD_NO_CACHE);
+    w.setSupportZoom(!inspector);
     w.setBuiltInZoomControls(!inspector);
     w.setDisplayZoomControls(false);
-    w.setUseWideViewPort(!inspector);
-    w.setLoadWithOverviewMode(!inspector);
+    // Reflow normal pages at the available width instead of shrinking a desktop viewport.
+    w.setUseWideViewPort(false);
+    w.setLoadWithOverviewMode(false);
+    w.setLayoutAlgorithm(
+        inspector
+            ? WebSettings.LayoutAlgorithm.NORMAL
+            : WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING);
     w.setSafeBrowsingEnabled(true);
     if (Build.VERSION.SDK_INT >= 33) w.setAlgorithmicDarkeningAllowed(!inspector && dark);
     else if (Build.VERSION.SDK_INT >= 29)
@@ -1181,6 +1206,8 @@ public final class MainActivity extends Activity {
               r.pdfZoom = stored.pdfZoom;
               r.pdfOffset = stored.pdfOffset;
               r.pdfX = stored.pdfX;
+              r.chmPath = stored.chmPath;
+              if (!r.chmPath.isEmpty()) r.fragment = stored.fragment;
             }
             main.post(
                 () -> {
@@ -1237,6 +1264,8 @@ public final class MainActivity extends Activity {
       r.pdfZoom = stored.pdfZoom;
       r.pdfOffset = stored.pdfOffset;
       r.pdfX = stored.pdfX;
+      r.chmPath = stored.chmPath;
+      if (!r.chmPath.isEmpty()) r.fragment = stored.fragment;
     }
     int epoch = loadEpoch;
     open(r, false, true, false);
@@ -1307,7 +1336,9 @@ public final class MainActivity extends Activity {
     pageHost.setVisibility(visible && expanded ? View.GONE : View.VISIBLE);
     sourcePanel.setVisibility(visible ? View.VISIBLE : View.GONE);
     sourceButton.setVisibility(
-        ready && !pdf && !visible && !panelsHidden ? View.VISIBLE : View.GONE);
+        ready && !pdf && !(readerSession instanceof ChmReaderSession) && !visible && !panelsHidden
+            ? View.VISIBLE
+            : View.GONE);
     showControls.setVisibility(panelsHidden ? View.VISIBLE : View.GONE);
     sourceBar.removeAllViews();
     TextView caption = text(s(archive ? R.string.archive_source : R.string.source), 14, fg);
@@ -1351,6 +1382,12 @@ public final class MainActivity extends Activity {
   record SourceContent(byte[] bytes, String charset) {}
 
   SourceContent sourceBytes(DocRef r) throws Exception {
+    if (!r.chmPath.isEmpty()
+        && readerSession instanceof ChmReaderSession chm
+        && r.id().equals(current.id())) {
+      return new SourceContent(
+          chm.book.source(r.chmPath).getBytes(StandardCharsets.UTF_8), "UTF-8");
+    }
     if (!r.uri.startsWith("http:") && !r.uri.startsWith("https:"))
       return new SourceContent(
           TextCodec.read(storage.open(Uri.parse(r.uri)), TextCodec.SOURCE_LIMIT), null);
@@ -2044,6 +2081,11 @@ public final class MainActivity extends Activity {
           "\n\n"
               + new String(
                   TextCodec.read(getAssets().open("NOTICE_OCR.txt"), 2 * 1024 * 1024),
+                  StandardCharsets.UTF_8);
+      notice +=
+          "\n\n"
+              + new String(
+                  TextCodec.read(getAssets().open("NOTICE_CHM.txt"), 2 * 1024 * 1024),
                   StandardCharsets.UTF_8);
       TextView text = text(notice, 14, fg);
       text.setTextIsSelectable(true);

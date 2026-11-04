@@ -9,13 +9,13 @@ final class DocumentKind {
   }
 
   static boolean supported(String name) {
-    return "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|"
+    return "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|chm|"
             .contains("|" + extension(name) + "|")
         && !extension(name).isEmpty();
   }
 
   static boolean supported(String name, String mime) {
-    if (extension(name).equals("chm")) return false;
+    if (chm(name, mime)) return true;
     return supported(name)
         || java.util.Arrays.asList(
                 "application/pdf",
@@ -34,6 +34,13 @@ final class DocumentKind {
                 "application/x-mimearchive",
                 "text/mht",
                 "text/mhtml")
+            .contains(mime);
+  }
+
+  static boolean chm(String name, String mime) {
+    return extension(name).equals("chm")
+        || java.util.Arrays.asList(
+                "application/vnd.ms-htmlhelp", "application/x-chm", "application/chm")
             .contains(mime);
   }
 
@@ -64,6 +71,7 @@ final class DocumentKind {
   static String mime(String name) {
     return switch (extension(name)) {
       case "pdf" -> "application/pdf";
+      case "chm" -> "application/vnd.ms-htmlhelp";
       case "html", "htm" -> "text/html";
       case "xhtml", "xht" -> "application/xhtml+xml";
       case "xml" -> "application/xml";
@@ -72,6 +80,9 @@ final class DocumentKind {
       case "js" -> "text/javascript";
       case "json" -> "application/json";
       case "txt" -> "text/plain";
+      case "bmp" -> "image/bmp";
+      case "shtml" -> "text/html";
+      case "eot" -> "application/vnd.ms-fontobject";
       case "png" -> "image/png";
       case "jpg", "jpeg" -> "image/jpeg";
       case "gif" -> "image/gif";

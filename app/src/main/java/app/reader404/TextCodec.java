@@ -15,6 +15,18 @@ final class TextCodec {
       return "UTF-8";
     if (b.length >= 2 && b[0] == (byte) 0xff && b[1] == (byte) 0xfe) return "UTF-16LE";
     if (b.length >= 2 && b[0] == (byte) 0xfe && b[1] == (byte) 0xff) return "UTF-16BE";
+    String declared = declaredEncoding(b);
+    return declared == null ? "UTF-8" : declared;
+  }
+
+  static boolean bom(byte[] b) {
+    return b.length >= 2
+            && ((b[0] == (byte) 0xff && b[1] == (byte) 0xfe)
+                || (b[0] == (byte) 0xfe && b[1] == (byte) 0xff))
+        || b.length >= 3 && b[0] == (byte) 0xef && b[1] == (byte) 0xbb && b[2] == (byte) 0xbf;
+  }
+
+  static String declaredEncoding(byte[] b) {
     String head = new String(b, 0, Math.min(b.length, 8192), StandardCharsets.ISO_8859_1);
     Matcher css = Pattern.compile("(?is)^\\s*@charset\\s+[\"']([^\"']+)").matcher(head);
     if (css.find())
@@ -31,7 +43,7 @@ final class TextCodec {
         return Charset.forName(m.group(1)).name();
       } catch (Exception ignored) {
       }
-    return "UTF-8";
+    return null;
   }
 
   static String decode(byte[] bytes) throws IOException {

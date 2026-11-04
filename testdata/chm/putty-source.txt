@@ -1,0 +1,3 @@
+https://the.earth.li/~sgtatham/putty/0.83/putty.chm
+SHA256 3508241b8284fa643a69e6cbbde1a8273748c0d9ad4312be70cb90f26a474ac3
+Test document only; licence included in LICENSE-putty.html.

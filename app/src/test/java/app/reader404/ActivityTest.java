@@ -143,6 +143,9 @@ public class ActivityTest {
     await(() -> a.page != null);
     assertTrue(a.page.getUrl().startsWith("https://single.site.reader404.invalid/"));
     assertTrue(a.page.getSettings().getBlockNetworkLoads());
+    assertFalse(a.page.getSettings().getUseWideViewPort());
+    assertFalse(a.page.getSettings().getLoadWithOverviewMode());
+    assertTrue(a.page.getSettings().supportZoom());
     assertFalse(a.page.getSettings().getAllowFileAccess());
     assertFalse(a.page.getSettings().getAllowContentAccess());
     WebResourceResponse response = a.server.intercept(Uri.parse(a.page.getUrl()));

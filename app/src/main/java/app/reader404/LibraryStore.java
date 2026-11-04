@@ -10,7 +10,7 @@ final class LibraryStore extends SQLiteOpenHelper {
   record Folder(String uri, String name) {}
 
   LibraryStore(Context c) {
-    super(c, "library.db", null, 2);
+    super(c, "library.db", null, 3);
   }
 
   @Override
@@ -20,11 +20,59 @@ final class LibraryStore extends SQLiteOpenHelper {
     db.execSQL("CREATE TABLE history (uri TEXT PRIMARY KEY, time INTEGER NOT NULL)");
     db.execSQL("CREATE TABLE folders (uri TEXT PRIMARY KEY, name TEXT NOT NULL)");
     createPdfBookmarks(db);
+    createChmBookmarks(db);
   }
 
   @Override
   public void onUpgrade(SQLiteDatabase d, int a, int b) {
     if (a < 2) createPdfBookmarks(d);
+    if (a < 3) createChmBookmarks(d);
+  }
+
+  record ChmBookmark(String path, String fragment, String title, float x, float y) {}
+
+  private void createChmBookmarks(SQLiteDatabase db) {
+    db.execSQL(
+        "CREATE TABLE IF NOT EXISTS chm_bookmarks (uri TEXT NOT NULL, path TEXT NOT NULL, fragment"
+            + " TEXT NOT NULL, title TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, PRIMARY"
+            + " KEY(uri,path,fragment))");
+  }
+
+  synchronized List<ChmBookmark> chmBookmarks(DocRef ref) {
+    List<ChmBookmark> items = new ArrayList<>();
+    try (Cursor c =
+        getReadableDatabase()
+            .rawQuery(
+                "SELECT path,fragment,title,x,y FROM chm_bookmarks WHERE uri=? ORDER BY"
+                    + " path,fragment",
+                new String[] {ref.id()})) {
+      while (c.moveToNext())
+        items.add(
+            new ChmBookmark(
+                c.getString(0), c.getString(1), c.getString(2), c.getFloat(3), c.getFloat(4)));
+    }
+    return items;
+  }
+
+  synchronized void chmBookmark(DocRef ref, String title, boolean on) {
+    if (!on) {
+      getWritableDatabase()
+          .delete(
+              "chm_bookmarks",
+              "uri=? AND path=? AND fragment=?",
+              new String[] {ref.id(), ref.chmPath, ref.fragment});
+      return;
+    }
+    bookmark(ref, true);
+    ContentValues value = new ContentValues();
+    value.put("uri", ref.id());
+    value.put("path", ref.chmPath);
+    value.put("fragment", ref.fragment);
+    value.put("title", title);
+    value.put("x", ref.x);
+    value.put("y", ref.y);
+    getWritableDatabase()
+        .insertWithOnConflict("chm_bookmarks", null, value, SQLiteDatabase.CONFLICT_REPLACE);
   }
 
   private void createPdfBookmarks(SQLiteDatabase db) {

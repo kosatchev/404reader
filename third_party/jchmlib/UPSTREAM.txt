@@ -1,0 +1,6 @@
+jchmlib
+https://github.com/chimenchen/jchmlib
+Commit: 7cb19cd178a47058cacabb88bd8652d64bac2146
+License: Apache-2.0
+404reader changes: bounded reads, directory/LZX validation, cancellation, Locale.ROOT and close support.
+Additional changes: 2 MiB LRU block cache, overflow-safe directory integers and public LCID lookup.

@@ -180,6 +180,14 @@ public final class AcceptanceRunner extends Instrumentation {
               + "; WebView "
               + (web == null ? "unknown" : web.versionName)
               + "\n");
+      if ("chm".equals(suite)) {
+        chmTests();
+        report.append("Completed " + passed + " CHM device scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       step(
           "First launch, four sections and offline defaults",
           () ->
@@ -333,7 +341,7 @@ public final class AcceptanceRunner extends Instrumentation {
                   check(a.folderEntries.get(0).directory(), "directories first");
                   check(
                       a.folderEntries.stream()
-                          .noneMatch(e -> e.name().endsWith(".chm") || e.name().endsWith(".bin")),
+                          .noneMatch(e -> e.name().endsWith(".exe") || e.name().endsWith(".bin")),
                       "unsupported hidden");
                   a.filterInput.setText("INDEX");
                   check(a.folderList.getAdapter().getCount() == 1, "case-insensitive filter");
@@ -638,6 +646,7 @@ public final class AcceptanceRunner extends Instrumentation {
           });
       pdfTests();
       ocrTests();
+      chmTests();
       report.append("Completed " + passed + " device scenarios.\n");
       result.putString("stream", report.toString());
       writeReport();
@@ -652,6 +661,188 @@ public final class AcceptanceRunner extends Instrumentation {
       writeReport();
       finish(Activity.RESULT_CANCELED, result);
     }
+  }
+
+  void chmOpen(String name) throws Exception {
+    Uri uri = DocumentsContract.buildDocumentUri("app.reader404.fixtures", "root/chm/" + name);
+    ui(() -> a.openUri(uri, "application/vnd.ms-htmlhelp"));
+    until(() -> state(() -> a.ready && a.readerSession instanceof ChmReaderSession));
+  }
+
+  void chmTests() throws Exception {
+    step(
+        "CHM SAF, Windows-1251, CSS and image in real WebView",
+        () -> {
+          ui(
+              () ->
+                  a.prefs
+                      .edit()
+                      .putBoolean("javascript", true)
+                      .putBoolean("network", false)
+                      .apply());
+          chmOpen("manual-cp1251.chm");
+          jsTrue(
+              "document.body.innerText.includes('Москва') && document.images[0].naturalWidth > 0 &&"
+                  + " getComputedStyle(document.body).color === 'rgb(35, 48, 71)'");
+          ui(() -> check(a.current.title.equals("Контрольная книга 404"), "Russian metadata"));
+        });
+    step(
+        "CHM contents, index and relative Cyrillic anchor",
+        () -> {
+          ui(
+              () -> {
+                ChmReaderSession r = (ChmReaderSession) a.readerSession;
+                check(
+                    r.book.contents.size() == 2 && r.book.index.size() == 1,
+                    "contents and keyword index");
+              });
+          js("document.querySelector('a').click()");
+          until(() -> state(() -> a.ready && a.current.chmPath.endsWith("Глава два.htm")));
+          jsTrue("location.hash === '#term' && document.body.innerText.includes('Вторая глава')");
+        });
+    step(
+        "CHM chapter source and local back/forward",
+        () -> {
+          source();
+          ui(() -> check(a.sourceText.contains("ms-its:manual.chm"), "original chapter HTML"));
+          ui(
+              () -> {
+                a.closeSource();
+                a.moveRoute(-1);
+              });
+          until(() -> state(() -> a.ready && a.current.chmPath.equals("/index.htm")));
+          ui(() -> a.moveRoute(1));
+          until(() -> state(() -> a.ready && a.current.chmPath.endsWith("Глава два.htm")));
+        });
+    step(
+        "CHM bookmarks and opening container resumes chapter",
+        () -> {
+          ui(
+              () -> {
+                a.savePosition();
+                a.store.chmBookmark(a.current, "Chapter", true);
+              });
+          chmOpen("manual-cp1251.chm");
+          ui(
+              () -> {
+                check(a.current.chmPath.endsWith("Глава два.htm"), "chapter restored");
+                check(a.store.chmBookmarks(a.current).size() == 1, "chapter bookmark");
+              });
+        });
+    step(
+        "CHM whole book search and WebView highlighting",
+        () -> {
+          ui(
+              () -> {
+                ChmReaderSession r = (ChmReaderSession) a.readerSession;
+                r.searchDialog();
+                r.bookQuery.setText("МОСКВА");
+              });
+          until(
+              () ->
+                  state(
+                      () -> {
+                        ChmReaderSession r = (ChmReaderSession) a.readerSession;
+                        return !r.indexing && r.results.size() == 2;
+                      }));
+          ui(() -> ((ChmReaderSession) a.readerSession).searchResults.performItemClick(null, 0, 0));
+          until(() -> state(() -> a.ready && a.finding && a.searchTotal > 0));
+          ui(() -> a.closeSearch());
+        });
+    step(
+        "CHM no contents and real Huffman-compressed PuTTY",
+        () -> {
+          chmOpen("no-toc.chm");
+          ui(
+              () ->
+                  check(
+                      ((ChmReaderSession) a.readerSession).book.contents.size() == 2,
+                      "fallback chapters"));
+          chmOpen("putty-0.83.chm");
+          jsTrue("document.body.innerText.includes('PuTTY')");
+        });
+    step(
+        "CHM mobile reflow, native zoom and separate code button",
+        () -> {
+          chmOpen("manual-cp1251.chm");
+          jsTrue(
+              "document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1");
+          AtomicReference<Float> initial = new AtomicReference<>();
+          ui(
+              () -> {
+                ChmReaderSession r = (ChmReaderSession) a.readerSession;
+                check(!r.view.getSettings().getUseWideViewPort(), "mobile viewport");
+                check(
+                    r.view.getSettings().supportZoom()
+                        && r.view.getSettings().getBuiltInZoomControls(),
+                    "gesture zoom enabled");
+                check(
+                    a.sourceButton.getVisibility() == View.GONE,
+                    "floating code button hidden for CHM");
+                android.graphics.Rect code = new android.graphics.Rect(),
+                    chapter = new android.graphics.Rect();
+                r.source.getGlobalVisibleRect(code);
+                r.chapter.getGlobalVisibleRect(chapter);
+                check(
+                    !android.graphics.Rect.intersects(code, chapter),
+                    "chapter selector and code button do not overlap");
+                initial.set(a.page.getScale());
+                a.page.zoomBy(1.25f);
+              });
+          until(() -> state(() -> a.page.getScale() > initial.get()));
+          ui(() -> ((ChmReaderSession) a.readerSession).source.performClick());
+          source();
+          ui(
+              () -> {
+                check(a.sourceText.contains("Москва"), "code button opens chapter source");
+                a.closeSource();
+              });
+        });
+    step(
+        "CHM Russian Windows-1251 with English compiler locale",
+        () -> {
+          chmOpen("manual-cp1251-english.chm");
+          jsTrue("document.body.innerText.includes('Москва, ёжик')");
+          ui(
+              () -> {
+                ChmReaderSession r = (ChmReaderSession) a.readerSession;
+                check(r.book.title.equals("Контрольная книга 404"), "title encoding");
+                check(r.book.contents.get(0).title().equals("Начало"), "contents encoding");
+                check(r.book.index.get(0).title().equals("Москва"), "index encoding");
+              });
+        });
+    step(
+        "CHM manual encoding survives reload and has its own search cache",
+        () -> {
+          ui(() -> ((ChmReaderSession) a.readerSession).encoding());
+          ui(
+              () ->
+                  ((AlertDialog) ((ChmReaderSession) a.readerSession).toolDialog)
+                      .getListView()
+                      .performItemClick(null, 1, 1));
+          until(
+              () ->
+                  state(
+                      () ->
+                          a.ready
+                              && a.readerSession instanceof ChmReaderSession
+                              && ((ChmReaderSession) a.readerSession)
+                                  .book.forcedEncoding.equals("windows-1251")));
+          jsTrue("document.body.innerText.includes('Москва, ёжик')");
+          ui(
+              () -> {
+                ChmReaderSession r = (ChmReaderSession) a.readerSession;
+                check(
+                    r.book.searchIdentity().endsWith(":windows-1251"), "search encoding identity");
+              });
+          chmOpen("manual-cp1251-english.chm");
+          ui(
+              () ->
+                  check(
+                      ((ChmReaderSession) a.readerSession)
+                          .book.forcedEncoding.equals("windows-1251"),
+                      "encoding preference retained"));
+        });
   }
 
   File pdfFixture(String name) throws Exception {

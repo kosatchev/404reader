@@ -26,7 +26,7 @@ public class CoreTest {
   @Test
   public void mimeIdentifiesFolderDocuments() {
     assertTrue(DocumentKind.supported("page", "text/html"));
-    assertFalse(DocumentKind.supported("help.chm", "text/plain"));
+    assertTrue(DocumentKind.supported("help.chm", "text/plain"));
     assertFalse(DocumentKind.supported("unknown.bin", "application/octet-stream"));
   }
 
@@ -114,7 +114,7 @@ public class CoreTest {
   public void extensionAndMime() {
     assertTrue(DocumentKind.supported("A.MHTML"));
     assertTrue(DocumentKind.supported("КОД.JS"));
-    assertFalse(DocumentKind.supported("help.chm"));
+    assertTrue(DocumentKind.supported("help.chm"));
     assertFalse(DocumentKind.supported("blob"));
     assertFalse(DocumentKind.supported("photo.png"));
     assertEquals("image/png", DocumentKind.mime("photo.PNG"));
