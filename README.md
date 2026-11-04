@@ -1,4 +1,4 @@
-# 404reader 0.3
+# 404reader 0.4
 
 **English** · [Русский](README_RU.md)
 
@@ -6,7 +6,7 @@ An offline document reader for Android 8.0 and later.
 
 Internet resources are disabled by default. The interface is available in English and Russian.
 
-Version **0.3 (8)** — Offline PDF OCR.
+Version **0.4 (10)** — CHM help books.
 
 - Open HTML/XHTML, MHT/MHTML, XML and SVG from selected folders.
 - Follow local links and load images, CSS and JavaScript.
@@ -18,6 +18,9 @@ Version **0.3 (8)** — Offline PDF OCR.
 - Recognize a page or an entire document, with progress and cancellation.
 - Zoom, crop all four margins separately for each page, and read in paged or continuous mode.
 - Zoom out to a thumbnail grid; choose its size in the menu.
+- Read CHM help books with contents, a keyword index, chapters and whole-book search.
+- Load embedded images, styles and anchors, with UTF-8 and Windows-1251 support.
+- Fit reflowable HTML to the phone screen and adjust text size and zoom.
 
 ## Build
 
@@ -27,7 +30,7 @@ Use JDK 21, the Android SDK and the Gradle wrapper included in this repository.
 python3 tools/build_release.py
 ```
 
-[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.3_RU.md)
+[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.4_RU.md)
 
 Project code is licensed under [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Third-party components retain their own licenses.
 
