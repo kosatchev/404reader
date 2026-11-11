@@ -9,13 +9,13 @@ final class DocumentKind {
   }
 
   static boolean supported(String name) {
-    return "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|chm|"
+    return "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|chm|epub|fb2|fbz|zip|md|markdown|"
             .contains("|" + extension(name) + "|")
         && !extension(name).isEmpty();
   }
 
   static boolean supported(String name, String mime) {
-    if (chm(name, mime)) return true;
+    if (chm(name, mime) || ebook(name, mime)) return true;
     return supported(name)
         || java.util.Arrays.asList(
                 "application/pdf",
@@ -35,6 +35,24 @@ final class DocumentKind {
                 "text/mht",
                 "text/mhtml")
             .contains(mime);
+  }
+
+  static boolean ebook(String name, String mime) {
+    return "|epub|fb2|fbz|zip|md|markdown|txt|".contains("|" + extension(name) + "|")
+            && !extension(name).isEmpty()
+        || java.util.Arrays.asList(
+                    "application/epub+zip",
+                    "application/x-fictionbook+xml",
+                    "text/markdown",
+                    "text/plain")
+                .contains(mime)
+            && !supportedNonBook(name);
+  }
+
+  static boolean supportedNonBook(String name) {
+    return java.util.Arrays.asList(
+            "html", "htm", "xhtml", "xml", "svg", "css", "js", "json", "mht", "mhtml", "pdf", "chm")
+        .contains(extension(name));
   }
 
   static boolean chm(String name, String mime) {
@@ -70,6 +88,10 @@ final class DocumentKind {
 
   static String mime(String name) {
     return switch (extension(name)) {
+      case "epub" -> "application/epub+zip";
+      case "fb2" -> "application/x-fictionbook+xml";
+      case "zip", "fbz" -> "application/zip";
+      case "md", "markdown" -> "text/markdown";
       case "pdf" -> "application/pdf";
       case "chm" -> "application/vnd.ms-htmlhelp";
       case "html", "htm" -> "text/html";
@@ -90,6 +112,7 @@ final class DocumentKind {
       case "ico" -> "image/x-icon";
       case "woff" -> "font/woff";
       case "woff2" -> "font/woff2";
+      case "otf" -> "font/otf";
       case "ttf" -> "font/ttf";
       case "mp4" -> "video/mp4";
       case "webm" -> "video/webm";

@@ -1,0 +1,1 @@
+<!DOCTYPE FictionBook [<!ENTITY x SYSTEM "file:///etc/passwd">]><FictionBook><body><section><p>&x;</p></section></body></FictionBook>

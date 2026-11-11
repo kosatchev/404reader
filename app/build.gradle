@@ -28,7 +28,7 @@ android {
     testOptions { unitTests.includeAndroidResources = true }
     lint { abortOnError true; checkReleaseBuilds true }
 }
-dependencies { implementation 'org.jsoup:jsoup:1.24.1'; implementation 'io.legere:pdfiumandroid:2.0.3'; implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'; implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'; testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.16.1' }
+dependencies { implementation 'org.jsoup:jsoup:1.24.1'; implementation 'org.commonmark:commonmark:0.32.0'; implementation 'org.commonmark:commonmark-ext-gfm-tables:0.32.0'; implementation 'org.commonmark:commonmark-ext-gfm-strikethrough:0.32.0'; implementation 'org.commonmark:commonmark-ext-task-list-items:0.32.0'; implementation 'org.commonmark:commonmark-ext-autolink:0.32.0'; implementation 'io.legere:pdfiumandroid:2.0.3'; implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'; implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'; testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.16.1' }
 
 tasks.withType(Test).configureEach { maxHeapSize = '512m'; maxParallelForks = 1 }
 

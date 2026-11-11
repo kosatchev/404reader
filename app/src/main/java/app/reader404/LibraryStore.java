@@ -10,7 +10,7 @@ final class LibraryStore extends SQLiteOpenHelper {
   record Folder(String uri, String name) {}
 
   LibraryStore(Context c) {
-    super(c, "library.db", null, 3);
+    super(c, "library.db", null, 4);
   }
 
   @Override
@@ -27,15 +27,29 @@ final class LibraryStore extends SQLiteOpenHelper {
   public void onUpgrade(SQLiteDatabase d, int a, int b) {
     if (a < 2) createPdfBookmarks(d);
     if (a < 3) createChmBookmarks(d);
+    else if (a < 4) {
+      d.execSQL("ALTER TABLE chm_bookmarks ADD COLUMN anchor TEXT NOT NULL DEFAULT ''");
+      d.execSQL("ALTER TABLE chm_bookmarks ADD COLUMN offset REAL NOT NULL DEFAULT 0");
+      d.execSQL("ALTER TABLE chm_bookmarks ADD COLUMN progress REAL NOT NULL DEFAULT 0");
+    }
   }
 
-  record ChmBookmark(String path, String fragment, String title, float x, float y) {}
+  record ChmBookmark(
+      String path,
+      String fragment,
+      String title,
+      float x,
+      float y,
+      String anchor,
+      float offset,
+      float progress) {}
 
   private void createChmBookmarks(SQLiteDatabase db) {
     db.execSQL(
         "CREATE TABLE IF NOT EXISTS chm_bookmarks (uri TEXT NOT NULL, path TEXT NOT NULL, fragment"
-            + " TEXT NOT NULL, title TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, PRIMARY"
-            + " KEY(uri,path,fragment))");
+            + " TEXT NOT NULL, title TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, anchor TEXT"
+            + " NOT NULL DEFAULT '', offset REAL NOT NULL DEFAULT 0, progress REAL NOT NULL DEFAULT"
+            + " 0, PRIMARY KEY(uri,path,fragment))");
   }
 
   synchronized List<ChmBookmark> chmBookmarks(DocRef ref) {
@@ -43,13 +57,20 @@ final class LibraryStore extends SQLiteOpenHelper {
     try (Cursor c =
         getReadableDatabase()
             .rawQuery(
-                "SELECT path,fragment,title,x,y FROM chm_bookmarks WHERE uri=? ORDER BY"
-                    + " path,fragment",
+                "SELECT path,fragment,title,x,y,anchor,offset,progress FROM chm_bookmarks WHERE"
+                    + " uri=? ORDER BY path,fragment",
                 new String[] {ref.id()})) {
       while (c.moveToNext())
         items.add(
             new ChmBookmark(
-                c.getString(0), c.getString(1), c.getString(2), c.getFloat(3), c.getFloat(4)));
+                c.getString(0),
+                c.getString(1),
+                c.getString(2),
+                c.getFloat(3),
+                c.getFloat(4),
+                c.getString(5),
+                c.getFloat(6),
+                c.getFloat(7)));
     }
     return items;
   }
@@ -71,6 +92,9 @@ final class LibraryStore extends SQLiteOpenHelper {
     value.put("title", title);
     value.put("x", ref.x);
     value.put("y", ref.y);
+    value.put("anchor", ref.bookAnchor);
+    value.put("offset", ref.bookOffset);
+    value.put("progress", ref.bookProgress);
     getWritableDatabase()
         .insertWithOnConflict("chm_bookmarks", null, value, SQLiteDatabase.CONFLICT_REPLACE);
   }

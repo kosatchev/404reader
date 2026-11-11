@@ -126,13 +126,13 @@ final class ChmSearchIndex extends SQLiteOpenHelper {
     db.insertOrThrow("pages", null, v);
   }
 
-  State build(ChmBook book, BooleanSupplier cancelled, Progress progress) {
+  State build(BookContent book, BooleanSupplier cancelled, Progress progress) {
     int failed = 0, done = 0;
     boolean limited = false, complete = false;
-    metadata(book.chapters.size(), 0, false, false);
+    metadata(book.searchChapters().size(), 0, false, false);
     try {
       progress.update(state());
-      for (String path : book.chapters) {
+      for (String path : book.searchChapters()) {
         check(cancelled);
         if (!has(path)) {
           try {
@@ -150,16 +150,16 @@ final class ChmSearchIndex extends SQLiteOpenHelper {
           }
         }
         done++;
-        if (done % 5 == 0 || done == book.chapters.size()) {
-          metadata(book.chapters.size(), failed, false, false);
+        if (done % 5 == 0 || done == book.searchChapters().size()) {
+          metadata(book.searchChapters().size(), failed, false, false);
           progress.update(state());
         }
       }
       check(cancelled);
-      complete = done == book.chapters.size();
+      complete = done == book.searchChapters().size();
     } catch (java.util.concurrent.CancellationException ignored) {
     } finally {
-      metadata(book.chapters.size(), failed, complete, limited);
+      metadata(book.searchChapters().size(), failed, complete, limited);
     }
     State result = state();
     progress.update(result);

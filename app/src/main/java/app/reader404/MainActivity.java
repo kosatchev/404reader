@@ -117,8 +117,11 @@ public final class MainActivity extends Activity {
                 (dir, name) ->
                     (name.startsWith("archive-") && name.endsWith(".mht"))
                         || (name.startsWith("pdf-") && name.endsWith(".pdf"))
-                        || (name.startsWith("chm-") && name.endsWith(".chm")));
+                        || (name.startsWith("chm-") && name.endsWith(".chm"))
+                        || (name.startsWith("book-") && name.endsWith(".book")));
     if (stale != null) for (File file : stale) file.delete();
+    File[] bookDirs = getCacheDir().listFiles((dir, name) -> name.startsWith("book-data-"));
+    if (bookDirs != null) for (File dir : bookDirs) EbookBook.delete(dir);
     ServiceWorkerController.getInstance()
         .getServiceWorkerWebSettings()
         .setBlockNetworkLoads(!server.network);
@@ -818,8 +821,11 @@ public final class MainActivity extends Activity {
                         standalone = false;
                         sourceReady = false;
                         pageHost.removeAllViews();
-                        ChmReaderSession chm =
-                            new ChmReaderSession(this, result.chm(), result.cache(), visit);
+                        BookReaderSession chm =
+                            result.chm() instanceof ChmBook
+                                ? new ChmReaderSession(
+                                    this, (ChmBook) result.chm(), result.cache(), visit)
+                                : new BookReaderSession(this, result.chm(), result.cache(), visit);
                         readerSession = chm;
                         page = chm.view;
                         pageHost.addView(chm.root, new FrameLayout.LayoutParams(-1, -1));
@@ -925,6 +931,17 @@ public final class MainActivity extends Activity {
     else if ("pdf_pages_limit".equals(e.getMessage())) error = R.string.pdf_pages_limit;
     else if ("pdf_invalid".equals(e.getMessage())) error = R.string.pdf_invalid;
     else if ("pdf_engine".equals(e.getMessage())) error = R.string.pdf_engine_error;
+    else if (e.getMessage() != null && e.getMessage().startsWith("book_"))
+      error =
+          e.getMessage().equals("book_drm")
+              ? R.string.book_drm
+              : e.getMessage().equals("book_fixed_layout")
+                  ? R.string.book_fixed_layout
+                  : e.getMessage().equals("book_multiple")
+                      ? R.string.book_multiple
+                      : e.getMessage().equals("book_limit")
+                          ? R.string.book_limit
+                          : R.string.book_invalid;
     else if ("chm_invalid".equals(e.getMessage())) error = R.string.chm_invalid;
     else if ("chm_limit".equals(e.getMessage())) error = R.string.chm_limit;
     else if ("chm_no_pages".equals(e.getMessage())) error = R.string.chm_no_pages;
@@ -932,7 +949,9 @@ public final class MainActivity extends Activity {
     else if ("limit".equals(e.getMessage())) error = R.string.source_limit;
     boolean pdfError =
         e.getMessage() != null
-            && (e.getMessage().startsWith("pdf_") || e.getMessage().startsWith("chm_"));
+            && (e.getMessage().startsWith("pdf_")
+                || e.getMessage().startsWith("chm_")
+                || e.getMessage().startsWith("book_"));
     new AlertDialog.Builder(this)
         .setTitle(R.string.open_error)
         .setMessage(error)
@@ -1207,6 +1226,9 @@ public final class MainActivity extends Activity {
               r.pdfOffset = stored.pdfOffset;
               r.pdfX = stored.pdfX;
               r.chmPath = stored.chmPath;
+              r.bookAnchor = stored.bookAnchor;
+              r.bookOffset = stored.bookOffset;
+              r.bookProgress = stored.bookProgress;
               if (!r.chmPath.isEmpty()) r.fragment = stored.fragment;
             }
             main.post(
@@ -1265,6 +1287,9 @@ public final class MainActivity extends Activity {
       r.pdfOffset = stored.pdfOffset;
       r.pdfX = stored.pdfX;
       r.chmPath = stored.chmPath;
+      r.bookAnchor = stored.bookAnchor;
+      r.bookOffset = stored.bookOffset;
+      r.bookProgress = stored.bookProgress;
       if (!r.chmPath.isEmpty()) r.fragment = stored.fragment;
     }
     int epoch = loadEpoch;
@@ -1336,7 +1361,7 @@ public final class MainActivity extends Activity {
     pageHost.setVisibility(visible && expanded ? View.GONE : View.VISIBLE);
     sourcePanel.setVisibility(visible ? View.VISIBLE : View.GONE);
     sourceButton.setVisibility(
-        ready && !pdf && !(readerSession instanceof ChmReaderSession) && !visible && !panelsHidden
+        ready && !pdf && !(readerSession instanceof BookReaderSession) && !visible && !panelsHidden
             ? View.VISIBLE
             : View.GONE);
     showControls.setVisibility(panelsHidden ? View.VISIBLE : View.GONE);
@@ -1383,7 +1408,7 @@ public final class MainActivity extends Activity {
 
   SourceContent sourceBytes(DocRef r) throws Exception {
     if (!r.chmPath.isEmpty()
-        && readerSession instanceof ChmReaderSession chm
+        && readerSession instanceof BookReaderSession chm
         && r.id().equals(current.id())) {
       return new SourceContent(
           chm.book.source(r.chmPath).getBytes(StandardCharsets.UTF_8), "UTF-8");
@@ -1933,12 +1958,27 @@ public final class MainActivity extends Activity {
       LinearLayout item =
           item(
               ref.label(),
-              ref.path.isEmpty() ? Uri.decode(ref.uri) : ref.name + " · " + ref.path,
+              ref.author.isEmpty()
+                  ? (ref.path.isEmpty() ? Uri.decode(ref.uri) : ref.name + " · " + ref.path)
+                  : ref.author,
               history ? "history" : "bookmark",
               () -> {
                 returnScreen = history ? "history" : "bookmarks";
                 open(ref, true, true, false);
               });
+      File coverFile = BookCover.file(this, ref.cover);
+      if (coverFile != null && coverFile.isFile()) {
+        android.graphics.Bitmap bitmap =
+            android.graphics.BitmapFactory.decodeFile(coverFile.toString());
+        if (bitmap != null) {
+          ImageView coverView = new ImageView(this);
+          coverView.setImageBitmap(bitmap);
+          coverView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+          coverView.setContentDescription(ref.label());
+          item.removeViewAt(0);
+          item.addView(coverView, 0, new LinearLayout.LayoutParams(dp(48), dp(64)));
+        }
+      }
       item.addView(
           icon(
               "close",
@@ -2086,6 +2126,11 @@ public final class MainActivity extends Activity {
           "\n\n"
               + new String(
                   TextCodec.read(getAssets().open("NOTICE_CHM.txt"), 2 * 1024 * 1024),
+                  StandardCharsets.UTF_8);
+      notice +=
+          "\n\n"
+              + new String(
+                  TextCodec.read(getAssets().open("NOTICE_EBOOKS.txt"), 2 * 1024 * 1024),
                   StandardCharsets.UTF_8);
       TextView text = text(notice, 14, fg);
       text.setTextIsSelectable(true);

@@ -33,7 +33,7 @@ final class DocumentLoader {
       boolean dependencies,
       File cache,
       PdfEngine pdf,
-      ChmBook chm) {
+      BookContent chm) {
     void discard() {
       if (pdf != null) pdf.close();
       if (chm != null) chm.close();
@@ -159,8 +159,9 @@ final class DocumentLoader {
                         .getString("chm_encoding_" + fingerprint, ""));
         r.title = book.title;
         if (r.chmPath.isEmpty() || book.entry(r.chmPath) == null) {
+          boolean firstChapter = r.chmPath.isEmpty();
           r.chmPath = book.home;
-          r.fragment = book.homeFragment;
+          if (!firstChapter || r.fragment.isEmpty()) r.fragment = book.homeFragment;
           r.x = r.y = r.codeY = 0;
         }
         return new Prepared(r, false, false, false, file, null, book);
@@ -175,6 +176,116 @@ final class DocumentLoader {
                 ? e.getMessage()
                 : "chm_invalid",
             e);
+      }
+    }
+    if (DocumentKind.ebook(r.name, r.mime)
+        || DocumentKind.ebook(
+            uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment(), "")) {
+      if (r.name.isEmpty()) r.name = uri.getLastPathSegment();
+      File file = File.createTempFile("book-" + epoch + "-", ".book", context.getCacheDir());
+      EbookBook book = null;
+      try {
+        copyBook(uri, file);
+        if (r.tree.isEmpty() && "content".equals(uri.getScheme()))
+          for (LibraryStore.Folder folder : store.folders()) {
+            String relative = storage.relative(folder.uri(), uri);
+            if (relative != null) {
+              r.tree = folder.uri();
+              r.path = relative;
+              break;
+            }
+          }
+        DocRef location = r.copy();
+        EbookBook.Neighbours neighbours =
+            new EbookBook.Neighbours() {
+              public DocRef document(String path) throws IOException {
+                if (location.tree.isEmpty()) {
+                  Uri original = Uri.parse(location.uri);
+                  if ("file".equals(original.getScheme())) {
+                    File parent = new File(original.getPath()).getParentFile();
+                    File child = new File(parent, path.replaceFirst("^/", "")).getCanonicalFile();
+                    if (!child.getPath().startsWith(parent.getCanonicalPath() + File.separator)
+                        || !child.isFile()) throw new FileNotFoundException(path);
+                    DocRef ref = new DocRef(Uri.fromFile(child).toString());
+                    ref.name = child.getName();
+                    ref.mime = DocumentKind.mime(ref.name);
+                    return ref;
+                  }
+                  throw new FileNotFoundException(path);
+                }
+                String parent = SafePaths.parent(location.path),
+                    relative =
+                        SafePaths.normalize(
+                            path.startsWith("/")
+                                ? path.substring(1)
+                                : (parent.isEmpty() ? "" : parent + "/") + path);
+                Uri target = storage.resolve(location.tree, relative);
+                DocRef ref = new DocRef(target.toString());
+                ref.tree = location.tree;
+                ref.path = relative;
+                ref.name = storage.name(target);
+                ref.mime = storage.mime(target);
+                return ref;
+              }
+
+              public InputStream open(String path) throws IOException {
+                return storage.open(Uri.parse(document(path).uri));
+              }
+
+              public String remoteBase() {
+                return location.uri.startsWith("http:") || location.uri.startsWith("https:")
+                    ? location.uri
+                    : "";
+              }
+            };
+        String format = EbookBook.format(r.name, r.mime);
+        book =
+            new EbookBook(
+                file,
+                r.name,
+                format,
+                fingerprint ->
+                    context
+                        .getSharedPreferences("preferences", Context.MODE_PRIVATE)
+                        .getString("book_encoding_" + fingerprint, ""),
+                neighbours);
+        r.title = book.title;
+        r.author = book.author;
+        if (r.chmPath.isEmpty() || book.entry(r.chmPath) == null) {
+          boolean firstChapter = r.chmPath.isEmpty();
+          r.chmPath = book.home;
+          if (!firstChapter || r.fragment.isEmpty()) r.fragment = book.homeFragment;
+          r.x = r.y = r.codeY = 0;
+          r.bookAnchor = "";
+          r.bookOffset = r.bookProgress = 0;
+        }
+        BookContent.Target incoming = book.initialFragment(r.fragment);
+        if (incoming != null) {
+          r.chmPath = incoming.path();
+          r.fragment = incoming.fragment();
+          r.x = r.y = 0;
+          r.bookAnchor = "";
+          r.bookOffset = r.bookProgress = 0;
+        }
+        r.cover = BookCover.save(context, book);
+        return new Prepared(
+            r,
+            false,
+            false,
+            format.equals("md")
+                && r.tree.isEmpty()
+                && TextCodec.localDependencies(book.html(book.home)),
+            file,
+            null,
+            book);
+      } catch (Exception | OutOfMemoryError failure) {
+        if (book != null) book.close();
+        file.delete();
+        if (failure instanceof java.util.concurrent.CancellationException
+            || failure instanceof SecurityException) throw (RuntimeException) failure;
+        String message = failure instanceof OutOfMemoryError ? "book_limit" : failure.getMessage();
+        throw new IOException(
+            message != null && message.startsWith("book_") ? message : "book_invalid", failure);
       }
     }
     if ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) {
@@ -244,6 +355,50 @@ final class DocumentLoader {
         cache,
         null,
         null);
+  }
+
+  void copyBook(Uri uri, File target) throws IOException {
+    java.net.HttpURLConnection connection = null;
+    InputStream stream;
+    if ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) {
+      java.net.URL url = new java.net.URL(uri.toString());
+      int redirects = 0;
+      while (true) {
+        if (!Arrays.asList("http", "https").contains(url.getProtocol()))
+          throw new IOException("book_invalid");
+        connection = (java.net.HttpURLConnection) url.openConnection();
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(20000);
+        connection.setInstanceFollowRedirects(false);
+        int code = connection.getResponseCode();
+        if (code >= 300 && code < 400) {
+          String next = connection.getHeaderField("Location");
+          connection.disconnect();
+          if (next == null || redirects++ >= 5) throw new IOException("book_invalid");
+          url = new java.net.URL(url, next);
+          continue;
+        }
+        if (code != 200) {
+          connection.disconnect();
+          throw new IOException("book_invalid");
+        }
+        break;
+      }
+      stream = connection.getInputStream();
+    } else stream = storage.open(uri);
+    try (InputStream in = stream;
+        OutputStream out = new FileOutputStream(target)) {
+      byte[] bytes = new byte[32768];
+      long total = 0;
+      int n;
+      while ((n = in.read(bytes)) != -1) {
+        BookContent.check();
+        if ((total += n) > PDF_LIMIT) throw new IOException("book_limit");
+        out.write(bytes, 0, n);
+      }
+    } finally {
+      if (connection != null) connection.disconnect();
+    }
   }
 
   static byte[] readHead(InputStream in, int limit) throws IOException {

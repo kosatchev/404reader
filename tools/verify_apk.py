@@ -56,6 +56,9 @@ with zipfile.ZipFile(apk) as z:
     assert 'assets/NOTICE_PDF.txt' in z.namelist()
     assert 'assets/NOTICE_OCR.txt' in z.namelist()
     assert 'assets/NOTICE_CHM.txt' in z.namelist()
+    assert 'assets/NOTICE_EBOOKS.txt' in z.namelist()
+    required_book_classes={'Lapp/reader404/BookContent;','Lapp/reader404/EbookBook;','Lapp/reader404/BookReaderSession;','Lapp/reader404/ReaderPosition;','Lorg/commonmark/parser/Parser;','Lorg/commonmark/ext/gfm/tables/TablesExtension;','Lorg/nibor/autolink/LinkExtractor;'}
+    assert required_book_classes<=defined_classes, 'Book runtime missing: '+str(required_book_classes-defined_classes)
     required_chm_classes={'Lorg/jchmlib/ChmFile;','Lorg/jchmlib/LZXInflator;','Lorg/jsoup/Jsoup;','Lapp/reader404/ChmBook;','Lapp/reader404/ChmTextCodec;','Lapp/reader404/ChmReaderSession;','Lapp/reader404/ChmSearchIndex;'}
     assert required_chm_classes<=defined_classes, 'CHM runtime missing: '+str(required_chm_classes-defined_classes)
     ocrModels=json.loads(z.read('assets/ocr/models.json'))
@@ -82,7 +85,7 @@ with zipfile.ZipFile(apk) as z:
     assert {item['file'].split('/')[-1] for item in native}=={'libpdfium.so','libpdfiumandroid.so','libtesseract.so','libleptonica.so','libjpeg.so','libpngx.so'}
     assert {item['file'].split('/')[1] for item in native}=={'arm64-v8a','armeabi-v7a','x86','x86_64'}
     (root/'releases/checks/native-libraries.json').write_text(json.dumps(native,indent=2)+'\n')
-    assert not any(name.startswith(('assets/site/','assets/archives/','assets/pdf/','assets/chm/')) for name in z.namelist())
+    assert not any(name.startswith(('assets/site/','assets/archives/','assets/pdf/','assets/chm/','assets/books/')) for name in z.namelist())
     assert not any(b'FixtureProvider' in z.read(name) for name in z.namelist() if name.endswith('.dex'))
 alignment=subprocess.run([str(sdk/'build-tools/36.0.0/zipalign'),'-c','-P','16','4',str(apk)],capture_output=True,text=True,check=True)
 sha=hashlib.sha256(apk.read_bytes()).hexdigest()
@@ -112,6 +115,12 @@ if previous03.exists():
     signer03=subprocess.run([str(signerTool),'verify','--print-certs',str(previous03)],capture_output=True,text=True,check=True).stdout
     sameSigner03=currentDigest==re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-f]+)',signer03).group(1)
     assert sameSigner03,'Signing identity changed from 0.3'
-result={'applicationId'  :'app.reader404','versionName':VERSION,'versionCode':VERSION_CODE,'minSdk':26,'targetSdk':35,'debuggable':False,'permissions':permissions,'testProviderPresent':False,'testAssetsPresent':False,'adaptiveIcon':True,'monochromeIcon':True,'native64BitPageAlignment':16384,'nativeLibraries':len(native),'pdfRuntimeDependenciesPresent':True,'chmIncluded':True,'chmEngine':'jchmlib','chmHtmlParser':'jsoup:1.24.1','ocrIncluded':True,'ocrProfiles':['fast','best'],'ocrLanguages':['rus','eng'],'bundledOcrModels':ocrModels['models'],'sameSignerAs0_1':sameSigner,'sameSignerAs0_2':sameSigner02,'sameSignerAs0_3':sameSigner03,'sizeBytes':apk.stat().st_size,'sha256':sha}
+previous04=root/'releases/404reader-0.4.apk'
+sameSigner04=None
+if previous04.exists():
+    signer04=subprocess.run([str(signerTool),'verify','--print-certs',str(previous04)],capture_output=True,text=True,check=True).stdout
+    sameSigner04=currentDigest==re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-f]+)',signer04).group(1)
+    assert sameSigner04,'Signing identity changed from 0.4'
+result={'applicationId'  :'app.reader404','versionName':VERSION,'versionCode':VERSION_CODE,'minSdk':26,'targetSdk':35,'debuggable':False,'permissions':permissions,'testProviderPresent':False,'testAssetsPresent':False,'adaptiveIcon':True,'monochromeIcon':True,'native64BitPageAlignment':16384,'nativeLibraries':len(native),'pdfRuntimeDependenciesPresent':True,'ebookFormats':['EPUB 2','EPUB 3 reflowable','FB2','FB2.ZIP','Markdown GFM','TXT'],'ebookRuntimeDependenciesPresent':True,'chmIncluded':True,'chmEngine':'jchmlib','chmHtmlParser':'jsoup:1.24.1','ocrIncluded':True,'ocrProfiles':['fast','best'],'ocrLanguages':['rus','eng'],'bundledOcrModels':ocrModels['models'],'sameSignerAs0_1':sameSigner,'sameSignerAs0_2':sameSigner02,'sameSignerAs0_3':sameSigner03,'sameSignerAs0_4':sameSigner04,'sizeBytes':apk.stat().st_size,'sha256':sha}
 (out/'apk-verification.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps(result,ensure_ascii=False,indent=2))

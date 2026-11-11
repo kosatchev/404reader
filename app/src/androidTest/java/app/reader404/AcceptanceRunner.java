@@ -180,6 +180,14 @@ public final class AcceptanceRunner extends Instrumentation {
               + "; WebView "
               + (web == null ? "unknown" : web.versionName)
               + "\n");
+      if ("books".equals(suite)) {
+        bookTests();
+        report.append("Completed " + passed + " book scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("chm".equals(suite)) {
         chmTests();
         report.append("Completed " + passed + " CHM device scenarios.\n");
@@ -398,8 +406,17 @@ public final class AcceptanceRunner extends Instrumentation {
                   "assets/style.css", "assets/main.js", "sample.json", "sample.txt", "empty.txt"
                 }) {
               open(p);
-              until(() -> state(() -> a.sourceReady));
-              ui(() -> check(a.standalone && a.expanded && a.page == null, "text-only view"));
+              if (p.endsWith(".txt")) {
+                ui(
+                    () ->
+                        check(
+                            a.readerSession instanceof BookReaderSession && !a.standalone,
+                            "TXT reader"));
+                source();
+              } else {
+                until(() -> state(() -> a.sourceReady));
+                ui(() -> check(a.standalone && a.expanded && a.page == null, "text-only view"));
+              }
               if (p.equals("empty.txt")) ui(() -> check(a.sourceText.isEmpty(), "empty valid"));
             }
           });
@@ -468,27 +485,36 @@ public final class AcceptanceRunner extends Instrumentation {
                 });
             until(() -> state(() -> a.ready && a.current.name.equals("sample.txt")));
             Thread.sleep(500);
+            source();
             ui(() -> check(a.sourceText.startsWith("Plain text"), "latest source"));
           });
       step(
-          "Large source uses plain text fallback",
+          "Large TXT uses bounded reading parts",
           () -> {
             open("long.txt");
-            until(() -> state(() -> a.sourceReady));
-            ui(() -> check(a.sourceText.length() > TextCodec.HIGHLIGHT_LIMIT, "large readable"));
+            ui(
+                () ->
+                    check(
+                        ((BookReaderSession) a.readerSession).book.chapters.size() > 1,
+                        "TXT split into parts"));
+            source();
+            ui(() -> check(a.sourceText.length() <= 60000, "bounded chapter source"));
           });
       step(
-          "Oversized source fails clearly without partial text",
+          "TXT above the old source limit remains readable",
           () -> {
-            DocRef r = ref("too-large.txt");
-            ui(() -> a.open(r, true, true, false));
-            until(
+            open("too-large.txt");
+            ui(
                 () ->
-                    state(
-                        () ->
-                            a.current.name.equals("too-large.txt")
-                                && hasText(a.sourceHost, a.s(R.string.source_limit))));
-            ui(() -> check(!a.sourceReady, "no partial source"));
+                    check(
+                        a.ready && a.readerSession instanceof BookReaderSession,
+                        "large TXT opens"));
+            source();
+            ui(
+                () ->
+                    check(
+                        a.sourceReady && a.sourceText.length() <= 60000,
+                        "large source is read by part"));
             open("index.html");
             ui(() -> a.closeSource());
           });
@@ -647,6 +673,7 @@ public final class AcceptanceRunner extends Instrumentation {
       pdfTests();
       ocrTests();
       chmTests();
+      bookTests();
       report.append("Completed " + passed + " device scenarios.\n");
       result.putString("stream", report.toString());
       writeReport();
@@ -842,6 +869,168 @@ public final class AcceptanceRunner extends Instrumentation {
                       ((ChmReaderSession) a.readerSession)
                           .book.forcedEncoding.equals("windows-1251"),
                       "encoding preference retained"));
+        });
+  }
+
+  void bookOpen(String name) throws Exception {
+    DocRef ref =
+        new DocRef(
+            DocumentsContract.buildDocumentUri("app.reader404.fixtures", "root/books/" + name)
+                .toString());
+    ref.tree = "content://app.reader404.fixtures/tree/root%2Fbooks";
+    ref.path = name;
+    ref.name = name;
+    ref.mime = DocumentKind.mime(name);
+    ui(() -> a.open(ref, true, true, false));
+    until(
+        () ->
+            state(
+                () ->
+                    a.ready
+                        && a.readerSession instanceof BookReaderSession
+                        && a.current.name.equals(name)));
+  }
+
+  void bookTests() throws Exception {
+    step(
+        "EPUB 2 and 3 metadata, spine, contents and image",
+        () -> {
+          for (String name : new String[] {"reader2.epub", "reader3.epub"}) {
+            bookOpen(name);
+            jsTrue(
+                "document.body.innerText.includes('Москва') && document.images[0].naturalWidth>0");
+            ui(
+                () -> {
+                  BookReaderSession r = (BookReaderSession) a.readerSession;
+                  check(
+                      a.current.title.equals("EPUB Контроль")
+                          && a.current.author.equals("Иван Читатель"),
+                      "book metadata");
+                  check(
+                      r.book.chapters.get(0).endsWith("two.xhtml") && r.book.contents.size() == 2,
+                      "spine and contents");
+                });
+          }
+        });
+    step(
+        "FB2 ZIP, Russian source and popup footnote",
+        () -> {
+          bookOpen("reader.fb2.zip");
+          jsTrue("document.body.innerText.includes('Москва, ёжик')");
+          source();
+          ui(
+              () -> {
+                check(a.sourceText.contains("l:href"), "chapter XML source");
+                a.closeSource();
+                BookReaderSession r = (BookReaderSession) a.readerSession;
+                r.open(new ChmBook.Target("/note-1.html", "note1"), "");
+              });
+          until(() -> state(() -> ((BookReaderSession) a.readerSession).toolDialog != null));
+          ui(() -> ((BookReaderSession) a.readerSession).toolDialog.dismiss());
+        });
+    step(
+        "Markdown tables, tasks, safe HTML and granted-folder images",
+        () -> {
+          bookOpen("reader.md");
+          jsTrue(
+              "document.querySelector('table')!==null &&"
+                  + " document.querySelector('input[type=checkbox]')!==null &&"
+                  + " document.images[0].naturalWidth>0");
+          source();
+          ui(
+              () -> {
+                check(a.sourceText.contains("**Жирный**"), "original Markdown");
+                a.closeSource();
+                ((BookReaderSession) a.readerSession).step(1);
+              });
+          until(() -> state(() -> a.ready && a.current.chmPath.endsWith("00002.html")));
+          jsTrue("typeof window.evil==='undefined'");
+        });
+    step(
+        "Large TXT wraps as text and has stable paragraph anchors",
+        () -> {
+          bookOpen("reader.txt");
+          jsTrue(
+              "document.body.innerText.includes('Москва, ёжик') &&"
+                  + " document.documentElement.scrollWidth<=document.documentElement.clientWidth+1");
+          ui(
+              () ->
+                  check(
+                      ((BookReaderSession) a.readerSession).book.chapters.size() > 2,
+                      "bounded text parts"));
+          js("window.scrollTo(0,500)");
+          ui(() -> ((BookReaderSession) a.readerSession).capturePosition());
+          until(() -> state(() -> !a.current.bookAnchor.isEmpty()));
+        });
+    step(
+        "Typography change retains reading position",
+        () -> {
+          ui(
+              () ->
+                  ((BookReaderSession) a.readerSession)
+                      .choose(
+                          R.string.book_font,
+                          new String[] {"Author", "Sans", "Serif", "Mono"},
+                          2,
+                          value -> a.prefs.edit().putInt("book_font", value).apply()));
+          ui(
+              () ->
+                  ((AlertDialog) ((BookReaderSession) a.readerSession).toolDialog)
+                      .getListView()
+                      .performItemClick(null, 3, 3));
+          until(() -> state(() -> a.ready && a.prefs.getInt("book_font", 0) == 3));
+          jsTrue("getComputedStyle(document.querySelector('p')).fontFamily.includes('monospace')");
+          ui(() -> check(!a.current.bookAnchor.isEmpty(), "paragraph position kept"));
+        });
+    step(
+        "Whole ebook search highlights selected chapter",
+        () -> {
+          bookOpen("reader3.epub");
+          ui(
+              () -> {
+                BookReaderSession r = (BookReaderSession) a.readerSession;
+                r.searchDialog();
+                r.bookQuery.setText("ORCHID505");
+              });
+          until(
+              () ->
+                  state(
+                      () -> {
+                        BookReaderSession r = (BookReaderSession) a.readerSession;
+                        return !r.indexing && r.results.size() == 2;
+                      }));
+          ui(
+              () ->
+                  ((BookReaderSession) a.readerSession).searchResults.performItemClick(null, 0, 0));
+          until(() -> state(() -> a.ready && a.finding && a.searchTotal > 0));
+          ui(() -> a.closeSearch());
+        });
+    step(
+        "Book bookmark, reopened chapter, day and night themes",
+        () -> {
+          bookOpen("reader.fb2");
+          ui(() -> ((BookReaderSession) a.readerSession).step(1));
+          until(() -> state(() -> a.ready && a.current.chmPath.endsWith("00002.html")));
+          ui(
+              () -> {
+                a.savePosition();
+                a.store.chmBookmark(a.current, "Chapter 2", true);
+              });
+          bookOpen("reader.fb2");
+          ui(
+              () -> {
+                check(a.current.chmPath.endsWith("00002.html"), "last chapter");
+                check(a.store.chmBookmarks(a.current).size() == 1, "chapter bookmark");
+              });
+          for (int theme : new int[] {2, 1}) {
+            ui(
+                () -> {
+                  a.prefs.edit().putInt("theme", theme).apply();
+                  a.applyTheme();
+                });
+            until(() -> state(() -> a.ready && a.readerSession instanceof BookReaderSession));
+            jsTrue("document.querySelector('[data-reader-style]')!==null");
+          }
         });
   }
 

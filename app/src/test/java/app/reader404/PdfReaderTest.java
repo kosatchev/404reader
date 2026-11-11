@@ -442,7 +442,7 @@ public class PdfReaderTest {
     assertEquals(137, previous.y, 0);
     assertEquals(1, previous.pdfZoom, 0);
     assertTrue(a.store.bookmarked(previous));
-    assertEquals(3, a.store.getReadableDatabase().getVersion());
+    assertEquals(4, a.store.getReadableDatabase().getVersion());
     DocRef pdf = new DocRef("content://test/book.pdf");
     pdf.pdfPage = 7;
     pdf.pdfZoom = 2;
