@@ -53,7 +53,7 @@ jobs:
           READER_SIGNING_KEYALIAS: ${{ secrets.READER_SIGNING_KEYALIAS }}
           READER_SIGNING_KEYPASSWORD: ${{ secrets.READER_SIGNING_KEYPASSWORD }}
         run: python3 tools/release_ci.py preflight
-      - uses: actions/setup-java@v6.2.0
+      - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
           java-version: '21'
