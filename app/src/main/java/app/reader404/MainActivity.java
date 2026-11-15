@@ -118,7 +118,8 @@ public final class MainActivity extends Activity {
                     (name.startsWith("archive-") && name.endsWith(".mht"))
                         || (name.startsWith("pdf-") && name.endsWith(".pdf"))
                         || (name.startsWith("chm-") && name.endsWith(".chm"))
-                        || (name.startsWith("book-") && name.endsWith(".book")));
+                        || (name.startsWith("book-") && name.endsWith(".book"))
+                        || (name.startsWith("kindle-") && name.endsWith(".epub")));
     if (stale != null) for (File file : stale) file.delete();
     File[] bookDirs = getCacheDir().listFiles((dir, name) -> name.startsWith("book-data-"));
     if (bookDirs != null) for (File dir : bookDirs) EbookBook.delete(dir);
@@ -933,15 +934,19 @@ public final class MainActivity extends Activity {
     else if ("pdf_engine".equals(e.getMessage())) error = R.string.pdf_engine_error;
     else if (e.getMessage() != null && e.getMessage().startsWith("book_"))
       error =
-          e.getMessage().equals("book_drm")
-              ? R.string.book_drm
-              : e.getMessage().equals("book_fixed_layout")
-                  ? R.string.book_fixed_layout
-                  : e.getMessage().equals("book_multiple")
-                      ? R.string.book_multiple
-                      : e.getMessage().equals("book_limit")
-                          ? R.string.book_limit
-                          : R.string.book_invalid;
+          e.getMessage().equals("book_engine")
+              ? R.string.book_engine
+              : e.getMessage().equals("book_timeout")
+                  ? R.string.book_timeout
+                  : e.getMessage().equals("book_drm")
+                      ? R.string.book_drm
+                      : e.getMessage().equals("book_fixed_layout")
+                          ? R.string.book_fixed_layout
+                          : e.getMessage().equals("book_multiple")
+                              ? R.string.book_multiple
+                              : e.getMessage().equals("book_limit")
+                                  ? R.string.book_limit
+                                  : R.string.book_invalid;
     else if ("chm_invalid".equals(e.getMessage())) error = R.string.chm_invalid;
     else if ("chm_limit".equals(e.getMessage())) error = R.string.chm_limit;
     else if ("chm_no_pages".equals(e.getMessage())) error = R.string.chm_no_pages;
@@ -2131,6 +2136,11 @@ public final class MainActivity extends Activity {
           "\n\n"
               + new String(
                   TextCodec.read(getAssets().open("NOTICE_EBOOKS.txt"), 2 * 1024 * 1024),
+                  StandardCharsets.UTF_8);
+      notice +=
+          "\n\n"
+              + new String(
+                  TextCodec.read(getAssets().open("NOTICE_MOBI.txt"), 2 * 1024 * 1024),
                   StandardCharsets.UTF_8);
       TextView text = text(notice, 14, fg);
       text.setTextIsSelectable(true);

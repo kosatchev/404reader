@@ -9,7 +9,7 @@ final class DocumentKind {
   }
 
   static boolean supported(String name) {
-    return "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|chm|epub|fb2|fbz|zip|md|markdown|"
+    return "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|chm|mobi|azw|azw3|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|"
             .contains("|" + extension(name) + "|")
         && !extension(name).isEmpty();
   }
@@ -38,9 +38,12 @@ final class DocumentKind {
   }
 
   static boolean ebook(String name, String mime) {
-    return "|epub|fb2|fbz|zip|md|markdown|txt|".contains("|" + extension(name) + "|")
+    return "|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|txt|".contains("|" + extension(name) + "|")
             && !extension(name).isEmpty()
         || java.util.Arrays.asList(
+                    "application/x-mobipocket-ebook",
+                    "application/vnd.amazon.ebook",
+                    "application/x-mobi8-ebook",
                     "application/epub+zip",
                     "application/x-fictionbook+xml",
                     "text/markdown",
@@ -53,6 +56,15 @@ final class DocumentKind {
     return java.util.Arrays.asList(
             "html", "htm", "xhtml", "xml", "svg", "css", "js", "json", "mht", "mhtml", "pdf", "chm")
         .contains(extension(name));
+  }
+
+  static boolean kindle(String name, String mime) {
+    return java.util.Arrays.asList("mobi", "azw", "azw3").contains(extension(name))
+        || java.util.Arrays.asList(
+                "application/x-mobipocket-ebook",
+                "application/vnd.amazon.ebook",
+                "application/x-mobi8-ebook")
+            .contains(mime);
   }
 
   static boolean chm(String name, String mime) {
@@ -88,6 +100,8 @@ final class DocumentKind {
 
   static String mime(String name) {
     return switch (extension(name)) {
+      case "mobi" -> "application/x-mobipocket-ebook";
+      case "azw", "azw3" -> "application/vnd.amazon.ebook";
       case "epub" -> "application/epub+zip";
       case "fb2" -> "application/x-fictionbook+xml";
       case "zip", "fbz" -> "application/zip";

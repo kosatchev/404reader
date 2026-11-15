@@ -30,8 +30,21 @@ abstract class BookContent implements AutoCloseable {
   BookContent(
       File file, String name, String format, java.util.function.Function<String, String> preference)
       throws IOException {
+    this(file, name, format, preference, null);
+  }
+
+  BookContent(
+      File file,
+      String name,
+      String format,
+      java.util.function.Function<String, String> preference,
+      String originalFingerprint)
+      throws IOException {
     if (file.length() > DocumentLoader.PDF_LIMIT) throw new IOException("book_limit");
-    fingerprint = OcrModels.hash(file, () -> Thread.currentThread().isInterrupted());
+    fingerprint =
+        originalFingerprint == null
+            ? OcrModels.hash(file, () -> Thread.currentThread().isInterrupted())
+            : originalFingerprint;
     this.format = format;
     host = "b" + fingerprint.substring(0, 24) + "." + format + ".reader404.invalid";
     forcedEncoding = ChmTextCodec.option(preference.apply(fingerprint));

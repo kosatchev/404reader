@@ -18,6 +18,7 @@ final class DocumentLoader {
   final StorageAccess storage;
   final LibraryStore store;
   final PdfFactory factory;
+  static volatile MobiConverter.Factory kindleFactory = MobiConverter::convert;
 
   DocumentLoader(Context context, StorageAccess storage, LibraryStore store, PdfFactory factory) {
     this.context = context;
@@ -186,6 +187,8 @@ final class DocumentLoader {
       EbookBook book = null;
       try {
         copyBook(uri, file);
+        String originalFingerprint =
+            DocumentKind.kindle(r.name, r.mime) ? kindleFactory.convert(context, file) : null;
         if (r.tree.isEmpty() && "content".equals(uri.getScheme()))
           for (LibraryStore.Folder folder : store.folders()) {
             String relative = storage.relative(folder.uri(), uri);
@@ -238,7 +241,7 @@ final class DocumentLoader {
                     : "";
               }
             };
-        String format = EbookBook.format(r.name, r.mime);
+        String format = originalFingerprint == null ? EbookBook.format(r.name, r.mime) : "epub";
         book =
             new EbookBook(
                 file,
@@ -248,7 +251,8 @@ final class DocumentLoader {
                     context
                         .getSharedPreferences("preferences", Context.MODE_PRIVATE)
                         .getString("book_encoding_" + fingerprint, ""),
-                neighbours);
+                neighbours,
+                originalFingerprint);
         r.title = book.title;
         r.author = book.author;
         if (r.chmPath.isEmpty() || book.entry(r.chmPath) == null) {
@@ -283,6 +287,10 @@ final class DocumentLoader {
         file.delete();
         if (failure instanceof java.util.concurrent.CancellationException
             || failure instanceof SecurityException) throw (RuntimeException) failure;
+        if (failure instanceof InterruptedException) {
+          Thread.currentThread().interrupt();
+          throw new java.util.concurrent.CancellationException();
+        }
         String message = failure instanceof OutOfMemoryError ? "book_limit" : failure.getMessage();
         throw new IOException(
             message != null && message.startsWith("book_") ? message : "book_invalid", failure);

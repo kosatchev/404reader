@@ -1,0 +1,18 @@
+libmobi 0.12 + fixes, Bartek Fabiszewski and contributors
+Source: https://github.com/bfabiszewski/libmobi
+Branch: public
+Pinned commit: 906274205c11944b628da1c553b255acb1af7c55
+License: LGPL-3.0-or-later; COPYING and COPYING.GPL-3.0 included.
+
+404reader modifications:
+- src/read.c: check failed mobi_init for the KF8 half of a hybrid file.
+- app/src/main/cpp/CMakeLists.txt selects original source files and builds a dynamic
+  libmobi.so, XML writer enabled, zlib enabled, DRM/encryption disabled.
+- The forced include mobi_redirect.h routes library allocations to a bounded,
+  per-thread allocator (256 MiB and 75-second allocation deadline).
+- All adapter/allocator/JNI source is included under app/src/main/cpp.
+- JNI bridge is a separate dynamic library libreader_mobi.so. libmobi can be
+  rebuilt/replaced independently; there is no integrity check of its binary.
+- Upstream test samples are included for compatibility tests, never release APK assets.
+
+Build/replacement instructions: docs/MOBI_BUILD_RU.md, tools/build_mobi_native.py.

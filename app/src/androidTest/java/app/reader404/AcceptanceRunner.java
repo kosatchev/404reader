@@ -180,8 +180,17 @@ public final class AcceptanceRunner extends Instrumentation {
               + "; WebView "
               + (web == null ? "unknown" : web.versionName)
               + "\n");
+      if ("kindle".equals(suite)) {
+        kindleTests();
+        report.append("Completed " + passed + " Kindle scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("books".equals(suite)) {
         bookTests();
+        kindleTests();
         report.append("Completed " + passed + " book scenarios.\n");
         result.putString("stream", report.toString());
         writeReport();
@@ -674,6 +683,7 @@ public final class AcceptanceRunner extends Instrumentation {
       ocrTests();
       chmTests();
       bookTests();
+      kindleTests();
       report.append("Completed " + passed + " device scenarios.\n");
       result.putString("stream", report.toString());
       writeReport();
@@ -1031,6 +1041,167 @@ public final class AcceptanceRunner extends Instrumentation {
             until(() -> state(() -> a.ready && a.readerSession instanceof BookReaderSession));
             jsTrue("document.querySelector('[data-reader-style]')!==null");
           }
+        });
+  }
+
+  File kindleFixture(String name) throws Exception {
+    File file = new File(getTargetContext().getFilesDir(), name);
+    try (InputStream in = getTargetContext().getAssets().open("kindle/" + name);
+        OutputStream out = new FileOutputStream(file)) {
+      byte[] buffer = new byte[8192];
+      int count;
+      while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+    }
+    return file;
+  }
+
+  void kindleOpen(String name) throws Exception {
+    File file = kindleFixture(name);
+    AtomicReference<ReaderSession> previous = new AtomicReference<>();
+    ui(
+        () -> {
+          previous.set(a.readerSession);
+          a.openUri(Uri.fromFile(file), DocumentKind.mime(name));
+        });
+    until(
+        () ->
+            state(
+                () ->
+                    a.ready
+                        && a.readerSession instanceof BookReaderSession
+                        && a.readerSession != previous.get()
+                        && a.current.name.equals(name)));
+  }
+
+  void kindleFirst() throws Exception {
+    ui(
+        () -> {
+          BookReaderSession reader = (BookReaderSession) a.readerSession;
+          reader.open(new BookContent.Target(reader.book.home, ""), "");
+        });
+    until(
+        () ->
+            state(
+                () ->
+                    a.ready
+                        && a.current.chmPath.equals(
+                            ((BookReaderSession) a.readerSession).book.home)));
+  }
+
+  void kindleTests() throws Exception {
+    step(
+        "Real isolated JNI: MOBI and PalmDOC, Russian Unicode and image",
+        () -> {
+          for (String name : new String[] {"reader.mobi", "palmdoc.mobi"}) {
+            kindleOpen(name);
+            kindleFirst();
+            jsTrue(
+                "document.body.innerText.includes('Москва, ёжик') &&"
+                    + " document.images[0].naturalWidth>0");
+            ui(
+                () ->
+                    check(
+                        a.current.title.equals("Kindle Контроль")
+                            && a.current.author.equals("Иван Читатель"),
+                        "Kindle metadata"));
+          }
+        });
+    step(
+        "Real isolated JNI: KF8/AZW3 CSS and decoded embedded font",
+        () -> {
+          kindleOpen("font.azw3");
+          jsTrue("document.body.innerText.includes('Font obfuscation test')");
+          ui(
+              () -> {
+                try {
+                  BookContent book = ((BookReaderSession) a.readerSession).book;
+                  check(!book.firstExtension("css").isEmpty(), "KF8 styles");
+                  try (InputStream in = book.stream(book.firstExtension("otf"))) {
+                    check(
+                        new String(
+                                new byte[] {
+                                  (byte) in.read(),
+                                  (byte) in.read(),
+                                  (byte) in.read(),
+                                  (byte) in.read()
+                                },
+                                StandardCharsets.US_ASCII)
+                            .equals("OTTO"),
+                        "decoded font");
+                  }
+                } catch (IOException e) {
+                  throw new AssertionError(e);
+                }
+              });
+        });
+    step(
+        "Legacy filepos link crosses generated Kindle sections",
+        () -> {
+          kindleOpen("reader.mobi");
+          kindleFirst();
+          ui(() -> a.page.evaluateJavascript("document.querySelector('a[href]').click()", null));
+          until(() -> state(() -> a.current.chmPath.endsWith("part-2.xhtml") && a.ready));
+          jsTrue("document.body.innerText.includes('Second KINDLE606')");
+          source();
+          ui(
+              () -> {
+                check(a.sourceText.contains("Second KINDLE606"), "reconstructed source");
+                a.closeSource();
+              });
+        });
+    step(
+        "Kindle book search, bookmark and reopening",
+        () -> {
+          kindleOpen("reader.mobi");
+          ui(
+              () -> {
+                BookReaderSession r = (BookReaderSession) a.readerSession;
+                r.searchDialog();
+                r.bookQuery.setText("KINDLE606");
+              });
+          until(
+              () ->
+                  state(
+                      () -> {
+                        BookReaderSession r = (BookReaderSession) a.readerSession;
+                        return !r.indexing && r.results.size() == 2;
+                      }));
+          ui(
+              () -> {
+                BookReaderSession r = (BookReaderSession) a.readerSession;
+                r.searchResults.performItemClick(null, 1, 1);
+              });
+          until(() -> state(() -> a.ready));
+          ui(
+              () -> {
+                a.store.chmBookmark(a.current, "Kindle place", true);
+                a.store.save(a.current);
+              });
+          kindleOpen("palmdoc.mobi");
+          kindleOpen("reader.mobi");
+          ui(() -> check(a.store.chmBookmarks(a.current).size() == 1, "Kindle bookmark retained"));
+        });
+    step(
+        "Real JNI rejects DRM and damaged Kindle and can reopen a book",
+        () -> {
+          for (String name : new String[] {"drm.mobi", "broken.azw3"}) {
+            File file = kindleFixture(name);
+            DocRef ref = new DocRef(Uri.fromFile(file).toString());
+            ref.name = name;
+            ref.mime = DocumentKind.mime(name);
+            try {
+              a.loader.prepare(ref, 999, "");
+              throw new AssertionError("Invalid Kindle accepted");
+            } catch (IOException expected) {
+              check(
+                  expected
+                      .getMessage()
+                      .equals(name.startsWith("drm") ? "book_drm" : "book_invalid"),
+                  "specific decoder error");
+            }
+          }
+          kindleOpen("reader.mobi");
+          jsTrue("document.body.innerText.includes('KINDLE606')");
         });
   }
 

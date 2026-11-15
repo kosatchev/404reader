@@ -35,6 +35,9 @@ final class EbookBook extends BookContent {
   final Map<String, Integer> fontLimits = new HashMap<>();
   final Set<String> pagePaths = new HashSet<>();
   final Map<String, String> mediaTypes = new HashMap<>();
+  final Map<String, Target> kindleTargets = new HashMap<>();
+  final Map<String, String> kindleOriginals = new HashMap<>();
+  final boolean kindle;
   ZipFile zip;
   long generatedBytes;
 
@@ -57,8 +60,20 @@ final class EbookBook extends BookContent {
       Function<String, String> preference,
       Neighbours neighbours)
       throws IOException {
-    super(file, name, format, preference);
+    this(file, name, format, preference, neighbours, null);
+  }
+
+  EbookBook(
+      File file,
+      String name,
+      String format,
+      Function<String, String> preference,
+      Neighbours neighbours,
+      String originalFingerprint)
+      throws IOException {
+    super(file, name, format, preference, originalFingerprint);
     this.neighbours = neighbours;
+    kindle = originalFingerprint != null;
     data = Files.createTempDirectory(file.getParentFile().toPath(), "book-data-").toFile();
     try {
       switch (format) {
@@ -77,6 +92,7 @@ final class EbookBook extends BookContent {
         case "epub" -> {
           openZip(file);
           epub();
+          if (kindle) new KindleChapters(this).prepare();
         }
         default -> throw new IOException("book_invalid");
       }
@@ -240,6 +256,27 @@ final class EbookBook extends BookContent {
     return format.equals("md") ? markdownTargets.get(fragment) : null;
   }
 
+  Target kindleTarget(Target target) {
+    if (target == null) return null;
+    String path = target.path();
+    if (!target.fragment().isEmpty()) path = kindleOriginals.getOrDefault(key(path), path);
+    Target found = kindleTargets.get(key(path) + "#" + target.fragment());
+    if (found != null) return found;
+    Target first = kindleTargets.get(key(path) + "#");
+    return first == null ? target : new Target(first.path(), target.fragment());
+  }
+
+  @Override
+  Target target(String address, String from) throws IOException {
+    return kindleTarget(super.target(address, from));
+  }
+
+  @Override
+  String decode(byte[] bytes) throws IOException {
+    // libmobi already converts text flows to UTF-8; old HTML charset tags can remain.
+    return kindle ? TextCodec.decode(bytes, "UTF-8") : super.decode(bytes);
+  }
+
   @Override
   String source(String path) throws IOException {
     File f = sources.get(key(path));
@@ -271,6 +308,11 @@ final class EbookBook extends BookContent {
 
   @Override
   void decorate(Document doc, String path) throws IOException {
+    if (kindle)
+      for (Element link : doc.select("a[href],area[href]")) {
+        Target target = target(link.attr("href"), path);
+        if (target != null) link.attr("href", url(target));
+      }
     if (format.equals("md"))
       for (Element a : doc.select("a[href^=#]")) {
         Target target = markdownTargets.get(unescape(a.attr("href").substring(1)));
@@ -533,7 +575,8 @@ final class EbookBook extends BookContent {
         searchPages.add(path);
     for (String path : chapters)
       if (!labels.containsKey(key(path))) {
-        String text = Jsoup.parse(html(path)).title();
+        String text =
+            kindle && entry(path).length() > HTML_LIMIT ? "" : Jsoup.parse(html(path)).title();
         labels.put(key(path), text.isEmpty() ? path.substring(path.lastIndexOf('/') + 1) : text);
       }
   }
