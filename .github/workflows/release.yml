@@ -64,7 +64,13 @@ jobs:
           RELEASE_SDK: ${{ steps.version.outputs.sdk }}
           RELEASE_NATIVE: ${{ steps.version.outputs.native }}
         run: |
-          sdkmanager "platforms;android-$RELEASE_SDK" 'build-tools;36.0.0'
+          sdk_args=("platforms;android-$RELEASE_SDK" 'build-tools;36.0.0')
+          if [[ "$RELEASE_NATIVE" == true ]]; then
+            sdk_args+=('ndk;28.2.13676358' 'cmake;3.22.1')
+            echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+            echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
+          fi
+          sdkmanager "${sdk_args[@]}"
       - name: Test and lint selected sources without signing credentials
         run: python3 tools/release_ci.py checks
       - name: Restore and verify release signing key
