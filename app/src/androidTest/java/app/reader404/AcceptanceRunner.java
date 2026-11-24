@@ -2,6 +2,7 @@ package app.reader404;
 
 import android.app.*;
 import android.content.*;
+import android.graphics.*;
 import android.net.Uri;
 import android.os.*;
 import android.provider.DocumentsContract;
@@ -180,6 +181,14 @@ public final class AcceptanceRunner extends Instrumentation {
               + "; WebView "
               + (web == null ? "unknown" : web.versionName)
               + "\n");
+      if ("djvu".equals(suite)) {
+        djvuTests();
+        report.append("Completed " + passed + " DjVu scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("kindle".equals(suite)) {
         kindleTests();
         report.append("Completed " + passed + " Kindle scenarios.\n");
@@ -684,6 +693,7 @@ public final class AcceptanceRunner extends Instrumentation {
       chmTests();
       bookTests();
       kindleTests();
+      djvuTests();
       report.append("Completed " + passed + " device scenarios.\n");
       result.putString("stream", report.toString());
       writeReport();
@@ -1202,6 +1212,190 @@ public final class AcceptanceRunner extends Instrumentation {
           }
           kindleOpen("reader.mobi");
           jsTrue("document.body.innerText.includes('KINDLE606')");
+        });
+  }
+
+  File djvuFixture(String name) throws Exception {
+    File file = new File(getTargetContext().getFilesDir(), name.replace('/', '-'));
+    try (InputStream in = getTargetContext().getAssets().open("djvu/" + name);
+        OutputStream out = new FileOutputStream(file)) {
+      byte[] buffer = new byte[32768];
+      int count;
+      while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+    }
+    return file;
+  }
+
+  void djvuOpen(String name) throws Exception {
+    File file = djvuFixture(name);
+    AtomicReference<ReaderSession> previous = new AtomicReference<>();
+    ui(
+        () -> {
+          previous.set(a.readerSession);
+          a.openUri(Uri.fromFile(file), "image/vnd.djvu");
+        });
+    until(
+        () ->
+            state(
+                () ->
+                    a.ready
+                        && a.readerSession instanceof PdfReaderSession
+                        && a.readerSession != previous.get()));
+  }
+
+  PdfEngine djvuEngine() {
+    AtomicReference<PdfEngine> engine = new AtomicReference<>();
+    ui(() -> engine.set(((PdfReaderSession) a.readerSession).engine));
+    return engine.get();
+  }
+
+  void djvuTests() throws Exception {
+    // PDF and DjVu deliberately share these preferences; make this suite rerunnable
+    // after PDF scenarios without assuming their final control state.
+    ui(
+        () ->
+            a.prefs
+                .edit()
+                .putBoolean("pdf_crop_margins", false)
+                .putBoolean("pdf_night", false)
+                .putInt("pdf_thumbnail_columns", 3)
+                .putString("pdf_read_mode", "continuous")
+                .apply());
+    step(
+        "Real isolated DjVu JNI: bundled pages, INFO rotation, NCX and color pixels",
+        () -> {
+          djvuOpen("reader.djvu");
+          PdfEngine engine = djvuEngine();
+          check(engine instanceof DjvuEngine && engine.sizes().size() == 3, "DjVu engine/pages");
+          check(
+              engine.sizes().get(2).width() == 768 && engine.outline().size() == 3,
+              "rotation/outline");
+          Bitmap pixel = engine.render(1, 512, 768, 50, 80, 1, 1);
+          try {
+            int color = pixel.getPixel(0, 0);
+            check(Color.red(color) > 150 && Color.blue(color) < 100, "RGBA channel order");
+          } finally {
+            pixel.recycle();
+          }
+          ui(() -> check(a.sourceButton.getVisibility() == View.GONE, "source hidden"));
+        });
+    step(
+        "DjVu text-layer search integrates with page highlighting",
+        () -> {
+          ui(
+              () -> {
+                a.startSearch(false);
+                a.searchInput.setText("DJVU707");
+              });
+          until(
+              () ->
+                  state(
+                      () ->
+                          !a.busySearch
+                              && ((PdfReaderSession) a.readerSession).canvas.highlightPage >= 0));
+          ui(
+              () -> {
+                PdfReaderSession reader = (PdfReaderSession) a.readerSession;
+                check(!reader.canvas.highlights.isEmpty(), "highlight rectangles");
+                check(a.searchCount.getText().toString().contains("2"), "two page matches");
+                a.closeSearch();
+              });
+        });
+    step(
+        "DjVu Unicode selection and normalized rotated zones",
+        () -> {
+          PdfEngine engine = djvuEngine();
+          PdfEngine.Match match = engine.search(2, "😀", () -> false).get(0);
+          check(match.count() == 2, "UTF-16 supplementary text");
+          RectF box = engine.bounds(match).get(0);
+          check(
+              engine.select(2, box.centerX(), box.centerY(), null).text().equals("😀"),
+              "emoji selection");
+          RectF original = engine.bounds(engine.search(0, "Москва", () -> false).get(0)).get(0);
+          RectF rotated = engine.bounds(engine.search(2, "Москва", () -> false).get(0)).get(0);
+          check(
+              Math.abs(rotated.left - original.top) < .0001f
+                  && Math.abs(rotated.top - (1 - original.right)) < .0001f,
+              "rotated zones");
+        });
+    step(
+        "DjVu margin detection, reading modes, thumbnails and night mode",
+        () -> {
+          Bitmap page = djvuEngine().render(0, 512, 768, 0, 0, 512, 768);
+          try {
+            PdfMargins.Bounds bounds = PdfMargins.detect(page);
+            check(
+                bounds.left() > 0 && bounds.top() > 0 && bounds.right() < 1 && bounds.bottom() < 1,
+                "four margins");
+          } finally {
+            page.recycle();
+          }
+          ui(
+              () -> {
+                PdfReaderSession reader = (PdfReaderSession) a.readerSession;
+                android.widget.PopupMenu menu = reader.tools(reader.next);
+                check(menu.getMenu().findItem(8) == null, "no unsupported OCR command");
+                menu.getMenu().performIdentifierAction(13, 0);
+                menu = reader.tools(reader.next);
+                menu.getMenu().performIdentifierAction(104, 0);
+                menu = reader.tools(reader.next);
+                menu.getMenu().performIdentifierAction(21, 0);
+                menu = reader.tools(reader.next);
+                menu.getMenu().performIdentifierAction(7, 0);
+                check(
+                    reader.canvas.cropEnabled
+                        && reader.canvas.thumbnailColumns == 4
+                        && reader.canvas.readMode == PdfReadMode.PAGED
+                        && reader.canvas.night,
+                    "page controls");
+              });
+        });
+    step(
+        "DjVu page bookmark and zoom survive a full decoder reopening",
+        () -> {
+          ui(
+              () -> {
+                PdfReaderSession reader = (PdfReaderSession) a.readerSession;
+                DocRef ref = a.current.copy();
+                ref.pdfPage = 2;
+                ref.pdfZoom = 1.8f;
+                reader.canvas.position(ref);
+                a.savePosition();
+                a.store.pdfBookmark(a.current, 2, true);
+              });
+          djvuOpen("color.djvu");
+          djvuOpen("reader.djvu");
+          ui(
+              () ->
+                  check(
+                      a.current.pdfPage == 2
+                          && Math.abs(a.current.pdfZoom - 1.8f) < .01f
+                          && a.store.pdfBookmarks(a.current).contains(2),
+                      "saved position/bookmark"));
+        });
+    step(
+        "DjVu rejects invalid/indirect files and opens a real shared-dictionary book",
+        () -> {
+          for (String name : new String[] {"broken.djvu", "indirect/index.djvu"}) {
+            File file = djvuFixture(name);
+            DocRef ref = new DocRef(Uri.fromFile(file).toString());
+            ref.name = file.getName();
+            ref.mime = "image/vnd.djvu";
+            try {
+              a.loader.prepare(ref, 707, "");
+              throw new AssertionError("Invalid DjVu accepted");
+            } catch (IOException expected) {
+              check(
+                  expected
+                      .getMessage()
+                      .equals(name.startsWith("broken") ? "djvu_invalid" : "djvu_indirect"),
+                  "specific DjVu error");
+            }
+          }
+          djvuOpen("cyrillic_simonovich_co2.djvu");
+          PdfEngine engine = djvuEngine();
+          check(engine.sizes().size() == 12, "shared dictionary pages");
+          check(engine.text(3).matches("(?s).*[А-Яа-яѣ].*"), "real Cyrillic text layer");
         });
   }
 

@@ -95,6 +95,10 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
   }
 
   String s(int id) {
+    if (DocumentKind.djvu(host.ref().name, host.ref().mime)) {
+      if (id == R.string.pdf_no_text) return host.activity().getString(R.string.djvu_no_text);
+      return host.activity().getString(id).replace("PDF", "DjVu");
+    }
     return host.activity().getString(id);
   }
 
@@ -127,7 +131,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
   }
 
   void error(int message) {
-    if (!closed) Toast.makeText(host.activity(), message, Toast.LENGTH_LONG).show();
+    if (!closed) Toast.makeText(host.activity(), s(message), Toast.LENGTH_LONG).show();
   }
 
   @Override

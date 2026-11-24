@@ -12,7 +12,7 @@ android {
         versionName '0.6.0'
         testInstrumentationRunner 'app.reader404.AcceptanceRunner'
     }
-    sourceSets { main { jniLibs.srcDirs += [layout.buildDirectory.dir('generated/mobi/jniLibs')]; java.srcDirs += ['../third_party/jchmlib/src'] }; debug { assets.srcDirs += ['../testdata'] } }
+    sourceSets { main { jniLibs.srcDirs += [layout.buildDirectory.dir('generated/mobi/jniLibs'), layout.buildDirectory.dir('generated/djvu/jniLibs')]; java.srcDirs += ['../third_party/jchmlib/src'] }; debug { assets.srcDirs += ['../testdata'] } }
     signingConfigs {
         local {
             storeFile rootProject.file('.signing/404reader.p12')
@@ -52,3 +52,10 @@ def mobiNative = tasks.register('buildMobiNative', Exec) {
     }
 }
 tasks.named('preBuild').configure { dependsOn mobiNative }
+
+def djvuNative = tasks.register('buildDjvuNative', Exec) {
+    inputs.files(rootProject.fileTree('third_party/djvudec'), fileTree('src/main/cpp/djvu'), rootProject.file('tools/build_djvu_native.py'))
+    outputs.dir(layout.buildDirectory.dir('generated/djvu/jniLibs'))
+    doFirst { commandLine 'python3', rootProject.file('tools/build_djvu_native.py'), '--sdk', androidComponents.sdkComponents.sdkDirectory.get().asFile }
+}
+tasks.named('preBuild').configure { dependsOn djvuNative }

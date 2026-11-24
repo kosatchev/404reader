@@ -9,13 +9,13 @@ final class DocumentKind {
   }
 
   static boolean supported(String name) {
-    return "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|chm|mobi|azw|azw3|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|"
+    return "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|djvu|djv|chm|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|"
             .contains("|" + extension(name) + "|")
         && !extension(name).isEmpty();
   }
 
   static boolean supported(String name, String mime) {
-    if (chm(name, mime) || ebook(name, mime)) return true;
+    if (djvu(name, mime) || chm(name, mime) || ebook(name, mime)) return true;
     return supported(name)
         || java.util.Arrays.asList(
                 "application/pdf",
@@ -54,7 +54,8 @@ final class DocumentKind {
 
   static boolean supportedNonBook(String name) {
     return java.util.Arrays.asList(
-            "html", "htm", "xhtml", "xml", "svg", "css", "js", "json", "mht", "mhtml", "pdf", "chm")
+            "html", "htm", "xhtml", "xml", "svg", "css", "js", "json", "mht", "mhtml", "pdf",
+            "djvu", "djv", "chm")
         .contains(extension(name));
   }
 
@@ -71,6 +72,17 @@ final class DocumentKind {
     return extension(name).equals("chm")
         || java.util.Arrays.asList(
                 "application/vnd.ms-htmlhelp", "application/x-chm", "application/chm")
+            .contains(mime);
+  }
+
+  static boolean djvu(String name, String mime) {
+    return java.util.Arrays.asList("djvu", "djv").contains(extension(name))
+        || java.util.Arrays.asList(
+                "image/vnd.djvu",
+                "image/x-djvu",
+                "application/x-djvu",
+                "image/vnd.djvu+multipage",
+                "image/vnd.djvu+singlepage")
             .contains(mime);
   }
 
@@ -106,6 +118,7 @@ final class DocumentKind {
       case "fb2" -> "application/x-fictionbook+xml";
       case "zip", "fbz" -> "application/zip";
       case "md", "markdown" -> "text/markdown";
+      case "djvu", "djv" -> "image/vnd.djvu";
       case "pdf" -> "application/pdf";
       case "chm" -> "application/vnd.ms-htmlhelp";
       case "html", "htm" -> "text/html";

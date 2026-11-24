@@ -3,6 +3,8 @@
     <application android:label="404reader" android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme"
         android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="true" android:supportsRtl="true">
+        <service android:name=".DjvuDecodeService" android:exported="false"
+            android:isolatedProcess="true" android:process=":djvu"/>
         <service android:name=".MobiDecodeService" android:exported="false"
             android:isolatedProcess="true" android:process=":kindle"/>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
@@ -13,7 +15,7 @@
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/>
-                <data android:mimeType="application/x-mobipocket-ebook"/><data android:mimeType="application/vnd.amazon.ebook"/><data android:mimeType="application/x-mobi8-ebook"/><data android:mimeType="application/epub+zip"/><data android:mimeType="application/x-fictionbook+xml"/><data android:mimeType="application/zip"/><data android:mimeType="text/markdown"/><data android:mimeType="application/pdf"/><data android:mimeType="application/vnd.ms-htmlhelp"/><data android:mimeType="application/x-chm"/><data android:mimeType="application/chm"/><data android:mimeType="text/html"/><data android:mimeType="application/xhtml+xml"/>
+                <data android:mimeType="application/x-mobipocket-ebook"/><data android:mimeType="application/vnd.amazon.ebook"/><data android:mimeType="application/x-mobi8-ebook"/><data android:mimeType="application/epub+zip"/><data android:mimeType="application/x-fictionbook+xml"/><data android:mimeType="application/zip"/><data android:mimeType="text/markdown"/><data android:mimeType="image/vnd.djvu"/><data android:mimeType="image/vnd.djvu+multipage"/><data android:mimeType="image/vnd.djvu+singlepage"/><data android:mimeType="image/x-djvu"/><data android:mimeType="application/x-djvu"/><data android:mimeType="application/pdf"/><data android:mimeType="application/vnd.ms-htmlhelp"/><data android:mimeType="application/x-chm"/><data android:mimeType="application/chm"/><data android:mimeType="text/html"/><data android:mimeType="application/xhtml+xml"/>
                 <data android:mimeType="text/plain"/><data android:mimeType="text/css"/>
                 <data android:mimeType="text/javascript"/><data android:mimeType="application/javascript"/>
                 <data android:mimeType="application/json"/><data android:mimeType="application/xml"/>

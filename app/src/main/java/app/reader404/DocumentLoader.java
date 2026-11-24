@@ -18,6 +18,12 @@ final class DocumentLoader {
   final StorageAccess storage;
   final LibraryStore store;
   final PdfFactory factory;
+
+  interface DjvuFactory {
+    PdfEngine open(Context context, File file) throws Exception;
+  }
+
+  static volatile DjvuFactory djvuFactory = DjvuEngine::new;
   static volatile MobiConverter.Factory kindleFactory = MobiConverter::convert;
 
   DocumentLoader(Context context, StorageAccess storage, LibraryStore store, PdfFactory factory) {
@@ -122,6 +128,32 @@ final class DocumentLoader {
     if (!"http".equals(uri.getScheme()) && !"https".equals(uri.getScheme())) {
       r.name = storage.name(uri);
       if (r.mime.isEmpty()) r.mime = storage.mime(uri);
+    }
+    if (DocumentKind.djvu(r.name, r.mime)
+        || DocumentKind.djvu(
+            uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment(), "")) {
+      if (r.name.isEmpty()) r.name = uri.getLastPathSegment();
+      r.mime = "image/vnd.djvu";
+      File file = File.createTempFile("djvu-" + epoch + "-", ".djvu", context.getCacheDir());
+      try {
+        copyBook(uri, file);
+        PdfEngine engine = djvuFactory.open(context, file);
+        if (!engine.title().isEmpty()) r.title = engine.title();
+        return new Prepared(r, false, false, false, file, engine, null);
+      } catch (Exception | LinkageError | OutOfMemoryError failure) {
+        file.delete();
+        if (failure instanceof java.util.concurrent.CancellationException)
+          throw (RuntimeException) failure;
+        if (failure instanceof SecurityException) throw (SecurityException) failure;
+        String message = failure.getMessage();
+        throw new IOException(
+            failure instanceof LinkageError
+                ? "djvu_engine"
+                : failure instanceof OutOfMemoryError || "book_limit".equals(message)
+                    ? "djvu_limit"
+                    : message != null && message.startsWith("djvu_") ? message : "djvu_invalid",
+            failure);
+      }
     }
     if (DocumentKind.pdf(r.name, r.mime)
         || DocumentKind.extension(uri.getLastPathSegment() == null ? "" : uri.getLastPathSegment())

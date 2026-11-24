@@ -117,6 +117,8 @@ public final class MainActivity extends Activity {
                 (dir, name) ->
                     (name.startsWith("archive-") && name.endsWith(".mht"))
                         || (name.startsWith("pdf-") && name.endsWith(".pdf"))
+                        || (name.startsWith("djvu-")
+                            && (name.endsWith(".djvu") || name.endsWith(".data")))
                         || (name.startsWith("chm-") && name.endsWith(".chm"))
                         || (name.startsWith("book-") && name.endsWith(".book"))
                         || (name.startsWith("kindle-") && name.endsWith(".epub")));
@@ -928,6 +930,11 @@ public final class MainActivity extends Activity {
     else if ("unsupported".equals(e.getMessage())) error = R.string.unsupported;
     else if ("archive".equals(e.getMessage())) error = R.string.archive_error;
     else if ("archive_limit".equals(e.getMessage())) error = R.string.archive_limit;
+    else if ("djvu_limit".equals(e.getMessage())) error = R.string.djvu_limit;
+    else if ("djvu_indirect".equals(e.getMessage())) error = R.string.djvu_indirect;
+    else if ("djvu_engine".equals(e.getMessage())) error = R.string.djvu_engine;
+    else if ("djvu_timeout".equals(e.getMessage())) error = R.string.djvu_timeout;
+    else if ("djvu_invalid".equals(e.getMessage())) error = R.string.djvu_invalid;
     else if ("pdf_limit".equals(e.getMessage())) error = R.string.pdf_limit;
     else if ("pdf_pages_limit".equals(e.getMessage())) error = R.string.pdf_pages_limit;
     else if ("pdf_invalid".equals(e.getMessage())) error = R.string.pdf_invalid;
@@ -956,7 +963,8 @@ public final class MainActivity extends Activity {
         e.getMessage() != null
             && (e.getMessage().startsWith("pdf_")
                 || e.getMessage().startsWith("chm_")
-                || e.getMessage().startsWith("book_"));
+                || e.getMessage().startsWith("book_")
+                || e.getMessage().startsWith("djvu_"));
     new AlertDialog.Builder(this)
         .setTitle(R.string.open_error)
         .setMessage(error)
@@ -2141,6 +2149,11 @@ public final class MainActivity extends Activity {
           "\n\n"
               + new String(
                   TextCodec.read(getAssets().open("NOTICE_MOBI.txt"), 2 * 1024 * 1024),
+                  StandardCharsets.UTF_8);
+      notice +=
+          "\n\n"
+              + new String(
+                  TextCodec.read(getAssets().open("NOTICE_DJVU.txt"), 2 * 1024 * 1024),
                   StandardCharsets.UTF_8);
       TextView text = text(notice, 14, fg);
       text.setTextIsSelectable(true);

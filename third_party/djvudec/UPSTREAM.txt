@@ -1,0 +1,14 @@
+djvudec — C DjVu decoder, MIT license
+https://github.com/kjk/djvudec
+Pinned commit: b97d8c7d39a8aa8bffa766f0813e48135e7434e9
+Vendored dist/djvu.c, dist/djvu.h, README.md, LICENSE.md.
+Upstream authors: Telavian (2014), Jacek Blaszczynski (2017), Krzysztof Kowalczyk (2026).
+
+404reader modification:
+- Both public djvu_text_zone declarations include text_offset and text_length.
+- parse_zone exposes the exact UTF-8 byte offsets already parsed by the codec.
+- All adaptation, resource accounting, rotated coordinates, cached raster sampling
+  and JNI code live separately in app/src/main/cpp/djvu.
+- Context uses a bounded allocator and is confined to an isolated service worker.
+- DjVuLibre tools are used only to generate test fixtures and reference images;
+  no DjVuLibre/GPL code or binaries are linked into the Android application.

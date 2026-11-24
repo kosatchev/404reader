@@ -83,6 +83,15 @@ final class OcrPage {
     if (hit == null || closest > .0009f) return null;
     int start = anchor == null ? hit.start() : Math.min(hit.start(), Math.max(0, anchor));
     int end = anchor == null ? hit.end() : Math.max(hit.end(), Math.min(text.length(), anchor + 1));
+    // A crossed selection handle can anchor at the low half of an emoji (end - 1).
+    if (start > 0
+        && start < text.length()
+        && Character.isLowSurrogate(text.charAt(start))
+        && Character.isHighSurrogate(text.charAt(start - 1))) start--;
+    if (end > 0
+        && end < text.length()
+        && Character.isHighSurrogate(text.charAt(end - 1))
+        && Character.isLowSurrogate(text.charAt(end))) end++;
     return new PdfEngine.Selection(
         page, start, end, text.substring(start, end), bounds(start, end - start));
   }

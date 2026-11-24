@@ -25,6 +25,10 @@ kindle_service=next(block for block in services if '"app.reader404.MobiDecodeSer
 assert re.search(r':exported\([^)]*\)=false',kindle_service)
 assert re.search(r':isolatedProcess\([^)]*\)=true',kindle_service)
 assert '":kindle"' in kindle_service
+djvu_service=next(block for block in services if '"app.reader404.DjvuDecodeService"' in block)
+assert re.search(r':exported\([^)]*\)=false',djvu_service)
+assert re.search(r':isolatedProcess\([^)]*\)=true',djvu_service)
+assert '":djvu"' in djvu_service
 resources=subprocess.run([str(aapt),'dump','resources',str(apk)],capture_output=True,text=True,check=True).stdout
 icon_block=re.search(r'resource 0x[0-9a-f]+ mipmap/ic_launcher\n((?:      .*\n)+)',resources)
 assert icon_block, 'Launcher resource is missing'
@@ -64,7 +68,8 @@ with zipfile.ZipFile(apk) as z:
     assert 'assets/NOTICE_CHM.txt' in z.namelist()
     assert 'assets/NOTICE_EBOOKS.txt' in z.namelist()
     assert 'assets/NOTICE_MOBI.txt' in z.namelist()
-    required_book_classes={'Lapp/reader404/MobiNative;','Lapp/reader404/MobiConverter;','Lapp/reader404/MobiDecodeService;','Lapp/reader404/KindleChapters;','Lapp/reader404/BookContent;','Lapp/reader404/EbookBook;','Lapp/reader404/BookReaderSession;','Lapp/reader404/ReaderPosition;','Lorg/commonmark/parser/Parser;','Lorg/commonmark/ext/gfm/tables/TablesExtension;','Lorg/nibor/autolink/LinkExtractor;'}
+    assert 'assets/NOTICE_DJVU.txt' in z.namelist()
+    required_book_classes={'Lapp/reader404/DjvuNative;','Lapp/reader404/DjvuConnection;','Lapp/reader404/DjvuEngine;','Lapp/reader404/DjvuText;','Lapp/reader404/DjvuDecodeService;','Lapp/reader404/MobiNative;','Lapp/reader404/MobiConverter;','Lapp/reader404/MobiDecodeService;','Lapp/reader404/KindleChapters;','Lapp/reader404/BookContent;','Lapp/reader404/EbookBook;','Lapp/reader404/BookReaderSession;','Lapp/reader404/ReaderPosition;','Lorg/commonmark/parser/Parser;','Lorg/commonmark/ext/gfm/tables/TablesExtension;','Lorg/nibor/autolink/LinkExtractor;'}
     assert required_book_classes<=defined_classes, 'Book runtime missing: '+str(required_book_classes-defined_classes)
     required_chm_classes={'Lorg/jchmlib/ChmFile;','Lorg/jchmlib/LZXInflator;','Lorg/jsoup/Jsoup;','Lapp/reader404/ChmBook;','Lapp/reader404/ChmTextCodec;','Lapp/reader404/ChmReaderSession;','Lapp/reader404/ChmSearchIndex;'}
     assert required_chm_classes<=defined_classes, 'CHM runtime missing: '+str(required_chm_classes-defined_classes)
@@ -88,12 +93,15 @@ with zipfile.ZipFile(apk) as z:
                     fileoffset,address=struct.unpack_from('<QQ',data,off+8)
                     assert alignment>=16384 and fileoffset%16384==address%16384,name
             item={'file':name,'bits':64 if is64 else 32,'loadAlignments':alignments}
-            if name.endswith(('/libmobi.so','/libreader_mobi.so')):
+            if name.endswith(('/libmobi.so','/libreader_mobi.so','/libreader_djvu.so')):
                 info=dynamic_info(data)
                 assert info['soname']==name.split('/')[-1],name
                 allowed={'libc.so','libz.so','libm.so','libdl.so','libmobi.so'}
                 assert set(info['needed'])<=allowed,(name,info['needed'])
-                if name.endswith('/libreader_mobi.so'):
+                if name.endswith('/libreader_djvu.so'):
+                    assert {'Java_app_reader404_DjvuNative_run','reader_djvu_run','djvu_doc_open','djvu_page_render','djvu_page_text_get_zones'}<=info['exported']
+                    assert not any(x.startswith('ddjvu_') for x in info['exported']), 'Unexpected DjVuLibre symbols'
+                elif name.endswith('/libreader_mobi.so'):
                     assert 'libmobi.so' in info['needed']
                     assert 'Java_app_reader404_MobiNative_convert' in info['exported']
                     other=dynamic_info(z.read(name.rsplit('/',1)[0]+'/libmobi.so'))
@@ -103,11 +111,11 @@ with zipfile.ZipFile(apk) as z:
                     assert not any(x.startswith('mobi_pk1_') for x in info['exported']), 'DRM module included'
                 item['needed']=info['needed'];item['soname']=info['soname']
             native.append(item)
-    assert len(native)==32,native
-    assert {item['file'].split('/')[-1] for item in native}=={'libmobi.so','libreader_mobi.so','libpdfium.so','libpdfiumandroid.so','libtesseract.so','libleptonica.so','libjpeg.so','libpngx.so'}
+    assert len(native)==36,native
+    assert {item['file'].split('/')[-1] for item in native}=={'libreader_djvu.so','libmobi.so','libreader_mobi.so','libpdfium.so','libpdfiumandroid.so','libtesseract.so','libleptonica.so','libjpeg.so','libpngx.so'}
     assert {item['file'].split('/')[1] for item in native}=={'arm64-v8a','armeabi-v7a','x86','x86_64'}
     (root/'releases/checks/native-libraries.json').write_text(json.dumps(native,indent=2)+'\n')
-    assert not any(name.startswith(('assets/site/','assets/archives/','assets/pdf/','assets/chm/','assets/books/','assets/kindle/')) for name in z.namelist())
+    assert not any(name.startswith(('assets/site/','assets/archives/','assets/pdf/','assets/chm/','assets/books/','assets/kindle/','assets/djvu/')) for name in z.namelist())
     assert not any(b'FixtureProvider' in z.read(name) for name in z.namelist() if name.endswith('.dex'))
 alignment=subprocess.run([str(sdk/'build-tools/36.0.0/zipalign'),'-c','-P','16','4',str(apk)],capture_output=True,text=True,check=True)
 sha=hashlib.sha256(apk.read_bytes()).hexdigest()
@@ -149,6 +157,12 @@ if previous05.exists():
     signer05=subprocess.run([str(signerTool),'verify','--print-certs',str(previous05)],capture_output=True,text=True,check=True).stdout
     sameSigner05=currentDigest==re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-f]+)',signer05).group(1)
     assert sameSigner05,'Signing identity changed from 0.5'
-result={'applicationId'  :'app.reader404','versionName':VERSION,'versionCode':VERSION_CODE,'minSdk':26,'targetSdk':35,'debuggable':False,'permissions':permissions,'testProviderPresent':False,'testAssetsPresent':False,'adaptiveIcon':True,'monochromeIcon':True,'native64BitPageAlignment':16384,'nativeLibraries':len(native),'pdfRuntimeDependenciesPresent':True,'kindleIncluded':True,'kindleEngine':'libmobi:906274205c11944b628da1c553b255acb1af7c55','kindleDrmEnabled':False,'kindleIsolatedProcess':True,'ebookFormats':['MOBI 7','KF8/AZW3','EPUB 2','EPUB 3 reflowable','FB2','FB2.ZIP','Markdown GFM','TXT'],'ebookRuntimeDependenciesPresent':True,'chmIncluded':True,'chmEngine':'jchmlib','chmHtmlParser':'jsoup:1.24.1','ocrIncluded':True,'ocrProfiles':['fast','best'],'ocrLanguages':['rus','eng'],'bundledOcrModels':ocrModels['models'],'sameSignerAs0_1':sameSigner,'sameSignerAs0_2':sameSigner02,'sameSignerAs0_3':sameSigner03,'sameSignerAs0_4':sameSigner04,'sameSignerAs0_5':sameSigner05,'sizeBytes':apk.stat().st_size,'sha256':sha}
+previous06=root/'releases/404reader-0.6.0.apk'
+sameSigner06=None
+if previous06.exists():
+    signer06=subprocess.run([str(signerTool),'verify','--print-certs',str(previous06)],capture_output=True,text=True,check=True).stdout
+    sameSigner06=currentDigest==re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-f]+)',signer06).group(1)
+    assert sameSigner06,'Signing identity changed from 0.6'
+result={'applicationId'  :'app.reader404','versionName':VERSION,'versionCode':VERSION_CODE,'minSdk':26,'targetSdk':35,'debuggable':False,'permissions':permissions,'testProviderPresent':False,'testAssetsPresent':False,'adaptiveIcon':True,'monochromeIcon':True,'native64BitPageAlignment':16384,'nativeLibraries':len(native),'pdfRuntimeDependenciesPresent':True,'kindleIncluded':True,'kindleEngine':'libmobi:906274205c11944b628da1c553b255acb1af7c55','kindleDrmEnabled':False,'kindleIsolatedProcess':True,'ebookFormats':['MOBI 7','KF8/AZW3','EPUB 2','EPUB 3 reflowable','FB2','FB2.ZIP','Markdown GFM','TXT'],'ebookRuntimeDependenciesPresent':True,'chmIncluded':True,'chmEngine':'jchmlib','chmHtmlParser':'jsoup:1.24.1','ocrIncluded':True,'ocrProfiles':['fast','best'],'ocrLanguages':['rus','eng'],'bundledOcrModels':ocrModels['models'],'sameSignerAs0_1':sameSigner,'sameSignerAs0_2':sameSigner02,'sameSignerAs0_3':sameSigner03,'sameSignerAs0_4':sameSigner04,'sameSignerAs0_5':sameSigner05,'sameSignerAs0_6':sameSigner06,'djvuIncluded':True,'djvuEngine':'djvudec:b97d8c7d39a8aa8bffa766f0813e48135e7434e9','djvuIsolatedProcess':True,'sizeBytes':apk.stat().st_size,'sha256':sha}
 (out/'apk-verification.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps(result,ensure_ascii=False,indent=2))
