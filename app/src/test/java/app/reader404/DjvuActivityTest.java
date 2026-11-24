@@ -114,6 +114,18 @@ public class DjvuActivityTest {
   }
 
   @Test
+  public void nativeInternalLinkUsesPageHistory() throws Exception {
+    PdfReaderSession r = open("book.djvu");
+    r.loadLinks(0);
+    await(() -> r.links.containsKey(0) && !r.links.get(0).isEmpty());
+    RectF box = r.links.get(0).get(0).bounds();
+    r.tap(0, box.centerX(), box.centerY());
+    assertEquals(1, r.canvas.currentPage());
+    r.navigate(-1);
+    assertEquals(0, r.canvas.currentPage());
+  }
+
+  @Test
   public void bookmarkAndZoomSurviveReopenWithoutChangingInput() throws Exception {
     PdfReaderSession r = open("book.djvu");
     DocRef position = a.current.copy();
