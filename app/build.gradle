@@ -8,8 +8,8 @@ android {
         applicationId 'app.reader404'
         minSdk 26
         targetSdk 35
-        versionCode 12
-        versionName '0.6.0'
+        versionCode 13
+        versionName '0.7.0'
         testInstrumentationRunner 'app.reader404.AcceptanceRunner'
     }
     sourceSets { main { jniLibs.srcDirs += [layout.buildDirectory.dir('generated/mobi/jniLibs'), layout.buildDirectory.dir('generated/djvu/jniLibs')]; java.srcDirs += ['../third_party/jchmlib/src'] }; debug { assets.srcDirs += ['../testdata'] } }
