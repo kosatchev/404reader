@@ -141,8 +141,11 @@ final class DocumentLoader {
       r.name = storage.name(uri);
       if (r.mime.isEmpty()) r.mime = storage.mime(uri);
     }
-    if (ImageKinds.supported(r.name, r.mime)) {
-      if (r.mime.isEmpty()) r.mime = ImageKinds.mime(r.name);
+    if (VideoKinds.gallery(r.name, r.mime)) {
+      if (r.mime.isEmpty()) r.mime = DocumentKind.mime(r.name);
+      if (VideoKinds.supported(r.name, r.mime)
+          && !Arrays.asList("file", "content").contains(uri.getScheme()))
+        throw new IOException("unsupported");
       String original = r.uri;
       ImageLocation.attach(context, storage, store, r);
       if (!original.equals(r.uri)) store.relocate(original, r);

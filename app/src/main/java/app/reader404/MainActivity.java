@@ -2134,6 +2134,8 @@ public final class MainActivity extends Activity {
     toggle(content, R.string.network, R.string.network_desc, "network", false, true);
     toggle(content, R.string.autohide, R.string.autohide_desc, "autohide", false, false);
     section(content, R.string.images_section);
+    toggle(content, R.string.video_autoplay, R.string.video_autoplay_desc, ImageSettings.AUTO_VIDEO, false, false);
+    toggle(content, R.string.animation_autoplay, R.string.animation_autoplay_desc, ImageSettings.AUTO_ANIMATION, true, false);
     content.addView(
         item(
             s(R.string.image_preload),
@@ -2271,6 +2273,8 @@ public final class MainActivity extends Activity {
               + new String(
                   TextCodec.read(getAssets().open("NOTICE_IMAGES.txt"), 2 * 1024 * 1024),
                   StandardCharsets.UTF_8);
+      notice += "\n\n" + new String(
+          TextCodec.read(getAssets().open("NOTICE_VIDEO.txt"), 2 * 1024 * 1024), StandardCharsets.UTF_8);
       TextView text = text(notice, 14, fg);
       text.setTextIsSelectable(true);
       text.setPadding(dp(20), dp(16), dp(20), dp(24));

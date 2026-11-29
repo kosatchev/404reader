@@ -29,7 +29,7 @@ android {
     testOptions { unitTests.includeAndroidResources = true }
     lint { abortOnError true; checkReleaseBuilds true }
 }
-dependencies { implementation 'androidx.vectordrawable:vectordrawable-animated:1.2.0'; implementation('io.github.awxkee:avif-coder:3.0.2') {
+dependencies { implementation 'androidx.media3:media3-exoplayer:1.11.1'; implementation 'androidx.vectordrawable:vectordrawable-animated:1.2.0'; implementation('io.github.awxkee:avif-coder:3.0.2') {
     // Exercise the same native codec binary in debug/device checks and the release APK.
     attributes { attribute(com.android.build.api.attributes.BuildTypeAttr.ATTRIBUTE,
         objects.named(com.android.build.api.attributes.BuildTypeAttr, 'release')) }

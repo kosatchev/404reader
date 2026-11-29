@@ -9,14 +9,14 @@ final class DocumentKind {
   }
 
   static boolean supported(String name) {
-    return ImageKinds.supported(name, "")
+    return VideoKinds.gallery(name, "")
         || "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|djvu|djv|chm|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|"
                 .contains("|" + extension(name) + "|")
             && !extension(name).isEmpty();
   }
 
   static boolean supported(String name, String mime) {
-    if (ImageKinds.supported(name, mime)
+    if (VideoKinds.gallery(name, mime)
         || djvu(name, mime)
         || chm(name, mime)
         || ebook(name, mime)) return true;
@@ -115,6 +115,7 @@ final class DocumentKind {
   }
 
   static String mime(String name) {
+    if (VideoKinds.supported(name, "")) return VideoKinds.mime(name);
     if (ImageKinds.supported(name, "")) return ImageKinds.mime(name);
     return switch (extension(name)) {
       case "mobi" -> "application/x-mobipocket-ebook";

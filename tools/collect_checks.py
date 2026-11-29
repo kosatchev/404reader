@@ -50,6 +50,18 @@ if stress.exists():
     match=re.search(r'IMAGE_STRESS rows=(\d+) maxWindow=(\d+) imageOpens=(\d+) diskBytes=(\d+) elapsedMs=(\d+)',text)
     if match:
         summary['imageDirectoryStress']=dict(zip(['entries','maxWindow','imageOpens','diskBytes','elapsedMs'],map(int,match.groups())))
+summary['video']=True
+summary['realVideoPlaybackAcceptance']='not_run_by_user_request'
+summary['realVideoGesturesAcceptance']='not_run_by_user_request'
+formats=next((s for s in suites if s['suite']=='app.reader404.VideoFormatsTest'),None)
+summary['videoFormatAndOpenTests']=formats['tests'] if formats else 0
+formatReport=out/'TEST-app.reader404.VideoFormatsTest.xml'
+summary['media3ContainerTests']=sum(t.get('name') in {'mp4','m4v','quicktime','webm','matroska','threeGp','fragmentedMp4','rotatedQuicktime'} for t in ET.parse(formatReport).getroot().findall('testcase')) if formatReport.exists() else 0
+if stress.exists():
+    text=ET.parse(stress).getroot().findtext('system-out','')
+    match=re.search(r'MEDIA_STRESS videos=(\d+) images=(\d+) rows=(\d+) maxWindow=(\d+) imageOpens=(\d+) diskBytes=(\d+) elapsedMs=(\d+)',text)
+    if match:
+        summary['mediaDirectoryStress']=dict(zip(['videos','images','entries','maxWindow','mediaOpens','diskBytes','elapsedMs'],map(int,match.groups())))
 androidPdf=json.loads((out/'android-pdf-engine.json').read_text()) if (out/'android-pdf-engine.json').exists() else None
 if androidPdf:
     assert androidPdf['apkSha256']==apk['sha256'] and androidPdf['versionCode']==VERSION_CODE
@@ -69,5 +81,22 @@ if attempt and attempt.get('versionCode')==VERSION_CODE:
     summary['androidProbeEnvironment']=attempt['status']
     summary['androidProbeEnvironmentReason']=attempt['reason']
 (out/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2)+'\n')
-(out/'runtime-environment.txt').write_text(f'404reader {VERSION} build {VERSION_CODE}\nAndroid ID: {APPLICATION_ID}\nHost JUnit/Robolectric tests: {summary["unitTests"]} passed.\nDesktop PDFium checks: {summary["desktopPdfiumChecks"]}; Android JNI acceptance is separate.\nDesktop OCR checks: {summary["desktopOcrChecks"]} with the bundled models and libtesseract 5.3.4; Android uses Tesseract 5.5.1.\nFull Android/WebView/PDFium/Tesseract acceptance: NOT RUN. Physical phone acceptance: NOT RUN.\nAndroid PDF engine probe checks: {summary["androidPdfEngineChecks"]}; see android-pdf-engine.json when present. This probe does not exercise the Activity UI or Tesseract.\nAndroid PDF viewport probe checks: {summary["androidPdfViewportChecks"]}; real Canvas pixels and ScaleGestureDetector when present.\nPrepared Android acceptance scenarios: 74 (32 original, 10 PDF, 5 OCR, 9 CHM, 7 ebooks, 5 Kindle and 6 DjVu).\nOCR fast/best with Russian and English and CHM with book search are bundled in version 0.7; EPUB, FB2, Markdown and TXT and MOBI/AZW3 and DjVu reading are included.\nDesktop CHM checks: {summary["desktopChmChecks"]}; {summary["comparedChmMembers"]} members compared byte-for-byte with 7-Zip. Real Android WebView CHM acceptance: NOT RUN.\n')
+(out/'runtime-environment.txt').write_text(f"""404reader {VERSION} build {VERSION_CODE}
+Android ID: {APPLICATION_ID}
+Host JUnit/Robolectric tests: {summary['unitTests']} passed.
+Debug/release lint errors: {lint['debug']['errors']}/{lint['release']['errors']}.
+Release APK, debug APK and AndroidTest APK built; building is not executing.
+Prepared Android scenarios: {summary['preparedDeviceScenarios']} including {summary['preparedImageDeviceScenarios']} image scenarios.
+Media3 container parsing and seeking fixtures: {summary['media3ContainerTests']}.
+Video format/open/initialisation tests: {summary['videoFormatAndOpenTests']}.
+Mixed folder stress: {json.dumps(summary.get('mediaDirectoryStress', {}), sort_keys=True)}
+Actual video hardware decoding, TextureView, audio and Android gestures: NOT RUN by user request.
+Physical phone: no installation and no execution.
+Full Android/WebView/PDFium/Tesseract/DjVu/Kindle acceptance: NOT RUN for this release.
+Desktop receipts for unchanged PDF/OCR/CHM/MOBI/DjVu/image engines retain their recorded provenance.
+PDF host checks: {summary['desktopPdfiumChecks']}; OCR host checks: {summary['desktopOcrChecks']}.
+CHM host checks: {summary['desktopChmChecks']}; compared members: {summary['comparedChmMembers']}.
+New video playback behaviour tests use a fake backend; real Media3 construction is separately tested without network-state/wake permissions.
+Video codec/profile/resolution/HDR support depends on the Android device.
+""")
 print(json.dumps({'tests':summary['unitTests'],'desktopPdfiumChecks':summary['desktopPdfiumChecks'],'desktopOcrChecks':summary['desktopOcrChecks'],'lint':lint,'androidPdfEngine':summary['androidPdfEngine'],'androidPdfEngineChecks':summary['androidPdfEngineChecks'],'androidPdfViewportChecks':summary['androidPdfViewportChecks'],'fullDeviceAcceptance':'not_run'},indent=2))

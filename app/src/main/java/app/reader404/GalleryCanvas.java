@@ -18,7 +18,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
   final List<Cell> cells = new ArrayList<>();
   int anchor, focused, count = 1, columns, lastScroll;
   float top, panX, zoom = 1, startOffset;
-  boolean crop, scaling, multi, restoring = true;
+  boolean crop, scaling, multi, touching, restoring = true;
   PdfReadMode mode;
 
   GalleryCanvas(ImageReaderSession session, DocRef initial) {
@@ -40,6 +40,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
             new ScaleGestureDetector.SimpleOnScaleGestureListener() {
               public boolean onScaleBegin(ScaleGestureDetector d) {
                 scaling = true;
+                host.video.motionStarted();
                 scroller.forceFinished(true);
                 return true;
               }
@@ -83,11 +84,17 @@ final class GalleryCanvas extends View implements Drawable.Callback {
                     go(c.page());
                   }
                 }
+                else host.video.singleTap(e.getX(), e.getY());
                 performClick();
                 return true;
               }
 
               public boolean onDoubleTap(android.view.MotionEvent e) {
+                Cell tapped = at(e.getX(), e.getY());
+                if (!grid() && tapped != null && host.isVideo(tapped.page())) {
+                  if (tapped.page() == focused) host.video.toggleControls();
+                  return true;
+                }
                 setZoom(grid() || zoom > 1.5f ? 1 : 2.5f, e.getX(), e.getY());
                 return true;
               }
@@ -138,7 +145,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
 
   PdfMargins.Bounds bounds(int page) {
     ImageReaderSession.Photo p = host.photo(page);
-    return crop && p != null ? p.margins() : PdfMargins.Bounds.FULL;
+    return crop && p != null && !host.isVideo(page) ? p.margins() : PdfMargins.Bounds.FULL;
   }
 
   float ratio(int page) {
@@ -149,7 +156,9 @@ final class GalleryCanvas extends View implements Drawable.Callback {
 
   float rowHeight(int page) {
     if (grid()) return getWidth() / (float) columns * 1.25f;
-    return Math.max(16, Math.min(200000, getWidth() * Math.max(1, zoom) * ratio(page)));
+    float height = getWidth() * ratio(page);
+    if (host.isVideo(page)) height = Math.min(Math.max(1, getHeight()), height);
+    return Math.max(16, Math.min(200000, height * Math.max(1, zoom)));
   }
 
   int currentPage() {
@@ -205,6 +214,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
 
   void go(int page) {
     if (count == 0) return;
+    host.video.motionStarted();
     scroller.forceFinished(true);
     focused = Math.max(0, Math.min(count - 1, page));
     anchor = grid() ? focused / columns * columns : focused;
@@ -228,6 +238,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
   }
 
   void setZoom(float value, float x, float y) {
+    host.video.motionStarted();
     Cell c = at(x, y);
     int page = c == null ? focused : c.page();
     float fraction = c == null ? 0 : (y - c.rect().top) / Math.max(1, c.rect().height());
@@ -249,6 +260,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
   }
 
   void move(float dy) {
+    host.video.motionStarted();
     top -= dy;
     restoring = false;
     normalize();
@@ -331,8 +343,8 @@ final class GalleryCanvas extends View implements Drawable.Callback {
                 left + cw - (grid ? gap() / 2 : 0),
                 cellTop + rh - (grid ? gap() : 0));
         RectF content = new RectF(rect);
-        if (grid) {
-          content.bottom -= host.a.dp(22);
+        if (grid || host.isVideo(page)) {
+          if (grid) content.bottom -= host.a.dp(22);
           float ratio = ratio(page), fit = Math.min(content.width(), content.height() / ratio);
           float ch = fit * ratio;
           float cx = content.centerX(), cy = content.centerY();
@@ -365,6 +377,14 @@ final class GalleryCanvas extends View implements Drawable.Callback {
                 rect.left + host.a.dp(8),
                 Math.max(host.a.dp(24), rect.centerY()),
                 paint);
+          }
+          if (host.isVideo(page) && grid) {
+            paint.setColor(0xbb000000);
+            canvas.drawRect(content.left, content.bottom - host.a.dp(24), content.right, content.bottom, paint);
+            paint.setColor(Color.WHITE);
+            paint.setTextSize(host.a.dp(12));
+            String duration = photo == null || photo.duration() <= 0 ? "" : GalleryVideo.clock(photo.duration());
+            canvas.drawText("▶ " + duration, content.left + host.a.dp(4), content.bottom - host.a.dp(6), paint);
           }
           if (grid) {
             paint.setTextSize(host.a.dp(12));
@@ -407,7 +427,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     }
     focused = center;
     ImageCodec.Animation animation = host.animation;
-    if (animation != null && host.foreground && center == host.animationPage)
+    if (animation != null && host.foreground && host.animationsEnabled && !grid && center == host.animationPage)
       for (Cell c : cells)
         if (c.page() == center) {
           canvas.save();
@@ -490,11 +510,15 @@ final class GalleryCanvas extends View implements Drawable.Callback {
 
   @Override
   public boolean onTouchEvent(MotionEvent event) {
-    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) multi = false;
+    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) { multi = false; touching = true; }
+    if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) touching = false;
     if (event.getPointerCount() > 1) multi = true;
     scale.onTouchEvent(event);
     if (!scale.isInProgress() && !multi) gestures.onTouchEvent(event);
-    if (event.getActionMasked() == MotionEvent.ACTION_UP && !scaling) normalize();
+    if ((event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) && !scaling) {
+      normalize();
+      invalidate();
+    }
     return true;
   }
 

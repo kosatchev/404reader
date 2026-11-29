@@ -10,7 +10,7 @@ import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Disk-backed directory snapshot. No image files are opened during enumeration or sorting. */
+/** Disk-backed directory snapshot. No media files are opened during enumeration or sorting. */
 final class DirectoryIndex implements AutoCloseable {
   record Row(
       int position,
@@ -147,7 +147,7 @@ final class DirectoryIndex implements AutoCloseable {
           cancel.throwIfCanceled();
           update.clearBindings();
           update.bindLong(1, position++);
-          if (rows.getInt(3) == 0 && ImageKinds.supported(rows.getString(1), rows.getString(2)))
+          if (rows.getInt(3) == 0 && VideoKinds.gallery(rows.getString(1), rows.getString(2)))
             update.bindLong(2, image++);
           else update.bindNull(2);
           update.bindLong(3, rows.getLong(0));

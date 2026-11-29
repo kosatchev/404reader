@@ -66,7 +66,7 @@ public class ImageStorageTest {
   }
 
   @Test
-  public void hundredThousandRowsUseBoundedWindowsWithoutOpeningImages() throws Exception {
+  public void hundredThousandMixedRowsUseBoundedWindowsWithoutOpeningMedia() throws Exception {
     CancellationSignal cancel = new CancellationSignal();
     AtomicInteger scanned = new AtomicInteger();
     long begin = System.nanoTime();
@@ -81,9 +81,9 @@ public class ImageStorageTest {
               for (int i = 100000; i >= 1; i--) {
                 visitor.entry(
                     new StorageAccess.Entry(
-                        "page" + i + ".jpg",
-                        "image/jpeg",
-                        Uri.parse("file:///synthetic-100k/page" + i + ".jpg"),
+                        "page" + i + (i % 2 == 0 ? ".mp4" : ".jpg"),
+                        i % 2 == 0 ? "video/mp4" : "image/jpeg",
+                        Uri.parse("file:///synthetic-100k/page" + i + (i % 2 == 0 ? ".mp4" : ".jpg")),
                         false));
                 scanned.incrementAndGet();
               }
@@ -100,9 +100,9 @@ public class ImageStorageTest {
       assertEquals(100000, scanned.get());
       assertEquals(100002, index.count);
       assertEquals(100000, index.images);
-      assertEquals("page2.jpg", index.image(1).name());
+      assertEquals("page2.mp4", index.image(1).name());
       assertEquals("page11.jpg", index.image(10).name());
-      assertEquals(99999, index.imagePosition("file:///synthetic-100k/page100000.jpg"));
+      assertEquals(99999, index.imagePosition("file:///synthetic-100k/page100000.mp4"));
       assertEquals(256, index.window(80000, 100000, true, "", cancel).size());
       assertEquals(0, index.window(100000, 64, true, "", cancel).size());
       assertEquals(11, index.filteredCount("PAGE9999"));
@@ -113,7 +113,7 @@ public class ImageStorageTest {
       index.clearSelection();
       assertTrue(index.file.length() > 0);
       System.out.println(
-          "IMAGE_STRESS rows="
+          "MEDIA_STRESS videos=50000 images=50000 rows="
               + index.count
               + " maxWindow=256 imageOpens=0 diskBytes="
               + index.file.length()

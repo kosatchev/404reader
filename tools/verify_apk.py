@@ -84,6 +84,9 @@ with zipfile.ZipFile(apk) as z:
     required_image_classes={'Lapp/reader404/ImageReaderSession;','Lapp/reader404/GalleryCanvas;','Lapp/reader404/ImageSettings;','Lapp/reader404/DirectoryIndex;','Lapp/reader404/FileOperations;','Lapp/reader404/TiffNative;','Lcom/radzivon/bartoshyk/avif/coder/Coder;','Lcom/caverock/androidsvg/SVG;','Lcom/github/penfeizhou/animation/gif/GifDrawable;','Lcom/github/penfeizhou/animation/webp/WebPDrawable;','Lcom/github/penfeizhou/animation/apng/APNGDrawable;'}
     assert required_image_classes<=defined_classes, 'Image runtime missing: '+str(required_image_classes-defined_classes)
     assert 'assets/NOTICE_IMAGES.txt' in z.namelist()
+    required_video_classes={'Lapp/reader404/VideoKinds;','Lapp/reader404/VideoCodec;','Lapp/reader404/GalleryVideo;','Lapp/reader404/GalleryVideo$ExoBackend;','Landroidx/media3/exoplayer/ExoPlayerImpl;','Landroidx/media3/extractor/mp4/Mp4Extractor;','Landroidx/media3/extractor/mp4/FragmentedMp4Extractor;','Landroidx/media3/extractor/mkv/MatroskaExtractor;','Landroidx/media3/datasource/ContentDataSource;','Landroidx/media3/datasource/FileDataSource;','Lcom/google/common/collect/ImmutableList;'}
+    assert required_video_classes<=defined_classes, 'Video runtime missing: '+str(required_video_classes-defined_classes)
+    assert 'assets/NOTICE_VIDEO.txt' in z.namelist()
     native=[]
     import struct
     for name in z.namelist():
@@ -128,7 +131,7 @@ with zipfile.ZipFile(apk) as z:
     assert {item['file'].split('/')[-1] for item in native}=={'libreader_tiff.so','libcoder.so','libdav1d.so','libanimation-decoder-gif.so','libreader_djvu.so','libmobi.so','libreader_mobi.so','libpdfium.so','libpdfiumandroid.so','libtesseract.so','libleptonica.so','libjpeg.so','libpngx.so'}
     assert {item['file'].split('/')[1] for item in native}=={'arm64-v8a','armeabi-v7a','x86','x86_64'}
     (root/'releases/checks/native-libraries.json').write_text(json.dumps(native,indent=2)+'\n')
-    assert not any(name.startswith(('assets/site/','assets/archives/','assets/pdf/','assets/chm/','assets/books/','assets/kindle/','assets/djvu/','assets/images/')) for name in z.namelist())
+    assert not any(name.startswith(('assets/site/','assets/archives/','assets/pdf/','assets/chm/','assets/books/','assets/kindle/','assets/djvu/','assets/images/','assets/video/')) for name in z.namelist())
     assert not any(b'FixtureProvider' in z.read(name) for name in z.namelist() if name.endswith('.dex'))
 alignment=subprocess.run([str(sdk/'build-tools/36.0.0/zipalign'),'-c','-P','16','4',str(apk)],capture_output=True,text=True,check=True)
 sha=hashlib.sha256(apk.read_bytes()).hexdigest()
@@ -182,6 +185,14 @@ if previous07.exists():
     signer07=subprocess.run([str(signerTool),'verify','--print-certs',str(previous07)],capture_output=True,text=True,check=True).stdout
     sameSigner07=currentDigest==re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-f]+)',signer07).group(1)
     assert sameSigner07,'Signing identity changed from 0.7'
-result={'applicationId'  :'app.reader404','versionName':VERSION,'versionCode':VERSION_CODE,'minSdk':26,'targetSdk':35,'debuggable':False,'permissions':permissions,'testProviderPresent':False,'testAssetsPresent':False,'adaptiveIcon':True,'monochromeIcon':True,'native64BitPageAlignment':16384,'nativeLibraries':len(native),'pdfRuntimeDependenciesPresent':True,'kindleIncluded':True,'kindleEngine':'libmobi:906274205c11944b628da1c553b255acb1af7c55','kindleDrmEnabled':False,'kindleIsolatedProcess':True,'ebookFormats':['MOBI 7','KF8/AZW3','EPUB 2','EPUB 3 reflowable','FB2','FB2.ZIP','Markdown GFM','TXT'],'ebookRuntimeDependenciesPresent':True,'chmIncluded':True,'chmEngine':'jchmlib','chmHtmlParser':'jsoup:1.24.1','ocrIncluded':True,'ocrProfiles':['fast','best'],'ocrLanguages':['rus','eng'],'bundledOcrModels':ocrModels['models'],'sameSignerAs0_1':sameSigner,'sameSignerAs0_2':sameSigner02,'sameSignerAs0_3':sameSigner03,'sameSignerAs0_4':sameSigner04,'sameSignerAs0_5':sameSigner05,'sameSignerAs0_6':sameSigner06,'sameSignerAs0_7':sameSigner07,'djvuIncluded':True,'djvuEngine':'djvudec:b97d8c7d39a8aa8bffa766f0813e48135e7434e9','djvuIsolatedProcess':True,'imageFormats':['JPEG','PNG','GIF','WebP','BMP','HEIC/HEIF','AVIF','TIFF','SVG','APNG','SVGZ'],'imagePreloadScreenMargins':[0,1,2,3],'imageBitmapCacheLimitBytes':28*1024*1024,'allFilesPermissionOptional':True,'sizeBytes':apk.stat().st_size,'sha256':sha}
+sameSigner08=None
+previous08=root/'releases/404reader-0.8.0.apk'
+if previous08.exists():
+    signer08=subprocess.run([str(signerTool),'verify','--print-certs',str(previous08)],capture_output=True,text=True,check=True).stdout
+    sameSigner08=currentDigest==re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-f]+)',signer08).group(1)
+    assert sameSigner08,'Signing identity changed from 0.8'
+for mime in ['video/mp4','video/x-m4v','video/quicktime','video/webm','video/x-matroska','video/3gpp']:
+    assert mime in manifest, 'Video open-with filter missing: '+mime
+result={'applicationId'  :'app.reader404','versionName':VERSION,'versionCode':VERSION_CODE,'minSdk':26,'targetSdk':35,'debuggable':False,'permissions':permissions,'testProviderPresent':False,'testAssetsPresent':False,'adaptiveIcon':True,'monochromeIcon':True,'native64BitPageAlignment':16384,'nativeLibraries':len(native),'pdfRuntimeDependenciesPresent':True,'kindleIncluded':True,'kindleEngine':'libmobi:906274205c11944b628da1c553b255acb1af7c55','kindleDrmEnabled':False,'kindleIsolatedProcess':True,'ebookFormats':['MOBI 7','KF8/AZW3','EPUB 2','EPUB 3 reflowable','FB2','FB2.ZIP','Markdown GFM','TXT'],'ebookRuntimeDependenciesPresent':True,'chmIncluded':True,'chmEngine':'jchmlib','chmHtmlParser':'jsoup:1.24.1','ocrIncluded':True,'ocrProfiles':['fast','best'],'ocrLanguages':['rus','eng'],'bundledOcrModels':ocrModels['models'],'sameSignerAs0_1':sameSigner,'sameSignerAs0_2':sameSigner02,'sameSignerAs0_3':sameSigner03,'sameSignerAs0_4':sameSigner04,'sameSignerAs0_5':sameSigner05,'sameSignerAs0_6':sameSigner06,'sameSignerAs0_7':sameSigner07,'sameSignerAs0_8':sameSigner08,'videoIncluded':True,'videoEngine':'androidx.media3:1.11.1','videoContainers':['MP4','M4V','MOV','WebM','MKV','3GP'],'videoAutoplayDefault':False,'animationAutoplayDefault':True,'videoPlayersPerGallery':1,'videoTargetBufferBytes':12*1024*1024,'djvuIncluded':True,'djvuEngine':'djvudec:b97d8c7d39a8aa8bffa766f0813e48135e7434e9','djvuIsolatedProcess':True,'imageFormats':['JPEG','PNG','GIF','WebP','BMP','HEIC/HEIF','AVIF','TIFF','SVG','APNG','SVGZ'],'imagePreloadScreenMargins':[0,1,2,3],'imageBitmapCacheLimitBytes':28*1024*1024,'allFilesPermissionOptional':True,'sizeBytes':apk.stat().st_size,'sha256':sha}
 (out/'apk-verification.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps(result,ensure_ascii=False,indent=2))

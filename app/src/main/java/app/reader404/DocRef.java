@@ -9,6 +9,7 @@ final class DocRef {
   float bookOffset, bookProgress;
   float x, y, codeY;
   int pdfPage;
+  long videoPosition;
   float pdfZoom = 1, pdfOffset, pdfX;
 
   DocRef(String uri) {
@@ -59,6 +60,7 @@ final class DocRef {
       j.put("bookProgress", bookProgress);
       j.put("author", author);
       j.put("cover", cover);
+      j.put("videoPosition", videoPosition);
       j.put("pdfPage", pdfPage);
       j.put("pdfZoom", pdfZoom);
       j.put("pdfOffset", pdfOffset);
@@ -85,6 +87,7 @@ final class DocRef {
     r.bookProgress = ReaderPosition.clamp(j.optDouble("bookProgress"));
     r.author = j.optString("author");
     r.cover = j.optString("cover");
+    r.videoPosition = Math.max(0, j.optLong("videoPosition", 0));
     r.pdfPage = j.optInt("pdfPage", 0);
     r.pdfZoom = (float) j.optDouble("pdfZoom", 1);
     r.pdfOffset = (float) j.optDouble("pdfOffset", 0);
