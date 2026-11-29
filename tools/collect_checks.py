@@ -50,6 +50,10 @@ if stress.exists():
     match=re.search(r'IMAGE_STRESS rows=(\d+) maxWindow=(\d+) imageOpens=(\d+) diskBytes=(\d+) elapsedMs=(\d+)',text)
     if match:
         summary['imageDirectoryStress']=dict(zip(['entries','maxWindow','imageOpens','diskBytes','elapsedMs'],map(int,match.groups())))
+summary['word']=True
+summary['wordTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.WordTest','app.reader404.WordActivityTest','app.reader404.WordRuntimeTest'})
+summary['wordDesktopApiIsolation']='passed' if any(s['suite']=='app.reader404.WordRuntimeTest' for s in suites) else 'not_run'
+summary['realWordWebViewAcceptance']='not_run_by_user_request'
 summary['video']=True
 summary['realVideoPlaybackAcceptance']='not_run_by_user_request'
 summary['realVideoGesturesAcceptance']='not_run_by_user_request'
@@ -90,6 +94,8 @@ Prepared Android scenarios: {summary['preparedDeviceScenarios']} including {summ
 Media3 container parsing and seeking fixtures: {summary['media3ContainerTests']}.
 Video format/open/initialisation tests: {summary['videoFormatAndOpenTests']}.
 Mixed folder stress: {json.dumps(summary.get('mediaDirectoryStress', {}), sort_keys=True)}
+Word tests: {summary['wordTests']}; desktop API isolation: {summary['wordDesktopApiIsolation']}.
+Word rendering and gestures on physical Android: NOT RUN by user request.
 Actual video hardware decoding, TextureView, audio and Android gestures: NOT RUN by user request.
 Physical phone: no installation and no execution.
 Full Android/WebView/PDFium/Tesseract/DjVu/Kindle acceptance: NOT RUN for this release.

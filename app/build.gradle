@@ -28,8 +28,12 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     testOptions { unitTests.includeAndroidResources = true }
     lint { abortOnError true; checkReleaseBuilds true }
+    packaging { resources {
+        merges += ['META-INF/LICENSE', 'META-INF/NOTICE', 'META-INF/LICENSE.txt', 'META-INF/NOTICE.txt', 'META-INF/DEPENDENCIES']
+        excludes += ['META-INF/versions/**']
+    } }
 }
-dependencies { implementation 'androidx.media3:media3-exoplayer:1.11.1'; implementation 'androidx.vectordrawable:vectordrawable-animated:1.2.0'; implementation('io.github.awxkee:avif-coder:3.0.2') {
+dependencies { implementation('org.apache.poi:poi-scratchpad:5.5.1') { exclude group: 'org.apache.commons', module: 'commons-math3' }; implementation 'androidx.media3:media3-exoplayer:1.11.1'; implementation 'androidx.vectordrawable:vectordrawable-animated:1.2.0'; implementation('io.github.awxkee:avif-coder:3.0.2') {
     // Exercise the same native codec binary in debug/device checks and the release APK.
     attributes { attribute(com.android.build.api.attributes.BuildTypeAttr.ATTRIBUTE,
         objects.named(com.android.build.api.attributes.BuildTypeAttr, 'release')) }
@@ -71,3 +75,12 @@ def imagesNative = tasks.register('buildImagesNative', Exec) {
     doFirst { commandLine 'python3', rootProject.file('tools/build_images_native.py'), '--sdk', androidComponents.sdkComponents.sdkDirectory.get().asFile }
 }
 tasks.named('preBuild').configure { dependsOn imagesNative }
+
+// Compatibility probe runs the real Word adapter with desktop-only Java packages blocked.
+tasks.withType(Test).configureEach {
+    doFirst {
+        systemProperty 'reader404.appClasses', tasks.named('compileDebugJavaWithJavac').get().destinationDirectory.get().asFile.absolutePath
+        systemProperty 'reader404.wordClasspath', configurations.debugRuntimeClasspath.files
+            .findAll { it.name.endsWith('.jar') }.collect { it.absolutePath }.join(File.pathSeparator)
+    }
+}

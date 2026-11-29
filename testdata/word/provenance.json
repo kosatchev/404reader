@@ -1,0 +1,118 @@
+{
+  "project": "Apache POI",
+  "ref": "REL_5_5_1",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "file": "HeaderFooterUnicode.doc",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/HeaderFooterUnicode.doc",
+      "gitBlobSha1": "1b517f6a2e08e4584351708a950ea1234bed7b50",
+      "sha256": "8bd7fc9552bccb7b71a0dc34ffd801e7d3547d1317fd75d0c35fca3572f6fa4b",
+      "bytes": 28672
+    },
+    {
+      "file": "Lists.doc",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/Lists.doc",
+      "gitBlobSha1": "80201eef14104bc2383a8bdd51dab7452d9319d1",
+      "sha256": "82b235ece31662a9b1b414f32a556d203261296e22689470a79007f0b29c37fa",
+      "bytes": 27648
+    },
+    {
+      "file": "PngPicture.doc",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/PngPicture.doc",
+      "gitBlobSha1": "4d8c41792c8097f9da68ca14321d26f8a90349a7",
+      "sha256": "259aa01f88c17bb4ad364d08ce62424959f51717b37d8a5578e3045f9eaede6b",
+      "bytes": 14336
+    },
+    {
+      "file": "footnote.doc",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/footnote.doc",
+      "gitBlobSha1": "5e11a4437f6af06600bd01f1d597e636999ee9e2",
+      "sha256": "81a18ac63010789ca08c28de107658a308c758a3cfc667a6edf11ffe888d3e13",
+      "bytes": 9728
+    },
+    {
+      "file": "hyperlink.doc",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/hyperlink.doc",
+      "gitBlobSha1": "5e64b25b2c76a802ffa258e3744eaca6940fe41d",
+      "sha256": "090c1e410cf91552c91e50585031900c48c659fbb9efe54bf12a35137b86b7e6",
+      "bytes": 9728
+    },
+    {
+      "file": "simple-table.doc",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/simple-table.doc",
+      "gitBlobSha1": "6453e45b4cb425bffef7a48f8bf961a1379924d2",
+      "sha256": "67d7fe8e0555c16516354498a5935f24eeef90beb5efbf526f93a1d6c734da43",
+      "bytes": 19456
+    },
+    {
+      "file": "simple.doc",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/simple.doc",
+      "gitBlobSha1": "ac0384ac25269d12d778a0d65ce48e74e0541462",
+      "sha256": "4876e828e62d490fa188c7c4e47013e2e0dfdf02f5903dfd374bc0d2b2049ca1",
+      "bytes": 19456
+    },
+    {
+      "file": "table-merges.doc",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/table-merges.doc",
+      "gitBlobSha1": "77822acd1633822446804e6a5bbb589b57200dd3",
+      "sha256": "bceea684bbf492fae57da88a133c3fd7ea9abd8355a89c6b9f31b9b0e2d68d3e",
+      "bytes": 11264
+    },
+    {
+      "file": "Word95.doc",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/Word95.doc",
+      "gitBlobSha1": "a214f292585a7f1c7a8358627186df8b77af0eb8",
+      "sha256": "a7b9557e917daf29cfee6baaa90226fbfa7900ffa05cc35bdc03aafdefef5789",
+      "bytes": 102400
+    },
+    {
+      "file": "sample.docx",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/sample.docx",
+      "gitBlobSha1": "8dd04bcdb8113195a9624878de641fbc0ad044fa",
+      "sha256": "be4fc1bf778ad8183f714e09b9df40669de34e9ecbc3adecfc8953f00749036f",
+      "bytes": 14860,
+      "application": "Microsoft Office Word",
+      "sampleText": "Lorem ipsum dolor sit amet, consectetuer adipiscing elit. Nunc at risus vel erat tempus posuere. Aenean non ante. Suspendisse vehicula dolor sit amet odio. Sed at sem. Nunc fringilla. Etiam ut diam. Nunc diam neque, adipiscing sed, ultrices a, pulvinar vitae, mauris. Suspendisse at elit vitae quam volutpat dapibus. Phasellus consequat magna in tellus. Mauris mauris dolor, dapibus sed, commodo et, pharetra eget, diam. ",
+      "tables": 0,
+      "pictures": 0,
+      "notes": 0
+    },
+    {
+      "file": "VariousPictures.docx",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/VariousPictures.docx",
+      "gitBlobSha1": "2ab9a1645a5c10ea86a691c8bbdc245581d1007f",
+      "sha256": "c1eecbca7de9f99e21c677e1d5b045eaa1d5a442eff4c82f0cbe9af93726a070",
+      "bytes": 103677,
+      "application": "Microsoft Office Word",
+      "sampleText": "Sheet with various pictures",
+      "tables": 0,
+      "pictures": 5,
+      "notes": 0
+    },
+    {
+      "file": "footnotes.docx",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/footnotes.docx",
+      "gitBlobSha1": "db4386c09c85279519fc0d1c086d9189cd2b2b19",
+      "sha256": "9070094b27ff5201477f4de4b2c027730c66cb889106a1609c5adeed207a59c1",
+      "bytes": 12823,
+      "application": "Microsoft Office Word",
+      "sampleText": "Eto ochen prostoy",
+      "tables": 0,
+      "pictures": 0,
+      "notes": 1
+    },
+    {
+      "file": "table_footnotes.docx",
+      "url": "https://raw.githubusercontent.com/apache/poi/REL_5_5_1/test-data/document/table_footnotes.docx",
+      "gitBlobSha1": "f4d0b2bd03c86490b831d5c7977917e00f9b88a8",
+      "sha256": "69666500a7dd00600da64cc7676f8939c84df8804967ec2fc75567fad41f21a9",
+      "bytes": 13177,
+      "application": "Microsoft Office Word",
+      "sampleText": "",
+      "tables": 1,
+      "pictures": 0,
+      "notes": 1
+    }
+  ]
+}

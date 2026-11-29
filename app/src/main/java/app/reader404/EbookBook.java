@@ -28,6 +28,7 @@ final class EbookBook extends BookContent {
   final Map<String, String> noteText = new java.util.concurrent.ConcurrentHashMap<>();
   final Set<String> noteTargets = java.util.concurrent.ConcurrentHashMap.newKeySet();
   final Map<String, String> externalPaths = new java.util.concurrent.ConcurrentHashMap<>();
+  final Map<String, Target> wordTargets = new HashMap<>();
   final Map<String, Target> markdownTargets = new HashMap<>();
   final Set<String> markdownIds = new HashSet<>();
   final List<String> searchPages = new ArrayList<>();
@@ -77,6 +78,8 @@ final class EbookBook extends BookContent {
     data = Files.createTempDirectory(file.getParentFile().toPath(), "book-data-").toFile();
     try {
       switch (format) {
+        case "docx" -> new WordDocx(this).read(file);
+        case "doc" -> new WordDoc(this).read(file);
         case "txt" -> text(file);
         case "md" -> markdown(file);
         case "fb2" -> fb2(TextCodec.read(new FileInputStream(file), 32 * 1024 * 1024));
@@ -111,6 +114,7 @@ final class EbookBook extends BookContent {
 
   static String format(String name, String mime) {
     String ext = DocumentKind.extension(name);
+    if (DocumentKind.word(name, mime)) return ext.equals("docx") || mime.equals("application/vnd.openxmlformats-officedocument.wordprocessingml.document") ? "docx" : "doc";
     if (ext.equals("epub") || mime.equals("application/epub+zip")) return "epub";
     if (ext.equals("fb2") || mime.equals("application/x-fictionbook+xml")) return "fb2";
     if (ext.equals("zip") || ext.equals("fbz")) return "fb2zip";
@@ -274,7 +278,7 @@ final class EbookBook extends BookContent {
   @Override
   String decode(byte[] bytes) throws IOException {
     // libmobi already converts text flows to UTF-8; old HTML charset tags can remain.
-    return kindle ? TextCodec.decode(bytes, "UTF-8") : super.decode(bytes);
+    return kindle || format.equals("doc") || format.equals("docx") ? TextCodec.decode(bytes, "UTF-8") : super.decode(bytes);
   }
 
   @Override
@@ -308,6 +312,13 @@ final class EbookBook extends BookContent {
 
   @Override
   void decorate(Document doc, String path) throws IOException {
+    if (format.equals("docx") || format.equals("doc")) {
+      doc.head().appendElement("style").text(WordBuilder.CSS);
+      for (Element link : doc.select("a[href^=#]")) {
+        Target destination = wordTargets.get(unescape(link.attr("href").substring(1)));
+        if (destination != null) link.attr("href", url(destination));
+      }
+    }
     if (kindle)
       for (Element link : doc.select("a[href],area[href]")) {
         Target target = target(link.attr("href"), path);

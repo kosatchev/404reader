@@ -336,7 +336,7 @@ final class DocumentLoader {
             file,
             null,
             book);
-      } catch (Exception | OutOfMemoryError failure) {
+      } catch (Exception | LinkageError | OutOfMemoryError failure) {
         if (book != null) book.close();
         file.delete();
         if (failure instanceof java.util.concurrent.CancellationException
@@ -345,9 +345,16 @@ final class DocumentLoader {
           Thread.currentThread().interrupt();
           throw new java.util.concurrent.CancellationException();
         }
-        String message = failure instanceof OutOfMemoryError ? "book_limit" : failure.getMessage();
-        throw new IOException(
-            message != null && message.startsWith("book_") ? message : "book_invalid", failure);
+        boolean word = DocumentKind.word(r.name, r.mime);
+        String message = failure instanceof OutOfMemoryError ? "book_limit"
+            : failure instanceof LinkageError ? "book_engine" : failure.getMessage();
+        if (word) {
+          if ("book_limit".equals(message)) message = "word_limit";
+          else if ("book_engine".equals(message)) message = "word_engine";
+          else if (message == null || !message.startsWith("word_")) message = "word_invalid";
+        }
+        throw new IOException(message != null && (message.startsWith("book_") || message.startsWith("word_"))
+            ? message : "book_invalid", failure);
       }
     }
     if ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) {

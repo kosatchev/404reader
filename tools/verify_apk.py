@@ -50,21 +50,25 @@ with zipfile.ZipFile(apk) as z:
     # References alone do not prove a dependency is packaged: read actual DEX class definitions.
     import struct
     defined_classes=set()
+    referenced_types=set()
     for dexname in z.namelist():
         if not re.fullmatch(r'classes(?:\d+)?\.dex',dexname):continue
         dex=z.read(dexname)
         assert dex[:4]==b'dex\n',dexname
         _,strings_offset=struct.unpack_from('<II',dex,56)
-        _,types_offset=struct.unpack_from('<II',dex,64)
+        type_count,types_offset=struct.unpack_from('<II',dex,64)
         class_count,classes_offset=struct.unpack_from('<II',dex,96)
-        for index in range(class_count):
-            class_index=struct.unpack_from('<I',dex,classes_offset+32*index)[0]
-            string_index=struct.unpack_from('<I',dex,types_offset+4*class_index)[0]
+        def type_name(type_index):
+            string_index=struct.unpack_from('<I',dex,types_offset+4*type_index)[0]
             string_offset=struct.unpack_from('<I',dex,strings_offset+4*string_index)[0]
             while dex[string_offset]&128:string_offset+=1
             string_offset+=1
             end=dex.index(b'\0',string_offset)
-            defined_classes.add(dex[string_offset:end].decode('utf-8',errors='replace'))
+            return dex[string_offset:end].decode('utf-8',errors='replace')
+        for index in range(type_count):referenced_types.add(type_name(index))
+        for index in range(class_count):
+            class_index=struct.unpack_from('<I',dex,classes_offset+32*index)[0]
+            defined_classes.add(type_name(class_index))
     required_pdf_classes={'Lio/legere/pdfiumandroid/PdfiumCore;','Lkotlinx/coroutines/sync/MutexKt;','Lkotlinx/coroutines/sync/MutexImpl;','Lkotlinx/coroutines/android/HandlerDispatcher;'}
     assert required_pdf_classes<=defined_classes, 'PDF runtime classes missing: '+str(required_pdf_classes-defined_classes)
     assert 'assets/NOTICE_PDF.txt' in z.namelist()
@@ -87,6 +91,11 @@ with zipfile.ZipFile(apk) as z:
     required_video_classes={'Lapp/reader404/VideoKinds;','Lapp/reader404/VideoCodec;','Lapp/reader404/GalleryVideo;','Lapp/reader404/GalleryVideo$ExoBackend;','Landroidx/media3/exoplayer/ExoPlayerImpl;','Landroidx/media3/extractor/mp4/Mp4Extractor;','Landroidx/media3/extractor/mp4/FragmentedMp4Extractor;','Landroidx/media3/extractor/mkv/MatroskaExtractor;','Landroidx/media3/datasource/ContentDataSource;','Landroidx/media3/datasource/FileDataSource;','Lcom/google/common/collect/ImmutableList;'}
     assert required_video_classes<=defined_classes, 'Video runtime missing: '+str(required_video_classes-defined_classes)
     assert 'assets/NOTICE_VIDEO.txt' in z.namelist()
+    required_word_classes={'Lapp/reader404/WordBuilder;','Lapp/reader404/WordDoc;','Lapp/reader404/WordDocx;','Lorg/apache/poi/hwpf/HWPFDocument;','Lorg/apache/poi/hwpf/HWPFOldDocument;','Lorg/apache/poi/poifs/filesystem/POIFSFileSystem;','Lorg/apache/poi/hwpf/usermodel/Picture;','Lorg/apache/poi/hwpf/usermodel/Table;','Lorg/apache/logging/log4j/LogManager;','Lorg/apache/logging/log4j/util/StackLocator;','Lorg/apache/commons/io/IOUtils;','Lorg/apache/commons/collections4/ListValuedMap;','Lcom/zaxxer/sparsebits/SparseBitSet;'}
+    assert required_word_classes<=defined_classes, 'Word runtime missing: '+str(required_word_classes-defined_classes)
+    assert not any(t.startswith(('Ljava/lang/StackWalker','Ljava/lang/ProcessHandle')) for t in referenced_types), 'Java 9-only multi-release runtime leaked into Android DEX'
+    assert 'Lorg/apache/logging/log4j/core/LoggerContext;' not in defined_classes, 'Log4j Core must not be bundled'
+    assert 'assets/NOTICE_WORD.txt' in z.namelist()
     native=[]
     import struct
     for name in z.namelist():
@@ -131,7 +140,7 @@ with zipfile.ZipFile(apk) as z:
     assert {item['file'].split('/')[-1] for item in native}=={'libreader_tiff.so','libcoder.so','libdav1d.so','libanimation-decoder-gif.so','libreader_djvu.so','libmobi.so','libreader_mobi.so','libpdfium.so','libpdfiumandroid.so','libtesseract.so','libleptonica.so','libjpeg.so','libpngx.so'}
     assert {item['file'].split('/')[1] for item in native}=={'arm64-v8a','armeabi-v7a','x86','x86_64'}
     (root/'releases/checks/native-libraries.json').write_text(json.dumps(native,indent=2)+'\n')
-    assert not any(name.startswith(('assets/site/','assets/archives/','assets/pdf/','assets/chm/','assets/books/','assets/kindle/','assets/djvu/','assets/images/','assets/video/')) for name in z.namelist())
+    assert not any(name.startswith(('assets/site/','assets/archives/','assets/pdf/','assets/chm/','assets/books/','assets/kindle/','assets/djvu/','assets/images/','assets/video/','assets/word/')) for name in z.namelist())
     assert not any(b'FixtureProvider' in z.read(name) for name in z.namelist() if name.endswith('.dex'))
 alignment=subprocess.run([str(sdk/'build-tools/36.0.0/zipalign'),'-c','-P','16','4',str(apk)],capture_output=True,text=True,check=True)
 sha=hashlib.sha256(apk.read_bytes()).hexdigest()
@@ -191,8 +200,16 @@ if previous08.exists():
     signer08=subprocess.run([str(signerTool),'verify','--print-certs',str(previous08)],capture_output=True,text=True,check=True).stdout
     sameSigner08=currentDigest==re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-f]+)',signer08).group(1)
     assert sameSigner08,'Signing identity changed from 0.8'
+sameSigner09=None
+previous09=root/'releases/404reader-0.9.0.apk'
+if previous09.exists():
+    signer09=subprocess.run([str(signerTool),'verify','--print-certs',str(previous09)],capture_output=True,text=True,check=True).stdout
+    sameSigner09=currentDigest==re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-f]+)',signer09).group(1)
+    assert sameSigner09,'Signing identity changed from 0.9'
+for mime in ['application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document']:
+    assert mime in manifest, 'Word open-with filter missing: '+mime
 for mime in ['video/mp4','video/x-m4v','video/quicktime','video/webm','video/x-matroska','video/3gpp']:
     assert mime in manifest, 'Video open-with filter missing: '+mime
-result={'applicationId'  :'app.reader404','versionName':VERSION,'versionCode':VERSION_CODE,'minSdk':26,'targetSdk':35,'debuggable':False,'permissions':permissions,'testProviderPresent':False,'testAssetsPresent':False,'adaptiveIcon':True,'monochromeIcon':True,'native64BitPageAlignment':16384,'nativeLibraries':len(native),'pdfRuntimeDependenciesPresent':True,'kindleIncluded':True,'kindleEngine':'libmobi:906274205c11944b628da1c553b255acb1af7c55','kindleDrmEnabled':False,'kindleIsolatedProcess':True,'ebookFormats':['MOBI 7','KF8/AZW3','EPUB 2','EPUB 3 reflowable','FB2','FB2.ZIP','Markdown GFM','TXT'],'ebookRuntimeDependenciesPresent':True,'chmIncluded':True,'chmEngine':'jchmlib','chmHtmlParser':'jsoup:1.24.1','ocrIncluded':True,'ocrProfiles':['fast','best'],'ocrLanguages':['rus','eng'],'bundledOcrModels':ocrModels['models'],'sameSignerAs0_1':sameSigner,'sameSignerAs0_2':sameSigner02,'sameSignerAs0_3':sameSigner03,'sameSignerAs0_4':sameSigner04,'sameSignerAs0_5':sameSigner05,'sameSignerAs0_6':sameSigner06,'sameSignerAs0_7':sameSigner07,'sameSignerAs0_8':sameSigner08,'videoIncluded':True,'videoEngine':'androidx.media3:1.11.1','videoContainers':['MP4','M4V','MOV','WebM','MKV','3GP'],'videoAutoplayDefault':False,'animationAutoplayDefault':True,'videoPlayersPerGallery':1,'videoTargetBufferBytes':12*1024*1024,'djvuIncluded':True,'djvuEngine':'djvudec:b97d8c7d39a8aa8bffa766f0813e48135e7434e9','djvuIsolatedProcess':True,'imageFormats':['JPEG','PNG','GIF','WebP','BMP','HEIC/HEIF','AVIF','TIFF','SVG','APNG','SVGZ'],'imagePreloadScreenMargins':[0,1,2,3],'imageBitmapCacheLimitBytes':28*1024*1024,'allFilesPermissionOptional':True,'sizeBytes':apk.stat().st_size,'sha256':sha}
+result={'applicationId'  :'app.reader404','versionName':VERSION,'versionCode':VERSION_CODE,'minSdk':26,'targetSdk':35,'debuggable':False,'permissions':permissions,'testProviderPresent':False,'testAssetsPresent':False,'adaptiveIcon':True,'monochromeIcon':True,'native64BitPageAlignment':16384,'nativeLibraries':len(native),'pdfRuntimeDependenciesPresent':True,'kindleIncluded':True,'kindleEngine':'libmobi:906274205c11944b628da1c553b255acb1af7c55','kindleDrmEnabled':False,'kindleIsolatedProcess':True,'ebookFormats':['MOBI 7','KF8/AZW3','EPUB 2','EPUB 3 reflowable','FB2','FB2.ZIP','Markdown GFM','TXT'],'ebookRuntimeDependenciesPresent':True,'chmIncluded':True,'chmEngine':'jchmlib','chmHtmlParser':'jsoup:1.24.1','ocrIncluded':True,'ocrProfiles':['fast','best'],'ocrLanguages':['rus','eng'],'bundledOcrModels':ocrModels['models'],'sameSignerAs0_1':sameSigner,'sameSignerAs0_2':sameSigner02,'sameSignerAs0_3':sameSigner03,'sameSignerAs0_4':sameSigner04,'sameSignerAs0_5':sameSigner05,'sameSignerAs0_6':sameSigner06,'sameSignerAs0_7':sameSigner07,'sameSignerAs0_8':sameSigner08,'sameSignerAs0_9':sameSigner09,'wordIncluded':True,'wordFormats':['DOCX','DOC 97-2003','Word 6/95 text'],'wordRuntimeDependenciesPresent':True,'wordDocEngine':'Apache POI HWPF 5.5.1','wordDocxEngine':'WordprocessingML adapter','java9DesktopRuntimeExcluded':True,'videoIncluded':True,'videoEngine':'androidx.media3:1.11.1','videoContainers':['MP4','M4V','MOV','WebM','MKV','3GP'],'videoAutoplayDefault':False,'animationAutoplayDefault':True,'videoPlayersPerGallery':1,'videoTargetBufferBytes':12*1024*1024,'djvuIncluded':True,'djvuEngine':'djvudec:b97d8c7d39a8aa8bffa766f0813e48135e7434e9','djvuIsolatedProcess':True,'imageFormats':['JPEG','PNG','GIF','WebP','BMP','HEIC/HEIF','AVIF','TIFF','SVG','APNG','SVGZ'],'imagePreloadScreenMargins':[0,1,2,3],'imageBitmapCacheLimitBytes':28*1024*1024,'allFilesPermissionOptional':True,'sizeBytes':apk.stat().st_size,'sha256':sha}
 (out/'apk-verification.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps(result,ensure_ascii=False,indent=2))

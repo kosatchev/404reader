@@ -975,6 +975,11 @@ public final class MainActivity extends Activity {
     else if ("djvu_engine".equals(e.getMessage())) error = R.string.djvu_engine;
     else if ("djvu_timeout".equals(e.getMessage())) error = R.string.djvu_timeout;
     else if ("djvu_invalid".equals(e.getMessage())) error = R.string.djvu_invalid;
+    else if ("word_password".equals(e.getMessage())) error = R.string.word_password;
+    else if ("word_limit".equals(e.getMessage())) error = R.string.word_limit;
+    else if ("word_engine".equals(e.getMessage())) error = R.string.word_engine;
+    else if ("word_unsupported".equals(e.getMessage())) error = R.string.word_unsupported;
+    else if ("word_invalid".equals(e.getMessage())) error = R.string.word_invalid;
     else if ("pdf_limit".equals(e.getMessage())) error = R.string.pdf_limit;
     else if ("pdf_pages_limit".equals(e.getMessage())) error = R.string.pdf_pages_limit;
     else if ("pdf_invalid".equals(e.getMessage())) error = R.string.pdf_invalid;
@@ -1004,7 +1009,8 @@ public final class MainActivity extends Activity {
             && (e.getMessage().startsWith("pdf_")
                 || e.getMessage().startsWith("chm_")
                 || e.getMessage().startsWith("book_")
-                || e.getMessage().startsWith("djvu_"));
+                || e.getMessage().startsWith("djvu_")
+                || e.getMessage().startsWith("word_"));
     new AlertDialog.Builder(this)
         .setTitle(R.string.open_error)
         .setMessage(error)
@@ -2275,6 +2281,8 @@ public final class MainActivity extends Activity {
                   StandardCharsets.UTF_8);
       notice += "\n\n" + new String(
           TextCodec.read(getAssets().open("NOTICE_VIDEO.txt"), 2 * 1024 * 1024), StandardCharsets.UTF_8);
+      notice += "\n\n" + new String(
+          TextCodec.read(getAssets().open("NOTICE_WORD.txt"), 2 * 1024 * 1024), StandardCharsets.UTF_8);
       TextView text = text(notice, 14, fg);
       text.setTextIsSelectable(true);
       text.setPadding(dp(20), dp(16), dp(20), dp(24));
