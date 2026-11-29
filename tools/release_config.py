@@ -1,5 +1,5 @@
 """Single release identity used by build, verification and source packaging."""
-VERSION = '0.7.0'
-VERSION_CODE = 13
+VERSION = '0.8.0'
+VERSION_CODE = 14
 APPLICATION_ID = 'app.reader404'
 STEM = '404reader-' + VERSION

@@ -1,12 +1,12 @@
 # Сборка 404reader
 
 Самостоятельное Android-приложение, без кода и ресурсов приложения-ориентира.
-Выпуск 0.7.0 добавляет DjVu к MOBI/AZW3, EPUB, FB2/ZIP, Markdown, TXT, CHM и PDF с OCR.
+Выпуск 0.8.0 добавляет просмотр изображений и файловые операции; прежние DjVu, MOBI/AZW3, EPUB, FB2/ZIP, Markdown, TXT, CHM и PDF с OCR сохранены.
 
 ## Сборочный контракт
 
 - Идентификатор и namespace: `app.reader404`.
-- Версия: `0.7.0`, код версии `13`.
+- Версия: `0.8.0`, код версии `14`.
 - Android 8.0 и новее: minSdk 26; targetSdk 35; compileSdk 37.
 - Полный JDK 21, Gradle 9.7.1, Android Gradle Plugin 9.4.0, Build Tools 36.0.0.
 - Код приложения — Java 17; сборочный JDK 21 нужен для Java 21 bytecode PDFium.
@@ -18,7 +18,10 @@
   объявлена явно: PDFium использует Mutex даже в обычном Java API. Список находится
   в `releases/checks/runtime-dependencies.txt`. Рекламы, аналитики, регистрации и серверной части нет.
 - Разрешение `INTERNET` нужно только для явно разрешённых сетевых документов и ресурсов.
-  Доступ к файлам и папкам выдаёт системный выбор Android; широкие разрешения хранилища не запрашиваются.
+  Для добавленных папок используются фактически выданные SAF-права чтения/записи.
+  Необязательный общий доступ: MANAGE_EXTERNAL_STORAGE на Android 11+, либо
+  READ/WRITE_EXTERNAL_STORAGE на Android 8–10 (maxSdkVersion 29, legacy на Android 10).
+  AndroidX также объявляет собственное signature-разрешение для закрытого receiver.
 
 ## Команды
 
@@ -42,15 +45,16 @@ python3 tools/build_release.py
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:lintRelease
-./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+./gradlew -PisolatedDeviceTest=true :app:assembleDebug :app:assembleDebugAndroidTest
 adb -s DEVICE_SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s DEVICE_SERIAL install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb -s DEVICE_SERIAL shell am instrument -w app.reader404.test/app.reader404.AcceptanceRunner
+adb -s DEVICE_SERIAL shell am instrument -w app.reader404.qa.test/app.reader404.AcceptanceRunner
 ```
 
-В этой версии debug использует ID `app.reader404`, как и release.
-Выбирайте пустой тестовый эмулятор с serial `DEVICE_SERIAL`; не устанавливайте
-тестовую сборку поверх личной библиотеки.
+Перед приведёнными ниже командами `adb` соберите и установите оба QA APK
+командами выше. Все примеры используют `DEVICE_SERIAL` — замените его
+на serial выбранного тестового устройства. Пакет приложения — `app.reader404.qa`,
+пакет сценариев — `app.reader404.qa.test`.
 
 Android-сценарии выполняют действия в тестовой библиотеке. Запускайте их в отдельном
 эмуляторе или чистой тестовой установке: они меняют настройки, закладки и историю
@@ -62,7 +66,7 @@ Android-сценарии выполняют действия в тестовой
 Часть идентификатора не может начинаться с цифры, поэтому используется `reader404`.
 Это отдельное приложение относительно прежнего HTML Folder
 с ID `app.htmlfolder`: оно не переносит оттуда закладки, историю и разрешения на папки.
-Версии 404reader 0.1–0.7.0 имеют один ID и подпись и устанавливаются как обновления.
+Версии 404reader 0.1–0.8.0 имеют один ID и подпись и устанавливаются как обновления.
 
 ## Подпись
 
@@ -140,7 +144,7 @@ Fast и Best устанавливаются в приватные файлы п�
 Проверка использует C API системных `libtesseract` и `liblept`, Pillow, ReportLab
 и pypdfium2 из существующего тестового окружения. Локально проверена libtesseract 5.3.4;
 Android использует 5.5.1. Обёртка Python tesserocr не требуется.
-APK проверяется на наличие четырёх моделей, 24 нативных библиотек и 16-КБ выравнивание.
+APK проверяется на наличие четырёх моделей. PDF/OCR содержат 24 нативные библиотеки; полный APK 0.8.0 — 52. Проверяется 16-КБ выравнивание 64-битных библиотек.
 
 ## Проверка открытия PDF на Android
 
@@ -148,7 +152,7 @@ APK проверяется на наличие четырёх моделей, 24
 и DocumentLoader с URI файла. Они выполняются без запуска интерфейса:
 
 ```sh
-adb -s DEVICE_SERIAL shell am instrument -w -e suite pdf-open app.reader404.test/app.reader404.AcceptanceRunner
+adb -s DEVICE_SERIAL shell am instrument -w -e suite pdf-open app.reader404.qa.test/app.reader404.AcceptanceRunner
 ```
 
 Без `-e suite pdf-open` запускается общий набор `AcceptanceRunner`;
@@ -205,7 +209,7 @@ PuTTY 0.83 — настоящий сжатый LZX/Huffman справочник 
 Подготовленные сценарии CHM в реальном WebView можно запустить отдельно:
 
 ```sh
-adb -s DEVICE_SERIAL shell am instrument -w -e suite chm app.reader404.test/app.reader404.AcceptanceRunner
+adb -s DEVICE_SERIAL shell am instrument -w -e suite chm app.reader404.qa.test/app.reader404.AcceptanceRunner
 ```
 
 Сценарии охватывают SAF, кодировку, CSS/картинки, оглавление, ссылки и якоря,
@@ -236,7 +240,7 @@ task list, autolink; транзитивно подключается Autolink Ja
 ```sh
 python3 tools/create_book_fixtures.py
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:lintRelease
-adb -s DEVICE_SERIAL shell am instrument -w -e suite books app.reader404.test/app.reader404.AcceptanceRunner
+adb -s DEVICE_SERIAL shell am instrument -w -e suite books app.reader404.qa.test/app.reader404.AcceptanceRunner
 ```
 
 Последняя команда запускает книжные сценарии на настоящем Android/WebView и
@@ -278,7 +282,7 @@ KFX, DRM, Print Replica и фиксированная вёрстка исклю�
 Подготовлены пять дополнительных Android-сценариев:
 
 ```sh
-adb -s DEVICE_SERIAL shell am instrument -w -e suite kindle app.reader404.test/app.reader404.AcceptanceRunner
+adb -s DEVICE_SERIAL shell am instrument -w -e suite kindle app.reader404.qa.test/app.reader404.AcceptanceRunner
 ```
 
 Они используют настоящий изолированный Service/JNI, в отличие от тестового
@@ -291,7 +295,7 @@ adb -s DEVICE_SERIAL shell am instrument -w -e suite kindle app.reader404.test/a
 сессию, холст, поиск, поля, миниатюры и закладки, что PDF. Нативный MIT-декодер
 закреплён в `third_party/djvudec`. `preBuild` дополнительно вызывает
 `tools/build_djvu_native.py`; NDK/CMake/Ninja те же, что для MOBI.
-Все 36 нативных библиотек APK (9 на каждый ABI) проверяются при выпуске.
+В 0.7.0 проверялись 36 нативных библиотек; полный APK 0.8.0 содержит 52 (13 на ABI), включая новые изображения.
 
 Декодирование выполняет изолированный `DjvuDecodeService`, обмен идёт через FD.
 UTF-8 смещения текстовых зон преобразуются в UTF-16, учитываются INFO-поворот
@@ -301,3 +305,24 @@ UTF-8 смещения текстовых зон преобразуются в U
 В [инструкции](DJVU_BUILD_RU.md) описаны сборка, IPC и проверка на Linux/Android;
 в [отчёте выпуска](RELEASE_0.7.0_RU.md) — возможности, пределы и результаты.
 Настоящий запуск Service/JNI на телефоне пока не подтверждён.
+
+
+## Изображения и файловые операции 0.8.0
+
+Согласованный объём — , устройство декодеров,
+ограничения и воспроизводимые пиксельные проверки — [IMAGES_BUILD_RU.md](IMAGES_BUILD_RU.md).
+TIFF/JPEG включены исходниками и собираются тем же NDK для четырёх ABI;
+AVIF, GIF/WebP/APNG и SVG закреплены по версиям Maven. Для AVIF в обоих
+типах сборки используется release-вариант библиотеки, чтобы проверять один
+и тот же нативный код. Все 64-битные библиотеки поддерживают выравнивание 16 КиБ.
+
+Для самостоятельной проверки можно собрать отдельную debug-копию:
+
+```sh
+./gradlew -PisolatedDeviceTest=true :app:assembleDebug :app:assembleDebugAndroidTest
+```
+
+Она имеет ID `app.reader404.qa` и собственное хранилище. Обычная сборка
+остаётся `app.reader404`; property не меняет release. Сценарии изображений
+в AcceptanceRunner выбираются аргументом `suite=images`. Команда сборки
+не устанавливает и не запускает приложение на устройстве.
