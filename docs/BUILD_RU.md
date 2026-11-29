@@ -1,12 +1,12 @@
 # Сборка 404reader
 
 Самостоятельное Android-приложение, без кода и ресурсов приложения-ориентира.
-Выпуск 0.9.0 добавляет видео в общую галерею и независимое автовоспроизведение; прежние DjVu, MOBI/AZW3, EPUB, FB2/ZIP, Markdown, TXT, CHM и PDF с OCR сохранены.
+Выпуск 0.10.0 добавляет чтение DOCX/DOC в общем книжном режиме; прежние DjVu, MOBI/AZW3, EPUB, FB2/ZIP, Markdown, TXT, CHM и PDF с OCR сохранены.
 
 ## Сборочный контракт
 
 - Идентификатор и namespace: `app.reader404`.
-- Версия: `0.9.0`, код версии `15`.
+- Версия: `0.10.0`, код версии `16`.
 - Android 8.0 и новее: minSdk 26; targetSdk 35; compileSdk 37.
 - Полный JDK 21, Gradle 9.7.1, Android Gradle Plugin 9.4.0, Build Tools 36.0.0.
 - Код приложения — Java 17; сборочный JDK 21 нужен для Java 21 bytecode PDFium.
@@ -357,3 +357,21 @@ python3 tools/package_sources.py
 `GalleryVideoTest` проверяет поведение с подменой аппаратного проигрывателя.
 Эти проверки не подтверждают работу аппаратных кодеков конкретного телефона.
 Проверки этого этапа не включали установку и запуск на физическом телефоне.
+
+
+## Word 0.10.0
+
+DOCX: встроенный WordprocessingML-адаптер. DOC: Apache POI HWPF 5.5.1
+с корневыми Java 8 классами; desktop multi-release ресурсы не упаковываются.
+Лицензии сохраняются, Commons Math исключена, Log4j Core не добавляется.
+В [WORD_BUILD_RU.md](WORD_BUILD_RU.md) описаны пути чтения, лимиты и
+изолированная проверка без AWT/imageio/StackWalker. В release APK дополнительно
+проверяются реальные определения HWPF/POIFS и зависимостей в DEX, отсутствие
+прямых StackWalker/ProcessHandle типов, Word MIME и прежняя подпись.
+
+```sh
+python3 tools/create_word_fixtures.py
+./gradlew :app:testDebugUnitTest :app:lintDebug :app:lintRelease
+```
+
+Приватный ключ, SDK, кэши, build и бинарные релизы исключены из Git.
