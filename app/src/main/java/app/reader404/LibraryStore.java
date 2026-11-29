@@ -212,6 +212,38 @@ final class LibraryStore extends SQLiteOpenHelper {
     return list;
   }
 
+  /** Relocate identities and all saved places in one database transaction. */
+  synchronized void relocate(String oldUri, DocRef destination) {
+    String old = new DocRef(oldUri).id(), next = destination.id();
+    if (old.equals(next)) {
+      save(destination);
+      return;
+    }
+    if (get(oldUri) == null) return; // Unopened files have no library state to relocate.
+    SQLiteDatabase db = getWritableDatabase();
+    db.beginTransaction();
+    try {
+      DocRef previous = get(oldUri);
+      DocRef updated = previous == null ? destination.copy() : previous;
+      updated.uri = destination.uri;
+      updated.name = destination.name;
+      updated.tree = destination.tree;
+      updated.path = destination.path;
+      if (ImageKinds.supported(updated.name, updated.mime)) updated.title = "";
+      save(updated);
+      for (String table : Arrays.asList("bookmarks", "history", "pdf_bookmarks", "chm_bookmarks")) {
+        ContentValues values = new ContentValues();
+        values.put("uri", next);
+        db.updateWithOnConflict(
+            table, values, "uri=?", new String[] {old}, SQLiteDatabase.CONFLICT_REPLACE);
+      }
+      db.delete("docs", "uri=?", new String[] {old});
+      db.setTransactionSuccessful();
+    } finally {
+      db.endTransaction();
+    }
+  }
+
   void folder(String uri, String name) {
     ContentValues v = new ContentValues();
     v.put("uri", uri);

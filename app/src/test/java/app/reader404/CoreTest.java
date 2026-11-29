@@ -116,7 +116,7 @@ public class CoreTest {
     assertTrue(DocumentKind.supported("КОД.JS"));
     assertTrue(DocumentKind.supported("help.chm"));
     assertFalse(DocumentKind.supported("blob"));
-    assertFalse(DocumentKind.supported("photo.png"));
+    assertTrue(DocumentKind.supported("photo.png"));
     assertEquals("image/png", DocumentKind.mime("photo.PNG"));
   }
 

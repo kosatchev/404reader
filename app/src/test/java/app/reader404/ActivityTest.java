@@ -374,17 +374,28 @@ public class ActivityTest {
   }
 
   @Test
-  public void filteredFolderRowsFitAndroidListView() {
+  public void filteredFolderRowsFitAndroidListView() throws Exception {
     a.folderList = new ListView(a);
-    a.folderFilter = "INDEX";
-    a.folderEntries =
-        java.util.Arrays.asList(
-            new StorageAccess.Entry("images", "", Uri.parse("content://documents/images"), true),
-            new StorageAccess.Entry(
-                "index.html", "text/html", Uri.parse("content://documents/index"), false));
-    a.bindFiles(new TextView(a));
-    assertEquals(1, a.folderList.getAdapter().getCount());
-    View row = a.folderList.getAdapter().getView(0, null, a.folderList);
+    DirectoryIndex index =
+        DirectoryIndex.build(
+            a,
+            "file:///test-list-view",
+            "",
+            new android.os.CancellationSignal(),
+            n -> {},
+            (cancel, visitor) -> {
+              visitor.entry(
+                  new StorageAccess.Entry(
+                      "images", "", Uri.parse("content://documents/images"), true));
+              visitor.entry(
+                  new StorageAccess.Entry(
+                      "index.html", "text/html", Uri.parse("content://documents/index"), false));
+            });
+    a.directoryAdapter = new DirectoryAdapter(a, index, row -> {}, null);
+    a.folderList.setAdapter(a.directoryAdapter);
+    a.directoryAdapter.filter("INDEX", () -> {});
+    await(() -> a.directoryAdapter.getCount() == 1);
+    View row = a.directoryAdapter.getView(0, null, a.folderList);
     assertTrue(row.getLayoutParams() instanceof AbsListView.LayoutParams);
     a.folderList.measure(
         View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),

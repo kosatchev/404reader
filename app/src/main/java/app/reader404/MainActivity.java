@@ -65,7 +65,6 @@ public final class MainActivity extends Activity {
       folderFilter = "",
       pendingRemote = "";
   String sourceHtml = "";
-  List<StorageAccess.Entry> folderEntries = new ArrayList<>();
   final DocumentRoute navigation = new DocumentRoute();
   int loadEpoch, sourceEpoch, folderEpoch;
   Future<?> loadTask, sourceTask, folderTask;
@@ -73,6 +72,10 @@ public final class MainActivity extends Activity {
   boolean finding, busySearch;
   int searchCurrent, searchTotal;
   volatile HttpURLConnection sourceConnection;
+  DirectoryAdapter directoryAdapter;
+  android.os.CancellationSignal directoryCancel;
+  FileActions fileActions;
+  boolean deviceAccess, resumed;
   ListView folderList;
   android.os.Parcelable folderListState;
   View folderView;
@@ -95,6 +98,8 @@ public final class MainActivity extends Activity {
     super.onCreate(state);
     store = new LibraryStore(this);
     storage = new StorageAccess(this);
+    fileActions = new FileActions(this);
+    deviceAccess = DeviceStorage.granted(this);
     loader =
         new DocumentLoader(
             this, storage, store, (file, password) -> pdfFactory.open(file, password));
@@ -116,6 +121,9 @@ public final class MainActivity extends Activity {
             .listFiles(
                 (dir, name) ->
                     (name.startsWith("archive-") && name.endsWith(".mht"))
+                        || name.startsWith("directory-index-")
+                        || name.startsWith("image-animation-")
+                        || name.startsWith("image-seekable-")
                         || (name.startsWith("pdf-") && name.endsWith(".pdf"))
                         || (name.startsWith("djvu-")
                             && (name.endsWith(".djvu") || name.endsWith(".data")))
@@ -556,7 +564,7 @@ public final class MainActivity extends Activity {
     PopupMenu popup = new PopupMenu(this, anchor);
     android.view.Menu m = popup.getMenu();
     if (screen.equals("home")) {
-      m.add(0, 1, 0, s(R.string.search)).setEnabled(ready);
+        m.add(0, 1, 0, s(R.string.search)).setEnabled(ready);
       m.add(0, 2, 1, s(R.string.bookmark))
           .setCheckable(true)
           .setChecked(ready && current != null && store.bookmarked(current))
@@ -566,6 +574,10 @@ public final class MainActivity extends Activity {
             .setEnabled(ready);
       m.add(0, 4, 3, s(R.string.hide_panels)).setEnabled(ready);
     }
+    if (screen.equals("folders") && !folderTree.isEmpty() && !folderTree.equals(DeviceStorage.ROOT))
+      m.add(0, 8, 4, s(R.string.file_actions));
+    if (screen.equals("home") && ready && current != null && !current.uri.startsWith("http"))
+      m.add(0, 9, 4, s(R.string.file_actions));
     if (screen.equals("history") && !store.documents(true).isEmpty())
       m.add(0, 5, 4, s(R.string.clear_history));
     m.add(0, 6, 5, s(R.string.help));
@@ -591,6 +603,8 @@ public final class MainActivity extends Activity {
                     });
             case 6 -> openAux("help");
             case 7 -> openAux("settings");
+            case 8 -> fileActions.folderMenu(anchor);
+            case 9 -> fileActions.documentMenu(anchor);
           }
           return true;
         });
@@ -625,6 +639,7 @@ public final class MainActivity extends Activity {
             .addCategory(Intent.CATEGORY_OPENABLE)
             .addFlags(
                 Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                     | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),
         FILE_PICK);
   }
@@ -635,6 +650,7 @@ public final class MainActivity extends Activity {
         new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
             .addFlags(
                 Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                     | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
     startActivityForResult(i, TREE_PICK);
   }
@@ -644,10 +660,7 @@ public final class MainActivity extends Activity {
     super.onActivityResult(request, result, data);
     if (result != RESULT_OK || data == null || data.getData() == null) return;
     Uri uri = data.getData();
-    try {
-      getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-    } catch (SecurityException ignored) {
-    }
+    persistGrant(data);
     if (request == FILE_PICK) {
       if (!screen.equals("home")) returnScreen = screen;
       openUri(uri, data.getType());
@@ -698,6 +711,21 @@ public final class MainActivity extends Activity {
     handleIntent(intent);
   }
 
+  void persistGrant(Intent intent) {
+    Uri uri = intent.getData();
+    if (uri == null || !"content".equals(uri.getScheme())) return;
+    int grants = 0;
+    if ((intent.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+      grants |= Intent.FLAG_GRANT_READ_URI_PERMISSION;
+    if ((intent.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0)
+      grants |= Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+    if (grants == 0) return;
+    try {
+      getContentResolver().takePersistableUriPermission(uri, grants);
+    } catch (SecurityException ignored) {
+    }
+  }
+
   void handleIntent(Intent intent) {
     Uri uri = intent.getData();
     if (uri == null) return;
@@ -707,12 +735,7 @@ public final class MainActivity extends Activity {
       message(R.string.open_error, R.string.unsupported);
       return;
     }
-    if ("content".equals(scheme))
-      try {
-        getContentResolver()
-            .takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-      } catch (SecurityException ignored) {
-      }
+    persistGrant(intent);
     openUri(uri, intent.getType());
   }
 
@@ -1369,7 +1392,8 @@ public final class MainActivity extends Activity {
   }
 
   void sourceLayout() {
-    boolean pdf = readerSession instanceof PdfReaderSession;
+    boolean pdf =
+        readerSession instanceof PdfReaderSession;
     boolean visible = !pdf && (standalone || sourceOpen);
     pageHost.setVisibility(visible && expanded ? View.GONE : View.VISIBLE);
     sourcePanel.setVisibility(visible ? View.VISIBLE : View.GONE);
@@ -1671,6 +1695,32 @@ public final class MainActivity extends Activity {
   }
 
   void showFolders() {
+    if (folderTree.equals(DeviceStorage.ROOT)) {
+      if (!DeviceStorage.granted(this)) {
+        folderTree = "";
+        showFolders();
+        return;
+      }
+      LinearLayout list = column();
+      list.setPadding(dp(16), dp(16), dp(16), dp(16));
+      for (File volume : DeviceStorage.volumes(this))
+        list.addView(
+            item(
+                volume.equals(Environment.getExternalStorageDirectory())
+                    ? s(R.string.device_internal)
+                    : volume.getName(),
+                volume.getAbsolutePath(),
+                "folder",
+                () -> {
+                  folderTree = Uri.fromFile(volume).toString();
+                  folderPath = "";
+                  folderFilter = "";
+                  folderView = null;
+                  showScreen("folders");
+                }));
+      body.addView(list);
+      return;
+    }
     if (!folderTree.isEmpty()) {
       showDirectory();
       return;
@@ -1684,7 +1734,15 @@ public final class MainActivity extends Activity {
     folderRootScroll = scroll;
     scroll.post(() -> scroll.scrollTo(0, listPositions.getOrDefault("folderRoots", 0)));
     List<LibraryStore.Folder> folders = store.folders();
-    if (folders.isEmpty()) list.addView(empty(R.string.empty_folders));
+    if (DeviceStorage.granted(this))
+      list.addView(
+          item(
+              s(R.string.device_storage),
+              s(R.string.device_storage_desc),
+              "phone",
+              () -> fileActions.volumes(false)));
+    if (folders.isEmpty() && !DeviceStorage.granted(this))
+      list.addView(empty(R.string.empty_folders));
     for (LibraryStore.Folder folder : folders) {
       LinearLayout item =
           item(
@@ -1720,7 +1778,9 @@ public final class MainActivity extends Activity {
                           try {
                             getContentResolver()
                                 .releasePersistableUriPermission(
-                                    Uri.parse(folder.uri()), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                    Uri.parse(folder.uri()),
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                           } catch (SecurityException ignored) {
                           }
                         storage.invalidate();
@@ -1779,6 +1839,11 @@ public final class MainActivity extends Activity {
       body.addView(folderView);
       return;
     }
+    if (directoryCancel != null) directoryCancel.cancel();
+    if (directoryAdapter != null) {
+      directoryAdapter.close();
+      directoryAdapter = null;
+    }
     int token = ++folderEpoch;
     final String tree = folderTree, path = folderPath;
     LinearLayout view = column();
@@ -1801,57 +1866,87 @@ public final class MainActivity extends Activity {
     filterInput.setHint(s(R.string.filter));
     filterInput.setContentDescription(s(R.string.filter));
     filter.addView(filterInput, new LinearLayout.LayoutParams(0, -2, 1));
-    filter.addView(
-        icon(
-            "close",
-            R.string.clear_filter,
-            () -> {
-              folderFilter = "";
-              filterInput.setText("");
-            }));
+    filter.addView(icon("more", R.string.file_actions, () -> fileActions.folderMenu(filter)));
     view.addView(filter);
     FrameLayout area = new FrameLayout(this);
     view.addView(area, new LinearLayout.LayoutParams(-1, 0, 1));
     folderList = new ListView(this);
+    folderList.setFastScrollEnabled(true);
     folderList.setDivider(null);
-    folderList.setPadding(dp(12), dp(8), dp(12), dp(12));
     area.addView(folderList, new FrameLayout.LayoutParams(-1, -1));
-    ProgressBar spinner = new ProgressBar(this);
-    FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER);
-    area.addView(spinner, sp);
     TextView status = empty(R.string.wait);
     area.addView(status, new FrameLayout.LayoutParams(-1, -1));
-    status.setVisibility(View.GONE);
     filterInput.setText(folderFilter);
+    Runnable updateStatus =
+        () -> {
+          if (directoryAdapter != null) {
+            status.setText(
+                s(folderFilter.isEmpty() ? R.string.empty_directory : R.string.no_files));
+            status.setVisibility(directoryAdapter.getCount() == 0 ? View.VISIBLE : View.GONE);
+          }
+        };
     filterInput.addTextChangedListener(
         new TextWatcher() {
           public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
 
           public void afterTextChanged(Editable e) {}
 
-          public void onTextChanged(CharSequence s, int a, int b, int c) {
-            folderFilter = s.toString();
-            bindFiles(status);
+          public void onTextChanged(CharSequence text, int a, int b, int c) {
+            folderFilter = text.toString();
+            if (directoryAdapter != null) directoryAdapter.filter(folderFilter, updateStatus);
           }
         });
     body.addView(view);
-    folderEntries = new ArrayList<>();
-    if (folderTask != null) folderTask.cancel(true);
+    android.os.CancellationSignal cancel = new android.os.CancellationSignal();
+    directoryCancel = cancel;
     folderTask =
         io.submit(
             () -> {
               try {
-                List<StorageAccess.Entry> entries = storage.children(tree, path);
-                entries.removeIf(
-                    e -> !e.directory() && !DocumentKind.supported(e.name(), e.mime()));
+                DirectoryIndex index =
+                    DirectoryIndex.build(
+                        this,
+                        storage,
+                        tree,
+                        path,
+                        cancel,
+                        n ->
+                            main.post(
+                                () -> {
+                                  if (token == folderEpoch)
+                                    status.setText(getString(R.string.files_scanned, n));
+                                }));
                 main.post(
                     () -> {
-                      if (token != folderEpoch
-                          || !tree.equals(folderTree)
-                          || !path.equals(folderPath)) return;
-                      spinner.setVisibility(View.GONE);
-                      folderEntries = entries;
-                      bindFiles(status);
+                      if (token != folderEpoch || isDestroyed() || cancel.isCanceled()) {
+                        index.close();
+                        return;
+                      }
+                      directoryAdapter =
+                          new DirectoryAdapter(
+                              this,
+                              index,
+                              row -> {
+                                if (index.selectedCount() > 0 && !row.directory()) {
+                                  index.select(row, !index.selected(row));
+                                  directoryAdapter.notifyDataSetChanged();
+                                } else {
+                                  storage.remember(
+                                      tree,
+                                      path.isEmpty() ? row.name() : path + "/" + row.name(),
+                                      Uri.parse(row.uri()));
+                                  openEntry(row.entry());
+                                }
+                              },
+                              row -> {
+                                if (!row.directory()) {
+                                  index.select(row, !index.selected(row));
+                                  directoryAdapter.notifyDataSetChanged();
+                                  fileActions.folderMenu(filter);
+                                }
+                              });
+                      folderList.setAdapter(directoryAdapter);
+                      directoryAdapter.filter(folderFilter, updateStatus);
                       if (folderListState != null) {
                         folderList.onRestoreInstanceState(folderListState);
                         folderListState = null;
@@ -1860,29 +1955,18 @@ public final class MainActivity extends Activity {
               } catch (Exception e) {
                 main.post(
                     () -> {
-                      if (token != folderEpoch) return;
-                      spinner.setVisibility(View.GONE);
-                      folderList.setVisibility(View.GONE);
-                      LinearLayout error = column();
-                      error.setPadding(dp(20), dp(20), dp(20), dp(20));
-                      error.addView(
-                          text(
-                              s(
-                                  e instanceof SecurityException
-                                      ? R.string.folder_access
-                                      : R.string.folder_error),
-                              16,
-                              fg));
-                      error.addView(
-                          button(
-                              R.string.retry,
-                              () -> {
-                                storage.invalidate();
-                                folderView = null;
-                                showScreen("folders");
-                              }));
-                      error.addView(button(R.string.open_folder, () -> pickTree(false)));
-                      area.addView(error);
+                      if (token == folderEpoch && !cancel.isCanceled()) {
+                        status.setText(
+                            s(
+                                e instanceof SecurityException
+                                    ? R.string.folder_access
+                                    : R.string.folder_error));
+                        status.setOnClickListener(
+                            v -> {
+                              folderView = null;
+                              showScreen("folders");
+                            });
+                      }
                     });
               }
             });
@@ -1891,37 +1975,6 @@ public final class MainActivity extends Activity {
   String folderLabel(String tree) {
     for (LibraryStore.Folder f : store.folders()) if (f.uri().equals(tree)) return f.name();
     return storage.name(storage.root(tree));
-  }
-
-  void bindFiles(TextView status) {
-    String q = folderFilter.toLowerCase(Locale.ROOT);
-    List<StorageAccess.Entry> filtered = new ArrayList<>();
-    for (StorageAccess.Entry e : folderEntries)
-      if (e.name().toLowerCase(Locale.ROOT).contains(q)) filtered.add(e);
-    status.setText(s(folderFilter.isEmpty() ? R.string.empty_directory : R.string.no_files));
-    status.setVisibility(filtered.isEmpty() ? View.VISIBLE : View.GONE);
-    folderList.setVisibility(filtered.isEmpty() ? View.GONE : View.VISIBLE);
-    folderList.setAdapter(
-        new BaseAdapter() {
-          public int getCount() {
-            return filtered.size();
-          }
-
-          public Object getItem(int i) {
-            return filtered.get(i);
-          }
-
-          public long getItemId(int i) {
-            return i;
-          }
-
-          public View getView(int i, View old, ViewGroup parent) {
-            StorageAccess.Entry e = filtered.get(i);
-            View entry = item(e.name(), "", e.directory() ? "folder" : "file", () -> openEntry(e));
-            entry.setLayoutParams(new AbsListView.LayoutParams(-1, -2));
-            return entry;
-          }
-        });
   }
 
   void openEntry(StorageAccess.Entry entry) {
@@ -1950,7 +2003,9 @@ public final class MainActivity extends Activity {
     folderView = null;
     folderList = null;
     folderListState = null;
-    if (folderPath.isEmpty()) folderTree = "";
+    if (folderPath.isEmpty())
+      folderTree =
+          folderTree.startsWith("file:") && DeviceStorage.granted(this) ? DeviceStorage.ROOT : "";
     else folderPath = SafePaths.parent(folderPath);
     showScreen("folders");
   }
@@ -2023,6 +2078,8 @@ public final class MainActivity extends Activity {
     showScreen(target);
   }
 
+
+
   void showSettings() {
     ScrollView scroll = new ScrollView(this);
     LinearLayout content = column();
@@ -2056,6 +2113,13 @@ public final class MainActivity extends Activity {
     toggle(content, R.string.javascript, R.string.javascript_desc, "javascript", true, true);
     toggle(content, R.string.network, R.string.network_desc, "network", false, true);
     toggle(content, R.string.autohide, R.string.autohide_desc, "autohide", false, false);
+    section(content, R.string.files_section);
+    content.addView(
+        item(
+            s(R.string.device_access),
+            s(DeviceStorage.granted(this) ? R.string.device_access_on : R.string.device_access_off),
+            "phone",
+            () -> DeviceStorage.request(this)));
     section(content, R.string.ocr_section);
     content.addView(
         item(
@@ -2330,6 +2394,40 @@ public final class MainActivity extends Activity {
   }
 
   @Override
+  public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
+    super.onRequestPermissionsResult(request, permissions, grants);
+    if (request == 31) {
+      deviceAccess = DeviceStorage.granted(this);
+      folderView = null;
+      if (screen.equals("folders") || screen.equals("settings")) showScreen(screen);
+    }
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    resumed = true;
+    boolean grant = DeviceStorage.granted(this);
+    if (grant != deviceAccess) {
+      deviceAccess = grant;
+      storage.invalidate();
+      DirectoryIndex.invalidate();
+      folderView = null;
+      if (!grant && (folderTree.startsWith("file:") || folderTree.equals(DeviceStorage.ROOT))) {
+        folderTree = "";
+        folderPath = "";
+      }
+      if (screen.equals("folders") || screen.equals("settings")) showScreen(screen);
+    }
+  }
+
+  @Override
+  protected void onPause() {
+    resumed = false;
+    super.onPause();
+  }
+
+  @Override
   protected void onStop() {
     savePosition();
     super.onStop();
@@ -2342,6 +2440,9 @@ public final class MainActivity extends Activity {
     ++folderEpoch;
     main.removeCallbacksAndMessages(null);
     if (sourceConnection != null) sourceConnection.disconnect();
+    if (directoryCancel != null) directoryCancel.cancel();
+    if (directoryAdapter != null) directoryAdapter.close();
+    if (fileActions != null) fileActions.close();
     io.shutdownNow();
     closeReader();
     if (code != null) code.destroy();

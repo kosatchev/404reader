@@ -44,6 +44,15 @@ final class Glyph extends View {
         line(c, 3, 11, 12, 3, 21, 11);
         line(c, 5, 10, 5, 21, 10, 21, 10, 15, 14, 15, 14, 21, 19, 21, 19, 10);
       }
+      case "phone" -> {
+        line(c, 7, 2, 17, 2, 17, 22, 7, 22, 7, 2);
+        line(c, 10, 19, 14, 19);
+      }
+      case "image" -> {
+        line(c, 3, 4, 21, 4, 21, 20, 3, 20, 3, 4);
+        line(c, 4, 18, 10, 11, 14, 15, 17, 12, 21, 17);
+        c.drawCircle(16, 8, 1.5f, p);
+      }
       case "folder", "open" -> {
         line(c, 3, 6, 10, 6, 12, 9, 21, 9, 21, 20, 3, 20, 3, 6);
         if (kind.equals("open")) line(c, 8, 14, 12, 11, 16, 14);
