@@ -40,7 +40,19 @@ final class DocumentLoader {
       boolean dependencies,
       File cache,
       PdfEngine pdf,
-      BookContent chm) {
+      BookContent chm,
+      boolean image) {
+    Prepared(
+        DocRef ref,
+        boolean text,
+        boolean archive,
+        boolean dependencies,
+        File cache,
+        PdfEngine pdf,
+        BookContent chm) {
+      this(ref, text, archive, dependencies, cache, pdf, chm, false);
+    }
+
     void discard() {
       if (pdf != null) pdf.close();
       if (chm != null) chm.close();
@@ -128,6 +140,13 @@ final class DocumentLoader {
     if (!"http".equals(uri.getScheme()) && !"https".equals(uri.getScheme())) {
       r.name = storage.name(uri);
       if (r.mime.isEmpty()) r.mime = storage.mime(uri);
+    }
+    if (ImageKinds.supported(r.name, r.mime)) {
+      if (r.mime.isEmpty()) r.mime = ImageKinds.mime(r.name);
+      String original = r.uri;
+      ImageLocation.attach(context, storage, store, r);
+      if (!original.equals(r.uri)) store.relocate(original, r);
+      return new Prepared(r, false, false, r.tree.isEmpty(), null, null, null, true);
     }
     if (DocumentKind.djvu(r.name, r.mime)
         || DocumentKind.djvu(

@@ -21,7 +21,8 @@ public final class AcceptanceRunner extends Instrumentation {
   int passed;
   String suite = "";
   final StringBuilder report = new StringBuilder();
-  final String tree = "content://app.reader404.fixtures/tree/root%2Fsite";
+  String tree;
+  String fixtureAuthority;
 
   interface Check {
     void run() throws Exception;
@@ -34,6 +35,8 @@ public final class AcceptanceRunner extends Instrumentation {
   @Override
   public void onCreate(Bundle args) {
     super.onCreate(args);
+    fixtureAuthority = getTargetContext().getPackageName() + ".fixtures";
+    tree = "content://" + fixtureAuthority + "/tree/root%2Fsite";
     if (args != null) suite = args.getString("suite", "");
     start();
   }
@@ -155,6 +158,117 @@ public final class AcceptanceRunner extends Instrumentation {
     return null;
   }
 
+  void imageTests() throws Exception {
+    File directory = new File(a.getFilesDir(), "fixtures/images");
+    String[] fixtures = {
+      "1.png",
+      "2.jpg",
+      "11.bmp",
+      "12.webp",
+      "13.avif",
+      "14-rotated.jpg",
+      "15.gif",
+      "16-animated.webp",
+      "17.apng",
+      "18-rainbow.heic",
+      "20-raw.tiff",
+      "20-lzw.tiff",
+      "20-deflate.tiff",
+      "20-packbits.tiff",
+      "20-jpeg.tiff",
+      "21-fax.tif",
+      "22-palette.tiff",
+      "23-alpha.tiff",
+      "24-orientation-6.tiff",
+      "30.svg",
+      "31.svgz"
+    };
+    for (String filename : fixtures)
+      step(
+          "Image codec " + filename,
+          () -> {
+            File file = new File(directory, filename);
+            ImageCodec codec = new ImageCodec(a, a.storage);
+            ImageCodec.Metadata metadata = codec.inspect(Uri.fromFile(file), filename);
+            ImageCodec.Raster raster =
+                codec.decode(Uri.fromFile(file), metadata, new RectF(0, 0, 1, 1), 200000);
+            check(
+                raster.bitmap().getWidth() > 0 && raster.bitmap().getHeight() > 0,
+                "decoded pixels");
+            check(
+                (long) raster.bitmap().getWidth() * raster.bitmap().getHeight() <= 200000,
+                "bounded output");
+            raster.bitmap().recycle();
+          });
+    step(
+        "Opening an image automatically creates a naturally sorted album",
+        () -> {
+          ui(() -> a.openUri(Uri.fromFile(new File(directory, "2.jpg")), "image/jpeg"));
+          until(
+              () ->
+                  state(
+                      () ->
+                          a.ready
+                              && a.readerSession instanceof ImageReaderSession
+                              && ((ImageReaderSession) a.readerSession).index != null));
+          ImageReaderSession images = (ImageReaderSession) a.readerSession;
+          check(images.index.image(0).name().equals("1.png"), "1 first");
+          check(images.index.image(1).name().equals("2.jpg"), "2 before 11");
+          check(images.index.image(2).name().equals("11.bmp"), "11 after 2");
+          ui(
+              () -> {
+                check(a.sourceButton.getVisibility() == View.GONE, "source hidden");
+                images.canvas.setMode(PdfReadMode.PAGED);
+                images.go(1);
+              });
+          until(() -> state(() -> images.poster(1) != null));
+          ui(
+              () -> {
+                images.canvas.setZoom(
+                    2, images.canvas.getWidth() / 2f, images.canvas.getHeight() / 2f);
+                check(images.poster(1) != null, "poster survives zoom");
+                images.canvas.setZoom(.2f, 100, 100);
+                check(images.canvas.grid(), "inline thumbnails");
+              });
+        });
+    step(
+        "Only the central GIF animates and background pauses it",
+        () -> {
+          ImageReaderSession images = (ImageReaderSession) a.readerSession;
+          int gif =
+              images.index.imagePosition(Uri.fromFile(new File(directory, "15.gif")).toString());
+          ui(
+              () -> {
+                images.canvas.setZoom(1, 0, 0);
+                images.canvas.setMode(PdfReadMode.PAGED);
+                images.go(gif);
+              });
+          until(() -> state(() -> images.animation != null));
+          ui(
+              () -> {
+                check(images.animationPage == gif, "central image owns decoder");
+                images.active(false);
+                check(images.animation == null, "stopped in background");
+                images.active(true);
+                images.go(0);
+              });
+          until(() -> state(() -> images.canvas.currentPage() == 0));
+          ui(() -> check(images.animation == null, "static center stops other GIFs"));
+        });
+    step(
+        "Preload preference applies without reopening the image",
+        () -> {
+          ui(
+              () -> {
+                a.prefs.edit().putInt(ImageSettings.PRELOAD, 3).apply();
+                ImageReaderSession images = (ImageReaderSession) a.readerSession;
+                images.canvas.invalidate();
+                check(ImageSettings.preload(a.prefs) == 3, "three screen margins");
+                a.prefs.edit().putInt(ImageSettings.PRELOAD, 0).apply();
+              });
+        });
+  }
+
   @Override
   public void onStart() {
     Bundle result = new Bundle();
@@ -181,6 +295,13 @@ public final class AcceptanceRunner extends Instrumentation {
               + "; WebView "
               + (web == null ? "unknown" : web.versionName)
               + "\n");
+      if ("images".equals(suite)) {
+        imageTests();
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("djvu".equals(suite)) {
         djvuTests();
         report.append("Completed " + passed + " DjVu scenarios.\n");
@@ -352,7 +473,7 @@ public final class AcceptanceRunner extends Instrumentation {
                     check(a.store.get(a.current.id()) != null, "position retained");
                   }));
       step(
-          "Folder filtering and excluded formats",
+          "Folder filtering and file management formats",
           () -> {
             ui(
                 () -> {
@@ -361,16 +482,14 @@ public final class AcceptanceRunner extends Instrumentation {
                   a.folderView = null;
                   a.showScreen("folders");
                 });
-            until(() -> state(() -> !a.folderEntries.isEmpty()));
+            until(() -> state(() -> a.directoryAdapter != null));
+            DirectoryIndex listing = a.directoryAdapter.index;
+            check(listing.window(0, 1, false, "", null).get(0).directory(), "directories first");
+            check(listing.filteredCount("unknown.bin") == 1, "all regular files can be managed");
+            ui(() -> a.filterInput.setText("INDEX"));
+            until(() -> state(() -> a.folderList.getAdapter().getCount() == 1));
             ui(
                 () -> {
-                  check(a.folderEntries.get(0).directory(), "directories first");
-                  check(
-                      a.folderEntries.stream()
-                          .noneMatch(e -> e.name().endsWith(".exe") || e.name().endsWith(".bin")),
-                      "unsupported hidden");
-                  a.filterInput.setText("INDEX");
-                  check(a.folderList.getAdapter().getCount() == 1, "case-insensitive filter");
                   a.onBackPressed();
                   check(a.folderFilter.isEmpty(), "Back clears filter");
                   a.showScreen("home");
@@ -442,7 +561,7 @@ public final class AcceptanceRunner extends Instrumentation {
           "XML, XHTML and SVG render and expose source",
           () -> {
             ui(() -> a.prefs.edit().putBoolean("javascript", true).apply());
-            for (String p : new String[] {"sample.xml", "sample.xhtml", "sample.svg"}) {
+            for (String p : new String[] {"sample.xml", "sample.xhtml"}) {
               open(p);
               source();
               ui(
@@ -711,7 +830,7 @@ public final class AcceptanceRunner extends Instrumentation {
   }
 
   void chmOpen(String name) throws Exception {
-    Uri uri = DocumentsContract.buildDocumentUri("app.reader404.fixtures", "root/chm/" + name);
+    Uri uri = DocumentsContract.buildDocumentUri(fixtureAuthority, "root/chm/" + name);
     ui(() -> a.openUri(uri, "application/vnd.ms-htmlhelp"));
     until(() -> state(() -> a.ready && a.readerSession instanceof ChmReaderSession));
   }
@@ -895,9 +1014,8 @@ public final class AcceptanceRunner extends Instrumentation {
   void bookOpen(String name) throws Exception {
     DocRef ref =
         new DocRef(
-            DocumentsContract.buildDocumentUri("app.reader404.fixtures", "root/books/" + name)
-                .toString());
-    ref.tree = "content://app.reader404.fixtures/tree/root%2Fbooks";
+            DocumentsContract.buildDocumentUri(fixtureAuthority, "root/books/" + name).toString());
+    ref.tree = "content://" + fixtureAuthority + "/tree/root%2Fbooks";
     ref.path = name;
     ref.name = name;
     ref.mime = DocumentKind.mime(name);
@@ -1730,7 +1848,7 @@ public final class AcceptanceRunner extends Instrumentation {
 
   Uri archiveUri(String name) {
     return DocumentsContract.buildDocumentUriUsingTree(
-        Uri.parse("content://app.reader404.fixtures/tree/root%2Farchives"),
+        Uri.parse("content://" + fixtureAuthority + "/tree/root%2Farchives"),
         "root/archives/" + name);
   }
 

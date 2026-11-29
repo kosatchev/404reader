@@ -123,6 +123,43 @@ public class ImageStorageTest {
   }
 
   @Test
+  public void attachingAnOpaqueImageFolderStreamsNamesWithoutMaterialisingChildren()
+      throws Exception {
+    String tree = "content://opaque/tree/root";
+    AtomicInteger enumerated = new AtomicInteger(), queries = new AtomicInteger();
+    StorageAccess opaque =
+        new StorageAccess(c) {
+          @Override
+          List<Entry> children(String t, String p) {
+            throw new AssertionError("No full child list may be allocated");
+          }
+
+          @Override
+          void stream(String t, String p, CancellationSignal signal, Visitor visitor)
+              throws IOException {
+            queries.incrementAndGet();
+            for (int i = 0; i < 100000; i++) {
+              enumerated.incrementAndGet();
+              visitor.entry(
+                  new Entry(
+                      "page" + i + ".jpg",
+                      "image/jpeg",
+                      android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                          Uri.parse(t), "id-" + i),
+                      false));
+            }
+          }
+        };
+    Uri file = android.provider.DocumentsContract.buildDocumentUri("opaque", "id-99999");
+    assertEquals("page99999.jpg", opaque.relative(tree, file));
+    assertEquals(100000, enumerated.get());
+    assertEquals(
+        "id-99999",
+        android.provider.DocumentsContract.getDocumentId(opaque.resolve(tree, "page99999.jpg")));
+    assertEquals(1, queries.get());
+  }
+
+  @Test
   public void cancelledIndexIsDeletedAndNeverPublished() throws Exception {
     String tree = "file:///cancelled";
     CancellationSignal signal = new CancellationSignal();
@@ -386,4 +423,84 @@ public class ImageStorageTest {
     }
   }
 
+  @Test
+  public void svgHonoursUnicodeEncodingAndRejectsExternalEntities() throws Exception {
+    File svg = file("unicode.svg", "");
+    String xml =
+        "<?xml version=\"1.0\" encoding=\"UTF-16\"?><svg xmlns=\"http://www.w3.org/2000/svg\""
+            + " width=\"28\" height=\"32\"><text>Привет</text></svg>";
+    Files.write(svg.toPath(), xml.getBytes(java.nio.charset.StandardCharsets.UTF_16));
+    ImageCodec.Metadata metadata =
+        new ImageCodec(c, storage).inspect(Uri.fromFile(svg), svg.getName());
+    assertEquals(28, metadata.width());
+    assertEquals(32, metadata.height());
+    Files.writeString(
+        svg.toPath(), "<!DOCTYPE svg [<!ENTITY external SYSTEM 'file:///private'>]><svg/>");
+    try {
+      new ImageCodec(c, storage).inspect(Uri.fromFile(svg), svg.getName());
+      fail();
+    } catch (IOException expected) {
+      assertEquals("image_invalid", expected.getMessage());
+    }
+  }
+
+  @Test
+  public void exifOrientationMapsDistinctPointsForAllEightValues() {
+    float[][] expected = {
+      {.2f, .3f}, {.8f, .3f}, {.8f, .7f}, {.2f, .7f}, {.3f, .2f}, {.7f, .2f}, {.7f, .8f}, {.3f, .8f}
+    };
+    for (int i = 0; i < 8; i++) {
+      float[] point = {.2f, .3f};
+      ImageCodec.orientation(i + 1).mapPoints(point);
+      assertArrayEquals(expected[i], point, .00001f);
+    }
+  }
+
+  @Test
+  public void animationPreflightRejectsOversizedFrameListsBeforeCreatingADecoder()
+      throws Exception {
+    File gif = file("oversized.gif", "");
+    try (DataOutputStream out = new DataOutputStream(new FileOutputStream(gif))) {
+      out.writeBytes("GIF89a");
+      out.write(new byte[] {10, 0, 10, 0, 0, 0, 0, 0x2c, 0, 0, 0, 0, -1, -1, -1, -1, 0});
+    }
+    try {
+      ImageCodec.animationBudget(gif, new ImageCodec.Metadata(10, 10, 1, true, "gif"));
+      fail();
+    } catch (IOException expected) {
+      assertEquals("image_animation_limit", expected.getMessage());
+    }
+    File apng = file("oversized.apng", "");
+    try (DataOutputStream out = new DataOutputStream(new FileOutputStream(apng))) {
+      out.writeLong(0);
+      out.writeInt(8);
+      out.writeBytes("acTL");
+      out.writeInt(Integer.MAX_VALUE);
+      out.writeInt(0);
+      out.writeInt(0);
+    }
+    try {
+      ImageCodec.animationBudget(apng, new ImageCodec.Metadata(10, 10, 1, true, "apng"));
+      fail();
+    } catch (IOException expected) {
+      assertEquals("image_animation_limit", expected.getMessage());
+    }
+  }
+
+  @Test
+  public void imageBudgetAndOrientationAreBounded() {
+    assertTrue(ImageCodec.sample(100000, 40000, ImageCodec.MAX_PIXELS) >= 64);
+    for (int o = 1; o <= 8; o++) {
+      Matrix m = ImageCodec.orientation(o);
+      RectF r = new RectF(0, 0, 1, 1);
+      m.mapRect(r);
+      assertEquals(new RectF(0, 0, 1, 1), r);
+    }
+    for (int n : new int[] {-10, 0, 1, 2, 3, 999}) {
+      c.getSharedPreferences("images-test", 0).edit().putInt(ImageSettings.PRELOAD, n).commit();
+      assertEquals(
+          Math.max(0, Math.min(3, n)),
+          ImageSettings.preload(c.getSharedPreferences("images-test", 0)));
+    }
+  }
 }

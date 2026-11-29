@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Collect actual build receipts without claiming on-device acceptance."""
 from pathlib import Path
-import datetime,json,xml.etree.ElementTree as ET
+import datetime,json,re,xml.etree.ElementTree as ET
 from release_config import VERSION,VERSION_CODE,APPLICATION_ID
 root=Path(__file__).resolve().parents[1];out=root/'releases/checks'
 suites=[]
@@ -17,7 +17,7 @@ host=json.loads((out/'pdf-engine-host.json').read_text()) if (out/'pdf-engine-ho
 if host:assert all(c['status']=='passed' for c in host['checks'])
 ocrHost=json.loads((out/'ocr-engine-host.json').read_text()) if (out/'ocr-engine-host.json').exists() else None
 if ocrHost:assert all(c['status']=='passed' for c in ocrHost['checks'])
-summary={'project':'404reader','applicationId':APPLICATION_ID,'version':VERSION,'versionCode':VERSION_CODE,'date':datetime.datetime.now(datetime.timezone.utc).isoformat(),'unitTests':sum(s['tests'] for s in suites),'suites':suites,'lint':lint,'releaseBuild':'passed','androidTestApkBuild':'passed','apk':apk,'desktopPdfiumChecks':len(host['checks']) if host else 0,'realPdfAcceptance':'not_run','realWebViewAcceptance':'not_run','realOcrAcceptance':'not_run','desktopOcrChecks':len(ocrHost['checks']) if ocrHost else 0,'preparedDeviceScenarios':74,'ebooks':True,'realEbookWebViewAcceptance':'not_run','ocr':True,'chm':True}
+summary={'project':'404reader','applicationId':APPLICATION_ID,'version':VERSION,'versionCode':VERSION_CODE,'date':datetime.datetime.now(datetime.timezone.utc).isoformat(),'unitTests':sum(s['tests'] for s in suites),'suites':suites,'lint':lint,'releaseBuild':'passed','androidTestApkBuild':'passed','apk':apk,'desktopPdfiumChecks':len(host['checks']) if host else 0,'realPdfAcceptance':'not_run','realWebViewAcceptance':'not_run','realOcrAcceptance':'not_run','desktopOcrChecks':len(ocrHost['checks']) if ocrHost else 0,'preparedDeviceScenarios':98,'ebooks':True,'realEbookWebViewAcceptance':'not_run','ocr':True,'chm':True}
 chmHost=json.loads((out/'chm-engine-host.json').read_text()) if (out/'chm-engine-host.json').exists() else None
 if chmHost:assert all(c['status']=='passed' for c in chmHost['checks'])
 summary['desktopChmChecks']=len(chmHost['checks']) if chmHost else 0
@@ -35,6 +35,21 @@ for filename,key in [('djvu-engine-host.json','desktopDjvuChecks'),('djvu-engine
     summary[key]=len(data['checks']) if data else 0
 summary['realDjvuJniAcceptance']='not_run'
 summary['djvu']=True
+summary['images']=True
+summary['fileOperations']=True
+summary['preparedImageDeviceScenarios']=24
+summary['realImageCodecAcceptance']='not_run'
+summary['realImageGesturesAcceptance']='not_run'
+for filename,key in [('images-engine-host.json','desktopImageChecks'),('images-engine-asan.json','sanitizedImageChecks')]:
+    data=json.loads((out/filename).read_text()) if (out/filename).exists() else None
+    if data:assert all(c['status']=='passed' for c in data['checks'])
+    summary[key]=len(data['checks']) if data else 0
+stress=out/'TEST-app.reader404.ImageStorageTest.xml'
+if stress.exists():
+    text=ET.parse(stress).getroot().findtext('system-out','')
+    match=re.search(r'IMAGE_STRESS rows=(\d+) maxWindow=(\d+) imageOpens=(\d+) diskBytes=(\d+) elapsedMs=(\d+)',text)
+    if match:
+        summary['imageDirectoryStress']=dict(zip(['entries','maxWindow','imageOpens','diskBytes','elapsedMs'],map(int,match.groups())))
 androidPdf=json.loads((out/'android-pdf-engine.json').read_text()) if (out/'android-pdf-engine.json').exists() else None
 if androidPdf:
     assert androidPdf['apkSha256']==apk['sha256'] and androidPdf['versionCode']==VERSION_CODE

@@ -69,8 +69,10 @@ cmake --build .cache/djvu-host
 Сценарии Android с настоящими сервисом/JNI:
 
 ```sh
-adb -s DEVICE_SERIAL shell am instrument -w -e suite djvu app.reader404.test/app.reader404.AcceptanceRunner
+adb -s DEVICE_SERIAL shell am instrument -w -e suite djvu app.reader404.qa.test/app.reader404.AcceptanceRunner
 ```
 
-На устройстве они пока не выполнены. Java-тесты используют результаты настоящего
+Перед запуском соберите и установите QA debug и AndroidTest APK по
+[общей инструкции](BUILD_RU.md). Java-тесты используют результаты настоящего
 C-декодера через тестовый транспорт; это отдельный уровень проверки.
+Результаты выполненных прогонов приводятся в заметках соответствующего выпуска.

@@ -522,7 +522,8 @@ final class FileActions implements AutoCloseable {
     if (a.prefs.getString("last", "").equals(new DocRef(old).id()))
       a.prefs.edit().putString("last", next.id()).apply();
     if (a.current != null && a.current.id().equals(new DocRef(old).id())) {
-      {
+      if (a.readerSession instanceof ImageReaderSession images) images.fileRelocated(old, next);
+      else {
         a.current.uri = next.uri;
         a.current.tree = next.tree;
         a.current.path = next.path;
@@ -538,6 +539,7 @@ final class FileActions implements AutoCloseable {
     a.storage.invalidate();
     DirectoryIndex.invalidate();
     a.folderView = null;
+    if (a.readerSession instanceof ImageReaderSession images) images.refresh();
     if (a.screen.equals("folders")) a.showScreen("folders");
   }
 

@@ -548,6 +548,7 @@ public final class MainActivity extends Activity {
       searchInput.clearFocus();
     }
     screen = target;
+    if (readerSession instanceof ImageReaderSession images) images.active(target.equals("home"));
     body.removeAllViews();
     switch (target) {
       case "home" -> body.addView(homeFrame);
@@ -564,6 +565,7 @@ public final class MainActivity extends Activity {
     PopupMenu popup = new PopupMenu(this, anchor);
     android.view.Menu m = popup.getMenu();
     if (screen.equals("home")) {
+      if (!(readerSession instanceof ImageReaderSession))
         m.add(0, 1, 0, s(R.string.search)).setEnabled(ready);
       m.add(0, 2, 1, s(R.string.bookmark))
           .setCheckable(true)
@@ -808,7 +810,22 @@ public final class MainActivity extends Activity {
                         code.destroy();
                         code = null;
                       }
-                      if (result.pdf() != null) {
+                      if (result.image()) {
+                        sourceOpen = false;
+                        expanded = false;
+                        standalone = false;
+                        sourceReady = false;
+                        pageHost.removeAllViews();
+                        ImageReaderSession images = new ImageReaderSession(this, current);
+                        readerSession = images;
+                        if (finding) closeSearch();
+                        pageHost.addView(images.root, new FrameLayout.LayoutParams(-1, -1));
+                        ready = true;
+                        commit(visit);
+                        progress.setVisibility(View.GONE);
+                        sourceLayout();
+                        ((TextView) hint.getChildAt(0)).setText(R.string.image_folder_hint);
+                      } else if (result.pdf() != null) {
                         sourceOpen = false;
                         expanded = false;
                         standalone = false;
@@ -1393,7 +1410,7 @@ public final class MainActivity extends Activity {
 
   void sourceLayout() {
     boolean pdf =
-        readerSession instanceof PdfReaderSession;
+        readerSession instanceof PdfReaderSession || readerSession instanceof ImageReaderSession;
     boolean visible = !pdf && (standalone || sourceOpen);
     pageHost.setVisibility(visible && expanded ? View.GONE : View.VISIBLE);
     sourcePanel.setVisibility(visible ? View.VISIBLE : View.GONE);
@@ -2078,7 +2095,10 @@ public final class MainActivity extends Activity {
     showScreen(target);
   }
 
-
+  String imagePreloadLabel() {
+    int n = ImageSettings.preload(prefs);
+    return n == 0 ? s(R.string.image_preload_none) : getString(R.string.image_preload_screens, n);
+  }
 
   void showSettings() {
     ScrollView scroll = new ScrollView(this);
@@ -2113,6 +2133,33 @@ public final class MainActivity extends Activity {
     toggle(content, R.string.javascript, R.string.javascript_desc, "javascript", true, true);
     toggle(content, R.string.network, R.string.network_desc, "network", false, true);
     toggle(content, R.string.autohide, R.string.autohide_desc, "autohide", false, false);
+    section(content, R.string.images_section);
+    content.addView(
+        item(
+            s(R.string.image_preload),
+            imagePreloadLabel(),
+            "image",
+            () -> {
+              String[] choices = {
+                s(R.string.image_preload_none),
+                getString(R.string.image_preload_screens, 1),
+                getString(R.string.image_preload_screens, 2),
+                getString(R.string.image_preload_screens, 3)
+              };
+              new AlertDialog.Builder(this)
+                  .setTitle(R.string.image_preload)
+                  .setSingleChoiceItems(
+                      choices,
+                      ImageSettings.preload(prefs),
+                      (dialog, which) -> {
+                        prefs.edit().putInt(ImageSettings.PRELOAD, which).apply();
+                        dialog.dismiss();
+                        showScreen("settings");
+                      })
+                  .setNegativeButton(R.string.cancel, null)
+                  .show();
+            }));
+    content.addView(text(s(R.string.image_preload_desc), 14, muted));
     section(content, R.string.files_section);
     content.addView(
         item(
@@ -2218,6 +2265,11 @@ public final class MainActivity extends Activity {
           "\n\n"
               + new String(
                   TextCodec.read(getAssets().open("NOTICE_DJVU.txt"), 2 * 1024 * 1024),
+                  StandardCharsets.UTF_8);
+      notice +=
+          "\n\n"
+              + new String(
+                  TextCodec.read(getAssets().open("NOTICE_IMAGES.txt"), 2 * 1024 * 1024),
                   StandardCharsets.UTF_8);
       TextView text = text(notice, 14, fg);
       text.setTextIsSelectable(true);
@@ -2419,17 +2471,20 @@ public final class MainActivity extends Activity {
       }
       if (screen.equals("folders") || screen.equals("settings")) showScreen(screen);
     }
+    if (readerSession instanceof ImageReaderSession images) images.active(screen.equals("home"));
   }
 
   @Override
   protected void onPause() {
     resumed = false;
+    if (readerSession instanceof ImageReaderSession images) images.active(false);
     super.onPause();
   }
 
   @Override
   protected void onStop() {
     savePosition();
+    if (readerSession instanceof ImageReaderSession images) images.active(false);
     super.onStop();
   }
 

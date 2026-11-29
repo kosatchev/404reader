@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/strukturag/libheif",
+  "commit": "12a259a5882dd99d45ec5fc77e296a3b620d1e2e",
+  "path": "tests/data/rainbow-451x461.heic",
+  "url": "https://raw.githubusercontent.com/strukturag/libheif/12a259a5882dd99d45ec5fc77e296a3b620d1e2e/tests/data/rainbow-451x461.heic",
+  "sha256": "4b2ce727f093944975f143ba2b39c4c64511b766d94552f8d51a755916e7f983",
+  "license": "LGPL-3.0-or-later; complete upstream COPYING included; original binary test data included without modification"
+}

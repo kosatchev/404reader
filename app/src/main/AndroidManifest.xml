@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
-    <application android:label="404reader" android:icon="@mipmap/ic_launcher"
+    <application android:requestLegacyExternalStorage="true" android:label="404reader" android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme"
         android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="true" android:supportsRtl="true">
         <service android:name=".DjvuDecodeService" android:exported="false"
@@ -22,7 +22,7 @@
                 <data android:mimeType="text/plain"/><data android:mimeType="text/css"/>
                 <data android:mimeType="text/javascript"/><data android:mimeType="application/javascript"/>
                 <data android:mimeType="application/json"/><data android:mimeType="application/xml"/>
-                <data android:mimeType="text/xml"/><data android:mimeType="image/svg+xml"/>
+                <data android:mimeType="text/xml"/><data android:mimeType="image/*"/>
                 <data android:mimeType="multipart/related"/><data android:mimeType="message/rfc822"/>
                 <data android:mimeType="application/x-mimearchive"/><data android:mimeType="text/mht"/><data android:mimeType="text/mhtml"/>
             </intent-filter>
