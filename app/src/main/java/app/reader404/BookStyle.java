@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 /** Only reader-controlled values enter CSS; authored source is retained separately. */
 final class BookStyle {
   static String css(SharedPreferences prefs, AppPalette palette, boolean book) {
+    palette = ReadingTheme.selected(prefs).palette(palette);
     String[] fonts = {"inherit", "sans-serif", "serif", "monospace"};
     int family = Math.max(0, Math.min(3, prefs.getInt("book_font", book ? 2 : 0)));
     int margin = Math.max(0, Math.min(48, prefs.getInt("book_margin", book ? 16 : 8))),
@@ -23,7 +24,7 @@ final class BookStyle {
     String font =
         family > 0
             ? "body,body p,body li,body td,body th,body h1,body h2,body h3,body h4,body h5,body"
-                  + " h6{font-family:"
+                + " h6{font-family:"
                 + fonts[family]
                 + "!important}pre,code{font-family:monospace!important}"
             : "";

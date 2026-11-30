@@ -25,6 +25,7 @@ abstract class BookContent implements AutoCloseable {
   final String format;
   String title, encoding = "windows-1252", home, homeFragment = "", author = "", cover = "";
   volatile String readerCss = "";
+  volatile ReadingStyle readerStyle;
   final String readerNonce = java.util.UUID.randomUUID().toString();
   String readerLanguage = java.util.Locale.getDefault().getLanguage();
   volatile boolean closed;
@@ -250,6 +251,8 @@ abstract class BookContent implements AutoCloseable {
       element.attr("data-reader-anchor", String.valueOf(anchor++));
     if (!readerCss.isEmpty())
       doc.head().appendElement("style").attr("data-reader-style", "true").text(readerCss);
+    ReadingStyle theme = readerStyle;
+    if (theme != null) theme.apply(doc);
     return doc.outerHtml();
   }
 }

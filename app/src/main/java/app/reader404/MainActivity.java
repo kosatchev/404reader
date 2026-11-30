@@ -580,6 +580,18 @@ public final class MainActivity extends Activity {
             .setEnabled(ready);
       m.add(0, 4, 3, s(R.string.hide_panels)).setEnabled(ready);
     }
+    if (screen.equals("home")
+        && ready
+        && (readerSession instanceof BookReaderSession
+            || readerSession instanceof WebReaderSession && !standalone)) {
+      m.add(0, 10, 8, s(R.string.reading_theme));
+      String group =
+          readerSession instanceof BookReaderSession book ? ReadingTheme.group(book.book) : "html";
+      if (!group.isEmpty())
+        m.add(0, 11, 9, s(R.string.reading_override))
+            .setCheckable(true)
+            .setChecked(ReadingTheme.override(prefs, group));
+    }
     if (screen.equals("folders") && !folderTree.isEmpty() && !folderTree.equals(DeviceStorage.ROOT))
       m.add(0, 8, 4, s(R.string.file_actions));
     if (screen.equals("home") && ready && current != null && !current.uri.startsWith("http"))
@@ -611,6 +623,18 @@ public final class MainActivity extends Activity {
             case 7 -> openAux("settings");
             case 8 -> fileActions.folderMenu(anchor);
             case 9 -> fileActions.documentMenu(anchor);
+            case 10 -> ReadingTheme.choose(this);
+            case 11 -> {
+              String group =
+                  readerSession instanceof BookReaderSession book
+                      ? ReadingTheme.group(book.book)
+                      : "html";
+              prefs
+                  .edit()
+                  .putBoolean(ReadingTheme.key(group), !ReadingTheme.override(prefs, group))
+                  .apply();
+              ReadingTheme.refresh(this);
+            }
           }
           return true;
         });
@@ -1109,9 +1133,8 @@ public final class MainActivity extends Activity {
             ? WebSettings.LayoutAlgorithm.NORMAL
             : WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING);
     w.setSafeBrowsingEnabled(true);
-    if (Build.VERSION.SDK_INT >= 33) w.setAlgorithmicDarkeningAllowed(!inspector && dark);
-    else if (Build.VERSION.SDK_INT >= 29)
-      w.setForceDark(!inspector && dark ? WebSettings.FORCE_DARK_ON : WebSettings.FORCE_DARK_OFF);
+    if (Build.VERSION.SDK_INT >= 33) w.setAlgorithmicDarkeningAllowed(false);
+    else if (Build.VERSION.SDK_INT >= 29) w.setForceDark(WebSettings.FORCE_DARK_OFF);
     android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(view, false);
     view.setBackgroundColor(bg);
     view.setDownloadListener(
@@ -1167,6 +1190,12 @@ public final class MainActivity extends Activity {
     pageHost.removeAllViews();
     pageHost.addView(viewing, new FrameLayout.LayoutParams(-1, -1));
     server.network = prefs.getBoolean("network", false);
+    server.readingStyle =
+        ReadingTheme.override(prefs, "html")
+            ? new ReadingStyle(prefs, ReadingTheme.palette(this), false)
+            : null;
+    viewing.setBackgroundColor(
+        server.readingStyle != null ? server.readingStyle.palette.background() : Color.WHITE);
     server.archiveFile = archiveCache == null ? "" : archiveCache.getAbsolutePath();
     final boolean[] failed = {false}, committed = {false};
     viewing.setWebViewClient(
@@ -1253,7 +1282,10 @@ public final class MainActivity extends Activity {
 
           @Override
           public void onPageFinished(WebView v, String url) {
-            if (readerSession instanceof WebReaderSession web && web.owns(v)) web.textZoom.ready();
+            if (readerSession instanceof WebReaderSession web && web.owns(v)) {
+              web.textZoom.ready();
+              web.applyReadingStyle();
+            }
             if (epoch != loadEpoch || viewing != page || failed[0]) return;
             if (!committed[0]) {
               committed[0] = true;
@@ -2162,6 +2194,31 @@ public final class MainActivity extends Activity {
                     .setNegativeButton(R.string.cancel, null)
                     .show());
     content.addView(theme);
+    section(content, R.string.reading_theme);
+    content.addView(
+        item(
+            s(R.string.reading_theme),
+            s(ReadingTheme.selected(prefs).label),
+            "code",
+            () -> ReadingTheme.choose(this)));
+    content.addView(text(s(R.string.reading_theme_desc), 14, muted));
+    section(content, R.string.reading_override_section);
+    for (String group : new String[] {"html", "chm", "ebooks", "office"}) {
+      int title =
+          switch (group) {
+            case "html" -> R.string.reading_override_html;
+            case "chm" -> R.string.reading_override_chm;
+            case "ebooks" -> R.string.reading_override_ebooks;
+            default -> R.string.reading_override_office;
+          };
+      toggle(
+          content,
+          title,
+          R.string.reading_override_desc,
+          ReadingTheme.key(group),
+          ReadingTheme.defaultOverride(group),
+          true);
+    }
     section(content, R.string.viewing);
     toggle(content, R.string.javascript, R.string.javascript_desc, "javascript", true, true);
     toggle(content, R.string.network, R.string.network_desc, "network", false, true);

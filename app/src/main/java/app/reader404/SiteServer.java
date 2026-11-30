@@ -14,6 +14,7 @@ final class SiteServer {
   final Map<String, String> trees = new java.util.concurrent.ConcurrentHashMap<>();
   volatile DocRef single;
   volatile boolean network;
+  volatile ReadingStyle readingStyle;
   volatile String archiveFile = "";
   volatile Runnable missingLocal;
 
@@ -91,10 +92,24 @@ final class SiteServer {
         if (mime.equals("application/octet-stream") && !r.mime.isEmpty()) mime = r.mime;
         String encoding = null;
         InputStream in = storage.open(uri);
-        if (mime.startsWith("text/")
-            || mime.contains("xml")
-            || mime.contains("json")
-            || mime.contains("javascript")) {
+        ReadingStyle theme = readingStyle;
+        if (theme != null && (mime.equals("text/html") || mime.equals("application/xhtml+xml"))) {
+          try {
+            byte[] original = TextCodec.read(in, BookContent.HTML_LIMIT);
+            in =
+                new ByteArrayInputStream(
+                    theme.html(TextCodec.decode(original)).getBytes(StandardCharsets.UTF_8));
+            encoding = "UTF-8";
+            mime = "text/html";
+          } catch (IOException tooLargeOrUnknownEncoding) {
+            in = storage.open(uri); // Native DOM styling remains available for larger pages.
+          }
+        }
+        if (encoding == null
+            && (mime.startsWith("text/")
+                || mime.contains("xml")
+                || mime.contains("json")
+                || mime.contains("javascript"))) {
           BufferedInputStream buffered = new BufferedInputStream(in);
           buffered.mark(8192);
           byte[] b = DocumentLoader.readHead(buffered, 8192);

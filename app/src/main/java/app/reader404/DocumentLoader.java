@@ -430,6 +430,15 @@ final class DocumentLoader {
         throw e;
       }
       if (!TextCodec.isArchive(bytes)) throw new IOException("archive");
+      var prefs = context.getSharedPreferences("preferences", Context.MODE_PRIVATE);
+      if (ReadingTheme.override(prefs, "html")) {
+        AppPalette chrome =
+            context instanceof MainActivity a ? a.palette : AppPalette.forMode(false);
+        bytes =
+            ThemeArchive.apply(
+                bytes,
+                new ReadingStyle(prefs, ReadingTheme.selected(prefs).palette(chrome), false));
+      }
       cache = new File(context.getCacheDir(), "archive-" + epoch + ".mht");
       try (FileOutputStream out = new FileOutputStream(cache)) {
         out.write(bytes);

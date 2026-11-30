@@ -20,40 +20,47 @@ record AppPalette(
     int selectionText) {
   private static final AppPalette DAY =
       new AppPalette(
-          0xffF5F3EF,
-          0xffFFFEFC,
-          0xff233047,
-          0xff606D81,
-          0xff5263AB,
-          0xffDDE1EB,
-          0xffE8ECFA,
-          0xffEDF0FC,
-          0xffF3F4F8,
-          0xff263247,
-          0xff627085,
-          0xff5263AB,
-          0xffCFD8F5,
-          0xff233047);
+          0xffF7F0E5,
+          0xffFFF8EE,
+          0xff36271E,
+          0xff716254,
+          0xff80512F,
+          0xffE0D3C0,
+          0xffEBDCC5,
+          0xffF0E4D3,
+          0xffF1E7D8,
+          0xff3C2C22,
+          0xff74614E,
+          0xff80512F,
+          0xffE5CEAB,
+          0xff302218);
   private static final AppPalette NIGHT =
       new AppPalette(
-          0xff11151E,
-          0xff1B2230,
-          0xffE6EAF3,
-          0xffA6B1C4,
-          0xffB7C4FF,
-          0xff354155,
-          0xff2C3856,
-          0xff252F45,
-          0xff151B27,
-          0xffDEE5F2,
-          0xffA0ACC2,
-          0xffB7C4FF,
-          0xff3A476A,
-          0xffF1F4FF);
-  static final int LAUNCHER_BACKGROUND = 0xff075458;
+          0xff211913,
+          0xff2D221B,
+          0xffF5EAD7,
+          0xffC3AF96,
+          0xffE3BE8A,
+          0xff514032,
+          0xff493728,
+          0xff37291F,
+          0xff271D16,
+          0xffF0E4D1,
+          0xffBFAA8C,
+          0xffE5C59D,
+          0xff59422D,
+          0xffFFF2DD);
+  static final int LAUNCHER_BACKGROUND = 0xff34251D;
 
   static AppPalette forMode(boolean dark) {
     return dark ? NIGHT : DAY;
+  }
+
+  boolean dark() {
+    return ((background >> 16 & 255) * 299
+            + (background >> 8 & 255) * 587
+            + (background & 255) * 114)
+        < 128000;
   }
 
   static String css(int color) {

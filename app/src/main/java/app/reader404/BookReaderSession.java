@@ -65,14 +65,7 @@ class BookReaderSession implements ReaderSession {
     view.setBackgroundColor(app.palette.background());
     // Source scripts remain governed by CSP; trusted positioning/layout scripts need JavaScript.
     view.getSettings().setJavaScriptEnabled(true);
-    book.readerCss =
-        book.format.equals("chm")
-            ? ChmLayout.readerCss(app, book)
-            : BookStyle.css(app.prefs, app.palette, true);
-    if (book.format.equals("md")) {
-      book.readerCss += MarkdownAssets.css(app.palette);
-      book.readerLanguage = app.getResources().getConfiguration().getLocales().get(0).getLanguage();
-    }
+    configureReadingStyle();
     view.getSettings()
         .setTextZoom(app.prefs.getInt("book_text_zoom", app.prefs.getInt("chm_text_zoom", 100)));
     textZoom =
@@ -283,12 +276,31 @@ class BookReaderSession implements ReaderSession {
         250);
   }
 
-  void reloadReading() {
+  void configureReadingStyle() {
+    var pagePalette = ReadingTheme.palette(app);
+    String group = ReadingTheme.group(book);
+    boolean override = ReadingTheme.override(app.prefs, group);
     book.readerCss =
         book.format.equals("chm")
             ? ChmLayout.readerCss(app, book)
-            : BookStyle.css(app.prefs, app.palette, true);
-    if (book.format.equals("md")) book.readerCss += MarkdownAssets.css(app.palette);
+            : override ? BookStyle.css(app.prefs, app.palette, true) : "";
+    book.readerStyle =
+        override && !group.isEmpty()
+            ? new ReadingStyle(
+                app.prefs,
+                pagePalette,
+                !book.format.equals("chm"),
+                !book.format.equals("chm") || ChmLayout.mode(app, book).equals("adapt"))
+            : null;
+    if (book.format.equals("md")) {
+      book.readerCss += MarkdownAssets.css(pagePalette);
+      book.readerLanguage = app.getResources().getConfiguration().getLocales().get(0).getLanguage();
+    }
+    view.setBackgroundColor(override ? pagePalette.background() : android.graphics.Color.WHITE);
+  }
+
+  void reloadReading() {
+    configureReadingStyle();
     load(app.current.copy(), false, true, "");
   }
 
@@ -638,6 +650,12 @@ class BookReaderSession implements ReaderSession {
                 ChmLayout.choose(this);
                 return true;
               });
+    menu.add(0, 13, 20, s(R.string.reading_theme));
+    String styleGroup = ReadingTheme.group(book);
+    if (!styleGroup.isEmpty())
+      menu.add(0, 14, 21, s(R.string.reading_override))
+          .setCheckable(true)
+          .setChecked(ReadingTheme.override(app.prefs, styleGroup));
     final boolean bookmarked = marked;
     popup.setOnMenuItemClickListener(
         item -> {
@@ -660,6 +678,15 @@ class BookReaderSession implements ReaderSession {
             case 10 -> app.toggleSource();
             case 11 -> encoding();
             case 12 -> readingSettings();
+            case 13 -> ReadingTheme.choose(app);
+            case 14 -> {
+              app.prefs
+                  .edit()
+                  .putBoolean(
+                      ReadingTheme.key(styleGroup), !ReadingTheme.override(app.prefs, styleGroup))
+                  .apply();
+              withPosition(this::reloadReading);
+            }
           }
           return true;
         });
@@ -830,7 +857,8 @@ class BookReaderSession implements ReaderSession {
       s(R.string.book_margins),
       s(R.string.book_alignment),
       s(R.string.book_indent),
-      s(R.string.book_read_mode)
+      s(R.string.book_read_mode),
+      s(R.string.reading_theme)
     };
     toolDialog =
         new AlertDialog.Builder(app)
@@ -899,6 +927,7 @@ class BookReaderSession implements ReaderSession {
                             app.prefs.getBoolean("book_indent", false) ? 1 : 0,
                             value ->
                                 app.prefs.edit().putBoolean("book_indent", value == 1).apply());
+                    case 7 -> ReadingTheme.choose(app);
                     case 6 ->
                         choose(
                             R.string.book_read_mode,

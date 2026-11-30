@@ -306,4 +306,20 @@
     <string name="chm_layout_original">Original layout</string>
     <string name="md_source">Source</string>
     <string name="md_block_limit">This block is too large for the expanded view. Open the document source.</string>
+
+    <string name="reading_theme">Page theme</string>
+    <string name="reading_theme_app">Follow app theme</string>
+    <string name="reading_theme_paper_blue">Navy on warm paper</string>
+    <string name="reading_theme_paper_brown">Brown on warm paper</string>
+    <string name="reading_theme_black_white">Black on white</string>
+    <string name="reading_theme_night_warm">Night · warm</string>
+    <string name="reading_theme_night_blue">Night · navy</string>
+    <string name="reading_override">Use page theme</string>
+    <string name="reading_override_section">Override document styles</string>
+    <string name="reading_override_desc">Apply page colors, font and reading spacing. Images and document structure are preserved.</string>
+    <string name="reading_theme_desc">Text, Markdown and FB2 always use the page theme. For documents with their own styles, enable the switches below or Use page theme in the viewer menu.</string>
+    <string name="reading_override_html">HTML and web archives</string>
+    <string name="reading_override_chm">CHM help files</string>
+    <string name="reading_override_ebooks">EPUB and Kindle</string>
+    <string name="reading_override_office">DOC, DOCX, RTF, ODT and FODT</string>
 </resources>

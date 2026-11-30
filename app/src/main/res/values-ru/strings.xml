@@ -306,4 +306,20 @@
     <string name="chm_layout_original">Оригинальная вёрстка</string>
     <string name="md_source">Исходник</string>
     <string name="md_block_limit">Блок слишком велик для отдельного просмотра. Откройте исходник документа.</string>
+
+    <string name="reading_theme">Тема страниц</string>
+    <string name="reading_theme_app">Как в приложении</string>
+    <string name="reading_theme_paper_blue">Тёмно-синий на тёплом белом</string>
+    <string name="reading_theme_paper_brown">Тёмно-коричневый на тёплом белом</string>
+    <string name="reading_theme_black_white">Чёрный на белом</string>
+    <string name="reading_theme_night_warm">Ночная · тёплая</string>
+    <string name="reading_theme_night_blue">Ночная · тёмно-синяя</string>
+    <string name="reading_override">Оформлять по теме</string>
+    <string name="reading_override_section">Заменять авторское оформление</string>
+    <string name="reading_override_desc">Применять цвета темы, выбранный шрифт и интервалы чтения. Изображения и структура документа сохраняются.</string>
+    <string name="reading_theme_desc">Текст, Markdown и FB2 всегда используют тему страниц. Для документов со своими стилями включите переключатели ниже или галочку «Оформлять по теме» в меню просмотра.</string>
+    <string name="reading_override_html">HTML и веб-архивы</string>
+    <string name="reading_override_chm">Справочники CHM</string>
+    <string name="reading_override_ebooks">Книги EPUB и Kindle</string>
+    <string name="reading_override_office">Документы DOC, DOCX, RTF, ODT и FODT</string>
 </resources>

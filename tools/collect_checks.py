@@ -50,6 +50,13 @@ if stress.exists():
     match=re.search(r'IMAGE_STRESS rows=(\d+) maxWindow=(\d+) imageOpens=(\d+) diskBytes=(\d+) elapsedMs=(\d+)',text)
     if match:
         summary['imageDirectoryStress']=dict(zip(['entries','maxWindow','imageOpens','diskBytes','elapsedMs'],map(int,match.groups())))
+themes=out/'reading-themes-host.json'
+pageThemes=json.loads(themes.read_text()) if themes.exists() else None
+if pageThemes:assert all(c['status']=='passed' for c in pageThemes['checks'])
+summary['readingThemes']=True
+summary['readingThemeTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.ReadingThemeTest','app.reader404.ReadingThemeActivityTest'})
+summary['desktopReadingThemeChecks']=len(pageThemes['checks']) if pageThemes else 0
+summary['realReadingThemeAndroidAcceptance']='not_run_by_user_request'
 summary['markdownEnhanced']=True
 summary['markdownTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.MarkdownTest','app.reader404.MarkdownActivityTest'})
 markdownHost=out/'markdown-host.json'
@@ -120,6 +127,7 @@ Media3 container parsing and seeking fixtures: {summary['media3ContainerTests']}
 Video format/open/initialisation tests: {summary['videoFormatAndOpenTests']}.
 Mixed folder stress: {json.dumps(summary.get('mediaDirectoryStress', {}), sort_keys=True)}
 Comic tests: {summary['comicTests']}; zoom tests: {summary['zoomTests']}; desktop Chromium layout checks: {summary['desktopZoomLayoutChecks']}.
+Page theme tests: {summary['readingThemeTests']}; desktop Chromium checks: {summary['desktopReadingThemeChecks']}.
 Markdown tests: {summary['markdownTests']}; desktop Chromium checks: {summary['desktopMarkdownChecks']}.
 Word tests: {summary['wordTests']}; desktop API isolation: {summary['wordDesktopApiIsolation']}.
 Word rendering and gestures on physical Android: NOT RUN by user request.

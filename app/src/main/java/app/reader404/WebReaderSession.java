@@ -17,6 +17,16 @@ final class WebReaderSession implements ReaderSession {
             view, view.getContext() instanceof MainActivity app && app.standalone, () -> {});
   }
 
+  void applyReadingStyle() {
+    if (view.getContext() instanceof MainActivity app
+        && !app.standalone
+        && ReadingTheme.override(app.prefs, "html")
+        && view.getSettings().getJavaScriptEnabled()) {
+      view.evaluateJavascript(
+          new ReadingStyle(app.prefs, ReadingTheme.palette(app), false).script(), null);
+    }
+  }
+
   @Override
   public void savePosition(DocRef ref) {
     float scale = view.getScale();

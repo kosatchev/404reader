@@ -16,7 +16,10 @@ final class ChmLayout {
 
   static String readerCss(MainActivity app, BookContent book) {
     String mode = mode(app, book);
-    return (mode.equals("adapt") ? BookStyle.css(app.prefs, app.palette, false) : "") + css(mode);
+    return (mode.equals("adapt") && ReadingTheme.override(app.prefs, "chm")
+            ? BookStyle.css(app.prefs, app.palette, false)
+            : "")
+        + css(mode);
   }
 
   static String css(String mode) {

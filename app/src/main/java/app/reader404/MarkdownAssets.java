@@ -68,7 +68,7 @@ final class MarkdownAssets {
   }
 
   static String css(AppPalette p) {
-    boolean dark = p.background() == AppPalette.forMode(true).background();
+    boolean dark = p.dark();
     return "body{--md-dark:"
         + (dark ? 1 : 0)
         + ";--md-accent:"
@@ -80,7 +80,7 @@ final class MarkdownAssets {
         + ";--md-border:"
         + AppPalette.css(p.outline())
         + ";--md-token:"
-        + (dark ? "#C7AEFF" : "#7154A0")
+        + AppPalette.css(p.codeToken())
         + ";--md-string:"
         + (dark ? "#A8D8B0" : "#387044")
         + ";--md-number:"
@@ -174,7 +174,7 @@ final class MarkdownAssets {
     settings.setDisplayZoomControls(false);
     settings.setUseWideViewPort(true);
     settings.setLoadWithOverviewMode(false);
-    web.setBackgroundColor(app.bg);
+    web.setBackgroundColor(ReadingTheme.palette(app).background());
     web.setWebViewClient(
         new WebViewClient() {
           @Override
@@ -192,7 +192,8 @@ final class MarkdownAssets {
     byte[] codeDocument;
     try {
       codeDocument =
-          CodeRenderer.render(source, app.dark).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+          CodeRenderer.render(source, ReadingTheme.palette(app))
+              .getBytes(java.nio.charset.StandardCharsets.UTF_8);
     } catch (Exception failure) {
       raw.destroy();
       web.destroy();
@@ -248,9 +249,10 @@ final class MarkdownAssets {
           safe.select("code.hljs").isEmpty()
               ? new String(codeDocument, java.nio.charset.StandardCharsets.UTF_8)
               : expandedDocument(
-                      "<section class='md-code'>" + safe.body().html() + "</section>", app.palette)
+                      "<section class='md-code'>" + safe.body().html() + "</section>",
+                      ReadingTheme.palette(app))
                   .replace("</style>", CodeLayout.CSS + "</style>");
-    } else document = expandedDocument(safe.body().html(), app.palette);
+    } else document = expandedDocument(safe.body().html(), ReadingTheme.palette(app));
     document =
         document.replace(
             "<head>",

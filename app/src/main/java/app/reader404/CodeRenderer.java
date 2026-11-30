@@ -20,7 +20,11 @@ final class CodeRenderer {
 
   static String render(String source, boolean dark)
       throws InterruptedException, java.io.IOException {
-    AppPalette palette = AppPalette.forMode(dark);
+    return render(source, AppPalette.forMode(dark));
+  }
+
+  static String render(String source, AppPalette palette)
+      throws InterruptedException, java.io.IOException {
     String display = source.replace("\r\n", "\n").replace("\r", "\n");
     long lines = display.chars().filter(c -> c == '\n').count() + 1;
     if (lines > 20000) throw new java.io.IOException("limit");
