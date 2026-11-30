@@ -40,6 +40,18 @@ final class Glyph extends View {
     p.setStrokeJoin(Paint.Join.ROUND);
     p.setStyle(Paint.Style.STROKE);
     switch (kind) {
+      case "fullscreen" -> {
+        line(c, 3, 9, 3, 3, 9, 3);
+        line(c, 15, 3, 21, 3, 21, 9);
+        line(c, 3, 15, 3, 21, 9, 21);
+        line(c, 15, 21, 21, 21, 21, 15);
+      }
+      case "fullscreen-exit" -> {
+        line(c, 3, 9, 9, 9, 9, 3);
+        line(c, 15, 3, 15, 9, 21, 9);
+        line(c, 3, 15, 9, 15, 9, 21);
+        line(c, 15, 21, 15, 15, 21, 15);
+      }
       case "home" -> {
         line(c, 3, 11, 12, 3, 21, 11);
         line(c, 5, 10, 5, 21, 10, 21, 10, 15, 14, 15, 14, 21, 19, 21, 19, 10);

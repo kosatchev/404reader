@@ -55,6 +55,7 @@ public final class MainActivity extends Activity {
       settingsReload;
   int bg, fg, muted, surface, accent, line;
   AppPalette palette;
+  final ReaderDisplay display = new ReaderDisplay(this);
   String screen = "home",
       previousScreen = "home",
       returnScreen = "",
@@ -161,6 +162,7 @@ public final class MainActivity extends Activity {
       sourceOpen = state.getBoolean("source");
       expanded = state.getBoolean("expanded");
       panelsHidden = state.getBoolean("hidden");
+      display.full = state.getBoolean("fullscreen");
       query = state.getString("query", "");
       finding = state.getBoolean("finding");
       searchCode = state.getBoolean("searchCode");
@@ -276,8 +278,10 @@ public final class MainActivity extends Activity {
       root.setOnApplyWindowInsetsListener(
           (v, insets) -> {
             android.graphics.Insets b =
-                insets.getInsets(
-                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                display.active()
+                    ? android.graphics.Insets.NONE
+                    : insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
             v.setPadding(b.left, b.top, b.right, Math.max(b.bottom, ime.bottom));
             return insets;
@@ -410,6 +414,7 @@ public final class MainActivity extends Activity {
     show.setMargins(0, dp(8), dp(8), 0);
     homeFrame.addView(showControls, show);
     showControls.setVisibility(View.GONE);
+    display.attach(homeFrame);
     welcome();
   }
 
@@ -476,7 +481,14 @@ public final class MainActivity extends Activity {
     title.setTypeface(null, android.graphics.Typeface.BOLD);
     header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
     if (screen.equals("home")) {
-      header.addView(icon("open", R.string.open_file, this::pickFile));
+      View full =
+          icon(
+              display.active() ? "fullscreen-exit" : "fullscreen",
+              display.active() ? R.string.exit_fullscreen : R.string.fullscreen,
+              () -> display.set(!display.full));
+      full.setEnabled(current != null && ready);
+      full.setAlpha(full.isEnabled() ? 1 : .28f);
+      header.addView(full);
       View back = icon("back", R.string.back, () -> moveRoute(-1));
       back.setEnabled(
           (readerSession != null && readerSession.canNavigate(-1)) || navigation.index > 0);
@@ -494,7 +506,7 @@ public final class MainActivity extends Activity {
     header.addView(menu);
     bottom.removeAllViews();
     String[] screens = {"home", "folders", "bookmarks", "history"};
-    String[] icons = {"home", "folder", "bookmark", "history"};
+    String[] icons = {"file", "folder", "bookmark", "history"};
     int[] names = {R.string.home, R.string.folders, R.string.bookmarks, R.string.history};
     for (int i = 0; i < 4; i++) {
       final String destination = screens[i];
@@ -534,8 +546,11 @@ public final class MainActivity extends Activity {
           });
       bottom.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
     }
-    header.setVisibility(panelsHidden && screen.equals("home") ? View.GONE : View.VISIBLE);
-    bottom.setVisibility(panelsHidden && screen.equals("home") ? View.GONE : View.VISIBLE);
+    header.setVisibility(
+        (panelsHidden || display.active()) && screen.equals("home") ? View.GONE : View.VISIBLE);
+    bottom.setVisibility(
+        (panelsHidden || display.active()) && screen.equals("home") ? View.GONE : View.VISIBLE);
+    display.refresh();
   }
 
   void showScreen(String target) {
@@ -578,7 +593,13 @@ public final class MainActivity extends Activity {
       if (!standalone && (readerSession == null || readerSession.sourceAvailable()))
         m.add(0, 3, 2, s(sourceOpen ? R.string.close_source : R.string.show_source))
             .setEnabled(ready);
-      m.add(0, 4, 3, s(R.string.hide_panels)).setEnabled(ready);
+      m.add(0, 4, 3, s(display.active() ? R.string.exit_fullscreen : R.string.fullscreen))
+          .setEnabled(ready);
+      m.add(0, 12, 7, s(R.string.open_file));
+      m.add(0, 13, 10, s(R.string.reset_document_progress)).setEnabled(ready);
+      m.add(0, 14, 11, s(R.string.fullscreen_exit_button))
+          .setCheckable(true)
+          .setChecked(prefs.getBoolean(ReaderDisplay.EXIT_FAB, true));
     }
     if (screen.equals("home")
         && ready
@@ -609,7 +630,17 @@ public final class MainActivity extends Activity {
               store.bookmark(current, !store.bookmarked(current));
             }
             case 3 -> toggleSource();
-            case 4 -> hidePanels(true);
+            case 4 -> display.set(!display.full);
+            case 12 -> pickFile();
+            case 13 -> confirmResetProgress(false);
+            case 14 -> {
+              prefs
+                  .edit()
+                  .putBoolean(
+                      ReaderDisplay.EXIT_FAB, !prefs.getBoolean(ReaderDisplay.EXIT_FAB, true))
+                  .apply();
+              display.refresh();
+            }
             case 5 ->
                 confirm(
                     s(R.string.clear_history),
@@ -1172,7 +1203,7 @@ public final class MainActivity extends Activity {
           (v, event) -> {
             if (readerSession instanceof WebReaderSession web
                 && web.owns(v)
-                && web.textZoom.touch(event)) return true;
+                && (web.textZoom.touch(event) || web.swipes.touch(event))) return true;
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
               touchY = event.getY();
               touchSingle = true;
@@ -1484,10 +1515,15 @@ public final class MainActivity extends Activity {
     pageHost.setVisibility(visible && expanded ? View.GONE : View.VISIBLE);
     sourcePanel.setVisibility(visible ? View.VISIBLE : View.GONE);
     sourceButton.setVisibility(
-        ready && !pdf && !(readerSession instanceof BookReaderSession) && !visible && !panelsHidden
+        ready
+                && !pdf
+                && !(readerSession instanceof BookReaderSession)
+                && !visible
+                && !panelsHidden
+                && !display.active()
             ? View.VISIBLE
             : View.GONE);
-    showControls.setVisibility(panelsHidden ? View.VISIBLE : View.GONE);
+    showControls.setVisibility(panelsHidden && !display.active() ? View.VISIBLE : View.GONE);
     sourceBar.removeAllViews();
     TextView caption = text(s(archive ? R.string.archive_source : R.string.source), 14, fg);
     caption.setMaxLines(1);
@@ -1525,6 +1561,7 @@ public final class MainActivity extends Activity {
                       : R.string.search_page));
       if (!searchInput.getText().toString().equals(query)) searchInput.setText(query);
     }
+    display.refresh();
   }
 
   record SourceContent(byte[] bytes, String charset) {}
@@ -2297,6 +2334,8 @@ public final class MainActivity extends Activity {
                     s(R.string.ocr_clear_question),
                     R.string.clear,
                     this::clearOcrCache)));
+    section(content, R.string.reading_progress);
+    content.addView(button(R.string.reset_all_progress, () -> confirmResetProgress(true)));
     section(content, R.string.about);
     TextView about = text(s(R.string.about_body), 16, fg);
     about.setPadding(0, dp(8), 0, dp(12));
@@ -2493,6 +2532,47 @@ public final class MainActivity extends Activity {
     settingsReload = false;
   }
 
+  @Override
+  public void onWindowFocusChanged(boolean focused) {
+    super.onWindowFocusChanged(focused);
+    if (focused) display.systemBars();
+  }
+
+  void confirmResetProgress(boolean all) {
+    confirm(
+        s(all ? R.string.reset_all_progress : R.string.reset_document_progress),
+        s(all ? R.string.reset_all_progress_question : R.string.reset_document_progress_question),
+        R.string.clear,
+        () -> resetProgress(all));
+  }
+
+  void resetProgress(boolean all) {
+    savePosition();
+    boolean resetCurrent = current != null && (!all || current.readingDocument());
+    if (resetCurrent) {
+      main.removeCallbacks(persist);
+      closeReader();
+      if (code != null) {
+        WrapTransition.cancel(code);
+        code.destroy();
+        code = null;
+      }
+      sourceReady = false;
+      current.clearProgress();
+    }
+    for (DocRef entry : navigation.entries)
+      if (all ? entry.readingDocument() : current != null && entry.id().equals(current.id()))
+        entry.clearProgress();
+    store.clearProgress(all ? null : current.id());
+    if (resetCurrent) {
+      store.save(current);
+      navigation.update(current);
+      if (screen.equals("settings")) settingsReload = true;
+      else open(current.copy(), false, false, true);
+    }
+    toast(R.string.progress_reset);
+  }
+
   void showHelp() {
     ScrollView scroll = new ScrollView(this);
     LinearLayout content = column();
@@ -2530,6 +2610,10 @@ public final class MainActivity extends Activity {
       return;
     }
     if (readerSession != null && readerSession.dismissTransientUI()) return;
+    if (display.active()) {
+      display.set(false);
+      return;
+    }
     if (finding || (!standalone && sourceOpen) || panelsHidden) {
       closeSearch();
       if (!standalone) closeSource();
@@ -2556,6 +2640,7 @@ public final class MainActivity extends Activity {
     out.putBoolean("source", sourceOpen);
     out.putBoolean("expanded", expanded);
     out.putBoolean("hidden", panelsHidden);
+    out.putBoolean("fullscreen", display.full);
     out.putBoolean("finding", finding);
     out.putBoolean("searchCode", searchCode);
     out.putString("query", query);

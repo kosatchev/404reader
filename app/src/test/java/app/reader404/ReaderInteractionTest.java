@@ -1,0 +1,245 @@
+package app.reader404;
+
+import static org.junit.Assert.*;
+
+import android.app.*;
+import android.net.Uri;
+import android.view.*;
+import android.webkit.*;
+import java.io.*;
+import java.nio.file.*;
+import java.time.Duration;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(
+    sdk = 29,
+    shadows = {
+      ActivityTest.Workers.class,
+      ChmActivityTest.ScaledWeb.class,
+      ReaderInteractionTest.Prompt.class
+    })
+public class ReaderInteractionTest {
+  @Implements(JsPromptResult.class)
+  public static class Prompt {
+    String value;
+
+    @Implementation
+    protected void confirm(String value) {
+      this.value = value;
+    }
+  }
+
+  org.robolectric.android.controller.ActivityController<MainActivity> controller;
+  MainActivity a;
+  BookReaderSession reader;
+
+  @Before
+  public void start() throws Exception {
+    controller = Robolectric.buildActivity(MainActivity.class).setup();
+    a = controller.get();
+    File target = new File(a.getFilesDir(), "reader.fb2");
+    Files.copy(
+        EbookTest.fixture("reader.fb2").toPath(),
+        target.toPath(),
+        StandardCopyOption.REPLACE_EXISTING);
+    a.openUri(Uri.fromFile(target), "application/x-fictionbook+xml");
+    await(() -> a.readerSession instanceof BookReaderSession);
+    reader = (BookReaderSession) a.readerSession;
+    finish();
+  }
+
+  void await(java.util.function.BooleanSupplier yes) throws Exception {
+    long end = System.currentTimeMillis() + 9000;
+    while (System.currentTimeMillis() < end) {
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      if (yes.getAsBoolean()) return;
+      Thread.sleep(10);
+    }
+    fail("Timed out");
+  }
+
+  void idle() {
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
+  }
+
+  void finish() {
+    reader.view.getWebViewClient().onPageFinished(reader.view, reader.view.getUrl());
+  }
+
+  @After
+  public void stop() {
+    controller.pause().stop().destroy();
+  }
+
+  @Test
+  public void fullScreenHidesAllToolbarsAndBackExitsWithoutNavigating() {
+    String chapter = a.current.chmPath;
+    int route = reader.navIndex;
+    a.display.set(true);
+    assertTrue(a.display.active());
+    assertEquals(View.GONE, a.header.getVisibility());
+    assertEquals(View.GONE, a.bottom.getVisibility());
+    assertEquals(View.GONE, reader.toolbar.getVisibility());
+    assertEquals(View.VISIBLE, a.display.exit.getVisibility());
+    assertTrue(
+        (a.getWindow().getDecorView().getSystemUiVisibility() & View.SYSTEM_UI_FLAG_FULLSCREEN)
+            != 0);
+    a.onBackPressed();
+    assertFalse(a.display.active());
+    assertEquals(chapter, a.current.chmPath);
+    assertEquals(route, reader.navIndex);
+    assertEquals(View.VISIBLE, reader.toolbar.getVisibility());
+  }
+
+  @Test
+  public void fullScreenFabCanBeDisabledAndHintDisappears() {
+    a.display.set(true);
+    var menu = reader.tools(reader.root);
+    menu.getMenu().performIdentifierAction(R.string.fullscreen_exit_button, 0);
+    assertEquals(View.GONE, a.display.exit.getVisibility());
+    a.display.hint("Chapter Two");
+    assertEquals("Chapter Two", a.display.caption.getText().toString());
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(1900));
+    assertEquals(View.GONE, a.display.caption.getVisibility());
+    a.onBackPressed();
+    assertFalse(a.display.active());
+  }
+
+  @Test
+  public void documentTabAndHeaderClearlyShowReadingAndPickerMovedToMenu() {
+    assertEquals(a.s(R.string.home), a.bottom.getChildAt(0).getContentDescription());
+    assertEquals(
+        "file",
+        ((Glyph)
+                ((android.widget.FrameLayout)
+                        ((android.widget.LinearLayout) a.bottom.getChildAt(0)).getChildAt(0))
+                    .getChildAt(0))
+            .kind);
+    for (int i = 0; i < a.header.getChildCount(); i++)
+      if (a.header.getChildAt(i) instanceof Glyph glyph) assertNotEquals("open", glyph.kind);
+    a.menu(a.header);
+    var menu = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().getMenu();
+    assertNotNull(menu.findItem(12));
+    assertNull(menu.findItem(R.string.reset_all_progress));
+  }
+
+  @Test
+  public void swipingBetweenChaptersRestoresEachStoredParagraph() {
+    assertTrue(reader.book.chapters.size() > 1);
+    String first = a.current.chmPath;
+    reader.view.scrollTo(0, 360);
+    a.current.bookAnchor = "3";
+    a.current.bookOffset = .4f;
+    reader.step(1);
+    idle();
+    reader.view.scrollTo(0, 0);
+    finish();
+    String second = a.current.chmPath;
+    assertNotEquals(first, second);
+    reader.view.scrollTo(0, 800);
+    a.current.bookAnchor = "9";
+    reader.step(-1);
+    idle();
+    assertEquals(first, a.current.chmPath);
+    assertEquals("3", a.current.bookAnchor);
+    assertEquals(.4f, a.current.bookOffset, 0);
+    assertTrue(reader.restorePosition);
+    assertEquals("9", a.store.chapter(a.current, second).bookAnchor);
+  }
+
+  @Test
+  public void resetDoesNotGetUndoneByOldReaderCallbacks() throws Exception {
+    reader.view.scrollTo(0, 360);
+    a.current.bookAnchor = "3";
+    a.store.bookmark(a.current, true);
+    a.savePosition();
+    BookReaderSession old = reader;
+    a.resetProgress(false);
+    await(() -> a.readerSession instanceof BookReaderSession && a.readerSession != old);
+    reader = (BookReaderSession) a.readerSession;
+    finish();
+    idle();
+    assertEquals("", a.current.bookAnchor);
+    assertEquals(reader.book.home, a.current.chmPath);
+    assertTrue(a.store.bookmarked(a.current));
+    assertEquals(0, a.store.get(a.current.id()).bookProgress, 0);
+  }
+
+  @Test
+  public void horizontalSwipeHonorsNestedPanAndTurnsOnlyWithSufficientDistance() {
+    int[] turns = {0};
+    ReadingSwipe swipe = new ReadingSwipe(reader.view, turnsValue -> turns[0] += turnsValue);
+    long t = android.os.SystemClock.uptimeMillis();
+    float d = a.getResources().getDisplayMetrics().density;
+    MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 200 * d, 100 * d, 0);
+    swipe.touch(down);
+    down.recycle();
+    var callback = Shadows.shadowOf(reader.view).getLastEvaluatedJavascriptCallback();
+    callback.onReceiveValue("true");
+    MotionEvent up = MotionEvent.obtain(t, t + 180, MotionEvent.ACTION_UP, 40 * d, 110 * d, 0);
+    swipe.touch(up);
+    up.recycle();
+    assertEquals(0, turns[0]);
+    down = MotionEvent.obtain(t + 800, t + 800, MotionEvent.ACTION_DOWN, 200 * d, 100 * d, 0);
+    swipe.touch(down);
+    down.recycle();
+    Shadows.shadowOf(reader.view).getLastEvaluatedJavascriptCallback().onReceiveValue("false");
+    up = MotionEvent.obtain(t + 800, t + 980, MotionEvent.ACTION_UP, 40 * d, 110 * d, 0);
+    swipe.touch(up);
+    up.recycle();
+    assertEquals(1, turns[0]);
+  }
+
+  @Test
+  public void codeWrapRespectsDisabledSystemAnimations() throws Exception {
+    var scale =
+        android.animation.ValueAnimator.class.getDeclaredMethod("setDurationScale", float.class);
+    scale.setAccessible(true);
+    try {
+      scale.invoke(null, 0f);
+      reader.view.layout(0, 0, 1080, 2000);
+      WrapTransition.evaluate(reader.view, CodeLayout.TOGGLE, null);
+      assertEquals(CodeLayout.TOGGLE, Shadows.shadowOf(reader.view).getLastEvaluatedJavascript());
+      assertFalse(WrapTransition.active.containsKey(reader.view));
+    } finally {
+      scale.invoke(null, 1f);
+    }
+  }
+
+  @Test
+  public void codeWrapCapturesOnlyBoundedViewportAndReleasesOnCancel() throws Exception {
+    var scale =
+        android.animation.ValueAnimator.class.getDeclaredMethod("setDurationScale", float.class);
+    scale.setAccessible(true);
+    scale.invoke(null, 1f);
+    WebView captured =
+        new WebView(a) {
+          @Override
+          public void draw(android.graphics.Canvas canvas) {
+            canvas.drawColor(android.graphics.Color.WHITE);
+          }
+        };
+    try {
+      // ShadowWebView does not delegate layout to its platform provider.
+      org.robolectric.util.ReflectionHelpers.setField(captured, "mRight", 1080);
+      org.robolectric.util.ReflectionHelpers.setField(captured, "mBottom", 2400);
+      WrapTransition.evaluate(captured, CodeLayout.TOGGLE, null);
+      var transition = WrapTransition.active.get(captured);
+      assertNotNull(transition);
+      assertTrue(
+          (long) transition.bitmap.getWidth() * transition.bitmap.getHeight()
+              <= WrapTransition.MAX_PIXELS);
+      WrapTransition.cancel(captured);
+      assertNull(transition.cover);
+      assertNull(transition.bitmap);
+      assertFalse(WrapTransition.active.containsKey(captured));
+    } finally {
+      WrapTransition.cancel(captured);
+      captured.destroy();
+    }
+  }
+}

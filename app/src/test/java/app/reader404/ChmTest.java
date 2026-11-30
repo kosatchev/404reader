@@ -345,7 +345,7 @@ public class ChmTest {
     assertEquals(List.of(3), next.pdfBookmarks(pdf));
     assertNotNull(next.get(pdf.id()));
     assertTrue(next.chmBookmarks(pdf).isEmpty());
-    assertEquals(4, next.getReadableDatabase().getVersion());
+    assertEquals(5, next.getReadableDatabase().getVersion());
     next.close();
   }
 

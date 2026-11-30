@@ -32,6 +32,7 @@ final class ImageReaderSession implements ReaderSession {
 
   final MainActivity a;
   final LinearLayout root;
+  LinearLayout toolbar;
   final GalleryCanvas canvas;
   final GalleryVideo video;
   final Button pageButton;
@@ -109,6 +110,7 @@ final class ImageReaderSession implements ReaderSession {
     root.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
     animationsEnabled = a.prefs.getBoolean(ImageSettings.AUTO_ANIMATION, true);
     LinearLayout bar = a.row();
+    toolbar = bar;
     bar.setBackgroundColor(a.surface);
     bar.addView(a.icon("back", R.string.pdf_previous_page, () -> go(canvas.currentPage() - 1)));
     pageButton = a.button(R.string.wait, this::pageDialog);
@@ -123,6 +125,16 @@ final class ImageReaderSession implements ReaderSession {
     updateLabel();
     if (comic == null) scan(false);
     else canvas.reindex(focused, count, false);
+  }
+
+  @Override
+  public void fullscreen(boolean on) {
+    toolbar.setVisibility(on ? View.GONE : View.VISIBLE);
+  }
+
+  @Override
+  public String positionLabel() {
+    return pageButton.getText().toString();
   }
 
   DirectoryIndex.Row row(int page) {
@@ -502,6 +514,7 @@ final class ImageReaderSession implements ReaderSession {
             + " / "
             + count);
     pageButton.setContentDescription(pageButton.getText());
+    a.display.hint(positionLabel());
   }
 
   void go(int page) {
@@ -605,6 +618,7 @@ final class ImageReaderSession implements ReaderSession {
           }
           return true;
         });
+    a.display.menu(m);
     menu.show();
   }
 

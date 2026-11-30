@@ -10,7 +10,7 @@ final class LibraryStore extends SQLiteOpenHelper {
   record Folder(String uri, String name) {}
 
   LibraryStore(Context c) {
-    super(c, "library.db", null, 4);
+    super(c, "library.db", null, 5);
   }
 
   @Override
@@ -21,6 +21,7 @@ final class LibraryStore extends SQLiteOpenHelper {
     db.execSQL("CREATE TABLE folders (uri TEXT PRIMARY KEY, name TEXT NOT NULL)");
     createPdfBookmarks(db);
     createChmBookmarks(db);
+    createChapterProgress(db);
   }
 
   @Override
@@ -32,6 +33,7 @@ final class LibraryStore extends SQLiteOpenHelper {
       d.execSQL("ALTER TABLE chm_bookmarks ADD COLUMN offset REAL NOT NULL DEFAULT 0");
       d.execSQL("ALTER TABLE chm_bookmarks ADD COLUMN progress REAL NOT NULL DEFAULT 0");
     }
+    if (a < 5) createChapterProgress(d);
   }
 
   record ChmBookmark(
@@ -136,6 +138,83 @@ final class LibraryStore extends SQLiteOpenHelper {
     v.put("uri", r.id());
     v.put("data", r.json().toString());
     getWritableDatabase().insertWithOnConflict("docs", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    if (!r.chmPath.isEmpty()) {
+      ContentValues chapter = new ContentValues();
+      chapter.put("uri", r.id());
+      chapter.put("path", r.chmPath);
+      chapter.put("data", r.json().toString());
+      getWritableDatabase()
+          .insertWithOnConflict("chapter_progress", null, chapter, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+  }
+
+  private void createChapterProgress(SQLiteDatabase db) {
+    db.execSQL(
+        "CREATE TABLE IF NOT EXISTS chapter_progress (uri TEXT NOT NULL,path TEXT NOT NULL,data"
+            + " TEXT NOT NULL,PRIMARY KEY(uri,path))");
+    try (Cursor cursor = db.rawQuery("SELECT data FROM docs", null)) {
+      while (cursor.moveToNext())
+        try {
+          DocRef ref = DocRef.fromJson(new JSONObject(cursor.getString(0)));
+          if (!ref.chmPath.isEmpty()) {
+            ContentValues value = new ContentValues();
+            value.put("uri", ref.id());
+            value.put("path", ref.chmPath);
+            value.put("data", ref.json().toString());
+            db.insertWithOnConflict(
+                "chapter_progress", null, value, SQLiteDatabase.CONFLICT_IGNORE);
+          }
+        } catch (JSONException ignored) {
+        }
+    }
+  }
+
+  synchronized DocRef chapter(DocRef document, String path) {
+    try (Cursor cursor =
+        getReadableDatabase()
+            .rawQuery(
+                "SELECT data FROM chapter_progress WHERE uri=? AND path=?",
+                new String[] {document.id(), path})) {
+      if (cursor.moveToFirst()) {
+        DocRef saved = DocRef.fromJson(new JSONObject(cursor.getString(0)));
+        saved.uri = document.uri;
+        saved.tree = document.tree;
+        saved.path = document.path;
+        saved.name = document.name;
+        return saved;
+      }
+    } catch (JSONException ignored) {
+    }
+    return null;
+  }
+
+  synchronized void clearProgress(String id) {
+    SQLiteDatabase db = getWritableDatabase();
+    db.beginTransaction();
+    try {
+      List<DocRef> reset = new ArrayList<>();
+      try (Cursor cursor =
+          db.rawQuery(
+              id == null ? "SELECT data FROM docs" : "SELECT data FROM docs WHERE uri=?",
+              id == null ? null : new String[] {new DocRef(id).id()})) {
+        while (cursor.moveToNext())
+          try {
+            DocRef ref = DocRef.fromJson(new JSONObject(cursor.getString(0)));
+            if (id != null || ref.readingDocument()) reset.add(ref);
+          } catch (JSONException ignored) {
+          }
+      }
+      for (DocRef ref : reset) {
+        ref.clearProgress();
+        ContentValues value = new ContentValues();
+        value.put("data", ref.json().toString());
+        db.update("docs", value, "uri=?", new String[] {ref.id()});
+        db.delete("chapter_progress", "uri=?", new String[] {ref.id()});
+      }
+      db.setTransactionSuccessful();
+    } finally {
+      db.endTransaction();
+    }
   }
 
   synchronized DocRef get(String uri) {
@@ -231,7 +310,9 @@ final class LibraryStore extends SQLiteOpenHelper {
       updated.path = destination.path;
       if (ImageKinds.supported(updated.name, updated.mime)) updated.title = "";
       save(updated);
-      for (String table : Arrays.asList("bookmarks", "history", "pdf_bookmarks", "chm_bookmarks")) {
+      for (String table :
+          Arrays.asList(
+              "bookmarks", "history", "pdf_bookmarks", "chm_bookmarks", "chapter_progress")) {
         ContentValues values = new ContentValues();
         values.put("uri", next);
         db.updateWithOnConflict(

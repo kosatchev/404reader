@@ -121,12 +121,12 @@ final class GalleryCanvas extends View implements Drawable.Callback {
                   float vx,
                   float vy) {
                 if (first == null || scaling) return false;
-                if (mode == PdfReadMode.PAGED
-                    && !grid()
+                if (!grid()
                     && Math.abs(vx) > Math.abs(vy) * 1.3f
                     && Math.abs(end.getX() - first.getX()) > getWidth() * .12f
                     && zoom <= 1.05f) {
-                  go(focused + (vx < 0 ? 1 : -1));
+                  int next = focused + (vx < 0 ? 1 : -1);
+                  if (next >= 0 && next < count) go(next);
                   return true;
                 }
                 if (mode == PdfReadMode.PAGED

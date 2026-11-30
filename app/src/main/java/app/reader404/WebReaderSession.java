@@ -5,6 +5,7 @@ import android.webkit.WebView;
 final class WebReaderSession implements ReaderSession {
   private final WebView view;
   final TextZoomController textZoom;
+  final ReadingSwipe swipes;
 
   boolean owns(android.view.View target) {
     return target == view;
@@ -12,9 +13,27 @@ final class WebReaderSession implements ReaderSession {
 
   WebReaderSession(WebView view) {
     this.view = view;
+    swipes =
+        new ReadingSwipe(
+            view,
+            direction -> {
+              if (view.canScrollVertically(direction)) {
+                view.scrollBy(0, direction * Math.max(1, view.getHeight() - 24));
+                if (view.getContext() instanceof MainActivity app)
+                  app.display.hint(positionLabel());
+              }
+            });
     textZoom =
         new TextZoomController(
             view, view.getContext() instanceof MainActivity app && app.standalone, () -> {});
+  }
+
+  @Override
+  public String positionLabel() {
+    return view.getContext()
+        .getString(
+            R.string.reading_screen,
+            1 + Math.max(0, view.getScrollY()) / Math.max(1, view.getHeight() - 24));
   }
 
   void applyReadingStyle() {

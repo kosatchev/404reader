@@ -6,6 +6,12 @@ interface ReaderSession extends AutoCloseable {
 
   TextSearch find(TextSearch.Result result);
 
+  default void fullscreen(boolean on) {}
+
+  default String positionLabel() {
+    return "";
+  }
+
   default boolean dismissTransientUI() {
     return false;
   }

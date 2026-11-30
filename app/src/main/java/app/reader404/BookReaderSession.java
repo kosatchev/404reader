@@ -50,6 +50,8 @@ class BookReaderSession implements ReaderSession {
   final Runnable searchRun = this::runQuery;
 
   final TextZoomController textZoom;
+  final ReadingSwipe swipes;
+  LinearLayout toolbar;
 
   BookReaderSession(MainActivity app, BookContent book, File cache, boolean visit) {
     this.app = app;
@@ -79,6 +81,7 @@ class BookReaderSession implements ReaderSession {
     view.setWebViewClient(new Client());
     root.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout bar = new LinearLayout(app);
+    toolbar = bar;
     bar.setGravity(Gravity.CENTER_VERTICAL);
     bar.setBackgroundColor(app.palette.surface());
     previous = icon("back", R.string.chm_previous, () -> turn(-1));
@@ -109,9 +112,10 @@ class BookReaderSession implements ReaderSession {
           app.main.postDelayed(captureRun, 160);
           updateBar();
         });
+    swipes = new ReadingSwipe(view, this::turn);
     view.setOnTouchListener(
         (v, event) -> {
-          if (textZoom.touch(event)) return true;
+          if (textZoom.touch(event) || swipes.touch(event)) return true;
           int action = event.getActionMasked();
           if (action == MotionEvent.ACTION_DOWN) {
             gestureX = event.getX();
@@ -130,7 +134,8 @@ class BookReaderSession implements ReaderSession {
           if (action == MotionEvent.ACTION_MOVE
               && paged
               && event.getEventTime() - gestureTime < 350
-              && (Math.abs(dx) > dp(24) || Math.abs(dy) > dp(24))) {
+              && Math.abs(dy) > dp(24)
+              && Math.abs(dy) > Math.abs(dx) * 1.4f) {
             if (!gesturePaging) {
               MotionEvent cancel = MotionEvent.obtain(event);
               cancel.setAction(MotionEvent.ACTION_CANCEL);
@@ -147,6 +152,7 @@ class BookReaderSession implements ReaderSession {
               return true;
             }
             if (!gestureMultiple
+                && !app.display.active()
                 && app.prefs.getBoolean("autohide", false)
                 && !app.sourceOpen
                 && !app.finding) {
@@ -212,8 +218,27 @@ class BookReaderSession implements ReaderSession {
     next.setEnabled(
         at >= 0 && at < book.chapters.size() - 1
             || app.prefs.getBoolean("book_paged", false) && view.canScrollVertically(1));
+    app.display.hint(positionLabel());
     previous.setAlpha(previous.isEnabled() ? 1 : .3f);
     next.setAlpha(next.isEnabled() ? 1 : .3f);
+  }
+
+  @Override
+  public void fullscreen(boolean on) {
+    toolbar.setVisibility(on ? View.GONE : View.VISIBLE);
+  }
+
+  @Override
+  public String positionLabel() {
+    String label = book.label(app.current.chmPath);
+    if (app.prefs.getBoolean("book_paged", false))
+      return app.getString(
+              R.string.reading_screen,
+              1 + Math.max(0, view.getScrollY()) / Math.max(1, view.getHeight() - dp(24)))
+          + " · "
+          + label;
+    int at = book.chapters.indexOf(app.current.chmPath);
+    return (at >= 0 ? (at + 1) + " / " + book.chapters.size() + " · " : "") + label;
   }
 
   int progress() {
@@ -229,8 +254,14 @@ class BookReaderSession implements ReaderSession {
     } else if (app.prefs.getBoolean("book_paged", false)
         && direction < 0
         && book.chapters.indexOf(app.current.chmPath) > 0) {
+      String path = book.chapters.get(book.chapters.indexOf(app.current.chmPath) - 1);
+      DocRef saved = app.store.chapter(app.current, path);
+      if (saved != null) {
+        withPosition(() -> load(saved, true, true, ""));
+        return;
+      }
       DocRef previous = app.current.copy();
-      previous.chmPath = book.chapters.get(book.chapters.indexOf(app.current.chmPath) - 1);
+      previous.chmPath = path;
       previous.fragment = "";
       previous.bookAnchor = "";
       previous.bookProgress = 1;
@@ -307,7 +338,7 @@ class BookReaderSession implements ReaderSession {
   void step(int direction) {
     int at = book.chapters.indexOf(app.current.chmPath) + direction;
     if (at >= 0 && at < book.chapters.size())
-      open(new ChmBook.Target(book.chapters.get(at), ""), "");
+      withPosition(() -> open(new ChmBook.Target(book.chapters.get(at), ""), ""));
   }
 
   void open(ChmBook.Target target, String find) {
@@ -360,7 +391,21 @@ class BookReaderSession implements ReaderSession {
     ref.x = ref.y = ref.codeY = 0;
     ref.bookAnchor = "";
     ref.bookOffset = ref.bookProgress = 0;
-    load(ref, true, false, find);
+    boolean resume = false;
+    if (target.fragment().isEmpty() && find.isEmpty()) {
+      DocRef saved = app.store.chapter(app.current, target.path());
+      if (saved != null) {
+        ref.fragment = saved.fragment;
+        ref.x = saved.x;
+        ref.y = saved.y;
+        ref.codeY = saved.codeY;
+        ref.bookAnchor = saved.bookAnchor;
+        ref.bookOffset = saved.bookOffset;
+        ref.bookProgress = saved.bookProgress;
+        resume = true;
+      }
+    }
+    load(ref, true, resume, find);
   }
 
   void load(DocRef destination, boolean append, boolean restore, String find) {
@@ -690,6 +735,7 @@ class BookReaderSession implements ReaderSession {
           }
           return true;
         });
+    app.display.menu(menu);
     popup.show();
     return popup;
   }

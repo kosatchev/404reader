@@ -27,6 +27,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
   final PdfEngine engine;
   final File cache;
   final LinearLayout root;
+  LinearLayout toolbar;
   final PdfCanvas canvas;
   final Button pageButton;
   final View previous, next;
@@ -70,6 +71,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     canvas.night = preferences().getBoolean("pdf_night", false);
     root.addView(canvas, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout bar = new LinearLayout(host.activity());
+    toolbar = bar;
     bar.setGravity(Gravity.CENTER_VERTICAL);
     bar.setBackgroundColor(host.palette().surface());
     previous = icon("back", R.string.pdf_previous_page, () -> go(canvas.currentPage() - 1));
@@ -86,6 +88,16 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     root.addView(bar, new LinearLayout.LayoutParams(-1, dp(52)));
     navigation.add(host.ref().copy());
     pageChanged(host.ref().pdfPage);
+  }
+
+  @Override
+  public void fullscreen(boolean on) {
+    toolbar.setVisibility(on ? View.GONE : View.VISIBLE);
+  }
+
+  @Override
+  public String positionLabel() {
+    return pageButton.getText().toString();
   }
 
   SharedPreferences preferences() {
@@ -284,6 +296,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     next.setEnabled(page < engine.sizes().size() - 1);
     previous.setAlpha(previous.isEnabled() ? 1 : .3f);
     next.setAlpha(next.isEnabled() ? 1 : .3f);
+    if (host.activity() instanceof MainActivity app) app.display.hint(positionLabel());
     host.changed().run();
   }
 
@@ -464,6 +477,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
           }
           return true;
         });
+    if (host.activity() instanceof MainActivity app) app.display.menu(menu);
     popup.show();
     return popup;
   }

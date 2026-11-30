@@ -199,6 +199,14 @@ final class PdfCanvas extends View {
               @Override
               public boolean onFling(MotionEvent first, MotionEvent e, float vx, float vy) {
                 if (layout == null || scaling) return true;
+                if (!overview()
+                    && zoom <= 1.02f
+                    && first != null
+                    && Math.abs(vx) > Math.abs(vy) * 1.3f
+                    && Math.abs(e.getX() - first.getX()) > Math.max(gap() * 3, getWidth() * .12f)) {
+                  turn(vx < 0 ? 1 : -1);
+                  return true;
+                }
                 if (layout.paged && zoom <= 1.02f && first != null) {
                   if (Math.abs(vx) > Math.abs(vy) * 1.25f
                       && Math.abs(e.getX() - first.getX()) > gap() * 3) {

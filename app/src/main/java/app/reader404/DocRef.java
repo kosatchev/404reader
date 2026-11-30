@@ -38,6 +38,17 @@ final class DocRef {
     return title.isEmpty() ? name.isEmpty() ? uri : name : title;
   }
 
+  void clearProgress() {
+    fragment = chmPath = bookAnchor = "";
+    bookOffset = bookProgress = x = y = codeY = pdfOffset = pdfX = 0;
+    pdfPage = 0;
+    videoPosition = 0;
+  }
+
+  boolean readingDocument() {
+    return !VideoKinds.gallery(name, mime) || ComicArchive.supported(name, mime);
+  }
+
   DocRef copy() {
     return fromJson(json());
   }

@@ -164,6 +164,7 @@ public class EbookActivityTest {
     assertEquals(.2f, mark.offset(), 0);
     assertEquals(.6f, mark.progress(), 0);
     r.step(1);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
     finish();
     assertNotEquals(mark.path(), a.current.chmPath);
     r.bookmarks();
@@ -189,6 +190,7 @@ public class EbookActivityTest {
   public void reopeningBookRestoresChapterAndParagraph() throws Exception {
     BookReaderSession r = open("reader.fb2");
     r.step(1);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
     finish();
     a.current.bookAnchor = "2";
     a.current.bookOffset = .3f;
@@ -206,10 +208,12 @@ public class EbookActivityTest {
     BookReaderSession r = open("reader.md");
     a.prefs.edit().putBoolean("book_paged", true).apply();
     r.turn(1);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
     finish();
     assertEquals(r.book.chapters.get(1), a.current.chmPath);
     a.prefs.edit().putBoolean("book_paged", false).apply();
     r.turn(-1);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
     finish();
     assertEquals(r.book.chapters.get(0), a.current.chmPath);
   }
@@ -242,6 +246,6 @@ public class EbookActivityTest {
     assertEquals(1, marks.size());
     assertEquals(123, marks.get(0).y(), 0);
     assertEquals("", marks.get(0).anchor());
-    assertEquals(4, a.store.getReadableDatabase().getVersion());
+    assertEquals(5, a.store.getReadableDatabase().getVersion());
   }
 }
