@@ -143,4 +143,29 @@ public class OfficeTest {
     assertEquals(20,doc.select("img").size());assertEquals(1,doc.select("img").stream().map(e->e.attr("src")).distinct().count());
   }
 
+  @Test public void readingRtfSampleLinksResolveToBookmarksInTheirActualChapters() throws Exception {
+    EbookBook book = book("pandoc-cosmos.rtf");
+    int links = 0;
+    Path exported = Path.of("../.cache/rtf-links/rendered");
+    Files.createDirectories(exported);
+    for (String page : book.chapters) {
+      String html = book.renderedHtml(page);
+      Files.writeString(exported.resolve(page.substring(1)), html);
+      for (Element link : Jsoup.parse(html).select("a[href]")) {
+        BookContent.Target target = book.target(link.attr("href"), page);
+        if (target == null || target.fragment().isEmpty()) continue;
+        assertNotNull(link.text() + " -> " + link.attr("href"),
+            Jsoup.parse(book.html(target.path())).getElementById(target.fragment()));
+        links++;
+      }
+    }
+    assertEquals(6, links);
+    for (var entry : book.entries.values()) {
+      if (!book.mime(entry.path()).startsWith("image/")) continue;
+      Path target = exported.resolve(entry.path().substring(1));
+      Files.createDirectories(target.getParent());
+      Files.write(target, book.read(entry.path(), OfficeDocument.IMAGE_LIMIT));
+    }
+  }
+
 }

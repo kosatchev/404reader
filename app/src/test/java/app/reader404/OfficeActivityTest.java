@@ -42,4 +42,43 @@ public class OfficeActivityTest {
   @Test public void encryptedOdtShowsSpecificError()throws Exception{
     File target=new File(app.getFilesDir(),"password.odt");Files.copy(OfficeTest.fixture("password.odt").toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING);app.openUri(Uri.fromFile(target),DocumentKind.mime(target.getName()));await(()->ShadowAlertDialog.getLatestAlertDialog()!=null&&ShadowAlertDialog.getLatestAlertDialog().isShowing());assertEquals(app.s(R.string.document_password),Shadows.shadowOf(ShadowAlertDialog.getLatestAlertDialog()).getMessage());
   }
+  @Test public void rtfLinksNavigateToTheRightChapterAndBackRestoresTheReadingPosition() throws Exception {
+    for (String name : new String[] {"reader.rtf", "pandoc-cosmos.rtf"}) {
+      var reader = open(name, DocumentKind.mime(name));
+      String origin = app.current.chmPath;
+      if (name.equals("pandoc-cosmos.rtf")) {
+        for (String page : reader.book.chapters)
+          if (reader.book.html(page).contains("#p0")) { origin = page; break; }
+        reader.open(new BookContent.Target(origin, ""), "");
+        reader.view.getWebViewClient().onPageFinished(reader.view, reader.view.getUrl());
+      }
+      var links = org.jsoup.Jsoup.parse(reader.book.renderedHtml(origin)).select("a[href]");
+      int followed = 0;
+      for (var link : links) {
+        var target = reader.book.target(link.attr("href"), origin);
+        if (target == null || target.fragment().isEmpty() || reader.book.isNote(target)) continue;
+        assertNotNull(name + ": " + link.text(),
+            org.jsoup.Jsoup.parse(reader.book.html(target.path())).getElementById(target.fragment()));
+        int position = 180 + followed * 20;
+        app.page.scrollTo(0, position);
+        app.savePosition();
+        assertTrue(reader.view.getWebViewClient().shouldOverrideUrlLoading(reader.view,
+            MarkdownActivityTest.request(reader.book.url(target), true)));
+        assertEquals(target.path(), app.current.chmPath);
+        assertEquals(target.fragment(), app.current.fragment);
+        app.page.scrollTo(0, 0);
+        reader.view.getWebViewClient().onPageFinished(reader.view, reader.view.getUrl());
+        assertTrue(reader.canNavigate(-1));
+        reader.navigate(-1);
+        reader.view.getWebViewClient().onPageFinished(reader.view, reader.view.getUrl());
+        Shadows.shadowOf(android.os.Looper.getMainLooper())
+            .idleFor(java.time.Duration.ofMillis(300));
+        assertEquals(origin, app.current.chmPath);
+        assertEquals(position, app.page.getScrollY());
+        followed++;
+      }
+      assertEquals(name, name.equals("reader.rtf") ? 1 : 6, followed);
+    }
+  }
+
 }

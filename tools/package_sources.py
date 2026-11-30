@@ -8,7 +8,7 @@ import argparse
 import hashlib,zipfile
 from release_config import STEM
 root=Path(__file__).resolve().parents[1]
-patterns=['.gitignore', 'README.md', 'README_RU.md', 'LICENSE', 'NOTICE', 'build.gradle', 'settings.gradle', 'gradle.properties', 'gradlew', 'gradlew.bat', 'gradle/wrapper/**/*', 'app/build.gradle', 'app/src/**/*', 'third_party/**/*', 'art/**/*', 'docs/**/*', 'testdata/**/*', 'tools/*.py', 'tools/*.txt', 'tools/probes/**/*']
+patterns=['.gitignore', 'README.md', 'README_RU.md', 'LICENSE', 'NOTICE', 'build.gradle', 'settings.gradle', 'gradle.properties', 'gradlew', 'gradlew.bat', 'gradle/wrapper/**/*', 'app/build.gradle', 'app/src/**/*', 'third_party/**/*', 'art/**/*', 'docs/**/*', 'testdata/**/*', 'tools/*.py', 'tools/*.lua', 'tools/*.txt', 'tools/probes/**/*']
 patterns += ['.github/workflows/*.yml', 'tools/*.gradle', 'tools/tests/test_release_ci.py']
 LOCAL_PARTS = {
     '.git', '.agents', '.codex', '.claude', '.cursor', '.gemini',

@@ -77,6 +77,10 @@ layout=json.loads(zoomLayout.read_text()) if zoomLayout.exists() else None
 if layout:assert all(c['status']=='passed' for c in layout['checks'])
 summary['desktopZoomLayoutChecks']=len(layout['checks']) if layout else 0
 summary['realComicAndZoomAndroidAcceptance']='not_run_by_user_request'
+rtfLinkFile=out/'rtf-links-host.json'
+rtfLinks=json.loads(rtfLinkFile.read_text()) if rtfLinkFile.exists() else None
+if rtfLinks:assert len(rtfLinks['checks'])==6 and all(c['status']=='passed' for c in rtfLinks['checks'])
+summary['desktopRtfLinkChecks']=len(rtfLinks['checks']) if rtfLinks else 0
 summary['richText']=True
 summary['richTextFormats']=['RTF','ODT','FODT']
 summary['richTextTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.OfficeTest','app.reader404.OfficeActivityTest'})

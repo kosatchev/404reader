@@ -23,3 +23,11 @@
 `tools/create_office_fixtures.py` создаёт независимые структурные случаи. Реальные Word/OpenOffice образцы — из Apache Tika, точный commit и SHA-256 в `testdata/office/provenance.json`. Полезные авторские статьи в `pandoc-*` созданы Pandoc 3.1.3: отдельный writer не зависит от кода ридера. Корпус не попадает в release APK.
 
 Тесты: `OfficeTest`, `OfficeActivityTest`, расширенный `WordRuntimeTest` без AWT/Swing/ImageIO/StAX/StackWalker. Полная сборка: `python3 tools/build_release.py --offline`, исходники: `python3 tools/package_sources.py`. Проверка APK требует реальные определения новых классов, NOTICE и системные MIME-фильтры. Работа на физическом телефоне в этом прогоне не проверялась.
+
+## Исправление RTF-примера «Космос в кармане»
+
+В исходной конвертации Pandoc сохранил шесть HYPERLINK на #p0–#p5, но пропустил идентификаторы HTML-разделов при записи RTF. Поэтому у ссылок не было целей даже вне 404reader. Фильтр tools/pandoc_rtf_bookmarks.lua сохраняет идентификаторы Div как стандартные пары bkmkstart/bkmkend внутри заголовка. При повторной конвертации изменились только шесть таких пар; остальные байты RTF, включая фотографии, текст и оформление, совпадают. Обновлены testdata/office/pandoc-cosmos.rtf и его запись в pandoc-provenance.json.
+
+Для конвертации используется Pandoc с параметрами -f html -t rtf --standalone --lua-filter tools/pandoc_rtf_bookmarks.lua; исходные изображения должны быть доступны через --resource-path. Фильтр принимает буквенно-цифровые идентификаторы с подчёркиваниями и дефисами.
+
+OfficeTest проверяет цели всех шести ссылок и выгружает реальные HTML-страницы в .cache/rtf-links/rendered. OfficeActivityTest проверяет переходы через WebViewClient и восстановление позиции по Назад для этого файла и стандартного RTF. tools/verify_rtf_links.py --browser /path/to/chrome-headless-shell нажимает все шесть ссылок в Chromium и проверяет адрес, заголовок и видимость цели. Это проверка на компьютере; приложение на телефоне не запускается. Исправление относится к примеру: код и APK 0.15.0 не менялись.
