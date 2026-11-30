@@ -50,7 +50,7 @@ record AppPalette(
           0xffB7C4FF,
           0xff3A476A,
           0xffF1F4FF);
-  static final int LAUNCHER_BACKGROUND = 0xff5263AB;
+  static final int LAUNCHER_BACKGROUND = 0xff075458;
 
   static AppPalette forMode(boolean dark) {
     return dark ? NIGHT : DAY;
