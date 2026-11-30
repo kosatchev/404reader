@@ -1,4 +1,4 @@
-# 404reader 0.16.0
+# 404reader 0.17.0
 
 **English** · [Русский](README_RU.md)
 
@@ -6,13 +6,12 @@ An offline document reader for Android 8.0 and later.
 
 Internet resources are disabled by default. The interface is available in English and Russian.
 
-Version **0.16.0 (23)** — Bookmarks.
+Version **0.17.0 (24)** — Quick filtering.
 
 ## In this release
 
-- Bookmark specific pages, lines and paragraphs independently of reading progress.
-- Browse books and their bookmarks, with Chapters and Bookmarks tabs inside the document.
-- Arrows and swipes follow the selected navigation mode.
+- Filter the current folder, bookmarks or history from the title bar.
+- Filter the current list without rereading document contents.
 
 ## Formats
 
@@ -36,6 +35,7 @@ Version **0.16.0 (23)** — Bookmarks.
 - Markdown tables, formulas, diagrams and code work offline; wide blocks open in a separate view.
 - Read fullscreen and navigate chapters or pages, with each chapter's position saved independently.
 - Save bookmarks grouped by book and switch between chapter and bookmark navigation.
+- Quickly filter folders, bookmarks and history from the title bar.
 
 ## Limitations
 
@@ -55,7 +55,7 @@ Use JDK 21, the Android SDK and the included Gradle wrapper. Native engines also
 python3 tools/build_release.py
 ```
 
-[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.16.0_RU.md)
+[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.17.0_RU.md)
 
 Project code is licensed under [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Third-party components retain their own licenses.
 
