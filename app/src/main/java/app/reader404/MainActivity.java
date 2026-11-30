@@ -1134,7 +1134,8 @@ public final class MainActivity extends Activity {
           main.removeCallbacks(persist);
           main.postDelayed(persist, 700);
         });
-    if (!inspector)
+    if (inspector) CodeLayout.attach(view);
+    else
       view.setOnTouchListener(
           (v, event) -> {
             if (readerSession instanceof WebReaderSession web

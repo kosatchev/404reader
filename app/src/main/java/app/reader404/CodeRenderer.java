@@ -47,7 +47,9 @@ final class CodeRenderer {
         .append(AppPalette.css(palette.selectionBackground()))
         .append(";color:")
         .append(AppPalette.css(palette.selectionText()))
-        .append("}</style></head><body><pre>");
+        .append("}")
+        .append(CodeLayout.CSS)
+        .append("</style></head><body><pre>");
     // Text stays literal; generated markup cannot execute source content.
     for (String line : display.split("\n", -1)) {
       if (Thread.interrupted()) throw new InterruptedException();

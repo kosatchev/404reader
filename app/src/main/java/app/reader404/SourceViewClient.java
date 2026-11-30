@@ -50,8 +50,8 @@ final class SourceViewClient extends WebViewClient {
     headers.put("X-Content-Type-Options", "nosniff");
     headers.put(
         "Content-Security-Policy",
-        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none';"
-            + " frame-ancestors 'none'");
+        "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; base-uri 'none';"
+            + " form-action 'none'; frame-ancestors 'none'");
     served = true;
     return new WebResourceResponse(
         "text/html", "UTF-8", 200, "OK", headers, new ByteArrayInputStream(html));
