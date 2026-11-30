@@ -1,12 +1,12 @@
 # Сборка 404reader
 
 Самостоятельное Android-приложение, без кода и ресурсов приложения-ориентира.
-Выпуск 0.10.0 добавляет чтение DOCX/DOC в общем книжном режиме; прежние DjVu, MOBI/AZW3, EPUB, FB2/ZIP, Markdown, TXT, CHM и PDF с OCR сохранены.
+Выпуск 0.11.0 добавляет RTF/ODT/FODT, сохраняет чтение DOCX/DOC в общем книжном режиме; прежние DjVu, MOBI/AZW3, EPUB, FB2/ZIP, Markdown, TXT, CHM и PDF с OCR сохранены.
 
 ## Сборочный контракт
 
 - Идентификатор и namespace: `app.reader404`.
-- Версия: `0.10.0`, код версии `16`.
+- Версия: `0.11.0`, код версии `17`.
 - Android 8.0 и новее: minSdk 26; targetSdk 35; compileSdk 37.
 - Полный JDK 21, Gradle 9.7.1, Android Gradle Plugin 9.4.0, Build Tools 36.0.0.
 - Код приложения — Java 17; сборочный JDK 21 нужен для Java 21 bytecode PDFium.

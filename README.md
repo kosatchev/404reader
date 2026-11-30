@@ -1,4 +1,4 @@
-# 404reader 0.10.0
+# 404reader 0.11.0
 
 **English** · [Русский](README_RU.md)
 
@@ -6,12 +6,12 @@ An offline document reader for Android 8.0 and later.
 
 Internet resources are disabled by default. The interface is available in English and Russian.
 
-Version **0.10.0 (16)** — Word documents.
+Version **0.11.0 (17)** — RTF and OpenDocument.
 
 ## In this release
 
-- Read DOCX and DOC 97–2003, with text extraction for Word 6/95.
-- Reflow text to the screen width, including headings, lists, tables, images, links and footnotes.
+- Read RTF, ODT and FODT in the shared book reader.
+- View formatting, tables, images, links and notes with text reflowed to the screen width.
 
 ## Formats
 
@@ -21,7 +21,7 @@ Version **0.10.0 (16)** — Word documents.
 | PDF and scans | PDFs with text search and English/Russian Fast/Best OCR; DjVu with an embedded text layer |
 | Books | EPUB, FB2/FB2.ZIP, DRM-free MOBI/AZW3, CHM, Markdown and TXT |
 | Gallery | Images, animations and local videos from a folder, with natural filename sorting |
-| Documents | DOCX and DOC |
+| Documents | DOCX and DOC, RTF, ODT and FODT |
 
 ## Reading and controls
 
@@ -36,7 +36,7 @@ Version **0.10.0 (16)** — Word documents.
 DRM and fixed-layout EPUB are not supported.
 Kindle KFX, Print Replica and DRM-protected books are not supported.
 HEIF and video codec support depend on Android and the device hardware.
-Word documents use reflowable text; complex print layouts are not reproduced in full.
+Word, RTF and OpenDocument use reflowable text; complex print layouts are not reproduced in full.
 
 ## Build
 
@@ -46,7 +46,7 @@ Use JDK 21, the Android SDK and the included Gradle wrapper. Native engines also
 python3 tools/build_release.py
 ```
 
-[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.10.0_RU.md)
+[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.11.0_RU.md)
 
 Project code is licensed under [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Third-party components retain their own licenses.
 
