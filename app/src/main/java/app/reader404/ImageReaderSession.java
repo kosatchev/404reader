@@ -37,6 +37,7 @@ final class ImageReaderSession implements ReaderSession {
   final Button pageButton;
   final ImageCodec codec;
   final String tree, path;
+  final ComicArchive comic;
   final ExecutorService decoder = Executors.newSingleThreadExecutor();
   final Handler ui = new Handler(Looper.getMainLooper());
   final CancellationSignal scanning = new CancellationSignal();
@@ -81,12 +82,23 @@ final class ImageReaderSession implements ReaderSession {
   }
 
   ImageReaderSession(MainActivity activity, DocRef initial) {
+    this(activity, initial, null);
+  }
+
+  ImageReaderSession(MainActivity activity, DocRef initial, ComicArchive archive) {
+    comic = archive;
     a = activity;
     foreground = a.resumed && a.screen.equals("home");
     codec = new ImageCodec(a, a.storage);
     tree = initial.tree;
     path = initial.tree.isEmpty() ? "" : SafePaths.parent(initial.path);
-    rows.put(0, new DirectoryIndex.Row(0, 0, initial.name, initial.mime, initial.uri, false, -1));
+    if (comic == null)
+      rows.put(0, new DirectoryIndex.Row(0, 0, initial.name, initial.mime, initial.uri, false, -1));
+    else {
+      count = comic.pages.size();
+      focused = Math.max(0, Math.min(count - 1, initial.pdfPage));
+      rows.put(focused, comic.row(focused));
+    }
     root = a.column();
     canvas = new GalleryCanvas(this, initial);
     video = new GalleryVideo(this);
@@ -109,7 +121,8 @@ final class ImageReaderSession implements ReaderSession {
     bar.addView(tools);
     root.addView(bar, new LinearLayout.LayoutParams(-1, a.dp(52)));
     updateLabel();
-    scan(false);
+    if (comic == null) scan(false);
+    else canvas.reindex(focused, count, false);
   }
 
   DirectoryIndex.Row row(int page) {
@@ -209,7 +222,10 @@ final class ImageReaderSession implements ReaderSession {
                   row = rows.get(want.page());
                 }
               }
-              
+              if (row == null && comic != null) {
+                row = comic.row(want.page());
+                if (row != null) rows.put(want.page(), row);
+              }
               if (row == null) continue;
               Photo photo = photos.get(row.uri());
               boolean refreshing = !Objects.equals(revisions.get(row.uri()), revision);
@@ -242,6 +258,7 @@ final class ImageReaderSession implements ReaderSession {
                 if (photo == null
                     || refreshing
                     || photo.error().isEmpty() && posters.get(row.uri()) == null) {
+                  if (comic != null) uri = comic.extract(want.page());
                   ImageCodec.Metadata meta =
                       photo == null || refreshing
                           ? codec.inspect(uri, row.name())
@@ -265,6 +282,7 @@ final class ImageReaderSession implements ReaderSession {
                     && wantedNow(want.page())) {
                   Key key = key(row.uri(), want.area(), want.pixels(), revision);
                   if (regions.get(key) == null && failedRegions.get(key) == null) {
+                    if (comic != null) uri = comic.extract(want.page());
                     regions.put(key, codec.decode(uri, photo.metadata(), key.area(), key.pixels()));
                   }
                   display.put(row.uri(), key);
@@ -349,7 +367,7 @@ final class ImageReaderSession implements ReaderSession {
     try {
       ImageCodec.Animation next =
           codec.animation(
-              Uri.parse(row.uri()), photo.metadata());
+              comic == null ? Uri.parse(row.uri()) : comic.extract(page), photo.metadata());
       ui.post(
           () -> {
             if (closed
@@ -426,7 +444,14 @@ final class ImageReaderSession implements ReaderSession {
 
   void focus(int page) {
     if (relocating) return;
-    
+    if (comic != null) {
+      boolean changed = focused != page;
+      focused = page;
+      a.current.pdfPage = page;
+      updateLabel();
+      if (changed) positionChanged();
+      return;
+    }
     DirectoryIndex.Row r = rows.get(page);
     if (r == null) return;
     if (a.current.uri.equals(r.uri())) {
@@ -517,7 +542,17 @@ final class ImageReaderSession implements ReaderSession {
     m.add(0, 3, 2, a.s(R.string.pdf_crop_margins)).setCheckable(true).setChecked(canvas.crop);
     m.add(0, 4, 3, a.s(R.string.pdf_fit));
     PageZoom.menu(m, a, true, canvas::zoomTo, canvas::thumbnails);
-    
+    if (comic != null) {
+      m.add(
+          0,
+          9,
+          8,
+          a.s(
+              a.store.pdfBookmarks(a.current).contains(canvas.currentPage())
+                  ? R.string.pdf_remove_page_bookmark
+                  : R.string.pdf_add_page_bookmark));
+      m.add(0, 10, 9, a.s(R.string.pdf_page_bookmarks));
+    }
     m.add(0, 5, 4, a.getString(R.string.pdf_columns_value, canvas.columns));
     m.add(0, 6, 5, a.s(R.string.file_actions));
     m.add(0, 7, 6, a.s(R.string.video_autoplay))
@@ -555,6 +590,11 @@ final class ImageReaderSession implements ReaderSession {
                         })
                     .setNegativeButton(R.string.cancel, null)
                     .show();
+            case 9 -> {
+              int p = canvas.currentPage();
+              a.store.pdfBookmark(a.current, p, !a.store.pdfBookmarks(a.current).contains(p));
+            }
+            case 10 -> comicBookmarks();
             case 6 -> a.fileActions.documentMenu(anchor);
             case 7, 8 -> {
               String key =
@@ -568,7 +608,15 @@ final class ImageReaderSession implements ReaderSession {
     menu.show();
   }
 
-
+  void comicBookmarks() {
+    List<Integer> pages = a.store.pdfBookmarks(a.current);
+    String[] labels = pages.stream().map(p -> Integer.toString(p + 1)).toArray(String[]::new);
+    new AlertDialog.Builder(a)
+        .setTitle(R.string.pdf_page_bookmarks)
+        .setItems(labels, (d, w) -> go(pages.get(w)))
+        .setNegativeButton(R.string.close, null)
+        .show();
+  }
 
   void scan(boolean refresh) {
     if (tree.isEmpty()) return;
@@ -660,7 +708,10 @@ final class ImageReaderSession implements ReaderSession {
   }
 
   void refresh() {
-    
+    if (comic != null && !closed) {
+      a.open(a.current.copy(), false, false, false);
+      return;
+    }
     if (!closed) {
       if (tree.isEmpty() && relocating) {
         a.open(a.current.copy(), false, false, false);
@@ -712,12 +763,14 @@ final class ImageReaderSession implements ReaderSession {
     foreground = false;
     canvas.zoomTransition.close();
     video.close();
+    if (comic != null) comic.cancel();
     scanning.cancel();
     ++scanEpoch;
     stopAnimation();
     ui.removeCallbacksAndMessages(null);
     decoder.execute(
         () -> {
+          if (comic != null) comic.close();
           DirectoryIndex old = index;
           if (old != null) old.close();
           rows.evictAll();

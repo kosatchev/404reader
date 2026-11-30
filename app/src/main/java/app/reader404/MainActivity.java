@@ -122,6 +122,7 @@ public final class MainActivity extends Activity {
                 (dir, name) ->
                     (name.startsWith("archive-") && name.endsWith(".mht"))
                         || name.startsWith("directory-index-")
+                        || name.startsWith("comic-source-")
                         || name.startsWith("image-animation-")
                         || name.startsWith("image-seekable-")
                         || (name.startsWith("pdf-") && name.endsWith(".pdf"))
@@ -131,7 +132,10 @@ public final class MainActivity extends Activity {
                         || (name.startsWith("book-") && name.endsWith(".book"))
                         || (name.startsWith("kindle-") && name.endsWith(".epub")));
     if (stale != null) for (File file : stale) file.delete();
-    File[] bookDirs = getCacheDir().listFiles((dir, name) -> name.startsWith("book-data-"));
+    File[] bookDirs =
+        getCacheDir()
+            .listFiles(
+                (dir, name) -> (name.startsWith("book-data-") || name.startsWith("comic-pages-")));
     if (bookDirs != null) for (File dir : bookDirs) EbookBook.delete(dir);
     ServiceWorkerController.getInstance()
         .getServiceWorkerWebSettings()
@@ -817,7 +821,7 @@ public final class MainActivity extends Activity {
                         sourceReady = false;
                         pageHost.removeAllViews();
                         ImageReaderSession images =
-                            new ImageReaderSession(this, current);
+                            new ImageReaderSession(this, current, result.comic());
                         readerSession = images;
                         if (finding) closeSearch();
                         pageHost.addView(images.root, new FrameLayout.LayoutParams(-1, -1));
@@ -976,6 +980,12 @@ public final class MainActivity extends Activity {
     else if ("djvu_engine".equals(e.getMessage())) error = R.string.djvu_engine;
     else if ("djvu_timeout".equals(e.getMessage())) error = R.string.djvu_timeout;
     else if ("djvu_invalid".equals(e.getMessage())) error = R.string.djvu_invalid;
+    else if ("comic_limit".equals(e.getMessage())) error = R.string.comic_limit;
+    else if ("comic_password".equals(e.getMessage())) error = R.string.comic_password;
+    else if ("comic_empty".equals(e.getMessage())) error = R.string.comic_empty;
+    else if ("comic_volumes".equals(e.getMessage())) error = R.string.comic_volumes;
+    else if ("comic_unsupported".equals(e.getMessage()) || "comic_invalid".equals(e.getMessage()))
+      error = R.string.comic_invalid;
     else if ("document_password".equals(e.getMessage())) error = R.string.document_password;
     else if ("document_limit".equals(e.getMessage())) error = R.string.document_limit;
     else if ("document_unsupported".equals(e.getMessage())) error = R.string.document_unsupported;
@@ -2307,10 +2317,22 @@ public final class MainActivity extends Activity {
               + new String(
                   TextCodec.read(getAssets().open("NOTICE_IMAGES.txt"), 2 * 1024 * 1024),
                   StandardCharsets.UTF_8);
-      notice += "\n\n" + new String(
-          TextCodec.read(getAssets().open("NOTICE_VIDEO.txt"), 2 * 1024 * 1024), StandardCharsets.UTF_8);
-      notice += "\n\n" + new String(
-          TextCodec.read(getAssets().open("NOTICE_WORD.txt"), 2 * 1024 * 1024), StandardCharsets.UTF_8);
+      notice +=
+          "\n\n"
+              + new String(
+                  TextCodec.read(getAssets().open("NOTICE_VIDEO.txt"), 2 * 1024 * 1024),
+                  StandardCharsets.UTF_8);
+      notice +=
+          "\n\n"
+              + new String(
+                  TextCodec.read(getAssets().open("NOTICE_WORD.txt"), 2 * 1024 * 1024),
+                  StandardCharsets.UTF_8);
+      for (String asset : new String[] {"NOTICE_OFFICE.txt", "NOTICE_COMICS.txt"})
+        notice +=
+            "\n\n"
+                + new String(
+                    TextCodec.read(getAssets().open(asset), 2 * 1024 * 1024),
+                    StandardCharsets.UTF_8);
       TextView text = text(notice, 14, fg);
       text.setTextIsSelectable(true);
       text.setPadding(dp(20), dp(16), dp(20), dp(24));

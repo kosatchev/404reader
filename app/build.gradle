@@ -12,7 +12,7 @@ android {
         versionName '0.11.0'
         testInstrumentationRunner 'app.reader404.AcceptanceRunner'
     }
-    sourceSets { main { jniLibs.srcDirs += [layout.buildDirectory.dir('generated/mobi/jniLibs'), layout.buildDirectory.dir('generated/djvu/jniLibs'), layout.buildDirectory.dir('generated/images/jniLibs')]; java.srcDirs += ['../third_party/jchmlib/src', '../third_party/rtfparserkit/src'] }; debug { assets.srcDirs += ['../testdata'] } }
+    sourceSets { main { jniLibs.srcDirs += [layout.buildDirectory.dir('generated/mobi/jniLibs'), layout.buildDirectory.dir('generated/djvu/jniLibs'), layout.buildDirectory.dir('generated/images/jniLibs')]; java.srcDirs += ['../third_party/jchmlib/src', '../third_party/rtfparserkit/src', '../third_party/junrar/src'] }; debug { assets.srcDirs += ['../testdata'] } }
     signingConfigs {
         local {
             storeFile rootProject.file('.signing/404reader.p12')
@@ -33,7 +33,7 @@ android {
         excludes += ['META-INF/versions/**']
     } }
 }
-dependencies { implementation('org.apache.poi:poi-scratchpad:5.5.1') { exclude group: 'org.apache.commons', module: 'commons-math3' }; implementation 'androidx.media3:media3-exoplayer:1.11.1'; implementation 'androidx.vectordrawable:vectordrawable-animated:1.2.0'; implementation('io.github.awxkee:avif-coder:3.0.2') {
+dependencies { implementation 'org.slf4j:slf4j-api:2.0.17'; implementation('org.apache.poi:poi-scratchpad:5.5.1') { exclude group: 'org.apache.commons', module: 'commons-math3' }; implementation 'androidx.media3:media3-exoplayer:1.11.1'; implementation 'androidx.vectordrawable:vectordrawable-animated:1.2.0'; implementation('io.github.awxkee:avif-coder:3.0.2') {
     // Exercise the same native codec binary in debug/device checks and the release APK.
     attributes { attribute(com.android.build.api.attributes.BuildTypeAttr.ATTRIBUTE,
         objects.named(com.android.build.api.attributes.BuildTypeAttr, 'release')) }

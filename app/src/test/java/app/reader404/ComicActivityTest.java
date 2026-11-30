@@ -1,0 +1,81 @@
+package app.reader404;
+
+import static org.junit.Assert.*;
+
+import android.net.Uri;
+import java.util.concurrent.TimeUnit;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.Config;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 29, shadows = ActivityTest.Workers.class)
+public class ComicActivityTest {
+  org.robolectric.android.controller.ActivityController<MainActivity> controller;
+  MainActivity a;
+
+  @Before
+  public void setup() {
+    controller = Robolectric.buildActivity(MainActivity.class).setup();
+    a = controller.get();
+  }
+
+  @After
+  public void close() {
+    controller.pause().stop().destroy();
+  }
+
+  ImageReaderSession open(String name) throws Exception {
+    a.openUri(Uri.fromFile(ComicTest.fixture(name)), DocumentKind.mime(name));
+    long until = System.currentTimeMillis() + 5000;
+    while (System.currentTimeMillis() < until) {
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      if (a.readerSession instanceof ImageReaderSession image && image.comic != null) return image;
+      Thread.sleep(10);
+    }
+    throw new AssertionError("Comic did not open");
+  }
+
+  @Test
+  public void cbzUsesImageSurfaceAndSavesPageBookmarksAgainstArchiveUri() throws Exception {
+    var reader = open("reader.cbz");
+    reader.active(false);
+    String original = a.current.uri;
+    assertEquals(3, reader.count);
+    assertNull(reader.index);
+    assertEquals(0, reader.comic.extractedPages);
+    reader.canvas.layout(0, 0, 390, 844);
+    reader.canvas.setMode(PdfReadMode.PAGED);
+    reader.canvas.go(2);
+    reader.focus(2);
+    a.store.pdfBookmark(a.current, 2, true);
+    a.savePosition();
+    a.store.save(a.current);
+    DocRef saved = a.store.get(original);
+    assertEquals(original, saved.uri);
+    assertEquals(2, saved.pdfPage);
+    assertEquals(java.util.List.of(2), a.store.pdfBookmarks(saved));
+    assertEquals("pages/11.png", reader.comic.pages.get(2).name());
+    assertFalse(reader.sourceAvailable());
+    reader.canvas.setMode(PdfReadMode.CONTINUOUS);
+    reader.canvas.go(1);
+    reader.focus(1);
+    a.savePosition();
+    assertEquals(1, a.current.pdfPage);
+    assertEquals(original, a.current.uri);
+  }
+
+  @Test
+  public void cbrIsOpenedWithRarDecoderAndFitNeverSelectsThumbnailMode() throws Exception {
+    var reader = open("reader5.cbr");
+    reader.active(false);
+    assertNotNull(reader.comic.rar);
+    assertNull(reader.comic.zip);
+    reader.canvas.layout(0, 0, 390, 844);
+    reader.canvas.zoomTo(PageZoom.Mode.FIT);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS);
+    assertFalse(reader.canvas.grid());
+    assertEquals("fit", reader.canvas.zoomMode);
+  }
+}

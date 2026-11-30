@@ -21,6 +21,7 @@
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/vnd.comicbook+zip"/><data android:mimeType="application/vnd.comicbook-rar"/><data android:mimeType="application/x-cbz"/><data android:mimeType="application/x-cbr"/>
                 <data android:mimeType="application/rtf"/><data android:mimeType="text/rtf"/><data android:mimeType="application/x-rtf"/>
                 <data android:mimeType="application/vnd.oasis.opendocument.text"/><data android:mimeType="application/vnd.oasis.opendocument.text-flat-xml"/>
                 <data android:mimeType="application/msword"/><data android:mimeType="application/vnd.ms-word"/><data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>

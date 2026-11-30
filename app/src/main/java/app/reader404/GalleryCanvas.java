@@ -648,7 +648,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
   void save(DocRef ref, int page) {
     ref.pdfZoom = zoom;
     ref.pageZoomMode = zoomMode;
-    ref.pdfPage = 0;
+    ref.pdfPage = host.comic == null ? 0 : page;
     ref.pdfX = panX / Math.max(1, getWidth());
     for (Cell c : cells)
       if (c.page() == page) {

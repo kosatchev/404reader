@@ -41,7 +41,20 @@ final class DocumentLoader {
       File cache,
       PdfEngine pdf,
       BookContent chm,
-      boolean image) {
+      boolean image,
+      ComicArchive comic) {
+    Prepared(
+        DocRef ref,
+        boolean text,
+        boolean archive,
+        boolean dependencies,
+        File cache,
+        PdfEngine pdf,
+        BookContent chm,
+        boolean image) {
+      this(ref, text, archive, dependencies, cache, pdf, chm, image, null);
+    }
+
     Prepared(
         DocRef ref,
         boolean text,
@@ -54,6 +67,7 @@ final class DocumentLoader {
     }
 
     void discard() {
+      if (comic != null) comic.close();
       if (pdf != null) pdf.close();
       if (chm != null) chm.close();
       if (cache != null) cache.delete();
@@ -140,6 +154,12 @@ final class DocumentLoader {
     if (!"http".equals(uri.getScheme()) && !"https".equals(uri.getScheme())) {
       r.name = storage.name(uri);
       if (r.mime.isEmpty()) r.mime = storage.mime(uri);
+    }
+    if (ComicArchive.supported(r.name, r.mime)) {
+      if (!Arrays.asList("file", "content").contains(uri.getScheme()))
+        throw new IOException("unsupported");
+      ComicArchive comic = ComicArchive.open(context, storage, uri);
+      return new Prepared(r, false, false, false, null, null, null, true, comic);
     }
     if (VideoKinds.gallery(r.name, r.mime)) {
       if (r.mime.isEmpty()) r.mime = DocumentKind.mime(r.name);
@@ -346,19 +366,29 @@ final class DocumentLoader {
           throw new java.util.concurrent.CancellationException();
         }
         boolean word = DocumentKind.word(r.name, r.mime);
-        String message = failure instanceof OutOfMemoryError ? "book_limit"
-            : failure instanceof LinkageError ? "book_engine" : failure.getMessage();
+        String message =
+            failure instanceof OutOfMemoryError
+                ? "book_limit"
+                : failure instanceof LinkageError ? "book_engine" : failure.getMessage();
         if (word) {
           if ("book_limit".equals(message)) message = "word_limit";
           else if ("book_engine".equals(message)) message = "word_engine";
           else if (message == null || !message.startsWith("word_")) message = "word_invalid";
         }
         if (DocumentKind.richText(r.name, r.mime)) {
-          if ("book_limit".equals(message) || "word_limit".equals(message)) message = "document_limit";
-          else if (message == null || !message.startsWith("document_")) message = "document_invalid";
+          if ("book_limit".equals(message) || "word_limit".equals(message))
+            message = "document_limit";
+          else if (message == null || !message.startsWith("document_"))
+            message = "document_invalid";
         }
-        throw new IOException(message != null && (message.startsWith("book_") || message.startsWith("word_") || message.startsWith("document_"))
-            ? message : "book_invalid", failure);
+        throw new IOException(
+            message != null
+                    && (message.startsWith("book_")
+                        || message.startsWith("word_")
+                        || message.startsWith("document_"))
+                ? message
+                : "book_invalid",
+            failure);
       }
     }
     if ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) {

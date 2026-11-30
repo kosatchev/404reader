@@ -9,14 +9,16 @@ final class DocumentKind {
   }
 
   static boolean supported(String name) {
-    return VideoKinds.gallery(name, "")
+    return ComicArchive.supported(name, "")
+        || VideoKinds.gallery(name, "")
         || "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|djvu|djv|chm|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|doc|docx|rtf|odt|fodt|"
                 .contains("|" + extension(name) + "|")
             && !extension(name).isEmpty();
   }
 
   static boolean supported(String name, String mime) {
-    if (VideoKinds.gallery(name, mime)
+    if (ComicArchive.supported(name, mime)
+        || VideoKinds.gallery(name, mime)
         || djvu(name, mime)
         || chm(name, mime)
         || ebook(name, mime)) return true;
@@ -42,7 +44,9 @@ final class DocumentKind {
   }
 
   static boolean ebook(String name, String mime) {
-    return richText(name, mime) || word(name, mime) || "|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|txt|".contains("|" + extension(name) + "|")
+    return richText(name, mime)
+        || word(name, mime)
+        || "|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|txt|".contains("|" + extension(name) + "|")
             && !extension(name).isEmpty()
         || java.util.Arrays.asList(
                     "application/x-mobipocket-ebook",
@@ -65,14 +69,22 @@ final class DocumentKind {
 
   static boolean richText(String name, String mime) {
     return java.util.Arrays.asList("rtf", "odt", "fodt").contains(extension(name))
-        || java.util.Arrays.asList("application/rtf", "text/rtf", "application/x-rtf",
-            "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.text-flat-xml").contains(mime);
+        || java.util.Arrays.asList(
+                "application/rtf",
+                "text/rtf",
+                "application/x-rtf",
+                "application/vnd.oasis.opendocument.text",
+                "application/vnd.oasis.opendocument.text-flat-xml")
+            .contains(mime);
   }
 
   static boolean word(String name, String mime) {
     return java.util.Arrays.asList("doc", "docx").contains(extension(name))
-        || java.util.Arrays.asList("application/msword", "application/vnd.ms-word",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document").contains(mime);
+        || java.util.Arrays.asList(
+                "application/msword",
+                "application/vnd.ms-word",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+            .contains(mime);
   }
 
   static boolean kindle(String name, String mime) {
@@ -130,6 +142,8 @@ final class DocumentKind {
     if (VideoKinds.supported(name, "")) return VideoKinds.mime(name);
     if (ImageKinds.supported(name, "")) return ImageKinds.mime(name);
     return switch (extension(name)) {
+      case "cbz" -> "application/vnd.comicbook+zip";
+      case "cbr" -> "application/vnd.comicbook-rar";
       case "rtf" -> "application/rtf";
       case "odt" -> "application/vnd.oasis.opendocument.text";
       case "fodt" -> "application/vnd.oasis.opendocument.text-flat-xml";

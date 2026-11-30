@@ -1,0 +1,62 @@
+{
+  "author": "Original independently generated fixtures, tools/create_comic_fixtures.py",
+  "rarPackager": "RAR 6.24 for Linux, separately obtained; not redistributed with source or APK",
+  "rarEngine": "Junrar 8.1.2",
+  "files": [
+    {
+      "file": "many.cbz",
+      "bytes": 169124,
+      "sha256": "9a5554d3a16e74fc5488cc6cffc56331c0884accdc1638bd7671f87394fba444"
+    },
+    {
+      "file": "reader5.cbr",
+      "bytes": 6996,
+      "sha256": "69fca0714dc713d70eb548ad9d19855cbff5686009ca01d7c28810a3a58503a4"
+    },
+    {
+      "file": "password.cbr",
+      "bytes": 7310,
+      "sha256": "d12545774d586cb7c54d52e2d8e6359a9b400e8ea03a0989b1e062fd48098407"
+    },
+    {
+      "file": "crc.cbz",
+      "bytes": 20345,
+      "sha256": "9d5dbd63a74c58ee3ee4b9fce3ad65f399e2f3b1be840047e5f316f2eb25825e"
+    },
+    {
+      "file": "empty.cbz",
+      "bytes": 202,
+      "sha256": "81ec7fd0d586c3062b2f3638707b1880ec00606ba4bdb65172b93ca3707cf0be"
+    },
+    {
+      "file": "solid4.cbr",
+      "bytes": 6805,
+      "sha256": "8019508bd936ddae3e30db053f34086ad6895fc8dd122e87615c046226032f89"
+    },
+    {
+      "file": "reader4.cbr",
+      "bytes": 7035,
+      "sha256": "3fa995df33121de8128761a11dff0abe72aa4d6af89be474a33ddab87fe56578"
+    },
+    {
+      "file": "reader.cbz",
+      "bytes": 7300,
+      "sha256": "ceac7f015dbf499ae26543c72f52c483c00277f69a4263b0286c8647cf0d0560"
+    },
+    {
+      "file": "header-limit.cbz",
+      "bytes": 22,
+      "sha256": "f1ffba4f40540f5e1b5ce07bf936c01ac18ba3a9e3dbb7a89dc00e01a1068bf7"
+    },
+    {
+      "file": "solid5.cbr",
+      "bytes": 6755,
+      "sha256": "bd39b9994fc658b6d7e506964223272701ed67553ccd72da412b78f38e00ec26"
+    },
+    {
+      "file": "traversal.cbz",
+      "bytes": 7406,
+      "sha256": "3204ea86c654f09c5bcd561a7782ec18eecf4efca58d32754e11f04cb061dd5b"
+    }
+  ]
+}
