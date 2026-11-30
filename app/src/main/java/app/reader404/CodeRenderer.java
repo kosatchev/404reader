@@ -40,10 +40,12 @@ final class CodeRenderer {
         .append(";color:")
         .append(AppPalette.css(palette.codeText()))
         .append(
-            ";font:14px/1.65 monospace}pre{margin:0;padding:12px 16px 40px"
-                + " 64px;counter-reset:line;tab-size:4;min-width:max-content}"
+            ";font:14px/1.65 monospace;--code-digits:"
+                + Long.toString(lines).length()
+                + "ch}pre{margin:0;padding:12px 16px 40px calc(var(--code-digits,5ch) +"
+                + " 32px);counter-reset:line;tab-size:4;min-width:max-content}"
                 + " .line{display:block;min-height:1.65em;position:relative;counter-increment:line}.line:before{content:counter(line);position:absolute;right:calc(100%"
-                + " + 16px);color:")
+                + " + 16px);width:var(--code-digits,5ch);white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;text-align:right;color:")
         .append(AppPalette.css(palette.codeLine()))
         .append(";user-select:none;-webkit-user-select:none} .token{color:")
         .append(AppPalette.css(palette.codeToken()))

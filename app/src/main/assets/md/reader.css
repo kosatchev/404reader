@@ -26,8 +26,8 @@ body.reader-md .md-view .katex-mathml{position:absolute;clip:rect(1px,1px,1px,1p
 body.reader-md .md-math[data-md-display=true]{display:block}
 
 /* Each source line owns its number; wrapped continuation lines stay under the code. */
-body.reader-md .md-lines{display:block;white-space:normal!important;padding-left:3.8em;box-sizing:border-box;min-width:100%}
+body.reader-md .md-lines{display:block;white-space:normal!important;padding-left:calc(var(--md-digits,5ch) + 1.2em);box-sizing:border-box;min-width:100%}
 body.reader-md .md-line{display:block;position:relative;min-height:1.65em;line-height:1.65;white-space:pre!important;overflow-wrap:normal!important}
-body.reader-md .md-line:before{content:attr(data-line);position:absolute;right:calc(100% + .9em);opacity:.55;font:inherit;user-select:none;-webkit-user-select:none}
+body.reader-md .md-line:before{content:attr(data-line);position:absolute;right:calc(100% + .8em);width:var(--md-digits,5ch);white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;text-align:right;opacity:.55;font:inherit;user-select:none;-webkit-user-select:none}
 body.reader-md .md-wrap .md-line{white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal}
 body.reader-md .md-math .katex-display{text-align:left}

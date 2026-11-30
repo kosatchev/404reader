@@ -237,6 +237,8 @@ final class MarkdownAssets {
     dialog.setContentView(root);
     dialog.setOnDismissListener(
         d -> {
+          WrapTransition.cancel(web);
+          WrapTransition.cancel(raw);
           web.destroy();
           raw.destroy();
         });

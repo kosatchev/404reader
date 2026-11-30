@@ -90,7 +90,8 @@ final class TextZoomController implements AutoCloseable {
                 float scale = Math.max(.01f, view.getScale() / density);
                 float x = e.getX() / density / scale, y = e.getY() / density / scale;
                 int token = generation;
-                view.evaluateJavascript(
+                WrapTransition.evaluate(
+                    view,
                     "(function(){return !!(window.ReaderMd&&ReaderMd.wrapAt("
                         + x
                         + ","
@@ -211,5 +212,6 @@ final class TextZoomController implements AutoCloseable {
     closed = true;
     generation++;
     transition.close();
+    WrapTransition.cancel(view);
   }
 }

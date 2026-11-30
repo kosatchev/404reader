@@ -35,7 +35,7 @@ final class CodeLayout {
               @Override
               public boolean onDoubleTap(MotionEvent e) {
                 sequence[0] = true;
-                view.evaluateJavascript(TOGGLE, null);
+                WrapTransition.evaluate(view, TOGGLE, null);
                 MotionEvent cancel = MotionEvent.obtain(e);
                 cancel.setAction(MotionEvent.ACTION_CANCEL);
                 view.onTouchEvent(cancel);

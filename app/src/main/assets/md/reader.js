@@ -58,7 +58,7 @@
     function next(){if(number)output.appendChild(document.createTextNode('\n'));line=document.createElement('span');line.className='md-line';line.setAttribute('data-line',String(++number));output.appendChild(line);copies=[];}
     function emit(text){var target=line;for(var i=0;i<parents.length;i++){if(!copies[i]){copies[i]=parents[i].cloneNode(false);target.appendChild(copies[i]);}target=copies[i];}target.appendChild(document.createTextNode(text));}
     function visit(node){if(node.nodeType===3){var parts=node.nodeValue.split('\n');parts.forEach(function(part,i){if(i)next();emit(part);});}else if(node.nodeType===1){parents.push(node);copies.push(null);Array.from(node.childNodes).forEach(visit);parents.pop();copies.pop();}}
-    next();original.forEach(visit);code.textContent='';code.appendChild(output);code.classList.add('md-lines');
+    next();original.forEach(visit);code.textContent='';code.appendChild(output);code.classList.add('md-lines');code.style.setProperty('--md-digits',String(number).length+'ch');
   }
   function toggleWrap(block){
     var view=block.querySelector('.md-view'),lines=Array.from(block.querySelectorAll('.md-line')),anchor=lines.find(function(e){return e.getBoundingClientRect().bottom>0;})||block;
