@@ -49,9 +49,9 @@ public class MarkdownTest {
     assertEquals(1, d.select(".md-table").size());
     assertEquals(1, d.select(".md-code").size());
     assertEquals(5, d.select(".md-callout").size());
-    assertFalse(d.select(".md-toolbar a").isEmpty());
-    for (var link : d.select(".md-toolbar a"))
-      assertTrue(link.attr("href").startsWith(MarkdownAssets.ORIGIN + "action/"));
+    assertFalse(d.select(".md-toolbar [data-md-action]").isEmpty());
+    for (var link : d.select(".md-toolbar [data-md-action]"))
+      assertTrue(java.util.List.of("open", "copy").contains(link.attr("data-md-action")));
     assertTrue(d.text().contains("Цена $5 и $10"));
   }
 
@@ -168,6 +168,30 @@ public class MarkdownTest {
             "// Заголовок\nconst message = \"" + "слово ".repeat(90) + "\";\n\treturn message;\n",
             false));
     Files.writeString(dir.resolve("code-toggle.js"), CodeLayout.TOGGLE);
+    StringBuilder longJson = new StringBuilder("{\n");
+    for (int line = 0; line < 1100; line++)
+      longJson
+          .append("  \"field_")
+          .append(line)
+          .append("\": \"")
+          .append("длинное значение ".repeat(12))
+          .append("\",\n");
+    longJson.append("  \"end\": true\n}\n");
+    Files.writeString(
+        dir.resolve("long-json.html"), CodeRenderer.render(longJson.toString(), false));
+    String fence = String.valueOf((char) 96).repeat(3);
+    StringBuilder mdJson = new StringBuilder("[\n");
+    for (int line = 0; line < 1100; line++)
+      mdJson.append("  \"").append(line).append(": ").append("word ".repeat(8)).append("\",\n");
+    mdJson.append("  \"done\"\n]\n");
+    var numbered = book(fence + "json\n" + mdJson + fence + "\n");
+    numbered.readerCss =
+        BookStyle.css(PageZoom.preferences(c), AppPalette.forMode(false), true)
+            + MarkdownAssets.css(AppPalette.forMode(false))
+            + TextZoomController.REFLOW;
+    numbered.readerLanguage = "ru";
+    Files.writeString(dir.resolve("long-json-md.html"), numbered.renderedHtml(numbered.home));
+
     String codeHtml =
         "<section class='md-code'><pre><code class='hljs md-lines'><span class='md-line'"
             + " data-line='1'><span class='hljs-comment'>// заголовок</span></span>\n"

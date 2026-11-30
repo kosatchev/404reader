@@ -180,12 +180,14 @@ final class MarkdownBook {
       block.attr("data-md-id", Integer.toString(id++));
       boolean inline = block.normalName().equals("span");
       Element bar = new Element(inline ? "span" : "div").addClass("md-toolbar");
-      bar.appendElement("a")
-          .attr("href", MarkdownAssets.ORIGIN + "action/open/" + block.attr("data-md-id"))
+      bar.appendElement("button")
+          .attr("type", "button")
+          .attr("data-md-action", "open")
           .attr("data-md-label", "open")
           .text("Open");
-      bar.appendElement("a")
-          .attr("href", MarkdownAssets.ORIGIN + "action/copy/" + block.attr("data-md-id"))
+      bar.appendElement("button")
+          .attr("type", "button")
+          .attr("data-md-action", "copy")
           .attr("data-md-label", "copy")
           .text("Copy");
       if (block.hasClass("md-code"))

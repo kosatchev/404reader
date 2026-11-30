@@ -15,7 +15,9 @@ import org.robolectric.*;
 import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 29, shadows = ActivityTest.Workers.class)
+@Config(
+    sdk = 29,
+    shadows = {ActivityTest.Workers.class, ReaderInteractionTest.Prompt.class})
 public class MarkdownActivityTest {
   org.robolectric.android.controller.ActivityController<MainActivity> controller;
   MainActivity a;
@@ -49,6 +51,34 @@ public class MarkdownActivityTest {
   @After
   public void close() {
     controller.pause().stop().destroy();
+  }
+
+  static android.webkit.WebResourceRequest request(String url, boolean main) {
+    return (android.webkit.WebResourceRequest)
+        java.lang.reflect.Proxy.newProxyInstance(
+            MarkdownActivityTest.class.getClassLoader(),
+            new Class[] {android.webkit.WebResourceRequest.class},
+            (proxy, method, args) ->
+                switch (method.getName()) {
+                  case "getUrl" -> Uri.parse(url);
+                  case "isForMainFrame", "hasGesture" -> main;
+                  case "isRedirect" -> false;
+                  case "getMethod" -> "GET";
+                  case "getRequestHeaders" -> java.util.Map.of();
+                  default -> null;
+                });
+  }
+
+  static String expandedHtml(WebView web) {
+    try {
+      var response =
+          web.getWebViewClient()
+              .shouldInterceptRequest(web, request(MarkdownAssets.EXPANDED_URL, true));
+      assertEquals(200, response.getStatusCode());
+      return new String(response.getData().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    } catch (Exception e) {
+      throw new AssertionError(e);
+    }
   }
 
   @Test
@@ -131,7 +161,7 @@ public class MarkdownActivityTest {
           (LinearLayout)
               ((ViewGroup) reader.toolDialog.findViewById(android.R.id.content)).getChildAt(0);
       WebView web = (WebView) root.getChildAt(1);
-      String document = Shadows.shadowOf(web).getLastLoadDataWithBaseURL().data;
+      String document = expandedHtml(web);
       assertTrue(document.contains("script-src 'none'"));
       assertFalse(document.contains("<script>"));
       assertTrue(
@@ -165,11 +195,84 @@ public class MarkdownActivityTest {
         (LinearLayout)
             ((ViewGroup) reader.toolDialog.findViewById(android.R.id.content)).getChildAt(0);
     WebView web = (WebView) root.getChildAt(1);
-    String document = Shadows.shadowOf(web).getLastLoadDataWithBaseURL().data;
+    String document = expandedHtml(web);
     assertTrue(document.contains("hljs-keyword"));
     assertTrue(document.contains("md-line"));
     assertTrue(document.contains("body.code-wrap .md-line"));
     assertTrue(document.contains("script-src 'none'"));
     assertTrue(web.getSettings().getJavaScriptEnabled());
+  }
+
+  @Test
+  public void expandUsesNativePromptWithoutNavigatingAndServesTheViewerFromMemory()
+      throws Exception {
+    String url = reader.view.getUrl();
+    for (String kind : new String[] {"table", "code", "math", "mermaid"}) {
+      var result =
+          org.robolectric.util.ReflectionHelpers.callConstructor(
+              android.webkit.JsPromptResult.class);
+      String html =
+          kind.equals("table")
+              ? "<table><tr><td>Содержимое</td></tr></table>"
+              : kind.equals("mermaid")
+                  ? "<svg viewBox='0 0 20 20'><text>Схема</text></svg>"
+                  : "<pre><code>text</code></pre>";
+      var payload =
+          new org.json.JSONObject()
+              .put("action", "open")
+              .put("id", "0")
+              .put("kind", kind)
+              .put("source", "  точный\tисходник\n")
+              .put("html", html)
+              .toString();
+      assertTrue(
+          reader
+              .view
+              .getWebChromeClient()
+              .onJsPrompt(reader.view, url, "reader404-md-v1", payload, result));
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      assertEquals(url, reader.view.getUrl());
+      assertNotNull(reader.toolDialog);
+      LinearLayout root =
+          (LinearLayout)
+              ((ViewGroup) reader.toolDialog.findViewById(android.R.id.content)).getChildAt(0);
+      WebView web = (WebView) root.getChildAt(1);
+      assertEquals(MarkdownAssets.EXPANDED_URL, web.getUrl());
+      assertTrue(expandedHtml(web).contains("script-src 'none'"));
+      assertEquals(
+          200,
+          web.getWebViewClient()
+              .shouldInterceptRequest(
+                  web,
+                  request(MarkdownAssets.ORIGIN + "katex/fonts/KaTeX_Main-Regular.woff2", false))
+              .getStatusCode());
+      assertEquals(
+          403,
+          web.getWebViewClient()
+              .shouldInterceptRequest(web, request("https://example.com/external.css", false))
+              .getStatusCode());
+      reader.dismissTransientUI();
+    }
+  }
+
+  @Test
+  public void nativePromptRejectsDifferentOriginOrInactiveChapter() throws Exception {
+    for (String url :
+        new String[] {
+          "https://example.com/chapter.html", MarkdownAssets.ORIGIN + "expanded.html"
+        }) {
+      var result =
+          org.robolectric.util.ReflectionHelpers.callConstructor(
+              android.webkit.JsPromptResult.class);
+      assertTrue(
+          MarkdownAssets.prompt(
+              reader,
+              url,
+              "reader404-md-v1",
+              "{\"action\":\"open\",\"id\":\"0\",\"html\":\"<table></table>\"}",
+              result));
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      assertNull(reader.toolDialog);
+    }
   }
 }

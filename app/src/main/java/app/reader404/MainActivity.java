@@ -1147,6 +1147,15 @@ public final class MainActivity extends Activity {
           }
 
           @Override
+          public boolean onJsPrompt(
+              WebView web, String url, String message, String defaultValue, JsPromptResult result) {
+            if (readerSession instanceof BookReaderSession book
+                && book.view == web
+                && MarkdownAssets.prompt(book, url, message, defaultValue, result)) return true;
+            return false;
+          }
+
+          @Override
           public void onGeolocationPermissionsShowPrompt(
               String o, GeolocationPermissions.Callback c) {
             c.invoke(o, false, false);

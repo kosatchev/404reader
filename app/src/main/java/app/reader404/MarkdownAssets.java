@@ -88,6 +88,78 @@ final class MarkdownAssets {
         + "}";
   }
 
+  static boolean prompt(
+      BookReaderSession reader, String url, String message, String payload, JsPromptResult result) {
+    if (!"reader404-md-v1".equals(message)) return false;
+    result.confirm("");
+    if (url == null) return true;
+    if (reader.closed
+        || !reader.app.screen.equals("home")
+        || !reader.book.format.equals("md")
+        || !reader.book.host.equals(Uri.parse(url).getHost())
+        || !reader.app.current.chmPath.equals(Uri.parse(url).getPath())) return true;
+    int token = reader.loadToken;
+    try {
+      if (payload == null || payload.length() > 1500000) throw new IllegalArgumentException();
+      JSONObject data = new JSONObject(payload);
+      String action = data.optString("action"), id = data.optString("id");
+      String source = data.optString("source"), html = data.optString("html");
+      if (!id.matches("[0-9]{1,6}") || !(action.equals("open") || action.equals("copy")))
+        return true;
+      if (source.length() > 262144 || html.length() > 1024 * 1024) {
+        reader.app.toast(R.string.md_block_limit);
+        return true;
+      }
+      reader.app.main.post(
+          () -> {
+            if (!reader.active() || token != reader.loadToken) return;
+            if (action.equals("copy")) {
+              ((android.content.ClipboardManager)
+                      reader.app.getSystemService(Context.CLIPBOARD_SERVICE))
+                  .setPrimaryClip(ClipData.newPlainText("404reader", source));
+              reader.app.toast(R.string.copied);
+            } else viewer(reader, source, html, data.optString("kind"));
+          });
+    } catch (Exception failure) {
+      reader.app.toast(R.string.open_error);
+    }
+    return true;
+  }
+
+  static final String EXPANDED_URL = "https://inspector.reader404.invalid/expanded.html";
+
+  static WebViewClient expandedClient(MainActivity app, byte[] document) {
+    return new WebViewClient() {
+      @Override
+      public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+        if (EXPANDED_URL.equals(request.getUrl().toString())
+            && request.isForMainFrame()
+            && "GET".equals(request.getMethod()))
+          return new WebResourceResponse(
+              "text/html",
+              "UTF-8",
+              200,
+              "OK",
+              Map.of("Cache-Control", "no-store", "X-Content-Type-Options", "nosniff"),
+              new ByteArrayInputStream(document));
+        return intercept(app, request.getUrl());
+      }
+
+      @Override
+      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+        return !(request.isForMainFrame()
+            && EXPANDED_URL.equals(request.getUrl().toString())
+            && "GET".equals(request.getMethod()));
+      }
+
+      @Override
+      public void onReceivedSslError(
+          WebView view, SslErrorHandler handler, android.net.http.SslError error) {
+        handler.cancel();
+      }
+    };
+  }
+
   static boolean action(BookReaderSession reader, Uri uri) {
     boolean legacy = "reader404-md".equals(uri.getScheme());
     if (!legacy && !(owns(uri) && uri.getPath() != null && uri.getPath().startsWith("/action/")))
@@ -138,6 +210,7 @@ final class MarkdownAssets {
 
   static void viewer(BookReaderSession reader, String source, String html, String kind) {
     var app = reader.app;
+    if (reader.toolDialog != null && reader.toolDialog.isShowing()) reader.toolDialog.dismiss();
     Document safe = Jsoup.parseBodyFragment(html);
     safe.select("script,iframe,object,embed,form,base,link,meta").remove();
     for (Element e : safe.getAllElements())
@@ -264,7 +337,9 @@ final class MarkdownAssets {
                 + ";font-src "
                 + ORIGIN
                 + ";img-src data:\">");
-    web.loadDataWithBaseURL(ORIGIN + "expanded.html", document, "text/html", "UTF-8", null);
+    web.setWebViewClient(
+        expandedClient(app, document.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    web.loadUrl(EXPANDED_URL);
   }
 
   static String expandedDocument(String html, AppPalette palette) {
