@@ -1,0 +1,49 @@
+{
+  "project": "Apache Tika",
+  "commit": "bc502d9c81ae0cfea8c223bb907c5b61c4bc2133",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "file": "testRTF.rtf",
+      "url": "https://raw.githubusercontent.com/apache/tika/bc502d9c81ae0cfea8c223bb907c5b61c4bc2133/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTF.rtf",
+      "sha256": "c0f8456daa73640c7c9aeda5c7c2c70284ece2bc1df3ff902f8dc07f0f6ab465",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "testRTFBoldItalic.rtf",
+      "url": "https://raw.githubusercontent.com/apache/tika/bc502d9c81ae0cfea8c223bb907c5b61c4bc2133/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTFBoldItalic.rtf",
+      "sha256": "1298d7e5bd4a6a22fcebf525aa3c20a7ab33083ede784544103d6fb69b08f7fe",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "testRTFHyperlinkAndStyles.rtf",
+      "url": "https://raw.githubusercontent.com/apache/tika/bc502d9c81ae0cfea8c223bb907c5b61c4bc2133/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTFHyperlinkAndStyles.rtf",
+      "sha256": "2596ff8161679b8d36032ff12684bd053ab73f87f522e1e9dff9ca4f0ec02882",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "testRTF-ms932.rtf",
+      "url": "https://raw.githubusercontent.com/apache/tika/bc502d9c81ae0cfea8c223bb907c5b61c4bc2133/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-microsoft-module/src/test/resources/test-documents/testRTF-ms932.rtf",
+      "sha256": "9706f43dd9dbf017813e61fe302baee5875568e59613d506538b5fdacfcb6e96",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "testODFwithOOo3.odt",
+      "url": "https://raw.githubusercontent.com/apache/tika/bc502d9c81ae0cfea8c223bb907c5b61c4bc2133/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testODFwithOOo3.odt",
+      "sha256": "b6cd74b570a98fcb6d838dd85ab869604e0711812d9533d5ecde0000b24ba7ef",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "testODTStyles2.odt",
+      "url": "https://raw.githubusercontent.com/apache/tika/bc502d9c81ae0cfea8c223bb907c5b61c4bc2133/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testODTStyles2.odt",
+      "sha256": "eaa2f7d3fa686751699227a06b24e9e2b587da9db15d838ff93af8c5b14fabb8",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "testODTStyles3.odt",
+      "url": "https://raw.githubusercontent.com/apache/tika/bc502d9c81ae0cfea8c223bb907c5b61c4bc2133/tika-parsers/tika-parsers-standard/tika-parsers-standard-modules/tika-parser-miscoffice-module/src/test/resources/test-documents/testODTStyles3.odt",
+      "sha256": "5a3cef66f7cea05b589632b31038303767014f34e697979006facba9f441c84d",
+      "license": "Apache-2.0"
+    }
+  ]
+}

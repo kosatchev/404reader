@@ -10,7 +10,7 @@ final class DocumentKind {
 
   static boolean supported(String name) {
     return VideoKinds.gallery(name, "")
-        || "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|djvu|djv|chm|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|doc|docx|"
+        || "|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|djvu|djv|chm|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|doc|docx|rtf|odt|fodt|"
                 .contains("|" + extension(name) + "|")
             && !extension(name).isEmpty();
   }
@@ -42,7 +42,7 @@ final class DocumentKind {
   }
 
   static boolean ebook(String name, String mime) {
-    return word(name, mime) || "|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|txt|".contains("|" + extension(name) + "|")
+    return richText(name, mime) || word(name, mime) || "|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|txt|".contains("|" + extension(name) + "|")
             && !extension(name).isEmpty()
         || java.util.Arrays.asList(
                     "application/x-mobipocket-ebook",
@@ -61,6 +61,12 @@ final class DocumentKind {
             "html", "htm", "xhtml", "xml", "svg", "css", "js", "json", "mht", "mhtml", "pdf",
             "djvu", "djv", "chm")
         .contains(extension(name));
+  }
+
+  static boolean richText(String name, String mime) {
+    return java.util.Arrays.asList("rtf", "odt", "fodt").contains(extension(name))
+        || java.util.Arrays.asList("application/rtf", "text/rtf", "application/x-rtf",
+            "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.text-flat-xml").contains(mime);
   }
 
   static boolean word(String name, String mime) {
@@ -124,6 +130,9 @@ final class DocumentKind {
     if (VideoKinds.supported(name, "")) return VideoKinds.mime(name);
     if (ImageKinds.supported(name, "")) return ImageKinds.mime(name);
     return switch (extension(name)) {
+      case "rtf" -> "application/rtf";
+      case "odt" -> "application/vnd.oasis.opendocument.text";
+      case "fodt" -> "application/vnd.oasis.opendocument.text-flat-xml";
       case "doc" -> "application/msword";
       case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
       case "mobi" -> "application/x-mobipocket-ebook";

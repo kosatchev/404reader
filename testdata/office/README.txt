@@ -1,0 +1,1 @@
+Original fixtures created by tools/create_office_fixtures.py. Unicode, legacy encodings, links, headings, list styles, notes, tables, embedded hex/binary pictures, limits and malformed inputs. Not included in the release APK. Real upstream samples, if present, are listed in provenance.json.

@@ -78,7 +78,7 @@ class BookReaderSession implements ReaderSession {
     bar.addView(chapter, new LinearLayout.LayoutParams(0, dp(48), 1));
     next = icon("forward", R.string.chm_next, () -> turn(1));
     bar.addView(next);
-    source = icon("code", isWord() ? R.string.word_markup : R.string.show_source, app::toggleSource);
+    source = icon("code", isFormattedDocument() ? R.string.word_markup : R.string.show_source, app::toggleSource);
     bar.addView(source);
     View tools =
         icon(
@@ -555,6 +555,8 @@ class BookReaderSession implements ReaderSession {
     return topics;
   }
 
+  boolean isFormattedDocument() { return isWord() || OfficeDocument.format(book.format); }
+
   boolean isWord() { return book.format.equals("doc") || book.format.equals("docx"); }
 
   PopupMenu tools(View anchor) {
@@ -573,8 +575,8 @@ class BookReaderSession implements ReaderSession {
     menu.add(0, 7, 6, s(R.string.chm_bookmarks));
     menu.add(0, 8, 7, s(R.string.chm_text_size));
     menu.add(0, 9, 8, s(R.string.chm_copy_text));
-    menu.add(0, 10, 9, s(isWord() ? R.string.word_markup : R.string.show_source));
-    if (!book.format.equals("epub") && !isWord()) menu.add(0, 11, 10, s(R.string.chm_encoding));
+    menu.add(0, 10, 9, s(isFormattedDocument() ? R.string.word_markup : R.string.show_source));
+    if (!book.format.equals("epub") && !isFormattedDocument()) menu.add(0, 11, 10, s(R.string.chm_encoding));
     menu.add(0, 12, 11, s(R.string.book_reading_settings));
     final boolean bookmarked = marked;
     popup.setOnMenuItemClickListener(

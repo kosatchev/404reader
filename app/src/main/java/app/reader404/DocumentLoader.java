@@ -353,7 +353,11 @@ final class DocumentLoader {
           else if ("book_engine".equals(message)) message = "word_engine";
           else if (message == null || !message.startsWith("word_")) message = "word_invalid";
         }
-        throw new IOException(message != null && (message.startsWith("book_") || message.startsWith("word_"))
+        if (DocumentKind.richText(r.name, r.mime)) {
+          if ("book_limit".equals(message) || "word_limit".equals(message)) message = "document_limit";
+          else if (message == null || !message.startsWith("document_")) message = "document_invalid";
+        }
+        throw new IOException(message != null && (message.startsWith("book_") || message.startsWith("word_") || message.startsWith("document_"))
             ? message : "book_invalid", failure);
       }
     }

@@ -53,7 +53,7 @@ public class WordRuntimeTest {
         if (name.startsWith("app.reader404.") || name.startsWith("org.apache.poi.")
             || name.startsWith("org.apache.commons.") || name.startsWith("org.apache.logging.")
             || name.startsWith("com.zaxxer.") || name.startsWith("org.jsoup.") || name.startsWith("org.commonmark.")
-            || name.startsWith("org.nibor.")) {
+            || name.startsWith("org.nibor.") || name.startsWith("com.rtfparserkit.")) {
           Class<?> found = findLoadedClass(name);
           if (found == null) try { found = findClass(name); } catch (ClassNotFoundException missing) { }
           if (found != null) { if (resolve) resolveClass(found); return found; }
@@ -69,11 +69,11 @@ public class WordRuntimeTest {
       plain.setAccessible(true);
       Field home = isolated.loadClass("app.reader404.BookContent").getDeclaredField("home"); home.setAccessible(true);
       Method close = type.getDeclaredMethod("close"); close.setAccessible(true);
-      for (String name : List.of("simple.doc", "simple-table.doc", "Lists.doc", "PngPicture.doc", "footnote.doc", "hyperlink.doc", "Word95.doc", "reader.docx")) {
+      for (String name : List.of("simple.doc", "simple-table.doc", "Lists.doc", "PngPicture.doc", "footnote.doc", "hyperlink.doc", "Word95.doc", "reader.docx", "reader.rtf", "reader.odt", "reader.fodt")) {
         File file = File.createTempFile("word-runtime-", ".data", RuntimeEnvironment.getApplication().getCacheDir());
-        Files.copy(WordTest.fixture(name).toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        Files.copy((name.matches(".*\\.(rtf|odt|fodt)") ? OfficeTest.fixture(name) : WordTest.fixture(name)).toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
         Object book;
-        try { book = constructor.newInstance(file, name, name.endsWith("docx") ? "docx" : "doc", (Function<String,String>) f -> "", null); }
+        try { book = constructor.newInstance(file, name, DocumentKind.extension(name), (Function<String,String>) f -> "", null); }
         catch (InvocationTargetException e) { throw new AssertionError(name + " requires an unavailable runtime API", e.getCause()); }
         try { assertFalse(name, ((String) plain.invoke(book, home.get(book))).isBlank()); }
         finally { close.invoke(book); file.delete(); }

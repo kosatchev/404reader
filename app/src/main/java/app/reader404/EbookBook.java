@@ -78,6 +78,8 @@ final class EbookBook extends BookContent {
     data = Files.createTempDirectory(file.getParentFile().toPath(), "book-data-").toFile();
     try {
       switch (format) {
+        case "rtf" -> new RtfBook(this).read(file);
+        case "odt", "fodt" -> new OdtBook(this).read(file);
         case "docx" -> new WordDocx(this).read(file);
         case "doc" -> new WordDoc(this).read(file);
         case "txt" -> text(file);
@@ -114,6 +116,10 @@ final class EbookBook extends BookContent {
 
   static String format(String name, String mime) {
     String ext = DocumentKind.extension(name);
+    if (DocumentKind.richText(name, mime)) {
+      if (ext.equals("rtf") || mime.equals("application/rtf") || mime.equals("text/rtf") || mime.equals("application/x-rtf")) return "rtf";
+      return ext.equals("fodt") || mime.equals("application/vnd.oasis.opendocument.text-flat-xml") ? "fodt" : "odt";
+    }
     if (DocumentKind.word(name, mime)) return ext.equals("docx") || mime.equals("application/vnd.openxmlformats-officedocument.wordprocessingml.document") ? "docx" : "doc";
     if (ext.equals("epub") || mime.equals("application/epub+zip")) return "epub";
     if (ext.equals("fb2") || mime.equals("application/x-fictionbook+xml")) return "fb2";
@@ -278,7 +284,7 @@ final class EbookBook extends BookContent {
   @Override
   String decode(byte[] bytes) throws IOException {
     // libmobi already converts text flows to UTF-8; old HTML charset tags can remain.
-    return kindle || format.equals("doc") || format.equals("docx") ? TextCodec.decode(bytes, "UTF-8") : super.decode(bytes);
+    return kindle || format.equals("doc") || format.equals("docx") || OfficeDocument.format(format) ? TextCodec.decode(bytes, "UTF-8") : super.decode(bytes);
   }
 
   @Override
@@ -312,7 +318,7 @@ final class EbookBook extends BookContent {
 
   @Override
   void decorate(Document doc, String path) throws IOException {
-    if (format.equals("docx") || format.equals("doc")) {
+    if (format.equals("docx") || format.equals("doc") || OfficeDocument.format(format)) {
       doc.head().appendElement("style").text(WordBuilder.CSS);
       for (Element link : doc.select("a[href^=#]")) {
         Target destination = wordTargets.get(unescape(link.attr("href").substring(1)));

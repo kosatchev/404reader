@@ -1,0 +1,7 @@
+RTF Parser Kit 1.16.0, Jon Iles, Apache-2.0
+https://github.com/joniles/rtfparserkit
+Source: https://repo.maven.apache.org/maven2/com/github/joniles/rtfparserkit/1.16.0/rtfparserkit-1.16.0-sources.jar
+Source JAR SHA-256: b68a1353d75509ad2049784bbcc804f688e4958bbd4492911aefe84530c5754f
+Local patch: DefaultEventHandler emits separate string events to avoid quadratic concatenation of successive Unicode events. Listener performs bounded linear coalescing.
+No desktop UI or additional runtime dependencies.
+Excluded desktop command-line XML dump utilities RtfDump and RtfDumpListener (StAX is not an Android API).

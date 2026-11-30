@@ -975,6 +975,10 @@ public final class MainActivity extends Activity {
     else if ("djvu_engine".equals(e.getMessage())) error = R.string.djvu_engine;
     else if ("djvu_timeout".equals(e.getMessage())) error = R.string.djvu_timeout;
     else if ("djvu_invalid".equals(e.getMessage())) error = R.string.djvu_invalid;
+    else if ("document_password".equals(e.getMessage())) error = R.string.document_password;
+    else if ("document_limit".equals(e.getMessage())) error = R.string.document_limit;
+    else if ("document_unsupported".equals(e.getMessage())) error = R.string.document_unsupported;
+    else if ("document_invalid".equals(e.getMessage())) error = R.string.document_invalid;
     else if ("word_password".equals(e.getMessage())) error = R.string.word_password;
     else if ("word_limit".equals(e.getMessage())) error = R.string.word_limit;
     else if ("word_engine".equals(e.getMessage())) error = R.string.word_engine;

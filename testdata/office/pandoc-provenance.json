@@ -1,0 +1,38 @@
+[
+  {
+    "file": "pandoc-curves.odt",
+    "converter": "Pandoc 3.1.3",
+    "sha256": "368dda23c0da1b06426e012d2f299137eb08169d2f5af850f60bcd84903478cc",
+    "source": "Original collection essays (CC0) with credited NASA images"
+  },
+  {
+    "file": "pandoc-cosmos.rtf",
+    "converter": "Pandoc 3.1.3",
+    "sha256": "a3590a35d1c224b0794887be5121c588fd863d209b75692e7b01bc18f90a7bc3",
+    "source": "Original collection essays (CC0) with credited NASA images"
+  },
+  {
+    "file": "pandoc-cosmos.odt",
+    "converter": "Pandoc 3.1.3",
+    "sha256": "ece82d6bd0b91e84840a03c828f0433ce4bf372f042998214741de695aaf04c4",
+    "source": "Original collection essays (CC0) with credited NASA images"
+  },
+  {
+    "file": "pandoc-curves.rtf",
+    "converter": "Pandoc 3.1.3",
+    "sha256": "243ea564cd7a546b7f716883e0c0b1c764651d2f5c2ce2db37dd4b5ba605ec51",
+    "source": "Original collection essays (CC0) with credited NASA images"
+  },
+  {
+    "file": "pandoc-cosmos.fodt",
+    "converter": "Pandoc 3.1.3",
+    "sha256": "1e8e8c72040499bfdc35ee57375ef704d7d9d96f60eafba656582fe22dce7ed4",
+    "source": "Original collection essays (CC0) with credited NASA images"
+  },
+  {
+    "file": "pandoc-curves.fodt",
+    "converter": "Pandoc 3.1.3",
+    "sha256": "b3975410af51c34ff7d762931be714b40867cbb7c2a745d5d980544ea2d95da9",
+    "source": "Original collection essays (CC0) with credited NASA images"
+  }
+]

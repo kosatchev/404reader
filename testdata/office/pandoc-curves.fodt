@@ -1,0 +1,678 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ns0:document xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:ns0="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:ns1="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:ns3="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:ns4="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:ns5="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:ns6="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:ns7="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:ns8="urn:oasis:names:tc:opendocument:xmlns:text:1.0" ns0:mimetype="application/vnd.oasis.opendocument.text" ns0:version="1.3"><ns0:meta>
+    <ns1:generator>Pandoc/3.1.3</ns1:generator>
+    <dc:title>Три кривые и три истории</dc:title>
+    <dc:description />
+    <dc:subject />
+    <ns1:keyword />
+    <ns1:initial-creator />
+    <dc:creator />
+    <ns1:creation-date>2026-11-30T03:39:16Z</ns1:creation-date>
+    <dc:date>2026-11-30T03:39:16Z</dc:date>
+  </ns0:meta>
+<ns0:font-face-decls>
+    <ns3:font-face ns3:name="StarSymbol" ns4:font-family="StarSymbol" />
+    <ns3:font-face ns3:name="Tahoma1" ns4:font-family="Tahoma" />
+    <ns3:font-face ns3:name="Courier New" ns4:font-family="'Courier New'" ns3:font-family-generic="modern" ns3:font-pitch="fixed" />
+    <ns3:font-face ns3:name="Times New Roman" ns4:font-family="'Times New Roman'" ns3:font-family-generic="roman" ns3:font-pitch="variable" />
+    <ns3:font-face ns3:name="Arial" ns4:font-family="Arial" ns3:font-family-generic="swiss" ns3:font-pitch="variable" />
+    <ns3:font-face ns3:name="Lucida Sans Unicode" ns4:font-family="'Lucida Sans Unicode'" ns3:font-family-generic="system" ns3:font-pitch="variable" />
+    <ns3:font-face ns3:name="Tahoma" ns4:font-family="Tahoma" ns3:font-family-generic="system" ns3:font-pitch="variable" />
+  </ns0:font-face-decls>
+  <ns0:styles>
+    <ns3:default-style ns3:family="graphic">
+      <ns3:graphic-properties ns5:wrap-option="wrap" ns6:shadow-offset-x="0.1181in" ns6:shadow-offset-y="0.1181in" ns6:start-line-spacing-horizontal="0.1114in" ns6:start-line-spacing-vertical="0.1114in" ns6:end-line-spacing-horizontal="0.1114in" ns6:end-line-spacing-vertical="0.1114in" ns3:flow-with-text="false" />
+      <ns3:paragraph-properties ns3:text-autospace="ideograph-alpha" ns3:line-break="strict" ns3:writing-mode="lr-tb" ns3:font-independent-line-spacing="false">
+        <ns3:tab-stops />
+      </ns3:paragraph-properties>
+      <ns3:text-properties ns3:use-window-font-color="true" ns5:font-size="12pt" ns5:language="en" ns5:country="US" ns3:letter-kerning="true" ns3:font-size-asian="12pt" ns3:language-asian="zxx" ns3:country-asian="none" ns3:font-size-complex="12pt" ns3:language-complex="zxx" ns3:country-complex="none" />
+    </ns3:default-style>
+    <ns3:style ns3:name="Author" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:class="html">
+        <ns3:paragraph-properties ns5:text-align="center" />
+    </ns3:style>
+    <ns3:style ns3:name="Date" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:class="html">
+        <ns3:paragraph-properties ns5:text-align="center" />
+    </ns3:style>
+    <ns3:style ns3:name="Abstract" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:class="html">
+      <ns3:paragraph-properties ns5:margin-left="0.3937in" ns5:margin-right="0.3937in" ns5:margin-top="0.1in" ns5:margin-bottom="0.1in" ns3:contextual-spacing="false" ns5:text-indent="0in" ns3:auto-text-indent="false" />
+    </ns3:style>
+    <ns3:default-style ns3:family="paragraph">
+      <ns3:paragraph-properties ns5:hyphenation-ladder-count="no-limit" ns3:text-autospace="ideograph-alpha" ns3:punctuation-wrap="hanging" ns3:line-break="strict" ns3:tab-stop-distance="0.4925in" ns3:writing-mode="page" />
+      <ns3:text-properties ns3:use-window-font-color="true" ns3:font-name="Times New Roman" ns5:font-size="12pt" ns5:language="en" ns5:country="US" ns3:letter-kerning="true" ns3:font-name-asian="Lucida Sans Unicode" ns3:font-size-asian="12pt" ns3:language-asian="zxx" ns3:country-asian="none" ns3:font-name-complex="Tahoma" ns3:font-size-complex="12pt" ns3:language-complex="zxx" ns3:country-complex="none" ns5:hyphenate="false" ns5:hyphenation-remain-char-count="2" ns5:hyphenation-push-char-count="2" />
+    </ns3:default-style>
+    <ns3:default-style ns3:family="table">
+      <ns3:table-properties ns7:border-model="collapsing" />
+    </ns3:default-style>
+    <ns3:default-style ns3:family="table-row">
+      <ns3:table-row-properties ns5:keep-together="auto" />
+    </ns3:default-style>
+    <ns3:style ns3:name="Standard" ns3:family="paragraph" ns3:class="text" />
+    <ns3:style ns3:name="Heading" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:next-style-name="Text_20_body" ns3:class="text">
+      <ns3:paragraph-properties ns5:margin-top="0.1665in" ns5:margin-bottom="0.0835in" ns3:contextual-spacing="false" ns5:keep-with-next="always" />
+      <ns3:text-properties ns3:font-name="Arial" ns5:font-size="14pt" ns3:font-name-asian="Lucida Sans Unicode" ns3:font-size-asian="14pt" ns3:font-name-complex="Tahoma" ns3:font-size-complex="14pt" />
+    </ns3:style>
+    <ns3:style ns3:name="Text_20_body" ns3:display-name="Text body" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:class="text">
+      <ns3:paragraph-properties ns5:margin-top="0.0598in" ns5:margin-bottom="0.0598in" ns3:contextual-spacing="false" />
+    </ns3:style>
+    <ns3:style ns3:name="List" ns3:family="paragraph" ns3:parent-style-name="Text_20_body" ns3:class="list">
+      <ns3:text-properties ns3:font-name-complex="Tahoma1" />
+    </ns3:style>
+    <ns3:style ns3:name="Caption" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:class="extra">
+      <ns3:paragraph-properties ns5:margin-top="0.0835in" ns5:margin-bottom="0.0835in" ns3:contextual-spacing="false" ns8:number-lines="false" ns8:line-number="0" />
+      <ns3:text-properties ns5:font-size="12pt" ns5:font-style="italic" ns3:font-size-asian="12pt" ns3:font-style-asian="italic" ns3:font-name-complex="Tahoma1" ns3:font-size-complex="12pt" ns3:font-style-complex="italic" />
+    </ns3:style>
+    <ns3:style ns3:name="Table" ns3:family="paragraph" ns3:parent-style-name="Caption" ns3:class="extra">
+    </ns3:style>
+    <ns3:style ns3:name="FigureCaption" ns3:family="paragraph" ns3:parent-style-name="Caption" ns3:class="extra">
+    </ns3:style>
+    <ns3:style ns3:name="Figure" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:class="extra">
+      <ns3:paragraph-properties ns8:number-lines="false" ns8:line-number="0" />
+    </ns3:style>
+    <ns3:style ns3:name="FigureWithCaption" ns3:family="paragraph" ns3:parent-style-name="Figure" ns3:class="extra">
+      <ns3:paragraph-properties ns8:number-lines="false" ns8:line-number="0" ns5:keep-with-next="always" />
+    </ns3:style>
+    <ns3:style ns3:name="Index" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:class="index">
+      <ns3:paragraph-properties ns8:number-lines="false" ns8:line-number="0" />
+      <ns3:text-properties ns3:font-name-complex="Tahoma1" />
+    </ns3:style>
+    <ns3:style ns3:name="Heading_20_1" ns3:display-name="Heading 1" ns3:family="paragraph" ns3:parent-style-name="Heading" ns3:next-style-name="Text_20_body" ns3:default-outline-level="1" ns3:class="text">
+      <ns3:text-properties ns5:font-size="115%" ns5:font-weight="bold" ns3:font-size-asian="115%" ns3:font-weight-asian="bold" ns3:font-size-complex="115%" ns3:font-weight-complex="bold" />
+    </ns3:style>
+    <ns3:style ns3:name="Heading_20_2" ns3:display-name="Heading 2" ns3:family="paragraph" ns3:parent-style-name="Heading" ns3:next-style-name="Text_20_body" ns3:default-outline-level="2" ns3:class="text">
+      <ns3:text-properties ns5:font-size="14pt" ns5:font-style="italic" ns5:font-weight="bold" ns3:font-size-asian="14pt" ns3:font-style-asian="italic" ns3:font-weight-asian="bold" ns3:font-size-complex="14pt" ns3:font-style-complex="italic" ns3:font-weight-complex="bold" />
+    </ns3:style>
+    <ns3:style ns3:name="Heading_20_3" ns3:display-name="Heading 3" ns3:family="paragraph" ns3:parent-style-name="Heading" ns3:next-style-name="Text_20_body" ns3:default-outline-level="3" ns3:class="text">
+      <ns3:text-properties ns5:font-size="14pt" ns5:font-weight="bold" ns3:font-size-asian="14pt" ns3:font-weight-asian="bold" ns3:font-size-complex="14pt" ns3:font-weight-complex="bold" />
+    </ns3:style>
+    <ns3:style ns3:name="Heading_20_4" ns3:display-name="Heading 4" ns3:family="paragraph" ns3:parent-style-name="Heading" ns3:next-style-name="Text_20_body" ns3:default-outline-level="4" ns3:class="text">
+      <ns3:text-properties ns5:font-size="85%" ns5:font-style="italic" ns5:font-weight="bold" ns3:font-size-asian="85%" ns3:font-style-asian="italic" ns3:font-weight-asian="bold" ns3:font-size-complex="85%" ns3:font-style-complex="italic" ns3:font-weight-complex="bold" />
+    </ns3:style>
+    <ns3:style ns3:name="Heading_20_5" ns3:display-name="Heading 5" ns3:family="paragraph" ns3:parent-style-name="Heading" ns3:next-style-name="Text_20_body" ns3:default-outline-level="5" ns3:class="text">
+      <ns3:text-properties ns5:font-size="85%" ns5:font-weight="bold" ns3:font-size-asian="85%" ns3:font-weight-asian="bold" ns3:font-size-complex="85%" ns3:font-weight-complex="bold" />
+    </ns3:style>
+    <ns3:style ns3:name="Heading_20_6" ns3:display-name="Heading 6" ns3:family="paragraph" ns3:parent-style-name="Heading" ns3:next-style-name="Text_20_body" ns3:default-outline-level="6" ns3:class="text">
+      <ns3:text-properties ns5:font-size="75%" ns5:font-weight="bold" ns3:font-size-asian="75%" ns3:font-weight-asian="bold" ns3:font-size-complex="75%" ns3:font-weight-complex="bold" />
+    </ns3:style>
+    <ns3:style ns3:name="Quotations" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:class="html">
+      <ns3:paragraph-properties ns5:margin-left="0.3937in" ns5:margin-right="0.3937in" ns5:margin-top="0.1in" ns5:margin-bottom="0.1in" ns3:contextual-spacing="false" ns5:text-indent="0in" ns3:auto-text-indent="false" />
+    </ns3:style>
+    <ns3:style ns3:name="Preformatted_20_Text" ns3:display-name="Preformatted Text" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:class="html">
+      <ns3:paragraph-properties ns5:margin-top="0in" ns5:margin-bottom="0in" ns3:contextual-spacing="false" />
+      <ns3:text-properties ns3:font-name="Courier New" ns5:font-size="10pt" ns3:font-name-asian="Courier New" ns3:font-size-asian="10pt" ns3:font-name-complex="Courier New" ns3:font-size-complex="10pt" />
+    </ns3:style>
+    <ns3:style ns3:name="Source_Text" ns3:family="text">
+      <ns3:text-properties ns3:font-name="Courier New" ns5:font-size="10pt" ns3:font-name-asian="Courier New" ns3:font-size-asian="10pt" ns3:font-name-complex="Courier New" ns3:font-size-complex="10pt" />
+    </ns3:style>
+    <ns3:style ns3:name="Definition_20_Term" ns3:display-name="Definition Term" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:next-style-name="Definition_20_Definition">
+      <ns3:paragraph-properties ns5:margin-top="0.0598in" ns5:margin-bottom="0.0598in" ns3:contextual-spacing="false" />
+    </ns3:style>
+    <ns3:style ns3:name="Definition_20_Definition" ns3:display-name="Definition Definition" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:next-style-name="Text_20_body">
+      <ns3:paragraph-properties ns5:margin-left="0.5in" ns5:margin-right="0in" ns5:text-indent="0in" ns3:auto-text-indent="false" />
+    </ns3:style>
+    <ns3:style ns3:name="Table_20_Contents" ns3:display-name="Table Contents" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:class="extra">
+      <ns3:paragraph-properties ns5:margin-left="0.0299in" ns5:margin-right="0.0299in" ns5:text-indent="0in" ns3:auto-text-indent="false" ns8:number-lines="false" ns8:line-number="0" />
+    </ns3:style>
+    <ns3:style ns3:name="Table_20_Heading" ns3:display-name="Table Heading" ns3:family="paragraph" ns3:parent-style-name="Table_20_Contents" ns3:class="extra">
+      <ns3:paragraph-properties ns5:margin-left="0.0299in" ns5:margin-right="0.0299in" ns5:text-align="start" ns3:justify-single-word="false" ns5:text-indent="0in" ns3:auto-text-indent="false" ns3:shadow="none" ns8:number-lines="false" ns8:line-number="0" />
+      <ns3:text-properties ns5:font-weight="bold" ns3:font-weight-asian="bold" ns3:font-weight-complex="bold" />
+    </ns3:style>
+    <ns3:style ns3:name="Footnote" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:class="extra">
+      <ns3:paragraph-properties ns5:margin-left="0.1965in" ns5:margin-right="0in" ns5:text-indent="-0.1965in" ns3:auto-text-indent="false" ns8:number-lines="false" ns8:line-number="0" />
+      <ns3:text-properties ns5:font-size="10pt" ns3:font-size-asian="10pt" ns3:font-size-complex="10pt" />
+    </ns3:style>
+    <ns3:style ns3:name="Footer" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:class="extra">
+      <ns3:paragraph-properties ns8:number-lines="false" ns8:line-number="0">
+        <ns3:tab-stops>
+          <ns3:tab-stop ns3:position="3.25in" ns3:type="center" />
+          <ns3:tab-stop ns3:position="6.5in" ns3:type="right" />
+        </ns3:tab-stops>
+      </ns3:paragraph-properties>
+    </ns3:style>
+    <ns3:style ns3:name="Definition_20_Term_20_Tight" ns3:display-name="Definition Term Tight" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:next-style-name="Definition_20_Definition_20_Tight">
+      <ns3:paragraph-properties ns5:margin-top="0.0799in" ns5:margin-bottom="0.0799in" ns3:contextual-spacing="false" />
+    </ns3:style>
+    <ns3:style ns3:name="Definition_20_Definition_20_Tight" ns3:display-name="Definition Definition Tight" ns3:family="paragraph" ns3:parent-style-name="Standard">
+      <ns3:paragraph-properties ns5:margin-left="0.5in" ns5:margin-right="0in" ns5:margin-top="0in" ns5:margin-bottom="0in" ns3:contextual-spacing="false" ns5:text-indent="0in" ns3:auto-text-indent="false" />
+    </ns3:style>
+    <ns3:style ns3:name="Horizontal_20_Line" ns3:display-name="Horizontal Line" ns3:family="paragraph" ns3:parent-style-name="Standard" ns3:next-style-name="Text_20_body" ns3:class="html">
+      <ns3:paragraph-properties ns5:margin-top="0in" ns5:margin-bottom="0.1965in" ns3:contextual-spacing="false" ns3:border-line-width-bottom="0.0008in 0.0138in 0.0008in" ns5:padding="0in" ns5:border-left="none" ns5:border-right="none" ns5:border-top="none" ns5:border-bottom="1.11pt double #808080" ns8:number-lines="false" ns8:line-number="0" ns3:join-border="false" />
+      <ns3:text-properties ns5:font-size="6pt" ns3:font-size-asian="6pt" ns3:font-size-complex="6pt" />
+    </ns3:style>
+    <ns3:style ns3:name="First_20_paragraph" ns3:display-name="First paragraph" ns3:family="paragraph" ns3:parent-style-name="Text_20_body" ns3:next-style-name="Text_20_body" ns3:class="text" />
+    <ns3:style ns3:name="Numbering_20_Symbols" ns3:display-name="Numbering Symbols" ns3:family="text" />
+    <ns3:style ns3:name="Bullet_20_Symbols" ns3:display-name="Bullet Symbols" ns3:family="text">
+      <ns3:text-properties ns3:font-name="StarSymbol" ns5:font-size="9pt" ns3:font-name-asian="StarSymbol" ns3:font-size-asian="9pt" ns3:font-name-complex="StarSymbol" ns3:font-size-complex="9pt" />
+    </ns3:style>
+    <ns3:style ns3:name="Emphasis" ns3:family="text">
+      <ns3:text-properties ns5:font-style="italic" ns3:font-style-asian="italic" ns3:font-style-complex="italic" />
+    </ns3:style>
+    <ns3:style ns3:name="Strong_20_Emphasis" ns3:display-name="Strong Emphasis" ns3:family="text">
+      <ns3:text-properties ns5:font-weight="bold" ns3:font-weight-asian="bold" ns3:font-weight-complex="bold" />
+    </ns3:style>
+    <ns3:style ns3:name="Strikeout" ns3:family="text">
+      <ns3:text-properties ns3:text-line-through-style="solid" />
+    </ns3:style>
+    <ns3:style ns3:name="Superscript" ns3:family="text">
+      <ns3:text-properties ns3:text-position="super 58%" />
+    </ns3:style>
+    <ns3:style ns3:name="Subscript" ns3:family="text">
+      <ns3:text-properties ns3:text-position="sub 58%" />
+    </ns3:style>
+    <ns3:style ns3:name="Citation" ns3:family="text">
+      <ns3:text-properties ns5:font-style="italic" ns3:font-style-asian="italic" ns3:font-style-complex="italic" />
+    </ns3:style>
+    <ns3:style ns3:name="Teletype" ns3:family="text">
+      <ns3:text-properties ns3:font-name="Courier New" ns3:font-name-asian="Courier New" ns3:font-name-complex="Courier New" />
+    </ns3:style>
+
+    <ns3:style ns3:name="Internet_20_link" ns3:display-name="Internet link" ns3:family="text">
+      <ns3:text-properties ns5:color="#000080" ns3:text-underline-style="solid" ns3:text-underline-width="auto" ns3:text-underline-color="font-color" />
+    </ns3:style>
+    <ns3:style ns3:name="Footnote_20_Symbol" ns3:display-name="Footnote Symbol" ns3:family="text" />
+    <ns3:style ns3:name="Footnote_20_anchor" ns3:display-name="Footnote anchor" ns3:family="text">
+      <ns3:text-properties ns3:text-position="super 58%" />
+    </ns3:style>
+    <ns3:style ns3:name="Definition" ns3:family="text" />
+    <ns8:outline-style ns3:name="Outline">
+      <ns8:outline-level-style ns8:level="1" ns3:num-format="">
+        <ns3:list-level-properties ns8:min-label-distance="0.15in" />
+      </ns8:outline-level-style>
+      <ns8:outline-level-style ns8:level="2" ns3:num-format="">
+        <ns3:list-level-properties ns8:min-label-distance="0.15in" />
+      </ns8:outline-level-style>
+      <ns8:outline-level-style ns8:level="3" ns3:num-format="">
+        <ns3:list-level-properties ns8:min-label-distance="0.15in" />
+      </ns8:outline-level-style>
+      <ns8:outline-level-style ns8:level="4" ns3:num-format="">
+        <ns3:list-level-properties ns8:min-label-distance="0.15in" />
+      </ns8:outline-level-style>
+      <ns8:outline-level-style ns8:level="5" ns3:num-format="">
+        <ns3:list-level-properties ns8:min-label-distance="0.15in" />
+      </ns8:outline-level-style>
+      <ns8:outline-level-style ns8:level="6" ns3:num-format="">
+        <ns3:list-level-properties ns8:min-label-distance="0.15in" />
+      </ns8:outline-level-style>
+      <ns8:outline-level-style ns8:level="7" ns3:num-format="">
+        <ns3:list-level-properties ns8:min-label-distance="0.15in" />
+      </ns8:outline-level-style>
+      <ns8:outline-level-style ns8:level="8" ns3:num-format="">
+        <ns3:list-level-properties ns8:min-label-distance="0.15in" />
+      </ns8:outline-level-style>
+      <ns8:outline-level-style ns8:level="9" ns3:num-format="">
+        <ns3:list-level-properties ns8:min-label-distance="0.15in" />
+      </ns8:outline-level-style>
+      <ns8:outline-level-style ns8:level="10" ns3:num-format="">
+        <ns3:list-level-properties ns8:min-label-distance="0.15in" />
+      </ns8:outline-level-style>
+    </ns8:outline-style>
+    <ns8:list-style ns3:name="Numbering_20_1" ns3:display-name="Numbering 1">
+      <ns8:list-level-style-number ns8:level="1" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="1">
+        <ns3:list-level-properties ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="2" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="1">
+        <ns3:list-level-properties ns8:space-before="0.1972in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="3" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="1">
+        <ns3:list-level-properties ns8:space-before="0.3937in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="4" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="1">
+        <ns3:list-level-properties ns8:space-before="0.5909in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="5" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="1">
+        <ns3:list-level-properties ns8:space-before="0.7874in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="6" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="1">
+        <ns3:list-level-properties ns8:space-before="0.9846in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="7" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="1">
+        <ns3:list-level-properties ns8:space-before="1.1815in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="8" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="1">
+        <ns3:list-level-properties ns8:space-before="1.3787in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="9" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="1">
+        <ns3:list-level-properties ns8:space-before="1.5752in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="10" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="1">
+        <ns3:list-level-properties ns8:space-before="1.7724in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+    </ns8:list-style>
+    <ns8:list-style ns3:name="Numbering_20_2" ns3:display-name="Numbering 2">
+      <ns8:list-level-style-number ns8:level="1" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1">
+        <ns3:list-level-properties ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="2" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="2">
+        <ns3:list-level-properties ns8:space-before="0.1965in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="3" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="3">
+        <ns3:list-level-properties ns8:space-before="0.3929in" ns8:min-label-width="0.3937in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="4" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="4">
+        <ns3:list-level-properties ns8:space-before="0.7866in" ns8:min-label-width="0.4925in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="5" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="5">
+        <ns3:list-level-properties ns8:space-before="1.2791in" ns8:min-label-width="0.5902in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="6" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="6">
+        <ns3:list-level-properties ns8:space-before="1.8693in" ns8:min-label-width="0.7091in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="7" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="7">
+        <ns3:list-level-properties ns8:space-before="2.5783in" ns8:min-label-width="0.9055in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="8" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="8">
+        <ns3:list-level-properties ns8:space-before="3.4839in" ns8:min-label-width="1.0236in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="9" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="9">
+        <ns3:list-level-properties ns8:space-before="4.5075in" ns8:min-label-width="1.1028in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="10" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="10">
+        <ns3:list-level-properties ns8:space-before="5.6102in" ns8:min-label-width="1.2209in" />
+      </ns8:list-level-style-number>
+    </ns8:list-style>
+    <ns8:list-style ns3:name="Numbering_20_3" ns3:display-name="Numbering 3">
+      <ns8:list-level-style-number ns8:level="1" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1">
+        <ns3:list-level-properties ns8:min-label-width="1.1811in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="2" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="2">
+        <ns3:list-level-properties ns8:space-before="1.1815in" ns8:min-label-width="1.1811in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="3" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="3">
+        <ns3:list-level-properties ns8:space-before="2.3626in" ns8:min-label-width="1.1811in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="4" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="4">
+        <ns3:list-level-properties ns8:space-before="3.5441in" ns8:min-label-width="1.1811in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="5" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="5">
+        <ns3:list-level-properties ns8:space-before="4.7252in" ns8:min-label-width="1.1811in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="6" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="6">
+        <ns3:list-level-properties ns8:space-before="5.9063in" ns8:min-label-width="1.1811in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="7" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="7">
+        <ns3:list-level-properties ns8:space-before="7.0878in" ns8:min-label-width="1.1811in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="8" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="8">
+        <ns3:list-level-properties ns8:space-before="8.2689in" ns8:min-label-width="1.1811in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="9" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="9">
+        <ns3:list-level-properties ns8:space-before="9.45in" ns8:min-label-width="1.1811in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="10" ns8:style-name="Numbering_20_Symbols" ns3:num-format="1" ns8:start-value="10">
+        <ns3:list-level-properties ns8:space-before="10.6315in" ns8:min-label-width="1.1811in" />
+      </ns8:list-level-style-number>
+    </ns8:list-style>
+    <ns8:list-style ns3:name="Numbering_20_4" ns3:display-name="Numbering 4">
+      <ns8:list-level-style-number ns8:level="1" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="I">
+        <ns3:list-level-properties ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="2" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="I" ns8:start-value="2">
+        <ns3:list-level-properties ns8:space-before="0.1972in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="3" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="I" ns8:start-value="3">
+        <ns3:list-level-properties ns8:space-before="0.3937in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="4" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="I" ns8:start-value="4">
+        <ns3:list-level-properties ns8:space-before="0.5909in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="5" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="I" ns8:start-value="5">
+        <ns3:list-level-properties ns8:space-before="0.7874in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="6" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="I" ns8:start-value="6">
+        <ns3:list-level-properties ns8:space-before="0.9846in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="7" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="I" ns8:start-value="7">
+        <ns3:list-level-properties ns8:space-before="1.1815in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="8" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="I" ns8:start-value="8">
+        <ns3:list-level-properties ns8:space-before="1.3787in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="9" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="I" ns8:start-value="9">
+        <ns3:list-level-properties ns8:space-before="1.5752in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="10" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="I" ns8:start-value="10">
+        <ns3:list-level-properties ns8:space-before="1.7724in" ns8:min-label-width="0.1965in" />
+      </ns8:list-level-style-number>
+    </ns8:list-style>
+    <ns8:list-style ns3:name="Numbering_20_5" ns3:display-name="Numbering 5">
+      <ns8:list-level-style-number ns8:level="1" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="1">
+        <ns3:list-level-properties ns8:min-label-width="0.1575in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="2" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix="." ns3:num-format="1" ns8:start-value="2" ns8:display-levels="2">
+        <ns3:list-level-properties ns8:space-before="0.1772in" ns8:min-label-width="0.2563in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-number ns8:level="3" ns8:style-name="Numbering_20_Symbols" ns3:num-suffix=")" ns3:num-format="a" ns8:start-value="3">
+        <ns3:list-level-properties ns8:space-before="0.4331in" ns8:min-label-width="0.1772in" />
+      </ns8:list-level-style-number>
+      <ns8:list-level-style-bullet ns8:level="4" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="0.6319in" ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="5" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="0.7874in" ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="6" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="0.9429in" ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="7" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="1.0988in" ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="8" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="1.2543in" ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="9" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="1.4098in" ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="10" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="1.5654in" ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+    </ns8:list-style>
+    <ns8:list-style ns3:name="List_20_1" ns3:display-name="List 1">
+      <ns8:list-level-style-bullet ns8:level="1" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="2" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="0.1579in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="3" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="0.3146in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="4" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="0.4724in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="5" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="0.6299in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="6" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="0.7878in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="7" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="0.9445in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="8" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="1.1024in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="9" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="1.2598in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="10" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="•">
+        <ns3:list-level-properties ns8:space-before="1.4177in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+    </ns8:list-style>
+    <ns8:list-style ns3:name="List_20_2" ns3:display-name="List 2">
+      <ns8:list-level-style-bullet ns8:level="1" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="–">
+        <ns3:list-level-properties ns8:min-label-width="0.1181in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="2" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="–">
+        <ns3:list-level-properties ns8:space-before="0.1181in" ns8:min-label-width="0.1181in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="3" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="–">
+        <ns3:list-level-properties ns8:space-before="0.2362in" ns8:min-label-width="0.1181in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="4" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="–">
+        <ns3:list-level-properties ns8:space-before="0.3539in" ns8:min-label-width="0.1181in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="5" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="–">
+        <ns3:list-level-properties ns8:space-before="0.472in" ns8:min-label-width="0.1181in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="6" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="–">
+        <ns3:list-level-properties ns8:space-before="0.5902in" ns8:min-label-width="0.1181in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="7" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="–">
+        <ns3:list-level-properties ns8:space-before="0.7091in" ns8:min-label-width="0.1181in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="8" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="–">
+        <ns3:list-level-properties ns8:space-before="0.8272in" ns8:min-label-width="0.1181in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="9" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="–">
+        <ns3:list-level-properties ns8:space-before="0.9453in" ns8:min-label-width="0.1181in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="10" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="–">
+        <ns3:list-level-properties ns8:space-before="1.063in" ns8:min-label-width="0.1181in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+    </ns8:list-style>
+    <ns8:list-style ns3:name="List_20_3" ns3:display-name="List 3">
+      <ns8:list-level-style-bullet ns8:level="1" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="☑">
+        <ns3:list-level-properties ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="2" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="□">
+        <ns3:list-level-properties ns8:space-before="0.1555in" ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="3" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="☑">
+        <ns3:list-level-properties ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="4" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="□">
+        <ns3:list-level-properties ns8:space-before="0.1555in" ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="5" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="☑">
+        <ns3:list-level-properties ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="6" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="□">
+        <ns3:list-level-properties ns8:space-before="0.1555in" ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="7" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="☑">
+        <ns3:list-level-properties ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="8" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="□">
+        <ns3:list-level-properties ns8:space-before="0.1555in" ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="9" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="☑">
+        <ns3:list-level-properties ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="10" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="□">
+        <ns3:list-level-properties ns8:space-before="0.1555in" ns8:min-label-width="0.1555in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+    </ns8:list-style>
+    <ns8:list-style ns3:name="List_20_4" ns3:display-name="List 4">
+      <ns8:list-level-style-bullet ns8:level="1" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="➢">
+        <ns3:list-level-properties ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="2" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="">
+        <ns3:list-level-properties ns8:space-before="0.1579in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="3" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="">
+        <ns3:list-level-properties ns8:space-before="0.3146in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="4" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="">
+        <ns3:list-level-properties ns8:space-before="0.4724in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="5" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="">
+        <ns3:list-level-properties ns8:space-before="0.6299in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="6" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="">
+        <ns3:list-level-properties ns8:space-before="0.7878in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="7" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="">
+        <ns3:list-level-properties ns8:space-before="0.9445in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="8" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="">
+        <ns3:list-level-properties ns8:space-before="1.1024in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="9" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="">
+        <ns3:list-level-properties ns8:space-before="1.2598in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="10" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="">
+        <ns3:list-level-properties ns8:space-before="1.4177in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+    </ns8:list-style>
+    <ns8:list-style ns3:name="List_20_5" ns3:display-name="List 5">
+      <ns8:list-level-style-bullet ns8:level="1" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="✗">
+        <ns3:list-level-properties ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="2" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="✗">
+        <ns3:list-level-properties ns8:space-before="0.1579in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="3" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="✗">
+        <ns3:list-level-properties ns8:space-before="0.3146in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="4" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="✗">
+        <ns3:list-level-properties ns8:space-before="0.4724in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="5" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="✗">
+        <ns3:list-level-properties ns8:space-before="0.6299in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="6" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="✗">
+        <ns3:list-level-properties ns8:space-before="0.7878in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="7" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="✗">
+        <ns3:list-level-properties ns8:space-before="0.9445in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="8" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="✗">
+        <ns3:list-level-properties ns8:space-before="1.1024in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="9" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="✗">
+        <ns3:list-level-properties ns8:space-before="1.2598in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+      <ns8:list-level-style-bullet ns8:level="10" ns8:style-name="Numbering_20_Symbols" ns8:bullet-char="✗">
+        <ns3:list-level-properties ns8:space-before="1.4177in" ns8:min-label-width="0.1575in" />
+        <ns3:text-properties ns3:font-name="StarSymbol" />
+      </ns8:list-level-style-bullet>
+    </ns8:list-style>
+    <ns8:notes-configuration ns8:note-class="footnote" ns8:citation-style-name="Footnote_20_Symbol" ns8:citation-body-style-name="Footnote_20_anchor" ns3:num-format="1" ns8:start-value="0" ns8:footnotes-position="page" ns8:start-numbering-at="document" />
+    <ns8:notes-configuration ns8:note-class="endnote" ns3:num-format="i" ns8:start-value="0" />
+    <ns8:linenumbering-configuration ns8:number-lines="false" ns8:offset="0.1965in" ns3:num-format="1" ns8:number-position="left" ns8:increment="5" />
+  </ns0:styles>
+  <ns0:automatic-styles>
+    <ns3:style ns3:name="fr2" ns3:family="graphic" ns3:parent-style-name="Formula"><ns3:graphic-properties ns3:vertical-pos="middle" ns3:vertical-rel="text" ns3:horizontal-pos="center" ns3:horizontal-rel="paragraph-content" ns3:wrap="none" /></ns3:style>
+    <ns3:style ns3:name="fr1" ns3:family="graphic" ns3:parent-style-name="Formula"><ns3:graphic-properties ns3:vertical-pos="middle" ns3:vertical-rel="text" /></ns3:style>
+    <ns3:style ns3:name="TableHeaderRowCell" ns3:family="table-cell">
+      <ns3:table-cell-properties ns5:border="none" />
+    </ns3:style>
+    <ns3:style ns3:name="TableRowCell" ns3:family="table-cell">
+      <ns3:table-cell-properties ns5:border="none" />
+    </ns3:style>
+    <ns3:style ns3:name="Table1" ns3:family="table">
+      <ns3:table-properties ns7:align="center" />
+    </ns3:style>
+    <ns3:style ns3:name="Table1.A" ns3:family="table-column" />
+    <ns3:style ns3:name="Table1.B" ns3:family="table-column" />
+    <ns3:style ns3:name="Table1.C" ns3:family="table-column" />
+  </ns0:automatic-styles>
+<ns0:body>
+<ns0:text>
+<ns8:p ns8:style-name="Title">Три кривые и три истории</ns8:p>
+<ns8:h ns8:style-name="Heading_20_1" ns8:outline-level="1"><ns8:bookmark-start ns8:name="три-кривые-которые-рассказывают-истории" />Три кривые, которые рассказывают истории<ns8:bookmark-end ns8:name="три-кривые-которые-рассказывают-истории" /></ns8:h>
+<ns8:h ns8:style-name="Heading_20_2" ns8:outline-level="2"><ns8:bookmark-start ns8:name="эллипс-где-планета-спешит" />Эллипс: где планета спешит<ns8:bookmark-end ns8:name="эллипс-где-планета-спешит" /></ns8:h>
+<ns8:p ns8:style-name="First_20_paragraph">В анимации <ns8:span ns8:style-name="Source_Text">3_Закон_Кеплера.mp4</ns8:span> планета движется по эллипсу. Солнце находится в фокусе, а не в центре фигуры. Эксцентриситет 0.65 выбран большим, чтобы перемена скорости была заметна. Это учебная орбита, не точная модель какой-либо планеты.</ns8:p>
+<ns8:p ns8:style-name="Text_20_body">Равные сектора на рисунке соответствуют равным интервалам времени. Возле Солнца планета за такой интервал проходит более длинную дугу. Удалившись, она замедляется.</ns8:p>
+<ns7:table ns7:name="Table1" ns7:style-name="Table1">
+  <ns7:table-column ns7:style-name="Table1.A" />
+  <ns7:table-column ns7:style-name="Table1.B" />
+  <ns7:table-column ns7:style-name="Table1.C" />
+  <ns7:table-header-rows>
+    <ns7:table-row>
+      <ns7:table-cell ns7:style-name="TableHeaderRowCell" ns0:value-type="string">
+        <ns8:p ns8:style-name="Table_20_Heading">Величина</ns8:p>
+      </ns7:table-cell>
+      <ns7:table-cell ns7:style-name="TableHeaderRowCell" ns0:value-type="string">
+        <ns8:p ns8:style-name="Table_20_Heading">Выражение</ns8:p>
+      </ns7:table-cell>
+      <ns7:table-cell ns7:style-name="TableHeaderRowCell" ns0:value-type="string">
+        <ns8:p ns8:style-name="Table_20_Heading">При a = 1, e = 0.65</ns8:p>
+      </ns7:table-cell>
+    </ns7:table-row>
+  </ns7:table-header-rows>
+  <ns7:table-row>
+    <ns7:table-cell ns7:style-name="TableRowCell" ns0:value-type="string">
+      <ns8:p ns8:style-name="Table_20_Contents">Минимальное расстояние</ns8:p>
+    </ns7:table-cell>
+    <ns7:table-cell ns7:style-name="TableRowCell" ns0:value-type="string">
+      <ns8:p ns8:style-name="Table_20_Contents">a × (1 − e)</ns8:p>
+    </ns7:table-cell>
+    <ns7:table-cell ns7:style-name="TableRowCell" ns0:value-type="string">
+      <ns8:p ns8:style-name="Table_20_Contents">0.35</ns8:p>
+    </ns7:table-cell>
+  </ns7:table-row>
+  <ns7:table-row>
+    <ns7:table-cell ns7:style-name="TableRowCell" ns0:value-type="string">
+      <ns8:p ns8:style-name="Table_20_Contents">Максимальное расстояние</ns8:p>
+    </ns7:table-cell>
+    <ns7:table-cell ns7:style-name="TableRowCell" ns0:value-type="string">
+      <ns8:p ns8:style-name="Table_20_Contents">a × (1 + e)</ns8:p>
+    </ns7:table-cell>
+    <ns7:table-cell ns7:style-name="TableRowCell" ns0:value-type="string">
+      <ns8:p ns8:style-name="Table_20_Contents">1.65</ns8:p>
+    </ns7:table-cell>
+  </ns7:table-row>
+  <ns7:table-row>
+    <ns7:table-cell ns7:style-name="TableRowCell" ns0:value-type="string">
+      <ns8:p ns8:style-name="Table_20_Contents">Отношение расстояний</ns8:p>
+    </ns7:table-cell>
+    <ns7:table-cell ns7:style-name="TableRowCell" ns0:value-type="string">
+      <ns8:p ns8:style-name="Table_20_Contents">(1 + e) / (1 − e)</ns8:p>
+    </ns7:table-cell>
+    <ns7:table-cell ns7:style-name="TableRowCell" ns0:value-type="string">
+      <ns8:p ns8:style-name="Table_20_Contents">около 4.71</ns8:p>
+    </ns7:table-cell>
+  </ns7:table-row>
+</ns7:table>
+<ns8:p ns8:style-name="First_20_paragraph">Модель решает уравнение Кеплера <ns8:span ns8:style-name="Source_Text">M = E − e sin(E)</ns8:span>. Средняя аномалия M растёт равномерно со временем. Вспомогательный угол E вычисляется итерациями Ньютона. Код находится в <ns8:span ns8:style-name="Source_Text">kepler.js</ns8:span>, небольшой набор данных — в <ns8:span ns8:style-name="Source_Text">kepler.json</ns8:span>.</ns8:p>
+<ns8:h ns8:style-name="Heading_20_2" ns8:outline-level="2"><ns8:bookmark-start ns8:name="лиссажу-музыка-двух-осей" />Лиссажу: музыка двух осей<ns8:bookmark-end ns8:name="лиссажу-музыка-двух-осей" /></ns8:h>
+<ns8:p ns8:style-name="First_20_paragraph">В <ns8:span ns8:style-name="Source_Text">20_Лиссажу.webm</ns8:span> горизонтальная координата совершает три колебания, а вертикальная — два за общий период. Одна светящаяся точка постепенно рисует замкнутый узор.</ns8:p>
+<ns8:p ns8:style-name="Text_20_body">Формулы просты: <ns8:span ns8:style-name="Source_Text">x = cos(3t)</ns8:span>, <ns8:span ns8:style-name="Source_Text">y = sin(2t)</ns8:span>. Горизонтальная и вертикальная координаты меняются независимо. Никакой силы, притягивающей точку к узору, в этой модели нет: это график двух сигналов, поданных на разные оси.</ns8:p>
+<ns8:p ns8:style-name="Text_20_body">Фигуры Лиссажу можно увидеть на осциллографе в режиме X–Y. Частоты определяют число петель, а разность фаз меняет рисунок. Попробуйте мысленно заменить отношение 3:2 на 1:1: получится гораздо более простая фигура.</ns8:p>
+<ns8:h ns8:style-name="Heading_20_2" ns8:outline-level="2"><ns8:bookmark-start ns8:name="циклоида-точка-не-едет-вместе-с-осью" />Циклоида: точка не едет вместе с осью<ns8:bookmark-end ns8:name="циклоида-точка-не-едет-вместе-с-осью" /></ns8:h>
+<ns8:p ns8:style-name="First_20_paragraph">В <ns8:span ns8:style-name="Source_Text">21_Циклоида.mkv</ns8:span> колесо катится без скольжения, а точка на его краю оставляет след. Там, где точка касается земли, на кривой возникает острый кончик. В этот момент её скорость относительно земли равна нулю.</ns8:p>
+<ns8:p ns8:style-name="Text_20_body">В верхней точке колеса направление вращательного движения совпадает с движением оси; скорости складываются. В нижней точке направления противоположны; они компенсируются. Поэтому скорость точки нельзя получить, просто посмотрев на равномерно движущуюся ось.</ns8:p>
+<ns8:p ns8:style-name="Text_20_body">В математической модели: <ns8:span ns8:style-name="Source_Text">x = r(t − sin t)</ns8:span> и <ns8:span ns8:style-name="Source_Text">y = r(1 − cos t)</ns8:span>. Две нарисованные арки соответствуют двум полным оборотам колеса.</ns8:p>
+<ns8:h ns8:style-name="Heading_20_2" ns8:outline-level="2"><ns8:bookmark-start ns8:name="один-вопрос-на-потом" />Один вопрос на потом<ns8:bookmark-end ns8:name="один-вопрос-на-потом" /></ns8:h>
+<ns8:p ns8:style-name="First_20_paragraph">Почему линия может выглядеть замысловато, когда каждое отдельное движение очень простое? Сложность иногда возникает уже при сложении двух понятных движений — без случайности и без сложных правил.</ns8:p>
+<ns8:p ns8:style-name="Text_20_body">Источник по орбитам: NASA, https://science.nasa.gov/solar-system/orbits-and-keplers-laws/</ns8:p>
+<ns8:p ns8:style-name="Text_20_body">Математические анимации, рисунки и эта заметка созданы специально для коллекции. Оригинальные материалы — CC0.</ns8:p>
+</ns0:text>
+</ns0:body>
+</ns0:document>

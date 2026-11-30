@@ -12,7 +12,7 @@ android {
         versionName '0.10.0'
         testInstrumentationRunner 'app.reader404.AcceptanceRunner'
     }
-    sourceSets { main { jniLibs.srcDirs += [layout.buildDirectory.dir('generated/mobi/jniLibs'), layout.buildDirectory.dir('generated/djvu/jniLibs'), layout.buildDirectory.dir('generated/images/jniLibs')]; java.srcDirs += ['../third_party/jchmlib/src'] }; debug { assets.srcDirs += ['../testdata'] } }
+    sourceSets { main { jniLibs.srcDirs += [layout.buildDirectory.dir('generated/mobi/jniLibs'), layout.buildDirectory.dir('generated/djvu/jniLibs'), layout.buildDirectory.dir('generated/images/jniLibs')]; java.srcDirs += ['../third_party/jchmlib/src', '../third_party/rtfparserkit/src'] }; debug { assets.srcDirs += ['../testdata'] } }
     signingConfigs {
         local {
             storeFile rootProject.file('.signing/404reader.p12')

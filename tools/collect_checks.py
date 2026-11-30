@@ -50,6 +50,10 @@ if stress.exists():
     match=re.search(r'IMAGE_STRESS rows=(\d+) maxWindow=(\d+) imageOpens=(\d+) diskBytes=(\d+) elapsedMs=(\d+)',text)
     if match:
         summary['imageDirectoryStress']=dict(zip(['entries','maxWindow','imageOpens','diskBytes','elapsedMs'],map(int,match.groups())))
+summary['richText']=True
+summary['richTextFormats']=['RTF','ODT','FODT']
+summary['richTextTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.OfficeTest','app.reader404.OfficeActivityTest'})
+summary['realRichTextWebViewAcceptance']='not_run_by_user_request'
 summary['word']=True
 summary['wordTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.WordTest','app.reader404.WordActivityTest','app.reader404.WordRuntimeTest'})
 summary['wordDesktopApiIsolation']='passed' if any(s['suite']=='app.reader404.WordRuntimeTest' for s in suites) else 'not_run'
