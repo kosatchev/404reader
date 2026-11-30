@@ -347,4 +347,6 @@
     <string name="filter_current_list">Поиск в списке</string>
     <string name="close_list_filter">Закрыть поиск в списке</string>
     <string name="no_list_results">Совпадений нет</string>
+    <string name="document_back">Предыдущее место в документе</string>
+    <string name="document_forward">Следующее место в документе</string>
 </resources>

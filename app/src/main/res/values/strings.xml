@@ -347,4 +347,6 @@
     <string name="filter_current_list">Filter this list</string>
     <string name="close_list_filter">Close list filter</string>
     <string name="no_list_results">No matching items</string>
+    <string name="document_back">Previous position in this document</string>
+    <string name="document_forward">Next position in this document</string>
 </resources>

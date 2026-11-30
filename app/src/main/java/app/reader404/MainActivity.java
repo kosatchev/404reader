@@ -208,6 +208,8 @@ public final class MainActivity extends Activity {
     return getString(id);
   }
 
+
+
   int dp(float n) {
     return Math.round(n * getResources().getDisplayMetrics().density);
   }
@@ -507,31 +509,14 @@ public final class MainActivity extends Activity {
       full.setEnabled(current != null && ready);
       full.setAlpha(full.isEnabled() ? 1 : .28f);
       header.addView(full);
-      View back =
-          icon(
-              "back",
-              bookmarks.mode() ? R.string.bookmark_previous : R.string.back,
-              () -> {
-                if (!bookmarks.step(-1)) moveRoute(-1);
-              });
-      back.setEnabled(
-          bookmarks.mode()
-              ? bookmarks.canStep(-1)
-              : (readerSession != null && readerSession.canNavigate(-1)) || navigation.index > 0);
+      View back = icon("back", R.string.document_back, () -> moveInDocument(-1));
+      back.setTag("document-back");
+      back.setEnabled(canMoveInDocument(-1));
       back.setAlpha(back.isEnabled() ? 1 : .28f);
       header.addView(back);
-      View forward =
-          icon(
-              "forward",
-              bookmarks.mode() ? R.string.bookmark_next : R.string.forward,
-              () -> {
-                if (!bookmarks.step(1)) moveRoute(1);
-              });
-      forward.setEnabled(
-          bookmarks.mode()
-              ? bookmarks.canStep(1)
-              : (readerSession != null && readerSession.canNavigate(1))
-                  || navigation.index >= 0 && navigation.index < navigation.entries.size() - 1);
+      View forward = icon("forward", R.string.document_forward, () -> moveInDocument(1));
+      forward.setTag("document-forward");
+      forward.setEnabled(canMoveInDocument(1));
       forward.setAlpha(forward.isEnabled() ? 1 : .28f);
       header.addView(forward);
     }
@@ -1356,6 +1341,11 @@ public final class MainActivity extends Activity {
           }
 
           @Override
+          public void doUpdateVisitedHistory(WebView v, String url, boolean reload) {
+            if (epoch == loadEpoch && viewing == page) updateHeader();
+          }
+
+          @Override
           public void onPageFinished(WebView v, String url) {
             if (readerSession instanceof WebReaderSession web && web.owns(v)) {
               web.textZoom.ready();
@@ -1455,11 +1445,20 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  void moveRoute(int delta) {
-    if (readerSession != null && readerSession.canNavigate(delta)) {
-      readerSession.navigate(delta);
-      return;
-    }
+  boolean canMoveInDocument(int delta) {
+    return ready
+        && screen.equals("home")
+        && readerSession != null
+        && readerSession.canNavigate(delta);
+  }
+
+  /** Header arrows stop at the bounds of this session, independently of bookmark navigation. */
+  void moveInDocument(int delta) {
+    if (canMoveInDocument(delta)) readerSession.navigate(delta);
+  }
+
+  /** App Back can return to an earlier file; header arrows never call this route. */
+  void moveDocumentHistory(int delta) {
     int index = navigation.index + delta;
     if (index < 0 || index >= navigation.entries.size()) return;
     savePosition();
@@ -2619,8 +2618,12 @@ public final class MainActivity extends Activity {
       hidePanels(false);
       return;
     }
-    if ((readerSession != null && readerSession.canNavigate(-1)) || navigation.index > 0) {
-      moveRoute(-1);
+    if (canMoveInDocument(-1)) {
+      moveInDocument(-1);
+      return;
+    }
+    if (navigation.canMove(-1)) {
+      moveDocumentHistory(-1);
       return;
     }
     if (!returnScreen.isEmpty()) {

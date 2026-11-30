@@ -31,6 +31,24 @@ final class WebReaderSession implements ReaderSession {
   }
 
   @Override
+  public boolean canNavigate(int direction) {
+    var history = view.copyBackForwardList();
+    int target = history.getCurrentIndex() + direction;
+    if (target < 0 || target >= history.getSize() || view.getUrl() == null) return false;
+    String url = history.getItemAtIndex(target).getUrl();
+    return url != null
+        && MainActivity.sameDocument(
+            android.net.Uri.parse(view.getUrl()), android.net.Uri.parse(url));
+  }
+
+  @Override
+  public void navigate(int direction) {
+    if (!canNavigate(direction)) return;
+    view.goBackOrForward(direction);
+    if (view.getContext() instanceof MainActivity app) app.updateHeader();
+  }
+
+  @Override
   public String positionLabel() {
     return view.getContext()
         .getString(

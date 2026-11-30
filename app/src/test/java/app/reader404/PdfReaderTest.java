@@ -161,7 +161,12 @@ public class PdfReaderTest {
     a.store.places.addPage(a.current, 2);
     assertEquals(Arrays.asList(0, 2), a.store.places.pages(a.current));
     assertEquals(1, a.store.documents(false).size());
-    a.store.places.remove(a.store.places.list(a.current).stream().filter(m -> m.ref().pdfPage == 0).findFirst().orElseThrow().id());
+    a.store.places.remove(
+        a.store.places.list(a.current).stream()
+            .filter(m -> m.ref().pdfPage == 0)
+            .findFirst()
+            .orElseThrow()
+            .id());
     assertEquals(Collections.singletonList(2), a.store.places.pages(a.current));
   }
 
@@ -223,11 +228,35 @@ public class PdfReaderTest {
     pdf.tap(0, .2f, .2f);
     assertEquals(2, pdf.canvas.currentPage());
     assertTrue(pdf.canNavigate(-1));
-    a.moveRoute(-1);
+    a.moveInDocument(-1);
     assertEquals(0, pdf.canvas.currentPage());
-    a.moveRoute(1);
+    a.moveInDocument(1);
     assertEquals(2, pdf.canvas.currentPage());
     assertEquals(1, a.navigation.entries.size());
+  }
+
+  @Test
+  public void pdfHeaderNeverOpensAdjacentFilesAtTheLocalHistoryBounds() throws Exception {
+    PdfReaderSession pdf = openPdf();
+    a.navigation.entries.add(0, new DocRef("file:///earlier.html"));
+    a.navigation.index++;
+    a.navigation.entries.add(new DocRef("file:///later.html"));
+    a.updateHeader();
+    assertFalse(a.header.findViewWithTag("document-back").isEnabled());
+    pdf.go(2);
+    assertTrue(a.header.findViewWithTag("document-back").isEnabled());
+    a.header.findViewWithTag("document-back").performClick();
+    assertEquals(0, pdf.canvas.currentPage());
+    assertFalse(a.header.findViewWithTag("document-back").isEnabled());
+    int epoch = a.loadEpoch;
+    a.moveInDocument(-1);
+    assertSame(pdf, a.readerSession);
+    a.header.findViewWithTag("document-forward").performClick();
+    assertEquals(2, pdf.canvas.currentPage());
+    assertFalse(a.header.findViewWithTag("document-forward").isEnabled());
+    a.moveInDocument(1);
+    assertSame(pdf, a.readerSession);
+    assertEquals(epoch, a.loadEpoch);
   }
 
   @Test
@@ -452,7 +481,7 @@ public class PdfReaderTest {
   }
 
   @Test
-  public void documentRouteRestoresOldStateAndKeepsPdfPositions() {
+  public void documentRouteRestoresSavedStateAndKeepsPdfPositions() {
     DocumentRoute route = new DocumentRoute();
     DocRef r = new DocRef("file:///a.pdf");
     r.pdfPage = 12;

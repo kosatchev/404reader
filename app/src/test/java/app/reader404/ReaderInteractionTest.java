@@ -75,6 +75,73 @@ public class ReaderInteractionTest {
     controller.pause().stop().destroy();
   }
 
+  View headerArrow(String direction) {
+    return a.header.findViewWithTag("document-" + direction);
+  }
+
+  @Test
+  public void headerHistoryStopsAtBothDocumentBoundsEvenWithOtherFilesInTheAppRoute() {
+    a.navigation.entries.add(0, new DocRef("file:///earlier.pdf"));
+    a.navigation.index++;
+    a.navigation.entries.add(new DocRef("file:///later.pdf"));
+    String id = a.current.id();
+    a.updateHeader();
+    assertFalse(headerArrow("back").isEnabled());
+    assertFalse(headerArrow("forward").isEnabled());
+    int epoch = a.loadEpoch;
+    a.moveInDocument(-1);
+    a.moveInDocument(1);
+    assertEquals(epoch, a.loadEpoch);
+    assertEquals(id, a.current.id());
+    reader.step(1);
+    idle();
+    finish();
+    assertTrue(headerArrow("back").isEnabled());
+    headerArrow("back").performClick();
+    finish();
+    assertEquals(0, reader.navIndex);
+    assertFalse(headerArrow("back").isEnabled());
+    assertTrue(headerArrow("forward").isEnabled());
+    headerArrow("forward").performClick();
+    finish();
+    assertEquals(1, reader.navIndex);
+    assertFalse(headerArrow("forward").isEnabled());
+    a.moveInDocument(1);
+    assertSame(reader, a.readerSession);
+    assertEquals(id, a.current.id());
+    assertEquals(epoch, a.loadEpoch);
+  }
+
+  @Test
+  public void bookmarkModeOnlyChangesTheLowerArrowsAndSwipes() {
+    String first = a.current.chmPath;
+    reader.step(1);
+    idle();
+    finish();
+    a.bookmarks.mode(true);
+    assertTrue(a.store.places.list(a.current).isEmpty());
+    assertTrue(headerArrow("back").isEnabled());
+    assertEquals(a.s(R.string.document_back), headerArrow("back").getContentDescription());
+    headerArrow("back").performClick();
+    finish();
+    assertEquals(first, a.current.chmPath);
+    assertTrue(a.bookmarks.mode());
+    assertFalse(headerArrow("back").isEnabled());
+    assertTrue(headerArrow("forward").isEnabled());
+  }
+
+  @Test
+  public void headerHistoryIgnoresClicksDuringChapterLoading() {
+    reader.step(1);
+    idle();
+    assertFalse(a.ready);
+    int index = reader.navIndex;
+    a.moveInDocument(-1);
+    assertEquals(index, reader.navIndex);
+    finish();
+    assertTrue(headerArrow("back").isEnabled());
+  }
+
   @Test
   public void fullScreenHidesAllToolbarsAndBackExitsWithoutNavigating() {
     String chapter = a.current.chmPath;
