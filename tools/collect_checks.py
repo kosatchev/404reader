@@ -61,6 +61,8 @@ summary['immersiveReading']=True
 summary['librarySchema']=6
 summary['locationBookmarks']=True
 summary['headerListFilter']=True
+summary['boundedDocumentHeaderNavigation']=True
+summary['webNavigationTests']=sum(s['tests'] for s in suites if s['suite']=='app.reader404.WebNavigationTest')
 summary['listFilterTests']=sum(s['tests'] for s in suites if s['suite']=='app.reader404.ListFilterTest')
 bookmarkHost=out/'bookmarks-host.json'
 bookmarkData=json.loads(bookmarkHost.read_text()) if bookmarkHost.exists() else None

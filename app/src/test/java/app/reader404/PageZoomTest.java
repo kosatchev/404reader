@@ -91,6 +91,14 @@ public class PageZoomTest {
   }
 
   @Test
+  public void missingZoomModeDoesNotInferAPresetOrThumbnailsFromTheScale() throws Exception {
+    var data = new org.json.JSONObject().put("uri", "file:///long.pdf").put("pdfZoom", .1);
+    var ref = DocRef.fromJson(data);
+    assertEquals("", ref.pageZoomMode);
+    assertEquals(.1f, ref.pdfZoom, 0);
+  }
+
+  @Test
   public void textZoomHasItsOwnCycleAndLimits() {
     p.edit()
         .putString(ZoomSettings.TEXT_CYCLE, "100,125,150,400")

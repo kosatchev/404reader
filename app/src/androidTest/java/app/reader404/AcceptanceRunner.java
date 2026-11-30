@@ -377,11 +377,11 @@ public final class AcceptanceRunner extends Instrumentation {
             until(() -> state(() -> a.ready && a.current.name.equals("index.html")));
           });
       step(
-          "Back and forward document route",
+          "System document route remains separate from header history",
           () -> {
-            ui(() -> a.moveRoute(-1));
+            ui(() -> a.moveDocumentHistory(-1));
             until(() -> state(() -> a.ready && a.current.name.equals("кириллица с пробелом.html")));
-            ui(() -> a.moveRoute(1));
+            ui(() -> a.moveDocumentHistory(1));
             until(() -> state(() -> a.ready && a.current.name.equals("index.html")));
           });
       step(
@@ -881,10 +881,10 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(
               () -> {
                 a.closeSource();
-                a.moveRoute(-1);
+                a.moveInDocument(-1);
               });
           until(() -> state(() -> a.ready && a.current.chmPath.equals("/index.htm")));
-          ui(() -> a.moveRoute(1));
+          ui(() -> a.moveInDocument(1));
           until(() -> state(() -> a.ready && a.current.chmPath.endsWith("Глава два.htm")));
         });
     step(

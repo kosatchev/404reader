@@ -138,48 +138,21 @@ public class MarkdownActivityTest {
             .contains("nonce-" + reader.book.readerNonce));
     assertEquals(
         200, reader.intercept(Uri.parse(MarkdownAssets.ORIGIN + "reader.js")).getStatusCode());
-    assertTrue(MarkdownAssets.action(reader, Uri.parse("reader404-md:/not-a-host")));
   }
 
   @Test
-  public void httpsTableAndCodeActionsOpenNativeViewerAndKeepSourceLiteral() throws Exception {
-    for (String kind : new String[] {"table", "code"}) {
-      assertTrue(MarkdownAssets.action(reader, Uri.parse(MarkdownAssets.ORIGIN + "action/open/4")));
-      var callback = Shadows.shadowOf(reader.view).getLastEvaluatedJavascriptCallback();
-      String html =
-          kind.equals("table")
-              ? "<table><tr><td>Wide table</td></tr></table>"
-              : "<pre><code>code</code></pre>";
-      var payload =
-          new org.json.JSONObject()
-              .put("kind", kind)
-              .put("source", "long source\n  second line")
-              .put("html", html);
-      callback.onReceiveValue(org.json.JSONObject.quote(payload.toString()));
-      assertNotNull(reader.toolDialog);
-      LinearLayout root =
-          (LinearLayout)
-              ((ViewGroup) reader.toolDialog.findViewById(android.R.id.content)).getChildAt(0);
-      WebView web = (WebView) root.getChildAt(1);
-      String document = expandedHtml(web);
-      assertTrue(document.contains("script-src 'none'"));
-      assertFalse(document.contains("<script>"));
-      assertTrue(
-          kind.equals("table")
-              ? document.contains("Wide table")
-              : document.contains("class='line'"));
-      if (kind.equals("code")) assertTrue(web.getSettings().getJavaScriptEnabled());
-      assertTrue(reader.dismissTransientUI());
-    }
-  }
-
-  @Test
-  public void delayedBlockCallbackCannotOpenAfterPageChanges() throws Exception {
-    MarkdownAssets.action(reader, Uri.parse(MarkdownAssets.ORIGIN + "action/open/1"));
-    var callback = Shadows.shadowOf(reader.view).getLastEvaluatedJavascriptCallback();
+  public void queuedBlockCommandCannotOpenAfterPageChanges() throws Exception {
+    var result =
+        org.robolectric.util.ReflectionHelpers.callConstructor(android.webkit.JsPromptResult.class);
+    assertTrue(
+        MarkdownAssets.prompt(
+            reader,
+            reader.view.getUrl(),
+            "reader404-md-v1",
+            "{\"action\":\"open\",\"id\":\"1\",\"html\":\"<table></table>\"}",
+            result));
     reader.loadToken++;
-    callback.onReceiveValue(
-        org.json.JSONObject.quote("{\"source\":\"old\",\"html\":\"<table></table>\"}"));
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
     assertNull(reader.toolDialog);
   }
 

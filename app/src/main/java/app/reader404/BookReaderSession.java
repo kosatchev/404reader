@@ -68,8 +68,6 @@ class BookReaderSession implements ReaderSession {
     // Source scripts remain governed by CSP; trusted positioning/layout scripts need JavaScript.
     view.getSettings().setJavaScriptEnabled(true);
     configureReadingStyle();
-    view.getSettings()
-        .setTextZoom(app.prefs.getInt("book_text_zoom", app.prefs.getInt("chm_text_zoom", 100)));
     textZoom =
         new TextZoomController(
             view,
@@ -502,7 +500,6 @@ class BookReaderSession implements ReaderSession {
     public boolean shouldOverrideUrlLoading(WebView web, WebResourceRequest request) {
       if (closed) return true;
       Uri uri = request.getUrl();
-      if (MarkdownAssets.action(BookReaderSession.this, uri)) return true;
       try {
         ChmBook.Target target = book.target(uri.toString(), app.current.chmPath);
         if (target != null) {

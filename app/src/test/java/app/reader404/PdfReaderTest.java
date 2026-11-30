@@ -260,6 +260,18 @@ public class PdfReaderTest {
   }
 
   @Test
+  public void restoringSmallScaleWithoutAPresetDoesNotGuessThumbnailMode() throws Exception {
+    PdfReaderSession pdf = openPdf();
+    DocRef position = a.current.copy();
+    position.pdfZoom = .1f;
+    position.pageZoomMode = "";
+    pdf.canvas.position(position);
+    assertFalse(pdf.canvas.overview());
+    assertEquals("free", pdf.canvas.zoomMode);
+    assertEquals(.1f, pdf.canvas.zoom, 0);
+  }
+
+  @Test
   public void zoomAndPositionSurviveLibraryRoundTrip() throws Exception {
     PdfReaderSession pdf = openPdf();
     DocRef position = a.current.copy();

@@ -160,50 +160,6 @@ final class MarkdownAssets {
     };
   }
 
-  static boolean action(BookReaderSession reader, Uri uri) {
-    boolean legacy = "reader404-md".equals(uri.getScheme());
-    if (!legacy && !(owns(uri) && uri.getPath() != null && uri.getPath().startsWith("/action/")))
-      return false;
-    if (!reader.book.format.equals("md") || reader.closed) return true;
-    var parts = uri.getPathSegments();
-    String action = legacy ? uri.getHost() : parts.size() == 3 ? parts.get(1) : "";
-    String id = uri.getLastPathSegment();
-    if ((!"copy".equals(action) && !"open".equals(action))
-        || id == null
-        || !id.matches("[0-9]{1,6}")) return true;
-    String script =
-        "(function(){var b=document.querySelector('[data-md-id=\""
-            + id
-            + "\"]');if(!b)return null;var"
-            + " r=b.querySelector('.md-raw'),v=b.querySelector('.md-view');return"
-            + " JSON.stringify({kind:b.getAttribute('data-md-kind'),source:r?r.value.substring(1):'',html:v?v.innerHTML:''})})()";
-    int token = reader.loadToken;
-    reader.view.evaluateJavascript(
-        script,
-        value -> {
-          if (reader.closed || reader.app.readerSession != reader || token != reader.loadToken)
-            return;
-          try {
-            Object decoded = new JSONTokener(value).nextValue();
-            JSONObject data = new JSONObject(String.valueOf(decoded));
-            String source = data.optString("source"), html = data.optString("html");
-            if (source.length() > 262144 || html.length() > 1024 * 1024) {
-              reader.app.toast(R.string.md_block_limit);
-              return;
-            }
-            if ("copy".equals(action)) {
-              ((android.content.ClipboardManager)
-                      reader.app.getSystemService(Context.CLIPBOARD_SERVICE))
-                  .setPrimaryClip(ClipData.newPlainText("404reader", source));
-              reader.app.toast(R.string.copied);
-            } else viewer(reader, source, html, data.optString("kind"));
-          } catch (Exception failure) {
-            reader.app.toast(R.string.open_error);
-          }
-        });
-    return true;
-  }
-
   static void viewer(BookReaderSession reader, String source, String html) {
     viewer(reader, source, html, "");
   }

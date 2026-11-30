@@ -62,6 +62,17 @@ public class TextZoomTest {
   }
 
   @Test
+  public void obsoleteZoomKeysAreNeitherReadNorWritten() {
+    var prefs = PageZoom.preferences(view.getContext());
+    prefs.edit().putInt("book_text_zoom", 175).putInt("chm_text_zoom", 200).commit();
+    assertEquals(100, ZoomSettings.textValue(prefs));
+    doubleTap();
+    assertEquals(125, prefs.getInt(ZoomSettings.TEXT_VALUE, 0));
+    assertEquals(175, prefs.getInt("book_text_zoom", 0));
+    assertEquals(200, prefs.getInt("chm_text_zoom", 0));
+  }
+
+  @Test
   public void boundsAndClosingPreventLateJavascriptCallbackFromStartingAnimation() {
     PageZoom.preferences(view.getContext()).edit().putInt(ZoomSettings.TEXT_MAX, 150).commit();
     zoom.animateTo(400);

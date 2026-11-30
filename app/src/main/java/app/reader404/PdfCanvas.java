@@ -120,10 +120,7 @@ final class PdfCanvas extends View {
     focusedPage = Math.max(0, Math.min(pages.size() - 1, initial.pdfPage));
     margins = new PdfMargins.Bounds[pages.size()];
     zoom = PageZoom.clamp(initial.pdfZoom);
-    zoomMode =
-        initial.pageZoomMode.equals("legacy")
-            ? (zoom < .999f ? "grid" : "free")
-            : initial.pageZoomMode;
+    zoomMode = initial.pageZoomMode.isEmpty() ? "free" : initial.pageZoomMode;
     tiles =
         new LruCache<>(
             (int)
@@ -363,8 +360,7 @@ final class PdfCanvas extends View {
   void position(DocRef ref) {
     cancelZoom();
     zoom = PageZoom.clamp(ref.pdfZoom);
-    zoomMode =
-        ref.pageZoomMode.equals("legacy") ? (zoom < .999f ? "grid" : "free") : ref.pageZoomMode;
+    zoomMode = ref.pageZoomMode.isEmpty() ? "free" : ref.pageZoomMode;
     focusedPage = Math.max(0, Math.min(pages.size() - 1, ref.pdfPage));
     if (layout == null) {
       initial = ref.copy();

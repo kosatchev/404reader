@@ -28,10 +28,8 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     host = session;
     zoom = PageZoom.clamp(initial.pdfZoom);
     zoomMode =
-        initial.pageZoomMode.equals("legacy")
-            ? (zoom < .85f
-                ? "grid"
-                : VideoKinds.supported(initial.name, initial.mime) ? "fit" : "free")
+        initial.pageZoomMode.isEmpty()
+            ? (VideoKinds.supported(initial.name, initial.mime) ? "fit" : "free")
             : initial.pageZoomMode;
     panX = initial.pdfX;
     startOffset = Float.isFinite(initial.pdfOffset) ? Math.max(0, initial.pdfOffset) : 0;

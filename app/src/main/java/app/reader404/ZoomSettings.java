@@ -24,8 +24,7 @@ final class ZoomSettings {
   }
 
   static int textValue(SharedPreferences p) {
-    return clamp(
-        p.getInt(TEXT_VALUE, p.getInt("book_text_zoom", p.getInt("chm_text_zoom", 100))), p);
+    return clamp(p.getInt(TEXT_VALUE, 100), p);
   }
 
   static int[] textSteps(SharedPreferences p) {

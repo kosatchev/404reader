@@ -192,12 +192,7 @@ final class TextZoomController implements AutoCloseable {
   void persist() {
     if (!closed) {
       int n = view.getSettings().getTextZoom();
-      prefs
-          .edit()
-          .putInt(ZoomSettings.TEXT_VALUE, n)
-          .putInt("book_text_zoom", n)
-          .putInt("chm_text_zoom", n)
-          .apply();
+      prefs.edit().putInt(ZoomSettings.TEXT_VALUE, n).apply();
     }
   }
 
