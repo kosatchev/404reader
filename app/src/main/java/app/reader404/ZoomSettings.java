@@ -49,33 +49,175 @@ final class ZoomSettings {
   }
 
   static void pages(Context context) {
-    SharedPreferences prefs = PageZoom.preferences(context);
-    PageZoom.Mode[] modes = PageZoom.Mode.values();
-    String[] labels = new String[modes.length];
-    boolean[] selected = new boolean[modes.length];
-    List<PageZoom.Mode> current = PageZoom.configured(prefs);
-    for (int i = 0; i < modes.length; i++) {
-      labels[i] = context.getString(modes[i].label);
-      selected[i] = current.contains(modes[i]);
+    new PageStepsEditor(context).show();
+  }
+
+  /** A working copy keeps Cancel transactional and preserves the user's exact cycle order. */
+  static final class PageStepsEditor {
+    final Context context;
+    final SharedPreferences prefs;
+    final List<PageZoom.Mode> modes;
+    final android.widget.LinearLayout rows;
+    final android.widget.Button add;
+    final android.widget.LinearLayout content;
+
+    PageStepsEditor(Context context) {
+      this.context = context;
+      prefs = PageZoom.preferences(context);
+      modes = new ArrayList<>(PageZoom.configured(prefs));
+      content = new android.widget.LinearLayout(context);
+      content.setOrientation(android.widget.LinearLayout.VERTICAL);
+      content.setPadding(dp(16), dp(8), dp(16), 0);
+      android.widget.TextView hint = new android.widget.TextView(context);
+      hint.setText(R.string.zoom_page_order_hint);
+      hint.setPadding(0, 0, 0, dp(8));
+      content.addView(hint);
+      android.widget.ScrollView scroll =
+          new android.widget.ScrollView(context) {
+            @Override
+            protected void onMeasure(int width, int height) {
+              int cap = Math.min(dp(360), getResources().getDisplayMetrics().heightPixels / 2);
+              int available = android.view.View.MeasureSpec.getSize(height);
+              if (android.view.View.MeasureSpec.getMode(height)
+                  != android.view.View.MeasureSpec.UNSPECIFIED) cap = Math.min(cap, available);
+              super.onMeasure(
+                  width,
+                  android.view.View.MeasureSpec.makeMeasureSpec(
+                      cap, android.view.View.MeasureSpec.AT_MOST));
+            }
+          };
+      rows = new android.widget.LinearLayout(context);
+      rows.setOrientation(android.widget.LinearLayout.VERTICAL);
+      scroll.addView(rows);
+      content.addView(scroll, new android.widget.LinearLayout.LayoutParams(-1, -2));
+      add = new android.widget.Button(context);
+      add.setText(R.string.zoom_add_step);
+      add.setTag("zoom-add");
+      add.setOnClickListener(view -> addStep());
+      content.addView(add, new android.widget.LinearLayout.LayoutParams(-1, dp(48)));
+      rebuild();
     }
-    new AlertDialog.Builder(context)
-        .setTitle(R.string.zoom_page_settings)
-        .setMultiChoiceItems(labels, selected, (d, w, on) -> selected[w] = on)
-        .setPositiveButton(
-            android.R.string.ok,
-            (d, w) -> {
-              List<String> ids = new ArrayList<>();
-              for (int i = 0; i < modes.length; i++) if (selected[i]) ids.add(modes[i].id);
-              prefs
-                  .edit()
-                  .putString(
-                      PageZoom.CYCLE, ids.isEmpty() ? "fit,width,width2" : String.join(",", ids))
-                  .apply();
-            })
-        .setNeutralButton(
-            R.string.zoom_defaults, (d, w) -> prefs.edit().remove(PageZoom.CYCLE).apply())
-        .setNegativeButton(R.string.cancel, null)
-        .show();
+
+    int dp(int value) {
+      return Math.round(value * context.getResources().getDisplayMetrics().density);
+    }
+
+    void rebuild() {
+      rows.removeAllViews();
+      for (int index = 0; index < modes.size(); index++) {
+        int position = index;
+        PageZoom.Mode mode = modes.get(index);
+        String label = context.getString(mode.label);
+        android.widget.LinearLayout row = new android.widget.LinearLayout(context);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(56));
+        row.setTag("zoom-step:" + mode.id);
+        android.widget.TextView title = new android.widget.TextView(context);
+        title.setText((index + 1) + ". " + label);
+        title.setTextSize(16);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        row.addView(title, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
+        android.widget.Button up =
+            action(
+                "↑",
+                context.getString(R.string.zoom_move_up, label),
+                "up:" + mode.id,
+                () -> move(position, -1));
+        up.setEnabled(index > 0);
+        row.addView(up);
+        android.widget.Button down =
+            action(
+                "↓",
+                context.getString(R.string.zoom_move_down, label),
+                "down:" + mode.id,
+                () -> move(position, 1));
+        down.setEnabled(index + 1 < modes.size());
+        row.addView(down);
+        android.widget.Button remove =
+            action(
+                "×",
+                context.getString(R.string.zoom_remove_step, label),
+                "remove:" + mode.id,
+                () -> {
+                  modes.remove(position);
+                  rebuild();
+                });
+        remove.setEnabled(modes.size() > 1);
+        row.addView(remove);
+        rows.addView(row, new android.widget.LinearLayout.LayoutParams(-1, -2));
+      }
+      add.setEnabled(modes.size() < PageZoom.Mode.values().length);
+    }
+
+    android.widget.Button action(String glyph, String description, String tag, Runnable action) {
+      android.widget.Button button = new android.widget.Button(context);
+      button.setText(glyph);
+      button.setContentDescription(description);
+      button.setTag(tag);
+      button.setMinWidth(0);
+      button.setMinimumWidth(0);
+      button.setPadding(0, 0, 0, 0);
+      button.setLayoutParams(new android.widget.LinearLayout.LayoutParams(dp(48), dp(48)));
+      button.setOnClickListener(view -> action.run());
+      return button;
+    }
+
+    void move(int from, int delta) {
+      int to = from + delta;
+      if (to < 0 || to >= modes.size()) return;
+      Collections.swap(modes, from, to);
+      rebuild();
+    }
+
+    void addStep() {
+      List<PageZoom.Mode> available = new ArrayList<>();
+      for (var mode : PageZoom.Mode.values()) if (!modes.contains(mode)) available.add(mode);
+      String[] labels =
+          available.stream().map(mode -> context.getString(mode.label)).toArray(String[]::new);
+      new AlertDialog.Builder(context)
+          .setTitle(R.string.zoom_add_step)
+          .setItems(
+              labels,
+              (dialog, which) -> {
+                modes.add(available.get(which));
+                rebuild();
+              })
+          .setNegativeButton(R.string.cancel, null)
+          .show();
+    }
+
+    void show() {
+      AlertDialog dialog =
+          new AlertDialog.Builder(context)
+              .setTitle(R.string.zoom_page_settings)
+              .setView(content)
+              .setPositiveButton(
+                  android.R.string.ok,
+                  (d, which) ->
+                      prefs
+                          .edit()
+                          .putString(
+                              PageZoom.CYCLE,
+                              String.join(
+                                  ",", modes.stream().map(mode -> mode.id).toArray(String[]::new)))
+                          .apply())
+              .setNeutralButton(R.string.zoom_defaults, null)
+              .setNegativeButton(R.string.cancel, null)
+              .create();
+      dialog.setOnShowListener(
+          d ->
+              dialog
+                  .getButton(AlertDialog.BUTTON_NEUTRAL)
+                  .setOnClickListener(
+                      view -> {
+                        modes.clear();
+                        modes.addAll(
+                            List.of(PageZoom.Mode.FIT, PageZoom.Mode.WIDTH, PageZoom.Mode.WIDTH_2));
+                        rebuild();
+                      }));
+      dialog.show();
+    }
   }
 
   static void text(Context context) {

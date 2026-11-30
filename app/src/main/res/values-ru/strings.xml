@@ -1,5 +1,5 @@
 <resources>
-    <string name="home">Главная</string>
+    <string name="home">Открытый документ</string>
     <string name="folders">Папки</string>
     <string name="bookmarks">Закладки</string>
     <string name="history">История</string>
@@ -84,8 +84,8 @@
     <string name="viewing">Просмотр</string>
     <string name="javascript">Выполнять JavaScript</string>
     <string name="javascript_desc">Скрипты в документах. Отдельные JS-файлы открываются как текст.</string>
-    <string name="network">Загружать интернет-ресурсы</string>
-    <string name="network_desc">Веб-страницы и внешние ресурсы, запрошенные документами.</string>
+    <string name="network">Доступ к интернету</string>
+    <string name="network_desc">Разрешает открывать интернет-страницы по ссылкам и автоматически загружать внешние стили, изображения, шрифты и скрипты документа. Локальные ресурсы из доступных папок и книг работают без интернета.</string>
     <string name="autohide">Автоматически скрывать панели</string>
     <string name="autohide_desc">Жест вверх скрывает панели, жест вниз возвращает их.</string>
     <string name="about">О приложении</string>
@@ -322,4 +322,21 @@
     <string name="reading_override_chm">Справочники CHM</string>
     <string name="reading_override_ebooks">Книги EPUB и Kindle</string>
     <string name="reading_override_office">Документы DOC, DOCX, RTF, ODT и FODT</string>
+
+    <string name="zoom_page_order_hint">Двойной тап перебирает шаги в этом порядке. Меняйте порядок кнопками ↑ и ↓.</string>
+    <string name="zoom_add_step">Добавить шаг</string>
+    <string name="zoom_move_up">Переместить «%1$s» выше</string>
+    <string name="zoom_move_down">Переместить «%1$s» ниже</string>
+    <string name="zoom_remove_step">Убрать «%1$s» из цикла</string>
+
+    <string name="fullscreen">Полный экран</string>
+    <string name="exit_fullscreen">Выйти из полного экрана</string>
+    <string name="fullscreen_exit_button">Кнопка выхода из полного экрана</string>
+    <string name="reading_screen">Страница %1$d</string>
+    <string name="reading_progress">Прогресс чтения</string>
+    <string name="reset_document_progress">Сбросить прогресс документа</string>
+    <string name="reset_all_progress">Сбросить прогресс всех книг</string>
+    <string name="reset_document_progress_question">Вернуться к началу документа и забыть сохранённые позиции в его главах? Файлы, закладки и история сохранятся.</string>
+    <string name="reset_all_progress_question">Сбросить сохранённые позиции чтения во всех книгах и документах? Фотографии, видео, файлы, закладки и история сохранятся.</string>
+    <string name="progress_reset">Прогресс чтения сброшен</string>
 </resources>

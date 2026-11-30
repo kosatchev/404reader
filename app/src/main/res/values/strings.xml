@@ -1,5 +1,5 @@
 <resources>
-    <string name="home">Home</string>
+    <string name="home">Open document</string>
     <string name="folders">Folders</string>
     <string name="bookmarks">Bookmarks</string>
     <string name="history">History</string>
@@ -84,8 +84,8 @@
     <string name="viewing">Reading</string>
     <string name="javascript">Run JavaScript</string>
     <string name="javascript_desc">Enable scripts in documents. Standalone JS files open as text.</string>
-    <string name="network">Load internet resources</string>
-    <string name="network_desc">Allow web pages and external resources requested by documents.</string>
+    <string name="network">Internet access</string>
+    <string name="network_desc">Allow opening web pages from links and automatically loading external document styles, images, fonts and scripts. Local resources in granted folders and books work without internet.</string>
     <string name="autohide">Automatically hide controls</string>
     <string name="autohide_desc">Swipe up to hide; swipe down to bring controls back.</string>
     <string name="about">About</string>
@@ -322,4 +322,21 @@
     <string name="reading_override_chm">CHM help files</string>
     <string name="reading_override_ebooks">EPUB and Kindle</string>
     <string name="reading_override_office">DOC, DOCX, RTF, ODT and FODT</string>
+
+    <string name="zoom_page_order_hint">Double tap cycles through these steps in this order. Use ↑ and ↓ to reorder them.</string>
+    <string name="zoom_add_step">Add step</string>
+    <string name="zoom_move_up">Move %1$s up</string>
+    <string name="zoom_move_down">Move %1$s down</string>
+    <string name="zoom_remove_step">Remove %1$s from cycle</string>
+
+    <string name="fullscreen">Full screen</string>
+    <string name="exit_fullscreen">Exit full screen</string>
+    <string name="fullscreen_exit_button">Show full-screen exit button</string>
+    <string name="reading_screen">Page %1$d</string>
+    <string name="reading_progress">Reading progress</string>
+    <string name="reset_document_progress">Reset this document’s progress</string>
+    <string name="reset_all_progress">Reset progress for all books</string>
+    <string name="reset_document_progress_question">Return this document to its beginning and forget saved chapter positions? Files, bookmarks and history are kept.</string>
+    <string name="reset_all_progress_question">Reset saved reading positions in all books and documents? Photos, videos, files, bookmarks and history are kept.</string>
+    <string name="progress_reset">Reading progress reset</string>
 </resources>
