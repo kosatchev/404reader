@@ -1,4 +1,4 @@
-# 404reader 0.13.0
+# 404reader 0.14.0
 
 **English** · [Русский](README_RU.md)
 
@@ -6,14 +6,12 @@ An offline document reader for Android 8.0 and later.
 
 Internet resources are disabled by default. The interface is available in English and Russian.
 
-Version **0.13.0 (20)** — Extended Markdown.
+Version **0.14.0 (21)** — App and page themes.
 
 ## In this release
 
-- Render tables, TeX/KaTeX formulas, Mermaid diagrams, footnotes and callouts.
-- Highlight, copy and open code separately; double-tap to toggle line wrapping.
-- Open wide tables, formulas and code blocks in a separate enlarged view with scrolling and zoom.
-- All rendering libraries and fonts work offline.
+- Use warm light and dark palettes and a brown 404 icon with a document-shaped zero.
+- Choose light and dark text themes, with optional overrides for HTML/CHM author styles.
 
 ## Formats
 
@@ -52,7 +50,7 @@ Use JDK 21, the Android SDK and the included Gradle wrapper. Native engines also
 python3 tools/build_release.py
 ```
 
-[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.13.0_RU.md)
+[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.14.0_RU.md)
 
 Project code is licensed under [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Third-party components retain their own licenses.
 

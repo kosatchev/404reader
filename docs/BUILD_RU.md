@@ -1,12 +1,12 @@
 # Сборка 404reader
 
 Самостоятельное Android-приложение, без кода и ресурсов приложения-ориентира.
-Выпуск 0.13.0 добавляет расширенный Markdown и новый значок, сохраняет чтение DOCX/DOC в общем книжном режиме; прежние DjVu, MOBI/AZW3, EPUB, FB2/ZIP, Markdown, TXT, CHM и PDF с OCR сохранены.
+Выпуск 0.14.0 добавляет темы страниц, переопределение авторских стилей и тёплую палитру, сохраняет чтение DOCX/DOC в общем книжном режиме; прежние DjVu, MOBI/AZW3, EPUB, FB2/ZIP, Markdown, TXT, CHM и PDF с OCR сохранены.
 
 ## Сборочный контракт
 
 - Идентификатор и namespace: `app.reader404`.
-- Версия: `0.13.0`, код версии `20`.
+- Версия: `0.14.0`, код версии `21`.
 - Android 8.0 и новее: minSdk 26; targetSdk 35; compileSdk 37.
 - Полный JDK 21, Gradle 9.7.1, Android Gradle Plugin 9.4.0, Build Tools 36.0.0.
 - Код приложения — Java 17; сборочный JDK 21 нужен для Java 21 bytecode PDFium.
@@ -385,3 +385,7 @@ Junrar 8.1.2 включён исходниками с ограничениями
 ## Markdown 0.13.0
 
 Офлайн-библиотеки и шрифты включены в assets/md; их SHA-256 проверяет tools/fetch_markdown_assets.py --verify. CommonMark footnotes 0.32.0 объявлен в Gradle. Node/npm при сборке приложения не нужны. Описание лимитов, доверенных скриптов и проверок — [RELEASE_0.13.0_RU.md](RELEASE_0.13.0_RU.md). Значок воспроизводится tools/design_assets.py.
+
+## Темы страниц 0.14.0
+
+Палитры и значок воспроизводятся `tools/design_assets.py`. Выбор страницы и переопределение авторского оформления описаны в [RELEASE_0.14.0_RU.md](RELEASE_0.14.0_RU.md). Браузерная проверка: `python3 tools/verify_reading_themes.py --browser /path/to/chrome-headless-shell`. Она использует HTML и DOM-скрипт, выгруженные `ReadingThemeTest`; результат сохраняется в `releases/checks/reading-themes-host.json`.
