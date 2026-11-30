@@ -1,4 +1,4 @@
-# 404reader 0.15.0
+# 404reader 0.16.0
 
 **English** · [Русский](README_RU.md)
 
@@ -6,14 +6,13 @@ An offline document reader for Android 8.0 and later.
 
 Internet resources are disabled by default. The interface is available in English and Russian.
 
-Version **0.15.0 (22)** — Fullscreen reading and navigation.
+Version **0.16.0 (23)** — Bookmarks.
 
 ## In this release
 
-- Read fullscreen, return with Back, and optionally show a button to restore the controls.
-- Swipe through chapters or pages while retaining the reading position in each chapter.
-- Reorder zoom steps and reset reading progress for one document or the whole library.
-- Animate code wrapping with original line numbers and open Markdown blocks locally.
+- Bookmark specific pages, lines and paragraphs independently of reading progress.
+- Browse books and their bookmarks, with Chapters and Bookmarks tabs inside the document.
+- Arrows and swipes follow the selected navigation mode.
 
 ## Formats
 
@@ -36,6 +35,7 @@ Version **0.15.0 (22)** — Fullscreen reading and navigation.
 - Configure the double-tap zoom cycle; text zoom keeps content reflowed to the screen width.
 - Markdown tables, formulas, diagrams and code work offline; wide blocks open in a separate view.
 - Read fullscreen and navigate chapters or pages, with each chapter's position saved independently.
+- Save bookmarks grouped by book and switch between chapter and bookmark navigation.
 
 ## Limitations
 
@@ -45,6 +45,8 @@ HEIF and video codec support depend on Android and the device hardware.
 Word, RTF and OpenDocument use reflowable text; complex print layouts are not reproduced in full.
 Password-protected and multipart comic archives must be extracted separately.
 
+Updating to 0.16.0 removes the old book flags and bookmark tables without migrating their contents. Documents, folders, history and reading progress are preserved.
+
 ## Build
 
 Use JDK 21, the Android SDK and the included Gradle wrapper. Native engines also require NDK r28c and CMake/Ninja.
@@ -53,7 +55,7 @@ Use JDK 21, the Android SDK and the included Gradle wrapper. Native engines also
 python3 tools/build_release.py
 ```
 
-[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.15.0_RU.md)
+[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.16.0_RU.md)
 
 Project code is licensed under [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Third-party components retain their own licenses.
 
