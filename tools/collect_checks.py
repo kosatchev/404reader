@@ -60,6 +60,8 @@ summary['realReadingThemeAndroidAcceptance']='not_run_by_user_request'
 summary['immersiveReading']=True
 summary['librarySchema']=6
 summary['locationBookmarks']=True
+summary['headerListFilter']=True
+summary['listFilterTests']=sum(s['tests'] for s in suites if s['suite']=='app.reader404.ListFilterTest')
 bookmarkHost=out/'bookmarks-host.json'
 bookmarkData=json.loads(bookmarkHost.read_text()) if bookmarkHost.exists() else None
 if bookmarkData:assert all(c['status']=='passed' for c in bookmarkData['checks'])

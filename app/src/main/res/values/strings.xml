@@ -344,4 +344,7 @@
     <plurals name="bookmark_count"><item quantity="one">%d bookmark</item><item quantity="other">%d bookmarks</item></plurals>
     <string name="bookmark_lines">Lines</string>
     <string name="bookmark_missing">The saved place no longer exists in this document</string>
+    <string name="filter_current_list">Filter this list</string>
+    <string name="close_list_filter">Close list filter</string>
+    <string name="no_list_results">No matching items</string>
 </resources>

@@ -344,4 +344,7 @@
     <plurals name="bookmark_count"><item quantity="one">%d закладка</item><item quantity="few">%d закладки</item><item quantity="many">%d закладок</item><item quantity="other">%d закладки</item></plurals>
     <string name="bookmark_lines">Строки</string>
     <string name="bookmark_missing">Сохранённое место отсутствует в документе</string>
+    <string name="filter_current_list">Поиск в списке</string>
+    <string name="close_list_filter">Закрыть поиск в списке</string>
+    <string name="no_list_results">Совпадений нет</string>
 </resources>

@@ -488,12 +488,16 @@ public final class AcceptanceRunner extends Instrumentation {
             DirectoryIndex listing = a.directoryAdapter.index;
             check(listing.window(0, 1, false, "", null).get(0).directory(), "directories first");
             check(listing.filteredCount("unknown.bin") == 1, "all regular files can be managed");
-            ui(() -> a.filterInput.setText("INDEX"));
+            ui(
+                () -> {
+                  a.listFilter.open();
+                  a.listFilter.input.setText("INDEX");
+                });
             until(() -> state(() -> a.folderList.getAdapter().getCount() == 1));
             ui(
                 () -> {
                   a.onBackPressed();
-                  check(a.folderFilter.isEmpty(), "Back clears filter");
+                  check(a.listFilter.query().isEmpty(), "Back clears filter");
                   a.showScreen("home");
                 });
           });

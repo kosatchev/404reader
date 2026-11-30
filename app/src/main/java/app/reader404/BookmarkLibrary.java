@@ -10,6 +10,9 @@ final class BookmarkLibrary {
   final MainActivity app;
   String document = "", displayed = "";
   ListView list;
+  BaseAdapter adapter;
+  TextView empty;
+  List<?> allRows = List.of(), rows = List.of();
   final Map<String, Parcelable> positions = new HashMap<>();
 
   BookmarkLibrary(MainActivity app) {
@@ -35,17 +38,17 @@ final class BookmarkLibrary {
     DocRef ref = document.isEmpty() ? null : app.store.get(document);
     if (ref == null) document = "";
     displayed = document;
-    List<?> rows = ref == null ? app.store.documents(false) : app.bookmarks.list(ref);
+    allRows = ref == null ? app.store.documents(false) : app.bookmarks.list(ref);
     list = new ListView(app);
     list.setTag(ref == null ? "bookmark-books" : "bookmark-places");
-    TextView empty = app.text(app.s(R.string.empty_bookmarks), 18, app.muted);
+    empty = app.text(app.s(R.string.empty_bookmarks), 18, app.muted);
     empty.setPadding(app.dp(24), app.dp(24), app.dp(24), app.dp(24));
     FrameLayout content = new FrameLayout(app);
     content.addView(empty);
     content.addView(list);
     app.body.addView(content);
     list.setEmptyView(empty);
-    list.setAdapter(
+    adapter =
         new BaseAdapter() {
           public int getCount() {
             return rows.size();
@@ -95,7 +98,9 @@ final class BookmarkLibrary {
             }
             return item;
           }
-        });
+        };
+    list.setAdapter(adapter);
+    app.listFilter.bind(app.listFilter.key(), list, this::filter);
     list.setOnItemClickListener(
         (parent, view, index, id) -> {
           Object row = rows.get(index);
@@ -110,5 +115,23 @@ final class BookmarkLibrary {
         });
     Parcelable position = positions.get(displayed);
     if (position != null) list.onRestoreInstanceState(position);
+  }
+
+  void filter(String query) {
+    List<Object> visible = new ArrayList<>();
+    for (Object row : allRows) {
+      boolean matches;
+      if (row instanceof DocRef ref)
+        matches = ListFilter.matches(query, ref.label(), ref.author, ref.name, ref.path, ref.uri);
+      else {
+        ReadingBookmark mark = (ReadingBookmark) row;
+        matches = ListFilter.matches(query, mark.title(), mark.detail());
+      }
+      if (matches) visible.add(row);
+    }
+    rows = visible;
+    empty.setText(query.isEmpty() ? R.string.empty_bookmarks : R.string.no_list_results);
+    adapter.notifyDataSetChanged();
+    app.listFilter.published(app.listFilter.key(), query);
   }
 }

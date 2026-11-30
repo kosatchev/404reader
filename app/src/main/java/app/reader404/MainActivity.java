@@ -37,7 +37,7 @@ public final class MainActivity extends Activity {
   LinearLayout root, header, bottom, home, reading, sourcePanel, sourceBar, hint, searchBox;
   FrameLayout body, homeFrame, pageHost, sourceHost;
   TextView title, searchCount, searchTarget;
-  EditText searchInput, filterInput;
+  EditText searchInput;
   ProgressBar progress;
   View sourceButton, showControls, copyButton, expandButton;
   WebView page, code;
@@ -58,6 +58,8 @@ public final class MainActivity extends Activity {
   final ReaderDisplay display = new ReaderDisplay(this);
   final BookmarkController bookmarks = new BookmarkController(this);
   final BookmarkLibrary bookmarkLibrary = new BookmarkLibrary(this);
+  final ListFilter listFilter = new ListFilter(this);
+  final HistoryList historyList = new HistoryList(this);
   String screen = "home",
       previousScreen = "home",
       returnScreen = "",
@@ -65,7 +67,6 @@ public final class MainActivity extends Activity {
       query = "",
       folderTree = "",
       folderPath = "",
-      folderFilter = "",
       pendingRemote = "";
   String sourceHtml = "";
   final DocumentRoute navigation = new DocumentRoute();
@@ -82,7 +83,9 @@ public final class MainActivity extends Activity {
   ListView folderList;
   android.os.Parcelable folderListState;
   View folderView;
-  ScrollView documentScroll, folderRootScroll;
+  ScrollView folderRootScroll;
+  java.util.function.Consumer<String> folderFilterApply;
+  String folderViewKey = "";
   final Map<String, Integer> listPositions = new HashMap<>();
   boolean attachFolder;
   float touchY;
@@ -175,7 +178,7 @@ public final class MainActivity extends Activity {
       bookmarkLibrary.document = state.getString("bookmarkBook", "");
       folderTree = state.getString("tree", "");
       folderPath = state.getString("path", "");
-      folderFilter = state.getString("filter", "");
+      listFilter.restore(state);
       returnScreen = state.getString("return", "");
       navigation.restore(state);
     }
@@ -458,6 +461,11 @@ public final class MainActivity extends Activity {
   }
 
   void updateHeader() {
+    if (listFilter.ownsHeader()) {
+      display.refresh();
+      return;
+    }
+    boolean filterFocused = listFilter.input != null && listFilter.input.hasFocus();
     header.removeAllViews();
     boolean aux = screen.equals("settings") || screen.equals("help");
     boolean bookmarkFolder = screen.equals("bookmarks") && !bookmarkLibrary.document.isEmpty();
@@ -489,7 +497,7 @@ public final class MainActivity extends Activity {
     title.setMaxLines(2);
     title.setEllipsize(TextUtils.TruncateAt.END);
     title.setTypeface(null, android.graphics.Typeface.BOLD);
-    header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+    listFilter.title(title, filterFocused);
     if (screen.equals("home")) {
       View full =
           icon(
@@ -527,6 +535,7 @@ public final class MainActivity extends Activity {
       forward.setAlpha(forward.isEnabled() ? 1 : .28f);
       header.addView(forward);
     }
+    listFilter.action();
     View menu = icon("more", R.string.menu, () -> {});
     menu.setOnClickListener(v -> menu(v));
     header.addView(menu);
@@ -582,8 +591,7 @@ public final class MainActivity extends Activity {
   void showScreen(String target) {
     savePosition();
     if (screen.equals("bookmarks")) bookmarkLibrary.save();
-    if (screen.equals("history") && documentScroll != null)
-      listPositions.put(screen, documentScroll.getScrollY());
+    if (screen.equals("history")) historyList.save();
     if (screen.equals("folders") && folderTree.isEmpty() && folderRootScroll != null)
       listPositions.put("folderRoots", folderRootScroll.getScrollY());
     if (screen.equals("folders") && !folderTree.isEmpty() && folderList != null)
@@ -593,6 +601,7 @@ public final class MainActivity extends Activity {
           .hideSoftInputFromWindow(root.getWindowToken(), 0);
       searchInput.clearFocus();
     }
+    listFilter.leave();
     screen = target;
     if (readerSession instanceof ImageReaderSession images) images.active(target.equals("home"));
     body.removeAllViews();
@@ -600,7 +609,7 @@ public final class MainActivity extends Activity {
       case "home" -> body.addView(homeFrame);
       case "folders" -> showFolders();
       case "bookmarks" -> bookmarkLibrary.show();
-      case "history" -> showHistory();
+      case "history" -> historyList.show();
       case "settings" -> showSettings();
       case "help" -> showHelp();
     }
@@ -1861,21 +1870,29 @@ public final class MainActivity extends Activity {
       }
       LinearLayout list = column();
       list.setPadding(dp(16), dp(16), dp(16), dp(16));
-      for (File volume : DeviceStorage.volumes(this))
-        list.addView(
+      List<ListFilter.Row> rows = new ArrayList<>();
+      for (File volume : DeviceStorage.volumes(this)) {
+        String name =
+            volume.equals(Environment.getExternalStorageDirectory())
+                ? s(R.string.device_internal)
+                : volume.getName();
+        View item =
             item(
-                volume.equals(Environment.getExternalStorageDirectory())
-                    ? s(R.string.device_internal)
-                    : volume.getName(),
+                name,
                 volume.getAbsolutePath(),
                 "folder",
                 () -> {
                   folderTree = Uri.fromFile(volume).toString();
                   folderPath = "";
-                  folderFilter = "";
                   folderView = null;
                   showScreen("folders");
-                }));
+                });
+        list.addView(item);
+        rows.add(new ListFilter.Row(item, new String[] {name, volume.getAbsolutePath()}));
+      }
+      TextView empty = empty(R.string.empty_directory);
+      list.addView(empty);
+      listFilter.rows(rows, empty, R.string.empty_directory);
       body.addView(list);
       return;
     }
@@ -1892,15 +1909,19 @@ public final class MainActivity extends Activity {
     folderRootScroll = scroll;
     scroll.post(() -> scroll.scrollTo(0, listPositions.getOrDefault("folderRoots", 0)));
     List<LibraryStore.Folder> folders = store.folders();
-    if (DeviceStorage.granted(this))
-      list.addView(
+    List<ListFilter.Row> rows = new ArrayList<>();
+    if (DeviceStorage.granted(this)) {
+      View device =
           item(
               s(R.string.device_storage),
               s(R.string.device_storage_desc),
               "phone",
-              () -> fileActions.volumes(false)));
-    if (folders.isEmpty() && !DeviceStorage.granted(this))
-      list.addView(empty(R.string.empty_folders));
+              () -> fileActions.volumes(false));
+      list.addView(device);
+      rows.add(
+          new ListFilter.Row(
+              device, new String[] {s(R.string.device_storage), s(R.string.device_storage_desc)}));
+    }
     for (LibraryStore.Folder folder : folders) {
       LinearLayout item =
           item(
@@ -1912,7 +1933,6 @@ public final class MainActivity extends Activity {
               () -> {
                 folderTree = folder.uri();
                 folderPath = "";
-                folderFilter = "";
                 folderView = null;
                 folderList = null;
                 folderListState = null;
@@ -1946,7 +1966,11 @@ public final class MainActivity extends Activity {
                         showScreen("folders");
                       })));
       list.addView(item);
+      rows.add(new ListFilter.Row(item, new String[] {folder.name(), Uri.decode(folder.uri())}));
     }
+    TextView empty = empty(R.string.empty_folders);
+    list.addView(empty);
+    listFilter.rows(rows, empty, R.string.empty_folders);
     View add = icon("plus", R.string.add_folder, () -> pickTree(false));
     ripple(add, palette.accentContainer(), 18);
     FrameLayout.LayoutParams floating =
@@ -1995,6 +2019,7 @@ public final class MainActivity extends Activity {
   void showDirectory() {
     if (folderView != null) {
       body.addView(folderView);
+      listFilter.bind(folderViewKey, folderList, folderFilterApply);
       return;
     }
     if (directoryCancel != null) directoryCancel.cancel();
@@ -2013,19 +2038,6 @@ public final class MainActivity extends Activity {
             muted);
     crumbs.setPadding(dp(16), dp(12), dp(16), dp(4));
     view.addView(crumbs);
-    LinearLayout filter = row();
-    filter.setPadding(dp(12), 0, 0, 0);
-    filterInput = new EditText(this);
-    filterInput.setTextSize(16);
-    filterInput.setSingleLine(true);
-    filterInput.setMinHeight(dp(48));
-    filterInput.setTextColor(fg);
-    filterInput.setHintTextColor(muted);
-    filterInput.setHint(s(R.string.filter));
-    filterInput.setContentDescription(s(R.string.filter));
-    filter.addView(filterInput, new LinearLayout.LayoutParams(0, -2, 1));
-    filter.addView(icon("more", R.string.file_actions, () -> fileActions.folderMenu(filter)));
-    view.addView(filter);
     FrameLayout area = new FrameLayout(this);
     view.addView(area, new LinearLayout.LayoutParams(-1, 0, 1));
     folderList = new ListView(this);
@@ -2034,26 +2046,36 @@ public final class MainActivity extends Activity {
     area.addView(folderList, new FrameLayout.LayoutParams(-1, -1));
     TextView status = empty(R.string.wait);
     area.addView(status, new FrameLayout.LayoutParams(-1, -1));
-    filterInput.setText(folderFilter);
     Runnable updateStatus =
         () -> {
           if (directoryAdapter != null) {
             status.setText(
-                s(folderFilter.isEmpty() ? R.string.empty_directory : R.string.no_files));
+                s(
+                    directoryAdapter.filter.isEmpty()
+                        ? R.string.empty_directory
+                        : R.string.no_files));
             status.setVisibility(directoryAdapter.getCount() == 0 ? View.VISIBLE : View.GONE);
           }
         };
-    filterInput.addTextChangedListener(
-        new TextWatcher() {
-          public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-
-          public void afterTextChanged(Editable e) {}
-
-          public void onTextChanged(CharSequence text, int a, int b, int c) {
-            folderFilter = text.toString();
-            if (directoryAdapter != null) directoryAdapter.filter(folderFilter, updateStatus);
-          }
-        });
+    final String filterKey = listFilter.key();
+    folderViewKey = filterKey;
+    folderFilterApply =
+        query -> {
+          if (directoryAdapter == null || token != folderEpoch) return;
+          DirectoryAdapter adapter = directoryAdapter;
+          adapter.filter(
+              query,
+              () -> {
+                if (adapter != directoryAdapter || token != folderEpoch) return;
+                updateStatus.run();
+                listFilter.published(filterKey, query);
+                if (folderListState != null) {
+                  folderList.onRestoreInstanceState(folderListState);
+                  folderListState = null;
+                }
+              });
+        };
+    listFilter.bind(filterKey, folderList, folderFilterApply);
     body.addView(view);
     android.os.CancellationSignal cancel = new android.os.CancellationSignal();
     directoryCancel = cancel;
@@ -2100,15 +2122,11 @@ public final class MainActivity extends Activity {
                                 if (!row.directory()) {
                                   index.select(row, !index.selected(row));
                                   directoryAdapter.notifyDataSetChanged();
-                                  fileActions.folderMenu(filter);
+                                  fileActions.folderMenu(header);
                                 }
                               });
                       folderList.setAdapter(directoryAdapter);
-                      directoryAdapter.filter(folderFilter, updateStatus);
-                      if (folderListState != null) {
-                        folderList.onRestoreInstanceState(folderListState);
-                        folderListState = null;
-                      }
+                      folderFilterApply.accept(listFilter.needle(filterKey));
                     });
               } catch (Exception e) {
                 main.post(
@@ -2140,7 +2158,6 @@ public final class MainActivity extends Activity {
       folderListState = null;
       folderList = null;
       folderPath = folderPath.isEmpty() ? entry.name() : folderPath + "/" + entry.name();
-      folderFilter = "";
       folderView = null;
       showScreen("folders");
     } else {
@@ -2157,7 +2174,6 @@ public final class MainActivity extends Activity {
 
   void upFolder() {
     ++folderEpoch;
-    folderFilter = "";
     folderView = null;
     folderList = null;
     folderListState = null;
@@ -2166,58 +2182,6 @@ public final class MainActivity extends Activity {
           folderTree.startsWith("file:") && DeviceStorage.granted(this) ? DeviceStorage.ROOT : "";
     else folderPath = SafePaths.parent(folderPath);
     showScreen("folders");
-  }
-
-  void showHistory() {
-    ScrollView scroll = new ScrollView(this);
-    LinearLayout list = column();
-    list.setPadding(dp(16), dp(12), dp(16), dp(24));
-    scroll.addView(list);
-    body.addView(scroll);
-    documentScroll = scroll;
-    scroll.post(() -> scroll.scrollTo(0, listPositions.getOrDefault("history", 0)));
-    List<DocRef> documents = store.documents(true);
-    if (documents.isEmpty()) list.addView(empty(R.string.empty_history));
-    for (DocRef ref : documents) {
-      LinearLayout item =
-          item(
-              ref.label(),
-              ref.author.isEmpty()
-                  ? (ref.path.isEmpty() ? Uri.decode(ref.uri) : ref.path)
-                  : ref.author,
-              "history",
-              () -> {
-                returnScreen = "history";
-                open(ref, true, true, false);
-              });
-      File coverFile = BookCover.file(this, ref.cover);
-      if (coverFile != null && coverFile.isFile()) {
-        android.graphics.Bitmap bitmap =
-            android.graphics.BitmapFactory.decodeFile(coverFile.toString());
-        if (bitmap != null) {
-          ImageView cover = new ImageView(this);
-          cover.setImageBitmap(bitmap);
-          cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
-          cover.setContentDescription(ref.label());
-          item.removeViewAt(0);
-          item.addView(cover, 0, new LinearLayout.LayoutParams(dp(48), dp(64)));
-        }
-      }
-      item.addView(
-          icon(
-              "close",
-              R.string.delete_history,
-              () ->
-                  confirm(
-                      s(R.string.delete_history),
-                      getString(R.string.item_question, ref.label()),
-                      R.string.delete,
-                      () -> {
-                        store.remove("history", ref.id());
-                        showScreen("history");
-                      })));
-      list.addView(item);
-    }
   }
 
   final ArrayDeque<String> auxiliary = new ArrayDeque<>();
@@ -2630,11 +2594,9 @@ public final class MainActivity extends Activity {
       leaveAux();
       return;
     }
+    if (listFilter.back()) return;
     if (screen.equals("folders") && !folderTree.isEmpty()) {
-      if (!folderFilter.isEmpty()) {
-        folderFilter = "";
-        if (filterInput != null) filterInput.setText("");
-      } else upFolder();
+      upFolder();
       return;
     }
     if (screen.equals("bookmarks") && !bookmarkLibrary.document.isEmpty()) {
@@ -2684,7 +2646,7 @@ public final class MainActivity extends Activity {
     out.putString("bookmarkBook", bookmarkLibrary.document);
     out.putString("tree", folderTree);
     out.putString("path", folderPath);
-    out.putString("filter", folderFilter);
+    listFilter.save(out);
     out.putString("return", returnScreen);
     navigation.save(out);
     super.onSaveInstanceState(out);

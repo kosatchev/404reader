@@ -317,7 +317,6 @@ final class FileActions implements AutoCloseable {
     if (!DeviceStorage.granted(a)) return;
     a.folderTree = DeviceStorage.ROOT;
     a.folderPath = "";
-    a.folderFilter = "";
     a.folderView = null;
     a.showScreen("folders");
   }
