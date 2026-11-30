@@ -1,12 +1,12 @@
 # Сборка 404reader
 
 Самостоятельное Android-приложение, без кода и ресурсов приложения-ориентира.
-Выпуск 0.12.0 добавляет CBZ/CBR и общий зум, сохраняет чтение DOCX/DOC в общем книжном режиме; прежние DjVu, MOBI/AZW3, EPUB, FB2/ZIP, Markdown, TXT, CHM и PDF с OCR сохранены.
+Выпуск 0.13.0 добавляет расширенный Markdown и новый значок, сохраняет чтение DOCX/DOC в общем книжном режиме; прежние DjVu, MOBI/AZW3, EPUB, FB2/ZIP, Markdown, TXT, CHM и PDF с OCR сохранены.
 
 ## Сборочный контракт
 
 - Идентификатор и namespace: `app.reader404`.
-- Версия: `0.12.0`, код версии `18`.
+- Версия: `0.13.0`, код версии `20`.
 - Android 8.0 и новее: minSdk 26; targetSdk 35; compileSdk 37.
 - Полный JDK 21, Gradle 9.7.1, Android Gradle Plugin 9.4.0, Build Tools 36.0.0.
 - Код приложения — Java 17; сборочный JDK 21 нужен для Java 21 bytecode PDFium.
@@ -380,3 +380,8 @@ python3 tools/create_word_fixtures.py
 ## Комиксы и масштаб 0.12.0
 
 Junrar 8.1.2 включён исходниками с ограничениями словаря/метаданных и отменой. Новые нативные библиотеки не нужны. DjVu INFO теперь передаёт DPI страницы. Описание масштаба, лимитов и проверок — [COMICS_ZOOM_BUILD_RU.md](COMICS_ZOOM_BUILD_RU.md).
+
+
+## Markdown 0.13.0
+
+Офлайн-библиотеки и шрифты включены в assets/md; их SHA-256 проверяет tools/fetch_markdown_assets.py --verify. CommonMark footnotes 0.32.0 объявлен в Gradle. Node/npm при сборке приложения не нужны. Описание лимитов, доверенных скриптов и проверок — [RELEASE_0.13.0_RU.md](RELEASE_0.13.0_RU.md). Значок воспроизводится tools/design_assets.py.
