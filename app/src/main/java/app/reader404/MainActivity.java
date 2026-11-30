@@ -208,7 +208,13 @@ public final class MainActivity extends Activity {
     return getString(id);
   }
 
-
+  String aboutText() {
+    return getApplicationInfo().loadLabel(getPackageManager())
+        + " "
+        + s(R.string.app_version)
+        + "\n"
+        + s(R.string.about_body);
+  }
 
   int dp(float n) {
     return Math.round(n * getResources().getDisplayMetrics().density);
@@ -1119,7 +1125,7 @@ public final class MainActivity extends Activity {
     StringWriter stack = new StringWriter();
     e.printStackTrace(new PrintWriter(stack));
     String details =
-        s(R.string.about_body).split("\n")[0]
+        aboutText().split("\n")[0]
             + "\nAndroid "
             + android.os.Build.VERSION.RELEASE
             + " (API "
@@ -2333,7 +2339,7 @@ public final class MainActivity extends Activity {
     section(content, R.string.reading_progress);
     content.addView(button(R.string.reset_all_progress, () -> confirmResetProgress(true)));
     section(content, R.string.about);
-    TextView about = text(s(R.string.about_body), 16, fg);
+    TextView about = text(aboutText(), 16, fg);
     about.setPadding(0, dp(8), 0, dp(12));
     content.addView(about);
     content.addView(button(R.string.pdf_licenses, this::showLicenses));
