@@ -1,12 +1,12 @@
 # Сборка 404reader
 
 Самостоятельное Android-приложение, без кода и ресурсов приложения-ориентира.
-Выпуск 0.11.0 добавляет RTF/ODT/FODT, сохраняет чтение DOCX/DOC в общем книжном режиме; прежние DjVu, MOBI/AZW3, EPUB, FB2/ZIP, Markdown, TXT, CHM и PDF с OCR сохранены.
+Выпуск 0.12.0 добавляет CBZ/CBR и общий зум, сохраняет чтение DOCX/DOC в общем книжном режиме; прежние DjVu, MOBI/AZW3, EPUB, FB2/ZIP, Markdown, TXT, CHM и PDF с OCR сохранены.
 
 ## Сборочный контракт
 
 - Идентификатор и namespace: `app.reader404`.
-- Версия: `0.11.0`, код версии `17`.
+- Версия: `0.12.0`, код версии `18`.
 - Android 8.0 и новее: minSdk 26; targetSdk 35; compileSdk 37.
 - Полный JDK 21, Gradle 9.7.1, Android Gradle Plugin 9.4.0, Build Tools 36.0.0.
 - Код приложения — Java 17; сборочный JDK 21 нужен для Java 21 bytecode PDFium.
@@ -375,3 +375,8 @@ python3 tools/create_word_fixtures.py
 ```
 
 Приватный ключ, SDK, кэши, build и бинарные релизы исключены из Git.
+
+
+## Комиксы и масштаб 0.12.0
+
+Junrar 8.1.2 включён исходниками с ограничениями словаря/метаданных и отменой. Новые нативные библиотеки не нужны. DjVu INFO теперь передаёт DPI страницы. Описание масштаба, лимитов и проверок — [COMICS_ZOOM_BUILD_RU.md](COMICS_ZOOM_BUILD_RU.md).
