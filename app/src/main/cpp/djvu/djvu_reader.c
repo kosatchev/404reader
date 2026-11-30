@@ -64,7 +64,7 @@ static int info(Reader *r,FILE *out){
     if(djvu_doc_page_info(r->doc,i,&pi)||pi.width<1||pi.height<1)return -1;
     if(pi.width>32768||pi.height>32768||(uint64_t)pi.width*pi.height>128u*MIB)return -2;
     if(djvu_page_render_info(r->doc,i,1,&ri))return -1;
-    fprintf(out,"%s[%d,%d]",i?",":"",ri.width,ri.height);
+    fprintf(out,"%s[%d,%d,%d]",i?",":"",ri.width,ri.height,pi.dpi);
   }
   fputs("],\"outline\":[",out);djvu_outline_item *toc=djvu_doc_outline(r->doc);int items=0;outline(out,toc,0,&items);
   if(toc)djvu_outline_destroy(r->ctx,toc);

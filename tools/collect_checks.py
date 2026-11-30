@@ -50,6 +50,15 @@ if stress.exists():
     match=re.search(r'IMAGE_STRESS rows=(\d+) maxWindow=(\d+) imageOpens=(\d+) diskBytes=(\d+) elapsedMs=(\d+)',text)
     if match:
         summary['imageDirectoryStress']=dict(zip(['entries','maxWindow','imageOpens','diskBytes','elapsedMs'],map(int,match.groups())))
+summary['comics']=True
+summary['comicTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.ComicTest','app.reader404.ComicActivityTest','app.reader404.ComicRuntimeTest'})
+summary['comicDesktopApiIsolation']='passed' if any(s['suite']=='app.reader404.ComicRuntimeTest' for s in suites) else 'not_run'
+summary['zoomTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.PageZoomTest','app.reader404.TextZoomTest'})
+zoomLayout=out/'zoom-layout-host.json'
+layout=json.loads(zoomLayout.read_text()) if zoomLayout.exists() else None
+if layout:assert all(c['status']=='passed' for c in layout['checks'])
+summary['desktopZoomLayoutChecks']=len(layout['checks']) if layout else 0
+summary['realComicAndZoomAndroidAcceptance']='not_run_by_user_request'
 summary['richText']=True
 summary['richTextFormats']=['RTF','ODT','FODT']
 summary['richTextTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.OfficeTest','app.reader404.OfficeActivityTest'})
@@ -98,6 +107,7 @@ Prepared Android scenarios: {summary['preparedDeviceScenarios']} including {summ
 Media3 container parsing and seeking fixtures: {summary['media3ContainerTests']}.
 Video format/open/initialisation tests: {summary['videoFormatAndOpenTests']}.
 Mixed folder stress: {json.dumps(summary.get('mediaDirectoryStress', {}), sort_keys=True)}
+Comic tests: {summary['comicTests']}; zoom tests: {summary['zoomTests']}; desktop Chromium layout checks: {summary['desktopZoomLayoutChecks']}.
 Word tests: {summary['wordTests']}; desktop API isolation: {summary['wordDesktopApiIsolation']}.
 Word rendering and gestures on physical Android: NOT RUN by user request.
 Actual video hardware decoding, TextureView, audio and Android gestures: NOT RUN by user request.

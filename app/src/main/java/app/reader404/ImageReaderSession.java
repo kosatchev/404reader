@@ -15,7 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Virtual image album: disk metadata, one decoder, bounded posters/regions, one active animation.
  */
 final class ImageReaderSession implements ReaderSession {
-  record Photo(ImageCodec.Metadata metadata, PdfMargins.Bounds margins, String error, long duration) {
+  record Photo(
+      ImageCodec.Metadata metadata, PdfMargins.Bounds margins, String error, long duration) {
     Photo(ImageCodec.Metadata metadata, PdfMargins.Bounds margins, String error) {
       this(metadata, margins, error, 0);
     }
@@ -42,6 +43,7 @@ final class ImageReaderSession implements ReaderSession {
   final AtomicBoolean draining = new AtomicBoolean();
   final LruCache<Integer, DirectoryIndex.Row> rows = new LruCache<>(512);
   final LruCache<String, Photo> photos = new LruCache<>(512);
+  final LruCache<String, Float> resolutions = new LruCache<>(512);
   final LruCache<String, Integer> revisions = new LruCache<>(512);
   volatile int imageRevision;
   final LruCache<String, ImageCodec.Raster> posters =
@@ -170,7 +172,10 @@ final class ImageReaderSession implements ReaderSession {
     GalleryCanvas.Cell centerCell = null;
     for (GalleryCanvas.Cell cell : canvas.cells) if (cell.page() == center) centerCell = cell;
     Photo centerPhoto = focusedRow == null ? null : photos.get(identity);
-    video.bind(focusedRow, centerCell == null ? null : centerCell.content(), canvas.grid(),
+    video.bind(
+        focusedRow,
+        centerCell == null ? null : centerCell.content(),
+        canvas.grid(),
         centerPhoto == null ? 0 : centerPhoto.duration());
     if (!canvas.touching && !canvas.scaling && canvas.scroller.isFinished()) video.motionEnded();
     if (missing()
@@ -204,24 +209,33 @@ final class ImageReaderSession implements ReaderSession {
                   row = rows.get(want.page());
                 }
               }
+              
               if (row == null) continue;
               Photo photo = photos.get(row.uri());
               boolean refreshing = !Objects.equals(revisions.get(row.uri()), revision);
               Uri uri = Uri.parse(row.uri());
               try {
                 if (VideoKinds.supported(row.name(), row.mime())) {
-                  if (photo == null || refreshing || posters.get(row.uri()) == null
-                      && !Objects.equals(unavailableVideoPosters.get(row.uri()), revision)) {
+                  if (photo == null
+                      || refreshing
+                      || posters.get(row.uri()) == null
+                          && !Objects.equals(unavailableVideoPosters.get(row.uri()), revision)) {
                     VideoCodec.Result result = VideoCodec.inspect(a, uri, want.pixels());
                     if (closed || batchEpoch != dataEpoch) break;
-                    photos.put(row.uri(), new Photo(result.metadata(), PdfMargins.Bounds.FULL, "", result.duration()));
+                    photos.put(
+                        row.uri(),
+                        new Photo(
+                            result.metadata(), PdfMargins.Bounds.FULL, "", result.duration()));
                     revisions.put(row.uri(), revision);
                     if (result.poster() != null) posters.put(row.uri(), result.poster());
                     else {
                       posters.remove(row.uri());
                       unavailableVideoPosters.put(row.uri(), revision);
                     }
-                    ui.post(() -> { if (!closed && batchEpoch == dataEpoch) canvas.dataChanged(); });
+                    ui.post(
+                        () -> {
+                          if (!closed && batchEpoch == dataEpoch) canvas.dataChanged();
+                        });
                   }
                   continue;
                 }
@@ -232,6 +246,7 @@ final class ImageReaderSession implements ReaderSession {
                       photo == null || refreshing
                           ? codec.inspect(uri, row.name())
                           : photo.metadata();
+                  resolutions.put(row.uri(), codec.dpi(uri));
                   ImageCodec.Raster poster =
                       codec.decode(
                           uri, meta, new RectF(0, 0, 1, 1), Math.min(120000, want.pixels()));
@@ -249,8 +264,9 @@ final class ImageReaderSession implements ReaderSession {
                     && want.pixels() > 160000
                     && wantedNow(want.page())) {
                   Key key = key(row.uri(), want.area(), want.pixels(), revision);
-                  if (regions.get(key) == null && failedRegions.get(key) == null)
+                  if (regions.get(key) == null && failedRegions.get(key) == null) {
                     regions.put(key, codec.decode(uri, photo.metadata(), key.area(), key.pixels()));
+                  }
                   display.put(row.uri(), key);
                 }
               } catch (Exception | LinkageError | OutOfMemoryError failure) {
@@ -331,7 +347,9 @@ final class ImageReaderSession implements ReaderSession {
       animationAttempt = row.uri();
     }
     try {
-      ImageCodec.Animation next = codec.animation(Uri.parse(row.uri()), photo.metadata());
+      ImageCodec.Animation next =
+          codec.animation(
+              Uri.parse(row.uri()), photo.metadata());
       ui.post(
           () -> {
             if (closed
@@ -382,9 +400,16 @@ final class ImageReaderSession implements ReaderSession {
   void videoSize(String uri, int width, int height) {
     if (closed || width <= 0 || height <= 0 || width > 65536 || height > 65536) return;
     Photo before = photos.get(uri);
-    if (before != null && before.metadata().width() == width && before.metadata().height() == height) return;
-    photos.put(uri, new Photo(new ImageCodec.Metadata(width, height, 1, false, "video"),
-        PdfMargins.Bounds.FULL, "", before == null ? 0 : before.duration()));
+    if (before != null
+        && before.metadata().width() == width
+        && before.metadata().height() == height) return;
+    photos.put(
+        uri,
+        new Photo(
+            new ImageCodec.Metadata(width, height, 1, false, "video"),
+            PdfMargins.Bounds.FULL,
+            "",
+            before == null ? 0 : before.duration()));
     canvas.dataChanged();
   }
 
@@ -401,6 +426,7 @@ final class ImageReaderSession implements ReaderSession {
 
   void focus(int page) {
     if (relocating) return;
+    
     DirectoryIndex.Row r = rows.get(page);
     if (r == null) return;
     if (a.current.uri.equals(r.uri())) {
@@ -428,6 +454,7 @@ final class ImageReaderSession implements ReaderSession {
     next.tree = tree;
     next.path = path.isEmpty() ? r.name() : path + "/" + r.name();
     next.pdfZoom = canvas.zoom;
+    next.pageZoomMode = canvas.zoomMode;
     a.current = next;
     a.navigation.update(next);
     a.updateHeader();
@@ -489,11 +516,15 @@ final class ImageReaderSession implements ReaderSession {
         .setChecked(canvas.mode == PdfReadMode.CONTINUOUS);
     m.add(0, 3, 2, a.s(R.string.pdf_crop_margins)).setCheckable(true).setChecked(canvas.crop);
     m.add(0, 4, 3, a.s(R.string.pdf_fit));
+    PageZoom.menu(m, a, true, canvas::zoomTo, canvas::thumbnails);
+    
     m.add(0, 5, 4, a.getString(R.string.pdf_columns_value, canvas.columns));
     m.add(0, 6, 5, a.s(R.string.file_actions));
-    m.add(0, 7, 6, a.s(R.string.video_autoplay)).setCheckable(true)
+    m.add(0, 7, 6, a.s(R.string.video_autoplay))
+        .setCheckable(true)
         .setChecked(a.prefs.getBoolean(ImageSettings.AUTO_VIDEO, false));
-    m.add(0, 8, 7, a.s(R.string.animation_autoplay)).setCheckable(true)
+    m.add(0, 8, 7, a.s(R.string.animation_autoplay))
+        .setCheckable(true)
         .setChecked(a.prefs.getBoolean(ImageSettings.AUTO_ANIMATION, true));
     menu.setOnMenuItemClickListener(
         item -> {
@@ -508,7 +539,7 @@ final class ImageReaderSession implements ReaderSession {
               canvas.dataChanged();
             }
             case 4 -> {
-              canvas.setZoom(1, canvas.getWidth() / 2f, canvas.getHeight() / 2f);
+              canvas.zoomTo(PageZoom.Mode.FIT);
             }
             case 5 ->
                 new AlertDialog.Builder(a)
@@ -526,7 +557,8 @@ final class ImageReaderSession implements ReaderSession {
                     .show();
             case 6 -> a.fileActions.documentMenu(anchor);
             case 7, 8 -> {
-              String key = item.getItemId() == 7 ? ImageSettings.AUTO_VIDEO : ImageSettings.AUTO_ANIMATION;
+              String key =
+                  item.getItemId() == 7 ? ImageSettings.AUTO_VIDEO : ImageSettings.AUTO_ANIMATION;
               a.prefs.edit().putBoolean(key, !item.isChecked()).apply();
               settingsChanged();
             }
@@ -535,6 +567,8 @@ final class ImageReaderSession implements ReaderSession {
         });
     menu.show();
   }
+
+
 
   void scan(boolean refresh) {
     if (tree.isEmpty()) return;
@@ -594,7 +628,8 @@ final class ImageReaderSession implements ReaderSession {
                     if (selectedPage >= 0) skipPreviousSave = false;
                   }
                   if (previous != null) decoder.execute(previous::close);
-                  // Publishing the sorted index can change the ordinal while the same URI is playing.
+                  // Publishing the sorted index can change the ordinal while the same URI is
+                  // playing.
                   boolean keepVideo = selectedRow != null && selectedRow.uri().equals(video.uri);
                   if (!keepVideo) video.reset();
                   stopAnimation();
@@ -625,6 +660,7 @@ final class ImageReaderSession implements ReaderSession {
   }
 
   void refresh() {
+    
     if (!closed) {
       if (tree.isEmpty() && relocating) {
         a.open(a.current.copy(), false, false, false);
@@ -674,6 +710,7 @@ final class ImageReaderSession implements ReaderSession {
     if (closed) return;
     closed = true;
     foreground = false;
+    canvas.zoomTransition.close();
     video.close();
     scanning.cancel();
     ++scanEpoch;

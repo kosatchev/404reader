@@ -18,13 +18,21 @@ final class GalleryCanvas extends View implements Drawable.Callback {
   final List<Cell> cells = new ArrayList<>();
   int anchor, focused, count = 1, columns, lastScroll;
   float top, panX, zoom = 1, startOffset;
+  String zoomMode;
+  final ZoomTransition zoomTransition = new ZoomTransition();
   boolean crop, scaling, multi, touching, restoring = true;
   PdfReadMode mode;
 
   GalleryCanvas(ImageReaderSession session, DocRef initial) {
     super(session.a);
     host = session;
-    zoom = Float.isFinite(initial.pdfZoom) ? Math.max(.16f, Math.min(8, initial.pdfZoom)) : 1;
+    zoom = PageZoom.clamp(initial.pdfZoom);
+    zoomMode =
+        initial.pageZoomMode.equals("legacy")
+            ? (zoom < .85f
+                ? "grid"
+                : VideoKinds.supported(initial.name, initial.mime) ? "fit" : "free")
+            : initial.pageZoomMode;
     panX = initial.pdfX;
     startOffset = Float.isFinite(initial.pdfOffset) ? Math.max(0, initial.pdfOffset) : 0;
     columns = Math.max(2, Math.min(6, host.a.prefs.getInt("image_thumbnail_columns", 3)));
@@ -39,6 +47,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
             getContext(),
             new ScaleGestureDetector.SimpleOnScaleGestureListener() {
               public boolean onScaleBegin(ScaleGestureDetector d) {
+                cancelZoom();
                 scaling = true;
                 host.video.motionStarted();
                 scroller.forceFinished(true);
@@ -52,11 +61,13 @@ final class GalleryCanvas extends View implements Drawable.Callback {
 
               public void onScaleEnd(ScaleGestureDetector d) {
                 scaling = false;
-                if (zoom < .85f) zoom = 1f / columns;
-                else if (zoom < 1) zoom = 1;
+                if (grid()) zoom = 1f / columns;
+                else if (zoom < metrics(focused).factor(PageZoom.Mode.FIT))
+                  setZoom(metrics(focused).factor(PageZoom.Mode.FIT), d.getFocusX(), d.getFocusY());
                 invalidate();
               }
             });
+    scale.setQuickScaleEnabled(false);
     gestures =
         new GestureDetector(
             getContext(),
@@ -80,22 +91,27 @@ final class GalleryCanvas extends View implements Drawable.Callback {
                 if (grid()) {
                   Cell c = at(e.getX(), e.getY());
                   if (c != null) {
-                    zoom = 1;
+                    zoomMode = "free";
                     go(c.page());
+                    zoomTo(PageZoom.Mode.FIT);
                   }
-                }
-                else host.video.singleTap(e.getX(), e.getY());
+                } else host.video.singleTap(e.getX(), e.getY());
                 performClick();
                 return true;
               }
 
               public boolean onDoubleTap(android.view.MotionEvent e) {
                 Cell tapped = at(e.getX(), e.getY());
-                if (!grid() && tapped != null && host.isVideo(tapped.page())) {
-                  if (tapped.page() == focused) host.video.toggleControls();
-                  return true;
-                }
-                setZoom(grid() || zoom > 1.5f ? 1 : 2.5f, e.getX(), e.getY());
+                if (grid() && tapped != null) {
+                  zoomMode = "free";
+                  go(tapped.page());
+                  zoomTo(PageZoom.Mode.FIT);
+                } else
+                  zoomTo(
+                      PageZoom.next(
+                          zoom, host.a.prefs, metrics(tapped == null ? focused : tapped.page())),
+                      e.getX(),
+                      e.getY());
                 return true;
               }
 
@@ -132,7 +148,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
   }
 
   boolean grid() {
-    return zoom < .85f;
+    return "grid".equals(zoomMode);
   }
 
   int step() {
@@ -157,8 +173,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
   float rowHeight(int page) {
     if (grid()) return getWidth() / (float) columns * 1.25f;
     float height = getWidth() * ratio(page);
-    if (host.isVideo(page)) height = Math.min(Math.max(1, getHeight()), height);
-    return Math.max(16, Math.min(200000, height * Math.max(1, zoom)));
+    return Math.max(16, Math.min(2000000, height * zoom));
   }
 
   int currentPage() {
@@ -197,6 +212,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
   }
 
   void dataChanged() {
+    refreshPreset();
     preserveCentre(getHeight());
     normalize();
     invalidate();
@@ -205,6 +221,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
   @Override
   protected void onSizeChanged(int w, int h, int oldw, int oldh) {
     super.onSizeChanged(w, h, oldw, oldh);
+    refreshPreset();
     if (oldw > 0 && !restoring) {
       panX = panX * w / oldw;
       preserveCentre(oldh);
@@ -214,6 +231,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
 
   void go(int page) {
     if (count == 0) return;
+    cancelZoom();
     host.video.motionStarted();
     scroller.forceFinished(true);
     focused = Math.max(0, Math.min(count - 1, page));
@@ -237,24 +255,147 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     return null;
   }
 
+  PageZoom.Metrics metrics(int page) {
+    ImageReaderSession.Photo photo = host.photo(page);
+    PdfMargins.Bounds b = bounds(page);
+    var screen = getResources().getDisplayMetrics();
+    float width = photo == null ? Math.max(1, getWidth()) : photo.metadata().width() * b.width();
+    float height = photo == null ? width * 1.414f : photo.metadata().height() * b.height();
+    DirectoryIndex.Row row = host.row(page);
+    Float dpi = row == null ? null : host.resolutions.get(row.uri());
+    return new PageZoom.Metrics(
+        width,
+        height,
+        getWidth(),
+        getHeight(),
+        screen.density,
+        screen.xdpi,
+        dpi == null ? 160 : dpi,
+        true);
+  }
+
+  void refreshPreset() {
+    PageZoom.Mode mode = PageZoom.Mode.from(zoomMode);
+    if (mode != null && !zoomTransition.running() && getWidth() > 0 && getHeight() > 0)
+      zoom = metrics(focused).factor(mode);
+  }
+
+  void cancelZoom() {
+    if (zoomTransition.running()) {
+      zoomMode = "free";
+      zoomTransition.cancel();
+    }
+    scaling = false;
+  }
+
   void setZoom(float value, float x, float y) {
+    boolean before = grid();
+    if (before && value > 1f / columns * 1.35f) {
+      zoomMode = "free";
+      value = metrics(focused).factor(PageZoom.Mode.FIT);
+    } else if (!before && value < metrics(focused).factor(PageZoom.Mode.FIT) * .72f) {
+      zoomMode = "grid";
+      value = 1f / columns;
+    } else if (!before) zoomMode = "free";
+    applyZoom(value, x, y, before);
+  }
+
+  void applyZoom(float value, float x, float y, boolean wasGrid) {
     host.video.motionStarted();
     Cell c = at(x, y);
     int page = c == null ? focused : c.page();
     float fraction = c == null ? 0 : (y - c.rect().top) / Math.max(1, c.rect().height());
     float old = zoom;
-    zoom = Math.max(1f / columns, Math.min(8, value));
-    if (grid() != (old < .85f)) {
-      anchor = grid() ? page / columns * columns : page;
-      top = y - fraction * rowHeight(anchor);
-      panX = 0;
-    } else {
-      anchor = grid() ? page / columns * columns : page;
-      top = y - fraction * rowHeight(anchor);
-      panX = Math.max(0, Math.min(getWidth() * zoom - getWidth(), (panX + x) * zoom / old - x));
-    }
+    zoom = PageZoom.clamp(value);
+    anchor = grid() ? page / columns * columns : page;
+    top = y - fraction * rowHeight(anchor);
+    panX =
+        grid() != wasGrid
+            ? 0
+            : Math.max(
+                0,
+                Math.min(
+                    Math.max(0, getWidth() * zoom - getWidth()),
+                    (panX + x) * zoom / Math.max(PageZoom.MIN, old) - x));
     restoring = false;
     normalize();
+    host.positionChanged();
+    invalidate();
+  }
+
+  void zoomTo(PageZoom.Mode mode) {
+    zoomTo(mode, getWidth() / 2f, getHeight() / 2f, focused);
+  }
+
+  void zoomTo(PageZoom.Mode mode, float x, float y) {
+    Cell tapped = at(x, y);
+    zoomTo(mode, x, y, tapped == null ? focused : tapped.page());
+  }
+
+  void zoomTo(PageZoom.Mode mode, float x, float y, int page) {
+    cancelZoom();
+    Cell c = null;
+    for (Cell candidate : cells)
+      if (candidate.page() == page) {
+        c = candidate;
+        break;
+      }
+    float fraction = c == null ? .5f : (y - c.rect().top) / Math.max(1, c.rect().height());
+    float sourceX = c == null ? .5f : (x - c.content().left) / Math.max(1, c.content().width());
+    if (mode == PageZoom.Mode.FIT) {
+      fraction = .5f;
+      sourceX = .5f;
+      x = getWidth() / 2f;
+      y = getHeight() / 2f;
+    }
+    final float focusX = x, focusY = y, vertical = fraction, horizontal = sourceX;
+    focused = anchor = page;
+    float from = zoom, to = metrics(page).factor(mode);
+    zoomMode = mode.id;
+    scaling = true;
+    restoring = false;
+    scroller.forceFinished(true);
+    host.video.motionStarted();
+    zoomTransition.start(
+        getContext(),
+        from,
+        to,
+        value -> {
+          if (host.closed) return;
+          zoom = value;
+          anchor = page;
+          top = focusY - vertical * rowHeight(page);
+          float width = getWidth() * zoom;
+          float centered = Math.max(0, (getWidth() - width) / 2);
+          panX =
+              Math.max(
+                  0,
+                  Math.min(
+                      Math.max(0, width - getWidth()), centered + horizontal * width - focusX));
+          normalize();
+          invalidate();
+        },
+        () -> {
+          scaling = false;
+          if (!host.closed) {
+            refreshPreset();
+            host.positionChanged();
+            invalidate();
+          }
+        });
+  }
+
+  void thumbnails() {
+    cancelZoom();
+    int page = focused;
+    zoomMode = "grid";
+    zoom = 1f / columns;
+    anchor = page / columns * columns;
+    top = 0;
+    panX = 0;
+    restoring = false;
+    normalize();
+    host.video.motionStarted();
     host.positionChanged();
     invalidate();
   }
@@ -308,7 +449,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
       top = -startOffset * rowHeight(anchor);
       if (!grid() && mode == PdfReadMode.CONTINUOUS && startOffset == 0)
         top = Math.max(0, (getHeight() - rowHeight(anchor)) / 2);
-      panX = Math.max(0, Math.min(getWidth() * Math.max(1, zoom) - getWidth(), panX * getWidth()));
+      panX = Math.max(0, Math.min(getWidth() * zoom - getWidth(), panX * getWidth()));
       restoring = false;
     }
     normalize();
@@ -333,8 +474,8 @@ final class GalleryCanvas extends View implements Drawable.Callback {
       float rh = rowHeight(row);
       for (int col = 0; col < step && row + col < count; col++) {
         int page = row + col;
-        float cw = grid ? getWidth() / (float) columns : getWidth() * Math.max(1, zoom);
-        float left = grid ? col * cw : -panX, cellTop = y;
+        float cw = grid ? getWidth() / (float) columns : getWidth() * zoom;
+        float left = grid ? col * cw : Math.max(0, (getWidth() - cw) / 2) - panX, cellTop = y;
         if (mode == PdfReadMode.PAGED && !grid && rh < h) cellTop += (h - rh) / 2;
         RectF rect =
             new RectF(
@@ -380,11 +521,14 @@ final class GalleryCanvas extends View implements Drawable.Callback {
           }
           if (host.isVideo(page) && grid) {
             paint.setColor(0xbb000000);
-            canvas.drawRect(content.left, content.bottom - host.a.dp(24), content.right, content.bottom, paint);
+            canvas.drawRect(
+                content.left, content.bottom - host.a.dp(24), content.right, content.bottom, paint);
             paint.setColor(Color.WHITE);
             paint.setTextSize(host.a.dp(12));
-            String duration = photo == null || photo.duration() <= 0 ? "" : GalleryVideo.clock(photo.duration());
-            canvas.drawText("▶ " + duration, content.left + host.a.dp(4), content.bottom - host.a.dp(6), paint);
+            String duration =
+                photo == null || photo.duration() <= 0 ? "" : GalleryVideo.clock(photo.duration());
+            canvas.drawText(
+                "▶ " + duration, content.left + host.a.dp(4), content.bottom - host.a.dp(6), paint);
           }
           if (grid) {
             paint.setTextSize(host.a.dp(12));
@@ -427,7 +571,11 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     }
     focused = center;
     ImageCodec.Animation animation = host.animation;
-    if (animation != null && host.foreground && host.animationsEnabled && !grid && center == host.animationPage)
+    if (animation != null
+        && host.foreground
+        && host.animationsEnabled
+        && !grid
+        && center == host.animationPage)
       for (Cell c : cells)
         if (c.page() == center) {
           canvas.save();
@@ -499,6 +647,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
 
   void save(DocRef ref, int page) {
     ref.pdfZoom = zoom;
+    ref.pageZoomMode = zoomMode;
     ref.pdfPage = 0;
     ref.pdfX = panX / Math.max(1, getWidth());
     for (Cell c : cells)
@@ -510,12 +659,19 @@ final class GalleryCanvas extends View implements Drawable.Callback {
 
   @Override
   public boolean onTouchEvent(MotionEvent event) {
-    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) { multi = false; touching = true; }
-    if (event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) touching = false;
+    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+      cancelZoom();
+      multi = false;
+      touching = true;
+    }
+    if (event.getActionMasked() == MotionEvent.ACTION_UP
+        || event.getActionMasked() == MotionEvent.ACTION_CANCEL) touching = false;
     if (event.getPointerCount() > 1) multi = true;
     scale.onTouchEvent(event);
     if (!scale.isInProgress() && !multi) gestures.onTouchEvent(event);
-    if ((event.getActionMasked() == MotionEvent.ACTION_UP || event.getActionMasked() == MotionEvent.ACTION_CANCEL) && !scaling) {
+    if ((event.getActionMasked() == MotionEvent.ACTION_UP
+            || event.getActionMasked() == MotionEvent.ACTION_CANCEL)
+        && !scaling) {
       normalize();
       invalidate();
     }

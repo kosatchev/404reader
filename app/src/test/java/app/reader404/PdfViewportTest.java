@@ -208,19 +208,25 @@ public class PdfViewportTest {
     event.recycle();
   }
 
+  void finishZoom() {
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(
+        500, java.util.concurrent.TimeUnit.MILLISECONDS);
+  }
+
   @Test
   public void minimumZoomUsesConfiguredColumnsAndThumbnailTapReturnsToReading() {
     view.columns(4);
     view.setZoom(.01f, 180, 240);
-    assertEquals(.25f, view.zoom, 0);
+    assertTrue(view.overview());
     assertEquals(4, view.layout.columns);
     int first = view.layout.pageAt(view.sy), page = first + 2;
     float x = view.pageLeft(page) + view.layout.width / 2;
     float y = view.layout.top[page] - view.sy + view.layout.height[page] / 3;
     view.openThumbnail(x, y);
     assertEquals(page, host.opened);
+    finishZoom();
     assertEquals(page, view.currentPage());
-    assertEquals(1, view.zoom, 0);
+    assertEquals(view.metrics(page).factor(PageZoom.Mode.FIT), view.zoom, .0001);
     assertEquals(1, view.layout.columns);
   }
 
@@ -230,7 +236,8 @@ public class PdfViewportTest {
     view.go(14, 0);
     assertEquals(14, view.currentPage());
     view.fit();
-    assertEquals(1, view.zoom, 0);
+    finishZoom();
+    assertEquals(view.metrics(14).factor(PageZoom.Mode.FIT), view.zoom, .0001);
     assertEquals(14, view.currentPage());
   }
 
@@ -396,5 +403,72 @@ public class PdfViewportTest {
     assertEquals(1, grid.hit(250, 40));
     assertEquals(-1, grid.hit(205, 40));
     assertEquals(2, grid.pageAt(275));
+  }
+
+  @Test
+  public void fitTallPageRemainsOnePageAcrossSaveRestoreAndRotation() {
+    pages.set(0, new PdfEngine.PageSize(300, 6000));
+    view.mode(PdfReadMode.PAGED);
+    view.go(0, 0);
+    view.fit();
+    finishZoom();
+    assertFalse(view.overview());
+    assertEquals(1, view.layout.columns);
+    assertTrue(view.layout.height[0] <= view.getHeight());
+    DocRef saved = new DocRef("file:///test.pdf");
+    view.save(saved);
+    assertEquals("fit", saved.pageZoomMode);
+    assertTrue(saved.pdfZoom < view.minZoom());
+    view.thumbnails();
+    assertTrue(view.overview());
+    view.position(saved);
+    assertFalse(view.overview());
+    view.layout(0, 0, 640, 360);
+    view.position(saved);
+    assertEquals(view.metrics(0).factor(PageZoom.Mode.FIT), view.zoom, .0001);
+    assertEquals(1, view.layout.columns);
+    assertTrue(view.layout.height[0] <= 360);
+  }
+
+  @Test
+  public void doubleTapAdvancesAnimatedCycleAndNewTouchCancelsAtCurrentScale() {
+    view.mode(PdfReadMode.PAGED);
+    view.zoomTo(PageZoom.Mode.FIT);
+    finishZoom();
+    doubleTap();
+    assertTrue(view.zoomTransition.running());
+    finishZoom();
+    assertEquals(1, view.zoom, .0001);
+    doubleTap();
+    finishZoom();
+    assertEquals(2, view.zoom, .0001);
+    doubleTap();
+    finishZoom();
+    assertEquals(view.metrics(0).factor(PageZoom.Mode.FIT), view.zoom, .0001);
+    view.zoomTo(PageZoom.Mode.WIDTH_4);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(
+        50, java.util.concurrent.TimeUnit.MILLISECONDS);
+    MotionEvent e = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 180, 320, 0);
+    view.onTouchEvent(e);
+    e.recycle();
+    float stopped = view.zoom;
+    finishZoom();
+    assertEquals(stopped, view.zoom, 0);
+    assertFalse(view.scaling);
+    view.zoomTo(PageZoom.Mode.WIDTH_4);
+    view.go(4, 0);
+    finishZoom();
+    assertEquals(4, view.currentPage());
+    assertFalse(view.zoomTransition.running());
+  }
+
+  void doubleTap() {
+    long now = android.os.SystemClock.uptimeMillis() + 1000;
+    int[] actions = {0, 1, 0, 1};
+    for (int i = 0; i < 4; i++) {
+      MotionEvent e = MotionEvent.obtain(now, now + i * 40, actions[i], 180, 320, 0);
+      view.onTouchEvent(e);
+      e.recycle();
+    }
   }
 }

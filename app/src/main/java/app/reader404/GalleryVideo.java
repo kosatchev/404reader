@@ -15,28 +15,46 @@ import java.util.Locale;
 final class GalleryVideo extends FrameLayout implements AutoCloseable {
   interface Events {
     void changed();
+
     void firstFrame();
+
     void size(int width, int height);
+
     void failed();
+
     void interrupted();
   }
 
   interface Backend extends AutoCloseable {
     void load(String uri, long position);
+
     void play(boolean value);
+
     void seek(long position);
+
     long position();
+
     long duration();
+
     boolean playing();
+
     boolean ended();
+
     boolean seekable();
+
     void mute(boolean value);
+
     void stop();
+
     void close();
   }
 
-  interface Factory { Backend create(TextureView texture, Events events); }
+  interface Factory {
+    Backend create(TextureView texture, Events events);
+  }
+
   static Factory factory = ExoBackend::new;
+
   record State(long position, boolean paused, boolean ended) {}
 
   final ImageReaderSession host;
@@ -56,18 +74,20 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
   boolean lastAutoplay;
   boolean foreground, controlsVisible = true, updating, closed;
   String failure = "";
-  final Runnable ticker = new Runnable() {
-    public void run() {
-      if (closed || !foreground || !loaded) return;
-      refreshControls();
-      if (android.os.SystemClock.uptimeMillis() - lastSaved > 5000) {
-        remember();
-        if (host.a.current != null && uri.equals(host.a.current.uri)) host.a.store.save(host.a.current);
-        lastSaved = android.os.SystemClock.uptimeMillis();
-      }
-      if (commandedPlay) postDelayed(this, 250);
-    }
-  };
+  final Runnable ticker =
+      new Runnable() {
+        public void run() {
+          if (closed || !foreground || !loaded) return;
+          refreshControls();
+          if (android.os.SystemClock.uptimeMillis() - lastSaved > 5000) {
+            remember();
+            if (host.a.current != null && uri.equals(host.a.current.uri))
+              host.a.store.save(host.a.current);
+            lastSaved = android.os.SystemClock.uptimeMillis();
+          }
+          if (commandedPlay) postDelayed(this, 250);
+        }
+      };
 
   GalleryVideo(ImageReaderSession session) {
     super(session.a);
@@ -99,12 +119,15 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     time.setTextSize(12);
     time.setPadding(host.a.dp(8), 0, 0, 0);
     line.addView(time, new LinearLayout.LayoutParams(0, host.a.dp(40), 1));
-    sound = icon(R.string.video_mute, () -> {
-      boolean muted = !host.a.prefs.getBoolean("media_muted", false);
-      host.a.prefs.edit().putBoolean("media_muted", muted).apply();
-      if (backend != null) backend.mute(muted);
-      refreshControls();
-    });
+    sound =
+        icon(
+            R.string.video_mute,
+            () -> {
+              boolean muted = !host.a.prefs.getBoolean("media_muted", false);
+              host.a.prefs.edit().putBoolean("media_muted", muted).apply();
+              if (backend != null) backend.mute(muted);
+              refreshControls();
+            });
     line.addView(sound, new LinearLayout.LayoutParams(host.a.dp(44), host.a.dp(40)));
     bottom.addView(line);
     progress = new SeekBar(getContext());
@@ -124,29 +147,32 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     error.setVisibility(GONE);
     LayoutParams message = new LayoutParams(-1, -2, Gravity.TOP);
     controls.addView(error, message);
-    progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-      public void onStartTrackingTouch(SeekBar bar) {
-        seeking = true;
-        if (backend != null) backend.play(false);
-      }
-      public void onProgressChanged(SeekBar bar, int value, boolean user) {
-        if (!user || updating || backend == null || !loaded || !backend.seekable()) return;
-        long duration = duration();
-        if (duration > 0) {
-          finished = false;
-          if (!commandedPlay) pausedByUser = true;
-          savedPosition = (long) ((double) duration * value / 1000);
-          backend.seek(savedPosition);
-          time.setText(clock(savedPosition) + " / " + clock(duration));
-        }
-      }
-      public void onStopTrackingTouch(SeekBar bar) {
-        seeking = false;
-        if (backend != null) backend.play(commandedPlay && foreground && !moving);
-        remember();
-        refreshControls();
-      }
-    });
+    progress.setOnSeekBarChangeListener(
+        new SeekBar.OnSeekBarChangeListener() {
+          public void onStartTrackingTouch(SeekBar bar) {
+            seeking = true;
+            if (backend != null) backend.play(false);
+          }
+
+          public void onProgressChanged(SeekBar bar, int value, boolean user) {
+            if (!user || updating || backend == null || !loaded || !backend.seekable()) return;
+            long duration = duration();
+            if (duration > 0) {
+              finished = false;
+              if (!commandedPlay) pausedByUser = true;
+              savedPosition = (long) ((double) duration * value / 1000);
+              backend.seek(savedPosition);
+              time.setText(clock(savedPosition) + " / " + clock(duration));
+            }
+          }
+
+          public void onStopTrackingTouch(SeekBar bar) {
+            seeking = false;
+            if (backend != null) backend.play(commandedPlay && foreground && !moving);
+            remember();
+            refreshControls();
+          }
+        });
   }
 
   ImageButton icon(int description, Runnable action) {
@@ -169,12 +195,22 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     return result;
   }
 
-  @Override public boolean onTouchEvent(MotionEvent event) { return host.canvas.onTouchEvent(event); }
-  @Override public boolean performClick() { super.performClick(); return true; }
+  @Override
+  public boolean onTouchEvent(MotionEvent event) {
+    return host.canvas.onTouchEvent(event);
+  }
+
+  @Override
+  public boolean performClick() {
+    super.performClick();
+    return true;
+  }
 
   void bind(DirectoryIndex.Row row, RectF bounds, boolean grid, long duration) {
-    String next = row != null && VideoKinds.supported(row.name(), row.mime()) && !grid
-        && bounds != null ? row.uri() : "";
+    String next =
+        row != null && VideoKinds.supported(row.name(), row.mime()) && !grid && bounds != null
+            ? row.uri()
+            : "";
     boolean changed = !next.equals(uri);
     boolean durationChanged = knownDuration != duration;
     if (changed) {
@@ -182,9 +218,12 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
       stopLoaded();
       uri = next;
       State state = states.get(uri);
-      savedPosition = state == null
-          ? host.a.current != null && uri.equals(host.a.current.uri) ? host.a.current.videoPosition : 0
-          : state.position();
+      savedPosition =
+          state == null
+              ? host.a.current != null && uri.equals(host.a.current.uri)
+                  ? host.a.current.videoPosition
+                  : 0
+              : state.position();
       pausedByUser = state != null && state.paused();
       finished = state != null && state.ended();
       requestedPlay = false;
@@ -198,7 +237,32 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
       return;
     }
     area.set(bounds);
-    int width = Math.max(1, Math.round(bounds.width())), height = Math.max(1, Math.round(bounds.height()));
+    // The zoomed rectangle can span tens of thousands of pixels. Keep the GPU surface bounded.
+    float rw = Math.max(1, host.canvas.getWidth()),
+        rh = rw * bounds.height() / Math.max(1, bounds.width());
+    float sample =
+        Math.min(
+            1, Math.min(4096f / Math.max(rw, rh), (float) Math.sqrt(4f * 1024 * 1024 / (rw * rh))));
+    int renderWidth = Math.max(1, Math.round(rw * sample)),
+        renderHeight = Math.max(1, Math.round(rh * sample));
+    LayoutParams surface = (LayoutParams) texture.getLayoutParams();
+    if (surface.width != renderWidth || surface.height != renderHeight) {
+      surface.width = renderWidth;
+      surface.height = renderHeight;
+      texture.setLayoutParams(surface);
+    }
+    texture.setPivotX(0);
+    texture.setPivotY(0);
+    texture.setScaleX(bounds.width() / renderWidth);
+    texture.setScaleY(bounds.height() / renderHeight);
+    RectF visible = new RectF(bounds);
+    if (visible.intersect(0, 0, host.canvas.getWidth(), host.canvas.getHeight())) {
+      play.setTranslationX(visible.centerX() - bounds.centerX());
+      play.setTranslationY(visible.centerY() - bounds.centerY());
+    }
+
+    int width = Math.max(1, Math.round(bounds.width())),
+        height = Math.max(1, Math.round(bounds.height()));
     LayoutParams params = (LayoutParams) frame.getLayoutParams();
     if (params.width != width || params.height != height) {
       params.width = width;
@@ -212,42 +276,66 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     else if (durationChanged) refreshControls();
   }
 
-  boolean autoplay() { return host.a.prefs.getBoolean(ImageSettings.AUTO_VIDEO, false); }
+  boolean autoplay() {
+    return host.a.prefs.getBoolean(ImageSettings.AUTO_VIDEO, false);
+  }
 
   void sync() {
     if (closed) return;
-    boolean desired = !uri.isEmpty() && foreground && !moving && !seeking && failure.isEmpty()
-        && (requestedPlay || autoplay() && !pausedByUser && !finished);
+    boolean desired =
+        !uri.isEmpty()
+            && foreground
+            && !moving
+            && !seeking
+            && failure.isEmpty()
+            && (requestedPlay || autoplay() && !pausedByUser && !finished);
     if (desired) {
       try {
-        if (backend == null) backend = factory.create(texture, new Events() {
-          public void changed() {
-            if (closed) return;
-            if (loaded && backend != null && backend.ended()) {
-              finished = true;
-              requestedPlay = false;
-              commandedPlay = false;
-              remember();
-            }
-            refreshControls();
-          }
-          public void firstFrame() { if (!closed && loaded) texture.setAlpha(1); }
-          public void size(int w, int h) { if (!closed && loaded) host.videoSize(uri, w, h); }
-          public void failed() { if (!closed && loaded) fail(); }
-          public void interrupted() {
-            if (closed || !foreground || !loaded) return;
-            requestedPlay = false;
-            pausedByUser = true;
-            sync();
-            remember();
-          }
-        });
+        if (backend == null)
+          backend =
+              factory.create(
+                  texture,
+                  new Events() {
+                    public void changed() {
+                      if (closed) return;
+                      if (loaded && backend != null && backend.ended()) {
+                        finished = true;
+                        requestedPlay = false;
+                        commandedPlay = false;
+                        remember();
+                      }
+                      refreshControls();
+                    }
+
+                    public void firstFrame() {
+                      if (!closed && loaded) texture.setAlpha(1);
+                    }
+
+                    public void size(int w, int h) {
+                      if (!closed && loaded) host.videoSize(uri, w, h);
+                    }
+
+                    public void failed() {
+                      if (!closed && loaded) fail();
+                    }
+
+                    public void interrupted() {
+                      if (closed || !foreground || !loaded) return;
+                      requestedPlay = false;
+                      pausedByUser = true;
+                      sync();
+                      remember();
+                    }
+                  });
         if (!loaded) {
           loaded = true;
           backend.mute(host.a.prefs.getBoolean("media_muted", false));
           backend.load(uri, savedPosition);
         }
-      } catch (RuntimeException | LinkageError failure) { fail(); return; }
+      } catch (RuntimeException | LinkageError failure) {
+        fail();
+        return;
+      }
     }
     if (backend != null && loaded && commandedPlay != desired) {
       commandedPlay = desired;
@@ -297,8 +385,10 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
   boolean singleTap(float x, float y) {
     if (uri.isEmpty() || !area.contains(x, y)) return false;
     float radius = host.a.dp(36);
-    if (Math.abs(x - area.centerX()) <= radius && Math.abs(y - area.centerY()) <= radius)
-      togglePlay();
+    // Match the last bound button position, even between a resize and the next draw.
+    if (Math.abs(x - area.centerX() - play.getTranslationX()) <= radius
+        && Math.abs(y - area.centerY() - play.getTranslationY()) <= radius) togglePlay();
+    else toggleControls();
     return true;
   }
 
@@ -321,10 +411,17 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     if (!foreground) {
       requestedPlay = false;
       remember();
-      if (host.a.current != null && uri.equals(host.a.current.uri)) host.a.store.save(host.a.current);
+      if (host.a.current != null && uri.equals(host.a.current.uri))
+        host.a.store.save(host.a.current);
       stopLoaded();
-      if (backend != null) { backend.close(); backend = null; }
-    } else { lastAutoplay = autoplay(); sync(); }
+      if (backend != null) {
+        backend.close();
+        backend = null;
+      }
+    } else {
+      lastAutoplay = autoplay();
+      sync();
+    }
     refreshControls();
   }
 
@@ -335,13 +432,16 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     sync();
   }
 
-  long duration() { return loaded && backend != null && backend.duration() > 0 ? backend.duration() : knownDuration; }
+  long duration() {
+    return loaded && backend != null && backend.duration() > 0 ? backend.duration() : knownDuration;
+  }
 
   void remember() {
     if (uri.isEmpty()) return;
     if (loaded && backend != null) savedPosition = Math.max(0, backend.position());
     states.put(uri, new State(savedPosition, pausedByUser, finished));
-    if (host.a.current != null && uri.equals(host.a.current.uri)) host.a.current.videoPosition = savedPosition;
+    if (host.a.current != null && uri.equals(host.a.current.uri))
+      host.a.current.videoPosition = savedPosition;
   }
 
   void save(DocRef ref) {
@@ -375,7 +475,8 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     if (shownPlay != playKind) {
       shownPlay = playKind;
       play.setImageDrawable(new Symbol(playKind));
-      play.setContentDescription(host.a.s(commandedPlay ? R.string.video_pause : R.string.video_play));
+      play.setContentDescription(
+          host.a.s(commandedPlay ? R.string.video_pause : R.string.video_play));
     }
     boolean muted = host.a.prefs.getBoolean("media_muted", false);
     int soundKind = muted ? 3 : 2;
@@ -388,109 +489,199 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     long duration = duration();
     if (!seeking) {
       String label = clock(position) + " / " + clock(duration);
-      if (!label.equals(shownTime)) { shownTime = label; time.setText(label); }
+      if (!label.equals(shownTime)) {
+        shownTime = label;
+        time.setText(label);
+      }
       updating = true;
-      progress.setProgress(duration > 0 ? (int) Math.min(1000, (double) position * 1000 / duration) : 0);
+      progress.setProgress(
+          duration > 0 ? (int) Math.min(1000, (double) position * 1000 / duration) : 0);
       updating = false;
     }
     progress.setEnabled(loaded && backend != null && backend.seekable() && duration > 0);
-    if (!failure.equals(shownError)) { shownError = failure; error.setText(failure); }
+    if (!failure.equals(shownError)) {
+      shownError = failure;
+      error.setText(failure);
+    }
     error.setVisibility(failure.isEmpty() ? GONE : VISIBLE);
   }
 
   static String clock(long millis) {
     long seconds = Math.max(0, millis) / 1000;
     return seconds >= 3600
-        ? String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+        ? String.format(
+            Locale.ROOT, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
         : String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
   }
 
-  @Override public void close() {
+  @Override
+  public void close() {
     if (closed) return;
     remember();
     closed = true;
     foreground = false;
     stopLoaded();
-    if (backend != null) { backend.close(); backend = null; }
+    if (backend != null) {
+      backend.close();
+      backend = null;
+    }
     states.evictAll();
   }
 
   static final class Symbol extends Drawable {
     final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     final int kind;
-    Symbol(int kind) { this.kind = kind; paint.setColor(Color.WHITE); }
-    @Override public void draw(Canvas c) {
+
+    Symbol(int kind) {
+      this.kind = kind;
+      paint.setColor(Color.WHITE);
+    }
+
+    @Override
+    public void draw(Canvas c) {
       c.save();
       Rect b = getBounds();
       c.translate(b.left, b.top);
       c.scale(b.width() / 24f, b.height() / 24f);
       if (kind == 0) {
-        Path p = new Path(); p.moveTo(6, 3); p.lineTo(21, 12); p.lineTo(6, 21); p.close(); c.drawPath(p, paint);
+        Path p = new Path();
+        p.moveTo(6, 3);
+        p.lineTo(21, 12);
+        p.lineTo(6, 21);
+        p.close();
+        c.drawPath(p, paint);
       } else if (kind == 1) {
-        c.drawRect(5, 3, 10, 21, paint); c.drawRect(14, 3, 19, 21, paint);
+        c.drawRect(5, 3, 10, 21, paint);
+        c.drawRect(14, 3, 19, 21, paint);
       } else {
-        Path p = new Path(); p.moveTo(2, 9); p.lineTo(6, 9); p.lineTo(12, 4); p.lineTo(12, 20); p.lineTo(6, 15); p.lineTo(2, 15); p.close(); c.drawPath(p, paint);
-        paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2);
-        if (kind == 3) { c.drawLine(16, 8, 22, 16, paint); c.drawLine(22, 8, 16, 16, paint); }
-        else { c.drawArc(8, 5, 22, 19, -60, 120, false, paint); }
+        Path p = new Path();
+        p.moveTo(2, 9);
+        p.lineTo(6, 9);
+        p.lineTo(12, 4);
+        p.lineTo(12, 20);
+        p.lineTo(6, 15);
+        p.lineTo(2, 15);
+        p.close();
+        c.drawPath(p, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2);
+        if (kind == 3) {
+          c.drawLine(16, 8, 22, 16, paint);
+          c.drawLine(22, 8, 16, 16, paint);
+        } else {
+          c.drawArc(8, 5, 22, 19, -60, 120, false, paint);
+        }
         paint.setStyle(Paint.Style.FILL);
       }
       c.restore();
     }
-    @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
-    @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
-    @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+
+    @Override
+    public void setAlpha(int alpha) {
+      paint.setAlpha(alpha);
+    }
+
+    @Override
+    public void setColorFilter(ColorFilter filter) {
+      paint.setColorFilter(filter);
+    }
+
+    @Override
+    public int getOpacity() {
+      return PixelFormat.TRANSLUCENT;
+    }
   }
 
   static final class ExoBackend implements Backend {
     final ExoPlayer player;
     String currentUri = "";
+
     ExoBackend(TextureView texture, Events events) {
-      DefaultLoadControl load = new DefaultLoadControl.Builder()
-          .setBufferDurationsMsForLocalPlayback(1000, 5000, 250, 500)
-          .setBufferDurationsMsForStreaming(1000, 5000, 250, 500)
-          .setTargetBufferBytes(12 * 1024 * 1024)
-          .setPrioritizeTimeOverSizeThresholdsForLocalPlayback(false)
-          .setPrioritizeTimeOverSizeThresholdsForStreaming(false).setBackBuffer(0, false).build();
-      player = new ExoPlayer.Builder(texture.getContext(),
-          new DefaultRenderersFactory(texture.getContext()).setEnableDecoderFallback(true))
-          .setLoadControl(load).build();
+      DefaultLoadControl load =
+          new DefaultLoadControl.Builder()
+              .setBufferDurationsMsForLocalPlayback(1000, 5000, 250, 500)
+              .setBufferDurationsMsForStreaming(1000, 5000, 250, 500)
+              .setTargetBufferBytes(12 * 1024 * 1024)
+              .setPrioritizeTimeOverSizeThresholdsForLocalPlayback(false)
+              .setPrioritizeTimeOverSizeThresholdsForStreaming(false)
+              .setBackBuffer(0, false)
+              .build();
+      player =
+          new ExoPlayer.Builder(
+                  texture.getContext(),
+                  new DefaultRenderersFactory(texture.getContext()).setEnableDecoderFallback(true))
+              .setLoadControl(load)
+              .build();
       player.setWakeMode(C.WAKE_MODE_NONE);
-      player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-          .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
+      player.setAudioAttributes(
+          new AudioAttributes.Builder()
+              .setUsage(C.USAGE_MEDIA)
+              .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+              .build(),
+          true);
       player.setHandleAudioBecomingNoisy(true);
-      player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
-          .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build());
+      player.setTrackSelectionParameters(
+          player
+              .getTrackSelectionParameters()
+              .buildUpon()
+              .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+              .build());
       player.setVideoTextureView(texture);
-      player.addListener(new Player.Listener() {
-        @Override public void onPlaybackStateChanged(int state) { events.changed(); }
-        @Override public void onIsPlayingChanged(boolean playing) { events.changed(); }
-        @Override public void onPlayWhenReadyChanged(boolean ready, int reason) {
-          if (!ready && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
-              || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)) events.interrupted();
-        }
-      });
-      player.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
-        boolean current(EventTime event) {
-          if (currentUri.isEmpty()) return false;
-          if (event.timeline.isEmpty()) {
-            MediaItem item = player.getCurrentMediaItem();
-            return item != null && currentUri.equals(item.mediaId);
-          }
-          return event.windowIndex >= 0 && event.windowIndex < event.timeline.getWindowCount()
-              && currentUri.equals(event.timeline.getWindow(event.windowIndex, new Timeline.Window()).mediaItem.mediaId);
-        }
-        @Override public void onPlayerError(EventTime event, PlaybackException error) {
-          if (current(event)) events.failed();
-        }
-        @Override public void onRenderedFirstFrame(EventTime event, Object output, long time) {
-          if (current(event)) events.firstFrame();
-        }
-        @Override public void onVideoSizeChanged(EventTime event, VideoSize size) {
-          if (current(event)) events.size(Math.max(1, Math.round(size.width * size.pixelWidthHeightRatio)), size.height);
-        }
-      });
+      player.addListener(
+          new Player.Listener() {
+            @Override
+            public void onPlaybackStateChanged(int state) {
+              events.changed();
+            }
+
+            @Override
+            public void onIsPlayingChanged(boolean playing) {
+              events.changed();
+            }
+
+            @Override
+            public void onPlayWhenReadyChanged(boolean ready, int reason) {
+              if (!ready
+                  && (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS
+                      || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY))
+                events.interrupted();
+            }
+          });
+      player.addAnalyticsListener(
+          new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+            boolean current(EventTime event) {
+              if (currentUri.isEmpty()) return false;
+              if (event.timeline.isEmpty()) {
+                MediaItem item = player.getCurrentMediaItem();
+                return item != null && currentUri.equals(item.mediaId);
+              }
+              return event.windowIndex >= 0
+                  && event.windowIndex < event.timeline.getWindowCount()
+                  && currentUri.equals(
+                      event.timeline.getWindow(event.windowIndex, new Timeline.Window())
+                          .mediaItem
+                          .mediaId);
+            }
+
+            @Override
+            public void onPlayerError(EventTime event, PlaybackException error) {
+              if (current(event)) events.failed();
+            }
+
+            @Override
+            public void onRenderedFirstFrame(EventTime event, Object output, long time) {
+              if (current(event)) events.firstFrame();
+            }
+
+            @Override
+            public void onVideoSizeChanged(EventTime event, VideoSize size) {
+              if (current(event))
+                events.size(
+                    Math.max(1, Math.round(size.width * size.pixelWidthHeightRatio)), size.height);
+            }
+          });
     }
+
     public void load(String uri, long position) {
       Uri parsed = Uri.parse(uri);
       if (!"file".equals(parsed.getScheme()) && !"content".equals(parsed.getScheme()))
@@ -499,15 +690,48 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
       player.setMediaItem(new MediaItem.Builder().setUri(parsed).setMediaId(uri).build(), position);
       player.prepare();
     }
-    public void play(boolean value) { player.setPlayWhenReady(value); }
-    public void seek(long position) { player.seekTo(position); }
-    public long position() { return Math.max(0, player.getCurrentPosition()); }
-    public long duration() { return Math.max(0, player.getDuration()); }
-    public boolean playing() { return player.isPlaying(); }
-    public boolean ended() { return player.getPlaybackState() == Player.STATE_ENDED; }
-    public boolean seekable() { return player.isCurrentMediaItemSeekable(); }
-    public void mute(boolean value) { player.setVolume(value ? 0 : 1); }
-    public void stop() { currentUri = ""; player.pause(); player.stop(); player.clearMediaItems(); }
-    public void close() { player.release(); }
+
+    public void play(boolean value) {
+      player.setPlayWhenReady(value);
+    }
+
+    public void seek(long position) {
+      player.seekTo(position);
+    }
+
+    public long position() {
+      return Math.max(0, player.getCurrentPosition());
+    }
+
+    public long duration() {
+      return Math.max(0, player.getDuration());
+    }
+
+    public boolean playing() {
+      return player.isPlaying();
+    }
+
+    public boolean ended() {
+      return player.getPlaybackState() == Player.STATE_ENDED;
+    }
+
+    public boolean seekable() {
+      return player.isCurrentMediaItemSeekable();
+    }
+
+    public void mute(boolean value) {
+      player.setVolume(value ? 0 : 1);
+    }
+
+    public void stop() {
+      currentUri = "";
+      player.pause();
+      player.stop();
+      player.clearMediaItems();
+    }
+
+    public void close() {
+      player.release();
+    }
   }
 }

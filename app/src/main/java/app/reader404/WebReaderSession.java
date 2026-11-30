@@ -4,9 +4,17 @@ import android.webkit.WebView;
 
 final class WebReaderSession implements ReaderSession {
   private final WebView view;
+  final TextZoomController textZoom;
+
+  boolean owns(android.view.View target) {
+    return target == view;
+  }
 
   WebReaderSession(WebView view) {
     this.view = view;
+    textZoom =
+        new TextZoomController(
+            view, view.getContext() instanceof MainActivity app && app.standalone, () -> {});
   }
 
   @Override
@@ -25,6 +33,7 @@ final class WebReaderSession implements ReaderSession {
 
   @Override
   public void close() {
+    textZoom.close();
     view.stopLoading();
     view.destroy();
   }

@@ -11,6 +11,7 @@ final class DocRef {
   int pdfPage;
   long videoPosition;
   float pdfZoom = 1, pdfOffset, pdfX;
+  String pageZoomMode = "legacy";
 
   DocRef(String uri) {
     this.uri = uri;
@@ -63,6 +64,7 @@ final class DocRef {
       j.put("videoPosition", videoPosition);
       j.put("pdfPage", pdfPage);
       j.put("pdfZoom", pdfZoom);
+      j.put("pageZoomMode", pageZoomMode);
       j.put("pdfOffset", pdfOffset);
       j.put("pdfX", pdfX);
     } catch (Exception ignored) {
@@ -90,6 +92,7 @@ final class DocRef {
     r.videoPosition = Math.max(0, j.optLong("videoPosition", 0));
     r.pdfPage = j.optInt("pdfPage", 0);
     r.pdfZoom = (float) j.optDouble("pdfZoom", 1);
+    r.pageZoomMode = j.optString("pageZoomMode", "legacy");
     r.pdfOffset = (float) j.optDouble("pdfOffset", 0);
     r.pdfX = (float) j.optDouble("pdfX", 0);
     return r;

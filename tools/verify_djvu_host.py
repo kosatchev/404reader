@@ -18,10 +18,10 @@ def main():
   return out
  def passed(name,**extra):checks.append({'name':name,'status':'passed',**extra})
  source=fixtures/'reader.djvu'
- info=json.loads(probe(source,'info').read_bytes());assert info['sizes']==[[512,768],[512,768],[768,512]]
+ info=json.loads(probe(source,'info').read_bytes());assert [a[:2] for a in info['sizes']]==[[512,768],[512,768],[768,512]];assert all(36<=a[2]<=4800 for a in info['sizes'])
  assert info['outline']==[['Начало',0,0],['Цветная страница',1,1],['Поворот',2,0]]
  (decoded/'info.json').write_text(json.dumps(info,ensure_ascii=False),encoding='utf-8');passed('bundled-pages-NAVM-INFO-rotation')
- for page,(width,height)in enumerate(info['sizes']):
+ for page,(width,height,dpi)in enumerate(info['sizes']):
   data=probe(source,'render',page,width,height,0,0,width,height).read_bytes();image=Image.frombytes('RGBA',(width,height),data)
   ref=work/('oracle-'+str(page)+'.ppm');subprocess.run([str(bin/'ddjvu'),'-format=ppm','-page='+str(page+1),str(source),str(ref)],check=True,capture_output=True)
   oracle=Image.open(ref).convert('RGB');assert oracle.size==image.size
@@ -54,7 +54,7 @@ def main():
  corpus=fixtures/'cyrillic_simonovich_co2.djvu'
  assert hashlib.sha256(corpus.read_bytes()).hexdigest()=='596258ef4c283fc33be1e0f77a5778378a5a95220b09776d0fdd05d1744d14ad'
  real=json.loads(probe(corpus,'info').read_bytes());assert len(real['sizes'])==12;passed('shared-dictionary-book-12-pages')
- for page,(width,height)in enumerate(real['sizes']):
+ for page,(width,height,dpi)in enumerate(real['sizes']):
   rgba=probe(corpus,'render',page,width,height,0,0,width,height).read_bytes()
   image=Image.frombytes('RGBA',(width,height),rgba).convert('RGB')
   ref=work/'real.ppm';subprocess.run([str(bin/'ddjvu'),'-format=ppm','-page='+str(page+1),str(corpus),str(ref)],check=True,capture_output=True)

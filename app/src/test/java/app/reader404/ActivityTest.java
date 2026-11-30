@@ -145,7 +145,9 @@ public class ActivityTest {
     assertTrue(a.page.getSettings().getBlockNetworkLoads());
     assertFalse(a.page.getSettings().getUseWideViewPort());
     assertFalse(a.page.getSettings().getLoadWithOverviewMode());
-    assertTrue(a.page.getSettings().supportZoom());
+    assertFalse(a.page.getSettings().supportZoom());
+    assertTrue(a.readerSession instanceof WebReaderSession);
+    assertNotNull(((WebReaderSession) a.readerSession).textZoom);
     assertFalse(a.page.getSettings().getAllowFileAccess());
     assertFalse(a.page.getSettings().getAllowContentAccess());
     WebResourceResponse response = a.server.intercept(Uri.parse(a.page.getUrl()));

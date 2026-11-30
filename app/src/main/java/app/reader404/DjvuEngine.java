@@ -18,6 +18,7 @@ final class DjvuEngine implements PdfEngine {
 
   final Transport connection;
   final List<PageSize> sizes = new ArrayList<>();
+  final List<Integer> resolutions = new ArrayList<>();
   final List<Outline> outline = new ArrayList<>();
   final LinkedHashMap<Integer, DjvuText.Page> pages = new LinkedHashMap<>(8, .75f, true);
   volatile boolean closed;
@@ -51,6 +52,7 @@ final class DjvuEngine implements PdfEngine {
         int w = a.getInt(0), h = a.getInt(1);
         if (w < 1 || h < 1) throw new IOException("djvu_invalid");
         sizes.add(new PageSize(w, h));
+        resolutions.add(a.optInt(2, 160));
       }
       JSONArray toc = info.getJSONArray("outline");
       if (toc.length() > 10000) throw new IOException("djvu_limit");
@@ -113,6 +115,11 @@ final class DjvuEngine implements PdfEngine {
   @Override
   public List<PageSize> sizes() {
     return Collections.unmodifiableList(sizes);
+  }
+
+  int dpi(int page) {
+    check(page);
+    return resolutions.get(page);
   }
 
   @Override

@@ -235,8 +235,12 @@ public class ChmActivityTest {
     WebSettings w = r.view.getSettings();
     assertFalse(w.getUseWideViewPort());
     assertFalse(w.getLoadWithOverviewMode());
-    assertTrue(w.supportZoom());
-    assertTrue(w.getBuiltInZoomControls());
+    assertFalse(w.supportZoom());
+    assertFalse(w.getBuiltInZoomControls());
+    r.textZoom.animateTo(150);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(
+        500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    assertEquals(150, w.getTextZoom());
     assertFalse(w.getDisplayZoomControls());
     assertEquals(WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING, w.getLayoutAlgorithm());
     r.source.performClick();

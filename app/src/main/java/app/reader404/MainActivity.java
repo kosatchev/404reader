@@ -816,7 +816,8 @@ public final class MainActivity extends Activity {
                         standalone = false;
                         sourceReady = false;
                         pageHost.removeAllViews();
-                        ImageReaderSession images = new ImageReaderSession(this, current);
+                        ImageReaderSession images =
+                            new ImageReaderSession(this, current);
                         readerSession = images;
                         if (finding) closeSearch();
                         pageHost.addView(images.root, new FrameLayout.LayoutParams(-1, -1));
@@ -1087,8 +1088,8 @@ public final class MainActivity extends Activity {
             ? WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             : WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     w.setCacheMode(WebSettings.LOAD_NO_CACHE);
-    w.setSupportZoom(!inspector);
-    w.setBuiltInZoomControls(!inspector);
+    w.setSupportZoom(false);
+    w.setBuiltInZoomControls(false);
     w.setDisplayZoomControls(false);
     // Reflow normal pages at the available width instead of shrinking a desktop viewport.
     w.setUseWideViewPort(false);
@@ -1126,6 +1127,9 @@ public final class MainActivity extends Activity {
     if (!inspector)
       view.setOnTouchListener(
           (v, event) -> {
+            if (readerSession instanceof WebReaderSession web
+                && web.owns(v)
+                && web.textZoom.touch(event)) return true;
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
               touchY = event.getY();
               touchSingle = true;
@@ -1238,6 +1242,7 @@ public final class MainActivity extends Activity {
 
           @Override
           public void onPageFinished(WebView v, String url) {
+            if (readerSession instanceof WebReaderSession web && web.owns(v)) web.textZoom.ready();
             if (epoch != loadEpoch || viewing != page || failed[0]) return;
             if (!committed[0]) {
               committed[0] = true;
@@ -1286,6 +1291,7 @@ public final class MainActivity extends Activity {
               r.codeY = stored.codeY;
               r.pdfPage = stored.pdfPage;
               r.pdfZoom = stored.pdfZoom;
+              r.pageZoomMode = stored.pageZoomMode;
               r.pdfOffset = stored.pdfOffset;
               r.pdfX = stored.pdfX;
               r.chmPath = stored.chmPath;
@@ -1347,6 +1353,7 @@ public final class MainActivity extends Activity {
       r.codeY = stored.codeY;
       r.pdfPage = stored.pdfPage;
       r.pdfZoom = stored.pdfZoom;
+      r.pageZoomMode = stored.pageZoomMode;
       r.pdfOffset = stored.pdfOffset;
       r.pdfX = stored.pdfX;
       r.chmPath = stored.chmPath;
@@ -2116,6 +2123,11 @@ public final class MainActivity extends Activity {
     content.setPadding(dp(20), dp(12), dp(20), dp(24));
     scroll.addView(content);
     body.addView(scroll);
+    section(content, R.string.zoom_menu);
+    content.addView(
+        item(s(R.string.zoom_page_settings), "", "more", () -> ZoomSettings.pages(this)));
+    content.addView(
+        item(s(R.string.zoom_text_settings), "", "more", () -> ZoomSettings.text(this)));
     section(content, R.string.appearance);
     String[] themes = {s(R.string.system), s(R.string.light), s(R.string.dark)};
     LinearLayout theme =
@@ -2144,8 +2156,20 @@ public final class MainActivity extends Activity {
     toggle(content, R.string.network, R.string.network_desc, "network", false, true);
     toggle(content, R.string.autohide, R.string.autohide_desc, "autohide", false, false);
     section(content, R.string.images_section);
-    toggle(content, R.string.video_autoplay, R.string.video_autoplay_desc, ImageSettings.AUTO_VIDEO, false, false);
-    toggle(content, R.string.animation_autoplay, R.string.animation_autoplay_desc, ImageSettings.AUTO_ANIMATION, true, false);
+    toggle(
+        content,
+        R.string.video_autoplay,
+        R.string.video_autoplay_desc,
+        ImageSettings.AUTO_VIDEO,
+        false,
+        false);
+    toggle(
+        content,
+        R.string.animation_autoplay,
+        R.string.animation_autoplay_desc,
+        ImageSettings.AUTO_ANIMATION,
+        true,
+        false);
     content.addView(
         item(
             s(R.string.image_preload),

@@ -65,6 +65,8 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
             preferences().getInt("pdf_thumbnail_columns", 3),
             preferences().getBoolean("pdf_crop_margins", false),
             PdfReadMode.from(preferences().getString("pdf_read_mode", "continuous")));
+    canvas.rasterUnits = DocumentKind.djvu(host.ref().name, host.ref().mime);
+    if (engine instanceof DjvuEngine djvu) canvas.sourceDpi = djvu::dpi;
     canvas.night = preferences().getBoolean("pdf_night", false);
     root.addView(canvas, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout bar = new LinearLayout(host.activity());
@@ -132,6 +134,15 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
 
   void error(int message) {
     if (!closed) Toast.makeText(host.activity(), s(message), Toast.LENGTH_LONG).show();
+  }
+
+  @Override
+  public void scaleChanged() {
+    if (!closed) {
+      canvas.save(host.ref());
+      host.library().save(host.ref());
+      host.changed().run();
+    }
   }
 
   @Override
@@ -404,6 +415,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
           .setChecked(count == canvas.thumbnailColumns);
     columns.setGroupCheckable(3, true, true);
     menu.add(0, 3, 4, s(R.string.pdf_fit));
+    PageZoom.menu(menu, host.activity(), canvas.rasterUnits, canvas::zoomTo, canvas::thumbnails);
     boolean marked = host.library().pdfBookmarks(host.ref()).contains(canvas.currentPage());
     menu.add(
         0, 4, 5, s(marked ? R.string.pdf_remove_page_bookmark : R.string.pdf_add_page_bookmark));

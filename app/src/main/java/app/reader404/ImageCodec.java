@@ -169,6 +169,17 @@ final class ImageCodec {
         kind);
   }
 
+  float dpi(Uri uri) {
+    try (InputStream in = storage.open(uri)) {
+      ExifInterface exif = new ExifInterface(in);
+      double resolution = exif.getAttributeDouble("XResolution", 0);
+      if (exif.getAttributeInt("ResolutionUnit", 2) == 3) resolution *= 2.54;
+      return resolution >= 36 && resolution <= 4800 ? (float) resolution : 160;
+    } catch (Exception ignored) {
+      return 160;
+    }
+  }
+
   static Metadata valid(int w, int h, int o, boolean animated, String kind) throws IOException {
     if (w <= 0 || h <= 0 || w > 2_000_000 || h > 2_000_000) throw new IOException("image_invalid");
     return new Metadata(w, h, Math.max(1, Math.min(8, o)), animated, kind);

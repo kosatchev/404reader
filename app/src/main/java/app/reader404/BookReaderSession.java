@@ -49,6 +49,8 @@ class BookReaderSession implements ReaderSession {
   final Runnable captureRun = this::capturePosition;
   final Runnable searchRun = this::runQuery;
 
+  final TextZoomController textZoom;
+
   BookReaderSession(MainActivity app, BookContent book, File cache, boolean visit) {
     this.app = app;
     this.book = book;
@@ -61,10 +63,21 @@ class BookReaderSession implements ReaderSession {
     view = new WebView(app);
     app.configure(view, false);
     view.setBackgroundColor(app.palette.background());
-    if (!book.format.equals("chm")) view.getSettings().setJavaScriptEnabled(true);
-    book.readerCss = BookStyle.css(app.prefs, app.palette, !book.format.equals("chm"));
+    // Source scripts remain governed by CSP; trusted positioning/layout scripts need JavaScript.
+    view.getSettings().setJavaScriptEnabled(true);
+    book.readerCss =
+        book.format.equals("chm")
+            ? ChmLayout.readerCss(app, book)
+            : BookStyle.css(app.prefs, app.palette, true);
     view.getSettings()
         .setTextZoom(app.prefs.getInt("book_text_zoom", app.prefs.getInt("chm_text_zoom", 100)));
+    textZoom =
+        new TextZoomController(
+            view,
+            !book.format.equals("chm"),
+            () -> {
+              if (book.format.equals("chm")) ChmLayout.apply(view, ChmLayout.mode(app, book));
+            });
     view.setWebViewClient(new Client());
     root.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout bar = new LinearLayout(app);
@@ -78,7 +91,11 @@ class BookReaderSession implements ReaderSession {
     bar.addView(chapter, new LinearLayout.LayoutParams(0, dp(48), 1));
     next = icon("forward", R.string.chm_next, () -> turn(1));
     bar.addView(next);
-    source = icon("code", isFormattedDocument() ? R.string.word_markup : R.string.show_source, app::toggleSource);
+    source =
+        icon(
+            "code",
+            isFormattedDocument() ? R.string.word_markup : R.string.show_source,
+            app::toggleSource);
     bar.addView(source);
     View tools =
         icon(
@@ -96,6 +113,7 @@ class BookReaderSession implements ReaderSession {
         });
     view.setOnTouchListener(
         (v, event) -> {
+          if (textZoom.touch(event)) return true;
           int action = event.getActionMasked();
           if (action == MotionEvent.ACTION_DOWN) {
             gestureX = event.getX();
@@ -261,7 +279,10 @@ class BookReaderSession implements ReaderSession {
   }
 
   void reloadReading() {
-    book.readerCss = BookStyle.css(app.prefs, app.palette, !book.format.equals("chm"));
+    book.readerCss =
+        book.format.equals("chm")
+            ? ChmLayout.readerCss(app, book)
+            : BookStyle.css(app.prefs, app.palette, true);
     load(app.current.copy(), false, true, "");
   }
 
@@ -426,6 +447,7 @@ class BookReaderSession implements ReaderSession {
       } catch (IOException ignored) {
         return;
       }
+      textZoom.ready();
       app.ready = true;
       app.current.title = book.title;
       String title = web.getTitle();
@@ -540,7 +562,9 @@ class BookReaderSession implements ReaderSession {
           "Content-Security-Policy",
           "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'"
               + remote
-              + (!book.format.equals("chm") ? "; script-src 'none'" : "")
+              + (!book.format.equals("chm") || !app.prefs.getBoolean("javascript", true)
+                  ? "; script-src 'none'"
+                  : "")
               + "; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'none'");
       return new WebResourceResponse(mime, encoding, 200, "OK", headers, data);
     } catch (Exception | OutOfMemoryError failure) {
@@ -555,9 +579,13 @@ class BookReaderSession implements ReaderSession {
     return topics;
   }
 
-  boolean isFormattedDocument() { return isWord() || OfficeDocument.format(book.format); }
+  boolean isFormattedDocument() {
+    return isWord() || OfficeDocument.format(book.format);
+  }
 
-  boolean isWord() { return book.format.equals("doc") || book.format.equals("docx"); }
+  boolean isWord() {
+    return book.format.equals("doc") || book.format.equals("docx");
+  }
 
   PopupMenu tools(View anchor) {
     PopupMenu popup = new PopupMenu(app, anchor);
@@ -576,8 +604,22 @@ class BookReaderSession implements ReaderSession {
     menu.add(0, 8, 7, s(R.string.chm_text_size));
     menu.add(0, 9, 8, s(R.string.chm_copy_text));
     menu.add(0, 10, 9, s(isFormattedDocument() ? R.string.word_markup : R.string.show_source));
-    if (!book.format.equals("epub") && !isFormattedDocument()) menu.add(0, 11, 10, s(R.string.chm_encoding));
+    if (!book.format.equals("epub") && !isFormattedDocument())
+      menu.add(0, 11, 10, s(R.string.chm_encoding));
     menu.add(0, 12, 11, s(R.string.book_reading_settings));
+    menu.add(R.string.zoom_text_settings)
+        .setOnMenuItemClickListener(
+            item -> {
+              ZoomSettings.text(app);
+              return true;
+            });
+    if (book.format.equals("chm"))
+      menu.add(R.string.chm_layout)
+          .setOnMenuItemClickListener(
+              item -> {
+                ChmLayout.choose(this);
+                return true;
+              });
     final boolean bookmarked = marked;
     popup.setOnMenuItemClickListener(
         item -> {
@@ -738,9 +780,12 @@ class BookReaderSession implements ReaderSession {
   }
 
   void textSize() {
-    int[] values = {75, 90, 100, 110, 125, 150, 175, 200};
+    int[] values =
+        java.util.stream.IntStream.of(75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400)
+            .filter(n -> n >= ZoomSettings.min(app.prefs) && n <= ZoomSettings.max(app.prefs))
+            .toArray();
     String[] labels = new String[values.length];
-    int selected = 2;
+    int selected = -1;
     for (int i = 0; i < values.length; i++) {
       labels[i] = values[i] + "%";
       if (values[i] == view.getSettings().getTextZoom()) selected = i;
@@ -753,16 +798,7 @@ class BookReaderSession implements ReaderSession {
                 selected,
                 (dialog, which) -> {
                   dialog.dismiss();
-                  withPosition(
-                      () -> {
-                        app.prefs
-                            .edit()
-                            .putInt("book_text_zoom", values[which])
-                            .putInt("chm_text_zoom", values[which])
-                            .apply();
-                        view.getSettings().setTextZoom(values[which]);
-                        reloadReading();
-                      });
+                  textZoom.animateTo(values[which]);
                 })
             .setNegativeButton(R.string.close, null)
             .show();
@@ -1131,6 +1167,7 @@ class BookReaderSession implements ReaderSession {
   public void close() {
     if (closed) return;
     closed = true;
+    textZoom.close();
     cancelIndex();
     cancelQuery();
     app.main.removeCallbacks(captureRun);

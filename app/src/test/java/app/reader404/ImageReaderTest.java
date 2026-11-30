@@ -409,4 +409,38 @@ public class ImageReaderTest {
       for (int i = 0; i < g.getChildCount(); i++) if (contains(g.getChildAt(i), text)) return true;
     return false;
   }
+
+  @Test
+  public void fitVeryTallImageIsOnePageAndExplicitThumbnailsRemainSeparate() {
+    album(100);
+    session.photos.put(
+        a.current.uri,
+        new ImageReaderSession.Photo(
+            new ImageCodec.Metadata(320, 9000, 1, false, "png"), PdfMargins.Bounds.FULL, ""));
+    session.canvas.setMode(PdfReadMode.PAGED);
+    paint();
+    session.canvas.zoomTo(PageZoom.Mode.FIT);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(
+        500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    paint();
+    assertFalse(session.canvas.grid());
+    assertEquals(1, session.canvas.cells.size());
+    assertTrue(session.canvas.zoom < .1f);
+    GalleryCanvas.Cell c = session.canvas.cells.get(0);
+    assertTrue(c.rect().top >= -1);
+    assertTrue(c.rect().bottom <= 1921);
+    DocRef saved = a.current.copy();
+    session.canvas.save(saved);
+    assertEquals("fit", saved.pageZoomMode);
+    session.canvas.thumbnails();
+    paint();
+    assertTrue(session.canvas.grid());
+    assertEquals(3, session.canvas.step());
+    session.canvas.zoomTo(PageZoom.Mode.FIT);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(
+        500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    paint();
+    assertFalse(session.canvas.grid());
+    assertEquals(1, session.canvas.cells.size());
+  }
 }
