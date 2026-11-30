@@ -1,4 +1,4 @@
-# 404reader 0.14.0
+# 404reader 0.15.0
 
 **English** · [Русский](README_RU.md)
 
@@ -6,12 +6,14 @@ An offline document reader for Android 8.0 and later.
 
 Internet resources are disabled by default. The interface is available in English and Russian.
 
-Version **0.14.0 (21)** — App and page themes.
+Version **0.15.0 (22)** — Fullscreen reading and navigation.
 
 ## In this release
 
-- Use warm light and dark palettes and a brown 404 icon with a document-shaped zero.
-- Choose light and dark text themes, with optional overrides for HTML/CHM author styles.
+- Read fullscreen, return with Back, and optionally show a button to restore the controls.
+- Swipe through chapters or pages while retaining the reading position in each chapter.
+- Reorder zoom steps and reset reading progress for one document or the whole library.
+- Animate code wrapping with original line numbers and open Markdown blocks locally.
 
 ## Formats
 
@@ -33,6 +35,7 @@ Version **0.14.0 (21)** — App and page themes.
 - Large folders use bounded loading windows, queues and caches.
 - Configure the double-tap zoom cycle; text zoom keeps content reflowed to the screen width.
 - Markdown tables, formulas, diagrams and code work offline; wide blocks open in a separate view.
+- Read fullscreen and navigate chapters or pages, with each chapter's position saved independently.
 
 ## Limitations
 
@@ -50,7 +53,7 @@ Use JDK 21, the Android SDK and the included Gradle wrapper. Native engines also
 python3 tools/build_release.py
 ```
 
-[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.14.0_RU.md)
+[Build instructions (Russian)](docs/BUILD_RU.md) · [Release notes (Russian)](docs/RELEASE_0.15.0_RU.md)
 
 Project code is licensed under [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Third-party components retain their own licenses.
 
