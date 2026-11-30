@@ -408,7 +408,7 @@ public class ImageStorageTest {
       ref.pdfPage = 17;
       ref.pdfZoom = 2;
       library.visited(ref);
-      library.pdfBookmark(ref, 17, true);
+      library.places.addPage(ref, 17);
       DocRef next = ref.copy();
       next.uri = "file:///elsewhere/after.pdf";
       next.name = "after.pdf";
@@ -416,8 +416,8 @@ public class ImageStorageTest {
       next.path = "after.pdf";
       library.relocate(ref.uri, next);
       assertNull(library.get(ref.uri));
-      assertTrue(library.bookmarked(next));
-      assertEquals(Arrays.asList(17), library.pdfBookmarks(next));
+      assertTrue(library.places.contains(next));
+      assertEquals(Arrays.asList(17), library.places.pages(next));
       assertEquals(17, library.get(next.uri).pdfPage);
       assertTrue(library.documents(true).stream().anyMatch(d -> d.id().equals(next.id())));
     }

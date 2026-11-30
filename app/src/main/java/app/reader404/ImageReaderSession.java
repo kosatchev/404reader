@@ -112,12 +112,12 @@ final class ImageReaderSession implements ReaderSession {
     LinearLayout bar = a.row();
     toolbar = bar;
     bar.setBackgroundColor(a.surface);
-    bar.addView(a.icon("back", R.string.pdf_previous_page, () -> go(canvas.currentPage() - 1)));
-    pageButton = a.button(R.string.wait, this::pageDialog);
+    bar.addView(a.icon("back", R.string.pdf_previous_page, () -> turn(-1)));
+    pageButton = a.button(R.string.wait, () -> a.bookmarks.show(a.bookmarks.mode()));
     pageButton.setSingleLine(true);
     pageButton.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
     bar.addView(pageButton, new LinearLayout.LayoutParams(0, a.dp(50), 1));
-    bar.addView(a.icon("forward", R.string.pdf_next_page, () -> go(canvas.currentPage() + 1)));
+    bar.addView(a.icon("forward", R.string.pdf_next_page, () -> turn(1)));
     View tools = a.icon("more", R.string.image_tools, () -> {});
     tools.setOnClickListener(v -> tools(v));
     bar.addView(tools);
@@ -508,12 +508,27 @@ final class ImageReaderSession implements ReaderSession {
   void updateLabel() {
     DirectoryIndex.Row r = row(canvas.currentPage());
     pageButton.setText(
-        (r == null ? a.current.name : r.name())
-            + " · "
-            + (canvas.currentPage() + 1)
-            + " / "
-            + count);
-    pageButton.setContentDescription(pageButton.getText());
+        a.bookmarks.label(
+            (r == null ? a.current.name : r.name())
+                + " · "
+                + (canvas.currentPage() + 1)
+                + " / "
+                + count));
+    a.bookmarks.decorate(pageButton);
+    if (toolbar != null) {
+      boolean marks = a.bookmarks.mode();
+      toolbar
+          .getChildAt(0)
+          .setContentDescription(
+              a.s(marks ? R.string.bookmark_previous : R.string.pdf_previous_page));
+      toolbar
+          .getChildAt(2)
+          .setContentDescription(a.s(marks ? R.string.bookmark_next : R.string.pdf_next_page));
+      toolbar.getChildAt(0).setEnabled(marks ? a.bookmarks.canStep(-1) : canvas.currentPage() > 0);
+      toolbar
+          .getChildAt(2)
+          .setEnabled(marks ? a.bookmarks.canStep(1) : canvas.currentPage() + 1 < count);
+    }
     a.display.hint(positionLabel());
   }
 
@@ -555,17 +570,14 @@ final class ImageReaderSession implements ReaderSession {
     m.add(0, 3, 2, a.s(R.string.pdf_crop_margins)).setCheckable(true).setChecked(canvas.crop);
     m.add(0, 4, 3, a.s(R.string.pdf_fit));
     PageZoom.menu(m, a, true, canvas::zoomTo, canvas::thumbnails);
-    if (comic != null) {
-      m.add(
-          0,
-          9,
-          8,
-          a.s(
-              a.store.pdfBookmarks(a.current).contains(canvas.currentPage())
-                  ? R.string.pdf_remove_page_bookmark
-                  : R.string.pdf_add_page_bookmark));
-      m.add(0, 10, 9, a.s(R.string.pdf_page_bookmarks));
-    }
+    m.add(0, 9, 8, a.s(R.string.add_reading_bookmark));
+    m.add(0, 10, 9, a.s(R.string.chm_bookmarks));
+    m.add(R.string.pdf_go_page)
+        .setOnMenuItemClickListener(
+            item -> {
+              pageDialog();
+              return true;
+            });
     m.add(0, 5, 4, a.getString(R.string.pdf_columns_value, canvas.columns));
     m.add(0, 6, 5, a.s(R.string.file_actions));
     m.add(0, 7, 6, a.s(R.string.video_autoplay))
@@ -603,10 +615,7 @@ final class ImageReaderSession implements ReaderSession {
                         })
                     .setNegativeButton(R.string.cancel, null)
                     .show();
-            case 9 -> {
-              int p = canvas.currentPage();
-              a.store.pdfBookmark(a.current, p, !a.store.pdfBookmarks(a.current).contains(p));
-            }
+            case 9 -> a.bookmarks.add(null);
             case 10 -> comicBookmarks();
             case 6 -> a.fileActions.documentMenu(anchor);
             case 7, 8 -> {
@@ -623,13 +632,58 @@ final class ImageReaderSession implements ReaderSession {
   }
 
   void comicBookmarks() {
-    List<Integer> pages = a.store.pdfBookmarks(a.current);
-    String[] labels = pages.stream().map(p -> Integer.toString(p + 1)).toArray(String[]::new);
-    new AlertDialog.Builder(a)
-        .setTitle(R.string.pdf_page_bookmarks)
-        .setItems(labels, (d, w) -> go(pages.get(w)))
-        .setNegativeButton(R.string.close, null)
-        .show();
+    a.bookmarks.show(true);
+  }
+
+  void turn(int direction) {
+    if (!a.bookmarks.step(direction)) go(canvas.currentPage() + direction);
+  }
+
+  @Override
+  public void bookmarksChanged() {
+    updateLabel();
+  }
+
+  @Override
+  public int sectionTitle() {
+    return R.string.bookmark_pages;
+  }
+
+  @Override
+  public java.util.List<BookmarkController.Section> sections() {
+    final int total = count;
+    return new AbstractList<>() {
+      public int size() {
+        return total;
+      }
+
+      public BookmarkController.Section get(int page) {
+        return new BookmarkController.Section(
+            a.getString(R.string.reading_screen, page + 1), "", 0, () -> go(page));
+      }
+    };
+  }
+
+  @Override
+  public boolean openBookmark(ReadingBookmark mark) {
+    if (comic == null && !a.current.id().equals(mark.ref().id())) return false;
+    if (comic != null) canvas.go(mark.ref().pdfPage);
+    canvas.zoom = mark.ref().pdfZoom;
+    canvas.zoomMode = mark.ref().pageZoomMode;
+    canvas.startOffset = mark.ref().pdfOffset;
+    canvas.panX = mark.ref().pdfX * Math.max(1, canvas.getWidth());
+    canvas.restoring = true;
+    a.current.pdfPage = comic == null ? 0 : mark.ref().pdfPage;
+    a.current.pdfZoom = mark.ref().pdfZoom;
+    a.current.pageZoomMode = mark.ref().pageZoomMode;
+    a.current.pdfOffset = mark.ref().pdfOffset;
+    a.current.pdfX = mark.ref().pdfX;
+    if (VideoKinds.supported(a.current.name, a.current.mime))
+      video.position(mark.ref().videoPosition);
+    a.store.save(a.current);
+    canvas.invalidate();
+    updateLabel();
+    return true;
   }
 
   void scan(boolean refresh) {

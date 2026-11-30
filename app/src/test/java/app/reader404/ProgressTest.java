@@ -62,9 +62,9 @@ public class ProgressTest {
   public void resetOneKeepsOtherProgressHistoryBookmarksAndZoom() {
     DocRef one = book("one.epub"), two = book("two.pdf");
     store.visited(one);
-    store.bookmark(one, true);
-    store.chmBookmark(one, "Chapter", true);
-    store.pdfBookmark(one, 5, true);
+    store.places.add(one, "Place", "", BookmarkStore.kind(one), false, 0, -1);
+    store.places.add(one, "Chapter", "", "text", false, 0, -1);
+    store.places.addPage(one, 5);
     store.visited(two);
     store.clearProgress(one.id());
     DocRef reset = store.get(one.id());
@@ -74,9 +74,9 @@ public class ProgressTest {
     assertEquals(2, reset.pdfZoom, 0);
     assertEquals("width2", reset.pageZoomMode);
     assertNull(store.chapter(one, "/one.html"));
-    assertTrue(store.bookmarked(one));
-    assertEquals(1, store.chmBookmarks(one).size());
-    assertEquals(java.util.List.of(5), store.pdfBookmarks(one));
+    assertTrue(store.places.contains(one));
+    assertEquals(2, store.places.list(one).size());
+    assertEquals(java.util.List.of(5), store.places.pages(one));
     assertEquals(2, store.documents(true).size());
     assertEquals(320, store.get(two.id()).y, 0);
   }
@@ -95,21 +95,22 @@ public class ProgressTest {
   }
 
   @Test
-  public void migrationFromFourSeedsLastKnownChapterWithoutTouchingBookmarks() {
+  public void upgradeFromFourSeedsLastKnownChapter() {
     DocRef ref = book("legacy.epub");
     store.visited(ref);
-    store.chmBookmark(ref, "Saved", true);
+    store.places.add(ref, "Saved", "", "text", false, 0, -1);
     store.close();
     SQLiteDatabase db =
         SQLiteDatabase.openDatabase(
             context.getDatabasePath("library.db").toString(), null, SQLiteDatabase.OPEN_READWRITE);
     db.execSQL("DROP TABLE chapter_progress");
+    db.execSQL("DROP TABLE reading_bookmarks");
     db.setVersion(4);
     db.close();
     store = new LibraryStore(context);
-    assertEquals(5, store.getReadableDatabase().getVersion());
+    assertEquals(6, store.getReadableDatabase().getVersion());
     assertEquals("7", store.chapter(ref, "/one.html").bookAnchor);
-    assertEquals(1, store.chmBookmarks(ref).size());
+    assertTrue(store.places.list(ref).isEmpty());
     assertEquals(1, store.documents(true).size());
   }
 

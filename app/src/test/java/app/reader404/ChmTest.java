@@ -319,34 +319,40 @@ public class ChmTest {
     r.chmPath = "/a.htm";
     r.fragment = "one";
     r.y = 50;
-    store.chmBookmark(r, "One", true);
+    store.places.add(r, "One", "", "text", false, 0, -1);
     r.fragment = "two";
     r.y = 130;
-    store.chmBookmark(r, "Two", true);
+    store.places.add(r, "Two", "", "text", false, 0, -1);
     store.close();
     store = new LibraryStore(context);
-    assertEquals(2, store.chmBookmarks(r).size());
-    assertTrue(store.bookmarked(r));
-    assertEquals(130, store.chmBookmarks(r).get(1).y(), 0);
-    store.chmBookmark(r, "Two", false);
-    assertEquals(1, store.chmBookmarks(r).size());
+    assertEquals(2, store.places.list(r).size());
+    assertTrue(store.places.contains(r));
+    assertEquals(130, store.places.list(r).get(1).ref().y, 0);
+    store.places.remove(store.places.list(r).stream().filter(m -> m.title().equals("Two")).findFirst().orElseThrow().id());
+    assertEquals(1, store.places.list(r).size());
     store.close();
   }
 
   @Test
-  public void versionTwoMigrationKeepsPdfBookmarksAndLibrary() {
+  public void versionFiveUpgradeDeletesRemovedBookmarkStoresAndKeepsLibrary() {
     LibraryStore original = new LibraryStore(context);
-    DocRef pdf = new DocRef("content://books/a.pdf");
-    original.pdfBookmark(pdf, 3, true);
-    original.getWritableDatabase().execSQL("DROP TABLE chm_bookmarks");
-    original.getWritableDatabase().setVersion(2);
-    original.close();
+    DocRef ref = new DocRef("content://books/a.pdf"); original.save(ref);
+    var db = original.getWritableDatabase();
+    db.execSQL("DROP TABLE reading_bookmarks");
+    db.execSQL("CREATE TABLE bookmarks(uri TEXT PRIMARY KEY)");
+    db.execSQL("CREATE TABLE pdf_bookmarks(uri TEXT,page INTEGER)");
+    db.execSQL("CREATE TABLE chm_bookmarks(uri TEXT,path TEXT)");
+    db.execSQL("INSERT INTO bookmarks VALUES(?)", new Object[]{ref.id()});
+    db.execSQL("INSERT INTO pdf_bookmarks VALUES(?,3)", new Object[]{ref.id()});
+    db.setVersion(5); original.close();
     LibraryStore next = new LibraryStore(context);
-    assertEquals(List.of(3), next.pdfBookmarks(pdf));
-    assertNotNull(next.get(pdf.id()));
-    assertTrue(next.chmBookmarks(pdf).isEmpty());
-    assertEquals(5, next.getReadableDatabase().getVersion());
-    next.close();
+    assertNotNull(next.get(ref.id()));
+    assertTrue(next.places.list(ref).isEmpty());
+    try (var cursor = next.getReadableDatabase().rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('bookmarks','pdf_bookmarks','chm_bookmarks')", null)) {
+      assertEquals(0, cursor.getCount());
+    }
+    assertEquals(6, next.getReadableDatabase().getVersion()); next.close();
   }
 
   @Test

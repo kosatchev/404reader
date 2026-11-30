@@ -9,128 +9,30 @@ import org.json.*;
 final class LibraryStore extends SQLiteOpenHelper {
   record Folder(String uri, String name) {}
 
+  final BookmarkStore places = new BookmarkStore(this);
+
   LibraryStore(Context c) {
-    super(c, "library.db", null, 5);
+    super(c, "library.db", null, 6);
   }
 
   @Override
   public void onCreate(SQLiteDatabase db) {
     db.execSQL("CREATE TABLE docs (uri TEXT PRIMARY KEY, data TEXT NOT NULL)");
-    db.execSQL("CREATE TABLE bookmarks (uri TEXT PRIMARY KEY)");
     db.execSQL("CREATE TABLE history (uri TEXT PRIMARY KEY, time INTEGER NOT NULL)");
     db.execSQL("CREATE TABLE folders (uri TEXT PRIMARY KEY, name TEXT NOT NULL)");
-    createPdfBookmarks(db);
-    createChmBookmarks(db);
     createChapterProgress(db);
+    BookmarkStore.create(db);
   }
 
   @Override
-  public void onUpgrade(SQLiteDatabase d, int a, int b) {
-    if (a < 2) createPdfBookmarks(d);
-    if (a < 3) createChmBookmarks(d);
-    else if (a < 4) {
-      d.execSQL("ALTER TABLE chm_bookmarks ADD COLUMN anchor TEXT NOT NULL DEFAULT ''");
-      d.execSQL("ALTER TABLE chm_bookmarks ADD COLUMN offset REAL NOT NULL DEFAULT 0");
-      d.execSQL("ALTER TABLE chm_bookmarks ADD COLUMN progress REAL NOT NULL DEFAULT 0");
+  public void onUpgrade(SQLiteDatabase db, int previous, int next) {
+    if (previous < 5) createChapterProgress(db);
+    if (previous < 6) {
+      db.execSQL("DROP TABLE IF EXISTS bookmarks");
+      db.execSQL("DROP TABLE IF EXISTS pdf_bookmarks");
+      db.execSQL("DROP TABLE IF EXISTS chm_bookmarks");
+      BookmarkStore.create(db);
     }
-    if (a < 5) createChapterProgress(d);
-  }
-
-  record ChmBookmark(
-      String path,
-      String fragment,
-      String title,
-      float x,
-      float y,
-      String anchor,
-      float offset,
-      float progress) {}
-
-  private void createChmBookmarks(SQLiteDatabase db) {
-    db.execSQL(
-        "CREATE TABLE IF NOT EXISTS chm_bookmarks (uri TEXT NOT NULL, path TEXT NOT NULL, fragment"
-            + " TEXT NOT NULL, title TEXT NOT NULL, x REAL NOT NULL, y REAL NOT NULL, anchor TEXT"
-            + " NOT NULL DEFAULT '', offset REAL NOT NULL DEFAULT 0, progress REAL NOT NULL DEFAULT"
-            + " 0, PRIMARY KEY(uri,path,fragment))");
-  }
-
-  synchronized List<ChmBookmark> chmBookmarks(DocRef ref) {
-    List<ChmBookmark> items = new ArrayList<>();
-    try (Cursor c =
-        getReadableDatabase()
-            .rawQuery(
-                "SELECT path,fragment,title,x,y,anchor,offset,progress FROM chm_bookmarks WHERE"
-                    + " uri=? ORDER BY path,fragment",
-                new String[] {ref.id()})) {
-      while (c.moveToNext())
-        items.add(
-            new ChmBookmark(
-                c.getString(0),
-                c.getString(1),
-                c.getString(2),
-                c.getFloat(3),
-                c.getFloat(4),
-                c.getString(5),
-                c.getFloat(6),
-                c.getFloat(7)));
-    }
-    return items;
-  }
-
-  synchronized void chmBookmark(DocRef ref, String title, boolean on) {
-    if (!on) {
-      getWritableDatabase()
-          .delete(
-              "chm_bookmarks",
-              "uri=? AND path=? AND fragment=?",
-              new String[] {ref.id(), ref.chmPath, ref.fragment});
-      return;
-    }
-    bookmark(ref, true);
-    ContentValues value = new ContentValues();
-    value.put("uri", ref.id());
-    value.put("path", ref.chmPath);
-    value.put("fragment", ref.fragment);
-    value.put("title", title);
-    value.put("x", ref.x);
-    value.put("y", ref.y);
-    value.put("anchor", ref.bookAnchor);
-    value.put("offset", ref.bookOffset);
-    value.put("progress", ref.bookProgress);
-    getWritableDatabase()
-        .insertWithOnConflict("chm_bookmarks", null, value, SQLiteDatabase.CONFLICT_REPLACE);
-  }
-
-  private void createPdfBookmarks(SQLiteDatabase db) {
-    db.execSQL(
-        "CREATE TABLE IF NOT EXISTS pdf_bookmarks (uri TEXT NOT NULL, page INTEGER NOT NULL,"
-            + " PRIMARY KEY(uri,page))");
-  }
-
-  synchronized List<Integer> pdfBookmarks(DocRef ref) {
-    List<Integer> result = new ArrayList<>();
-    try (Cursor c =
-        getReadableDatabase()
-            .rawQuery(
-                "SELECT page FROM pdf_bookmarks WHERE uri=? ORDER BY page",
-                new String[] {ref.id()})) {
-      while (c.moveToNext()) result.add(c.getInt(0));
-    }
-    return result;
-  }
-
-  synchronized void pdfBookmark(DocRef ref, int page, boolean on) {
-    if (on) {
-      bookmark(ref, true);
-      ContentValues v = new ContentValues();
-      v.put("uri", ref.id());
-      v.put("page", page);
-      getWritableDatabase()
-          .insertWithOnConflict("pdf_bookmarks", null, v, SQLiteDatabase.CONFLICT_IGNORE);
-    } else
-      getWritableDatabase()
-          .delete(
-              "pdf_bookmarks", "uri=? AND page=?", new String[] {ref.id(), Integer.toString(page)});
   }
 
   synchronized void save(DocRef r) {
@@ -235,31 +137,8 @@ final class LibraryStore extends SQLiteOpenHelper {
     getWritableDatabase().insertWithOnConflict("history", null, v, SQLiteDatabase.CONFLICT_REPLACE);
   }
 
-  boolean bookmarked(DocRef r) {
-    return exists("bookmarks", r.id());
-  }
-
-  private boolean exists(String table, String id) {
-    try (Cursor c =
-        getReadableDatabase()
-            .rawQuery("SELECT 1 FROM " + table + " WHERE uri=?", new String[] {id})) {
-      return c.moveToFirst();
-    }
-  }
-
-  void bookmark(DocRef r, boolean on) {
-    save(r);
-    if (on) {
-      ContentValues v = new ContentValues();
-      v.put("uri", r.id());
-      getWritableDatabase()
-          .insertWithOnConflict("bookmarks", null, v, SQLiteDatabase.CONFLICT_IGNORE);
-    } else remove("bookmarks", r.id());
-  }
-
   void remove(String table, String uri) {
-    if (!Arrays.asList("bookmarks", "history", "folders").contains(table))
-      throw new IllegalArgumentException();
+    if (!Arrays.asList("history", "folders").contains(table)) throw new IllegalArgumentException();
     getWritableDatabase().delete(table, "uri=?", new String[] {uri});
   }
 
@@ -269,7 +148,7 @@ final class LibraryStore extends SQLiteOpenHelper {
 
   List<DocRef> documents(boolean history) {
     List<DocRef> list = new ArrayList<>();
-    String table = history ? "history" : "bookmarks";
+    String table = history ? "history" : "(SELECT DISTINCT uri FROM reading_bookmarks)";
     try (Cursor c =
         getReadableDatabase()
             .rawQuery(
@@ -296,6 +175,7 @@ final class LibraryStore extends SQLiteOpenHelper {
     String old = new DocRef(oldUri).id(), next = destination.id();
     if (old.equals(next)) {
       save(destination);
+      places.revision++;
       return;
     }
     if (get(oldUri) == null) return; // Unopened files have no library state to relocate.
@@ -310,15 +190,14 @@ final class LibraryStore extends SQLiteOpenHelper {
       updated.path = destination.path;
       if (ImageKinds.supported(updated.name, updated.mime)) updated.title = "";
       save(updated);
-      for (String table :
-          Arrays.asList(
-              "bookmarks", "history", "pdf_bookmarks", "chm_bookmarks", "chapter_progress")) {
+      for (String table : Arrays.asList("history", "chapter_progress", "reading_bookmarks")) {
         ContentValues values = new ContentValues();
         values.put("uri", next);
         db.updateWithOnConflict(
             table, values, "uri=?", new String[] {old}, SQLiteDatabase.CONFLICT_REPLACE);
       }
       db.delete("docs", "uri=?", new String[] {old});
+      places.revision++;
       db.setTransactionSuccessful();
     } finally {
       db.endTransaction();

@@ -17,6 +17,8 @@ final class WebReaderSession implements ReaderSession {
         new ReadingSwipe(
             view,
             direction -> {
+              if (view.getContext() instanceof MainActivity app && app.bookmarks.step(direction))
+                return;
               if (view.canScrollVertically(direction)) {
                 view.scrollBy(0, direction * Math.max(1, view.getHeight() - 24));
                 if (view.getContext() instanceof MainActivity app)
@@ -53,6 +55,24 @@ final class WebReaderSession implements ReaderSession {
       ref.x = view.getScrollX() / scale;
       ref.y = view.getScrollY() / scale;
     }
+  }
+
+  @Override
+  public boolean openBookmark(ReadingBookmark mark) {
+    if (!(view.getContext() instanceof MainActivity app)) return false;
+    app.current.x = mark.ref().x;
+    app.current.y = mark.ref().y;
+    app.current.codeY = mark.ref().codeY;
+    view.scrollTo(
+        Math.round(app.current.x * view.getScale()), Math.round(app.current.y * view.getScale()));
+    return true;
+  }
+
+  @Override
+  public java.util.List<BookmarkController.Section> sections() {
+    return java.util.List.of(
+        new BookmarkController.Section(
+            view.getContext().getString(R.string.home), "", 0, () -> view.scrollTo(0, 0)));
   }
 
   @Override

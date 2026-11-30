@@ -58,7 +58,14 @@ summary['readingThemeTests']=sum(s['tests'] for s in suites if s['suite'] in {'a
 summary['desktopReadingThemeChecks']=len(pageThemes['checks']) if pageThemes else 0
 summary['realReadingThemeAndroidAcceptance']='not_run_by_user_request'
 summary['immersiveReading']=True
-summary['chapterProgressSchema']=5
+summary['librarySchema']=6
+summary['locationBookmarks']=True
+bookmarkHost=out/'bookmarks-host.json'
+bookmarkData=json.loads(bookmarkHost.read_text()) if bookmarkHost.exists() else None
+if bookmarkData:assert all(c['status']=='passed' for c in bookmarkData['checks'])
+summary['desktopBookmarkChecks']=len(bookmarkData['checks']) if bookmarkData else 0
+
+summary['bookmarkTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.BookmarkTest','app.reader404.BookmarkActivityTest'})
 summary['readingInteractionTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.ReaderInteractionTest','app.reader404.ProgressTest','app.reader404.ZoomOrderTest'})
 summary['realReadingInteractionAcceptance']='not_run_by_user_request'
 summary['markdownEnhanced']=True

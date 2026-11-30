@@ -147,13 +147,13 @@ public class MobiActivityTest {
     finish();
     a.current.bookAnchor = "2";
     a.current.bookOffset = .3f;
-    a.store.chmBookmark(a.current, "Place", true);
+    a.store.places.add(a.current, "Place", "", "text", false, 0, -1);
     a.store.save(a.current);
     String path = a.current.chmPath, fp = r.book.fingerprint;
     BookReaderSession again = open("reader", "reader.mobi");
     assertEquals(fp, again.book.fingerprint);
     assertEquals(path, a.current.chmPath);
-    assertEquals(1, a.store.chmBookmarks(a.current).size());
+    assertEquals(1, a.store.places.list(a.current).size());
     assertArrayEquals(
         Files.readAllBytes(MobiTest.original("reader.mobi").toPath()),
         Files.readAllBytes(new File(a.getFilesDir(), "reader.mobi").toPath()));

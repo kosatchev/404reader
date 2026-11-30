@@ -56,6 +56,8 @@ public final class MainActivity extends Activity {
   int bg, fg, muted, surface, accent, line;
   AppPalette palette;
   final ReaderDisplay display = new ReaderDisplay(this);
+  final BookmarkController bookmarks = new BookmarkController(this);
+  final BookmarkLibrary bookmarkLibrary = new BookmarkLibrary(this);
   String screen = "home",
       previousScreen = "home",
       returnScreen = "",
@@ -85,7 +87,11 @@ public final class MainActivity extends Activity {
   boolean attachFolder;
   float touchY;
   boolean touchSingle;
-  final Runnable persist = () -> savePosition();
+  final Runnable persist =
+      () -> {
+        savePosition();
+        if (bookmarks.mode() && (standalone || sourceOpen)) bookmarks.changed();
+      };
   final Runnable searchRun =
       () -> {
         if (finder != null) finder.query(query);
@@ -166,6 +172,7 @@ public final class MainActivity extends Activity {
       query = state.getString("query", "");
       finding = state.getBoolean("finding");
       searchCode = state.getBoolean("searchCode");
+      bookmarkLibrary.document = state.getString("bookmarkBook", "");
       folderTree = state.getString("tree", "");
       folderPath = state.getString("path", "");
       folderFilter = state.getString("filter", "");
@@ -453,13 +460,15 @@ public final class MainActivity extends Activity {
   void updateHeader() {
     header.removeAllViews();
     boolean aux = screen.equals("settings") || screen.equals("help");
-    if (aux || screen.equals("folders") && !folderTree.isEmpty())
+    boolean bookmarkFolder = screen.equals("bookmarks") && !bookmarkLibrary.document.isEmpty();
+    if (aux || bookmarkFolder || screen.equals("folders") && !folderTree.isEmpty())
       header.addView(
           icon(
               "back",
               aux ? R.string.back : R.string.up_folder,
               () -> {
                 if (aux) leaveAux();
+                else if (bookmarkFolder) bookmarkLibrary.up();
                 else upFolder();
               }));
     title =
@@ -476,6 +485,7 @@ public final class MainActivity extends Activity {
                                 : screen.equals("settings") ? R.string.settings : R.string.help),
             18,
             fg);
+    if (screen.equals("bookmarks")) title.setText(bookmarkLibrary.title());
     title.setMaxLines(2);
     title.setEllipsize(TextUtils.TruncateAt.END);
     title.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -489,15 +499,31 @@ public final class MainActivity extends Activity {
       full.setEnabled(current != null && ready);
       full.setAlpha(full.isEnabled() ? 1 : .28f);
       header.addView(full);
-      View back = icon("back", R.string.back, () -> moveRoute(-1));
+      View back =
+          icon(
+              "back",
+              bookmarks.mode() ? R.string.bookmark_previous : R.string.back,
+              () -> {
+                if (!bookmarks.step(-1)) moveRoute(-1);
+              });
       back.setEnabled(
-          (readerSession != null && readerSession.canNavigate(-1)) || navigation.index > 0);
+          bookmarks.mode()
+              ? bookmarks.canStep(-1)
+              : (readerSession != null && readerSession.canNavigate(-1)) || navigation.index > 0);
       back.setAlpha(back.isEnabled() ? 1 : .28f);
       header.addView(back);
-      View forward = icon("forward", R.string.forward, () -> moveRoute(1));
+      View forward =
+          icon(
+              "forward",
+              bookmarks.mode() ? R.string.bookmark_next : R.string.forward,
+              () -> {
+                if (!bookmarks.step(1)) moveRoute(1);
+              });
       forward.setEnabled(
-          (readerSession != null && readerSession.canNavigate(1))
-              || navigation.index >= 0 && navigation.index < navigation.entries.size() - 1);
+          bookmarks.mode()
+              ? bookmarks.canStep(1)
+              : (readerSession != null && readerSession.canNavigate(1))
+                  || navigation.index >= 0 && navigation.index < navigation.entries.size() - 1);
       forward.setAlpha(forward.isEnabled() ? 1 : .28f);
       header.addView(forward);
     }
@@ -555,7 +581,8 @@ public final class MainActivity extends Activity {
 
   void showScreen(String target) {
     savePosition();
-    if ((screen.equals("bookmarks") || screen.equals("history")) && documentScroll != null)
+    if (screen.equals("bookmarks")) bookmarkLibrary.save();
+    if (screen.equals("history") && documentScroll != null)
       listPositions.put(screen, documentScroll.getScrollY());
     if (screen.equals("folders") && folderTree.isEmpty() && folderRootScroll != null)
       listPositions.put("folderRoots", folderRootScroll.getScrollY());
@@ -572,8 +599,8 @@ public final class MainActivity extends Activity {
     switch (target) {
       case "home" -> body.addView(homeFrame);
       case "folders" -> showFolders();
-      case "bookmarks" -> showDocuments(false);
-      case "history" -> showDocuments(true);
+      case "bookmarks" -> bookmarkLibrary.show();
+      case "history" -> showHistory();
       case "settings" -> showSettings();
       case "help" -> showHelp();
     }
@@ -586,10 +613,8 @@ public final class MainActivity extends Activity {
     if (screen.equals("home")) {
       if (!(readerSession instanceof ImageReaderSession))
         m.add(0, 1, 0, s(R.string.search)).setEnabled(ready);
-      m.add(0, 2, 1, s(R.string.bookmark))
-          .setCheckable(true)
-          .setChecked(ready && current != null && store.bookmarked(current))
-          .setEnabled(ready);
+      m.add(0, 2, 1, s(R.string.add_reading_bookmark)).setEnabled(ready);
+      m.add(0, 15, 12, s(R.string.bookmark_navigation)).setEnabled(ready);
       if (!standalone && (readerSession == null || readerSession.sourceAvailable()))
         m.add(0, 3, 2, s(sourceOpen ? R.string.close_source : R.string.show_source))
             .setEnabled(ready);
@@ -625,10 +650,8 @@ public final class MainActivity extends Activity {
         item -> {
           switch (item.getItemId()) {
             case 1 -> startSearch(standalone);
-            case 2 -> {
-              savePosition();
-              store.bookmark(current, !store.bookmarked(current));
-            }
+            case 2 -> bookmarks.add(null);
+            case 15 -> bookmarks.show(bookmarks.mode());
             case 3 -> toggleSource();
             case 4 -> display.set(!display.full);
             case 12 -> pickFile();
@@ -919,8 +942,10 @@ public final class MainActivity extends Activity {
                           attachFinder();
                         }
                       } else if (result.chm() != null) {
-                        sourceOpen = false;
-                        expanded = false;
+                        sourceOpen =
+                            bookmarks.pendingSource != null
+                                && bookmarks.pendingSource.ref().id().equals(current.id());
+                        expanded = sourceOpen;
                         standalone = false;
                         sourceReady = false;
                         pageHost.removeAllViews();
@@ -965,6 +990,7 @@ public final class MainActivity extends Activity {
   }
 
   void closeReader() {
+    bookmarks.dismissDialog();
     ready = false;
     if (readerSession != null) {
       readerSession.close();
@@ -1525,7 +1551,10 @@ public final class MainActivity extends Activity {
             : View.GONE);
     showControls.setVisibility(panelsHidden && !display.active() ? View.VISIBLE : View.GONE);
     sourceBar.removeAllViews();
-    TextView caption = text(s(archive ? R.string.archive_source : R.string.source), 14, fg);
+    TextView caption =
+        text(bookmarks.label(s(archive ? R.string.archive_source : R.string.source)), 14, fg);
+    bookmarks.decorate(caption);
+    caption.setOnClickListener(v -> bookmarks.show(bookmarks.mode()));
     caption.setMaxLines(1);
     caption.setEllipsize(TextUtils.TruncateAt.END);
     sourceBar.addView(caption, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1669,6 +1698,12 @@ public final class MainActivity extends Activity {
                                   progress.setVisibility(View.GONE);
                                 }
                                 restoreScroll(sourceView, 0, current.codeY);
+                                main.postDelayed(
+                                    () -> {
+                                      if (sourceView == code && token == sourceEpoch)
+                                        bookmarks.sourceReady(sourceView);
+                                    },
+                                    200);
                                 sourceLayout();
                                 if (finding && searchCode) attachFinder();
                               },
@@ -2133,28 +2168,26 @@ public final class MainActivity extends Activity {
     showScreen("folders");
   }
 
-  void showDocuments(boolean history) {
+  void showHistory() {
     ScrollView scroll = new ScrollView(this);
     LinearLayout list = column();
     list.setPadding(dp(16), dp(12), dp(16), dp(24));
     scroll.addView(list);
     body.addView(scroll);
     documentScroll = scroll;
-    scroll.post(
-        () -> scroll.scrollTo(0, listPositions.getOrDefault(history ? "history" : "bookmarks", 0)));
-    List<DocRef> docs = store.documents(history);
-    if (docs.isEmpty())
-      list.addView(empty(history ? R.string.empty_history : R.string.empty_bookmarks));
-    for (DocRef ref : docs) {
+    scroll.post(() -> scroll.scrollTo(0, listPositions.getOrDefault("history", 0)));
+    List<DocRef> documents = store.documents(true);
+    if (documents.isEmpty()) list.addView(empty(R.string.empty_history));
+    for (DocRef ref : documents) {
       LinearLayout item =
           item(
               ref.label(),
               ref.author.isEmpty()
-                  ? (ref.path.isEmpty() ? Uri.decode(ref.uri) : ref.name + " · " + ref.path)
+                  ? (ref.path.isEmpty() ? Uri.decode(ref.uri) : ref.path)
                   : ref.author,
-              history ? "history" : "bookmark",
+              "history",
               () -> {
-                returnScreen = history ? "history" : "bookmarks";
+                returnScreen = "history";
                 open(ref, true, true, false);
               });
       File coverFile = BookCover.file(this, ref.cover);
@@ -2162,26 +2195,26 @@ public final class MainActivity extends Activity {
         android.graphics.Bitmap bitmap =
             android.graphics.BitmapFactory.decodeFile(coverFile.toString());
         if (bitmap != null) {
-          ImageView coverView = new ImageView(this);
-          coverView.setImageBitmap(bitmap);
-          coverView.setScaleType(ImageView.ScaleType.FIT_CENTER);
-          coverView.setContentDescription(ref.label());
+          ImageView cover = new ImageView(this);
+          cover.setImageBitmap(bitmap);
+          cover.setScaleType(ImageView.ScaleType.FIT_CENTER);
+          cover.setContentDescription(ref.label());
           item.removeViewAt(0);
-          item.addView(coverView, 0, new LinearLayout.LayoutParams(dp(48), dp(64)));
+          item.addView(cover, 0, new LinearLayout.LayoutParams(dp(48), dp(64)));
         }
       }
       item.addView(
           icon(
               "close",
-              history ? R.string.delete_history : R.string.remove_bookmark,
+              R.string.delete_history,
               () ->
                   confirm(
-                      s(history ? R.string.delete_history : R.string.remove_bookmark),
+                      s(R.string.delete_history),
                       getString(R.string.item_question, ref.label()),
                       R.string.delete,
                       () -> {
-                        store.remove(history ? "history" : "bookmarks", ref.id());
-                        showScreen(history ? "history" : "bookmarks");
+                        store.remove("history", ref.id());
+                        showScreen("history");
                       })));
       list.addView(item);
     }
@@ -2604,6 +2637,10 @@ public final class MainActivity extends Activity {
       } else upFolder();
       return;
     }
+    if (screen.equals("bookmarks") && !bookmarkLibrary.document.isEmpty()) {
+      bookmarkLibrary.up();
+      return;
+    }
     if (!screen.equals("home")) {
       returnScreen = "";
       showScreen("home");
@@ -2644,6 +2681,7 @@ public final class MainActivity extends Activity {
     out.putBoolean("finding", finding);
     out.putBoolean("searchCode", searchCode);
     out.putString("query", query);
+    out.putString("bookmarkBook", bookmarkLibrary.document);
     out.putString("tree", folderTree);
     out.putString("path", folderPath);
     out.putString("filter", folderFilter);

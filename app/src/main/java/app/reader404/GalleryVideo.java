@@ -444,6 +444,15 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
       host.a.current.videoPosition = savedPosition;
   }
 
+  void position(long value) {
+    savedPosition = Math.max(0, value);
+    finished = false;
+    if (loaded && backend != null) backend.seek(savedPosition);
+    if (!uri.isEmpty()) states.put(uri, new State(savedPosition, pausedByUser, false));
+    if (host.a.current != null) host.a.current.videoPosition = savedPosition;
+    refreshControls();
+  }
+
   void save(DocRef ref) {
     if (!uri.equals(ref.uri)) return;
     remember();

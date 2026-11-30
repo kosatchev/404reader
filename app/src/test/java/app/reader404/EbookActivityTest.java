@@ -158,20 +158,23 @@ public class EbookActivityTest {
     a.current.bookAnchor = "4";
     a.current.bookOffset = .2f;
     a.current.bookProgress = .6f;
-    a.store.chmBookmark(a.current, "Place", true);
-    var mark = a.store.chmBookmarks(a.current).get(0);
-    assertEquals("4", mark.anchor());
-    assertEquals(.2f, mark.offset(), 0);
-    assertEquals(.6f, mark.progress(), 0);
+    a.store.places.add(a.current, "Place", "", "text", false, 0, -1);
+    var mark = a.store.places.list(a.current).get(0);
+    assertEquals("4", mark.ref().bookAnchor);
+    assertEquals(.2f, mark.ref().bookOffset, 0);
+    assertEquals(.6f, mark.ref().bookProgress, 0);
     r.step(1);
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
     finish();
-    assertNotEquals(mark.path(), a.current.chmPath);
+    assertNotEquals(mark.ref().chmPath, a.current.chmPath);
     r.bookmarks();
     AlertDialog d = ShadowAlertDialog.getLatestAlertDialog();
-    d.getListView().performItemClick(null, 0, 0);
+    ((android.widget.ListView) d.findViewById(android.R.id.content).findViewWithTag("navigation-items"))
+        .performItemClick(null, 0, 0);
+    Shadows.shadowOf(a.page).getLastEvaluatedJavascriptCallback().onReceiveValue(
+        org.json.JSONObject.quote("{\"anchor\":\"0\",\"offset\":0,\"ratio\":0,\"text\":\"Text\"}"));
     finish();
-    assertEquals(mark.path(), a.current.chmPath);
+    assertEquals(mark.ref().chmPath, a.current.chmPath);
     assertEquals("4", a.current.bookAnchor);
   }
 
@@ -181,7 +184,7 @@ public class EbookActivityTest {
     DocRef saved = a.store.get(a.current.id());
     assertEquals("EPUB Контроль", saved.title);
     assertEquals("Иван Читатель", saved.author);
-    a.store.bookmark(a.current, true);
+    a.store.places.add(a.current, "Place", "", BookmarkStore.kind(a.current), false, 0, -1);
     a.showScreen("bookmarks");
     assertEquals(1, a.store.documents(false).size());
   }
@@ -219,7 +222,7 @@ public class EbookActivityTest {
   }
 
   @Test
-  public void versionThreeMigrationPreservesOldChapterBookmarks() throws Exception {
+  public void versionThreeUpgradeDeletesOldChapterBookmarks() throws Exception {
     a.store.close();
     a.deleteDatabase("library.db");
     try (var old =
@@ -242,10 +245,8 @@ public class EbookActivityTest {
       old.setVersion(3);
     }
     a.store = new LibraryStore(a);
-    var marks = a.store.chmBookmarks(new DocRef("content://books/old.chm"));
-    assertEquals(1, marks.size());
-    assertEquals(123, marks.get(0).y(), 0);
-    assertEquals("", marks.get(0).anchor());
-    assertEquals(5, a.store.getReadableDatabase().getVersion());
+    var marks = a.store.places.list(new DocRef("content://books/old.chm"));
+    assertTrue(marks.isEmpty());
+    assertEquals(6, a.store.getReadableDatabase().getVersion());
   }
 }

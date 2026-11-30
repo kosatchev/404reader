@@ -310,15 +310,15 @@ public class ActivityTest {
     assertEquals(tree.id(), direct.id());
     tree.y = 137;
     tree.name = "index.html";
-    a.store.bookmark(tree, true);
-    a.store.bookmark(direct, true);
+    a.store.places.add(tree, "Place", "", BookmarkStore.kind(tree), false, 0, -1);
+    a.store.places.add(direct, "Place", "", BookmarkStore.kind(direct), false, 0, -1);
     assertEquals(1, a.store.documents(false).size());
     tree.y = 137;
     a.store.save(tree);
     assertEquals(137, a.store.get(direct.uri).y, 0);
     a.store.visited(tree);
     a.store.clearHistory();
-    assertTrue(a.store.bookmarked(tree));
+    assertTrue(a.store.places.contains(tree));
     assertEquals(137, a.store.get(tree.id()).y, 0);
   }
 
@@ -326,24 +326,25 @@ public class ActivityTest {
   public void deletionRequiresConfirmationAndKeepsDocument() {
     DocRef r = new DocRef("content://documents/document/readme");
     r.name = "Readme";
-    a.store.bookmark(r, true);
+    a.store.places.add(r, "Place", "", BookmarkStore.kind(r), false, 0, -1);
     a.store.visited(r);
     a.showScreen("bookmarks");
-    ScrollView scroll = (ScrollView) a.body.getChildAt(0);
-    LinearLayout list = (LinearLayout) scroll.getChildAt(0);
-    LinearLayout row = (LinearLayout) list.getChildAt(0);
+    android.widget.ListView books = a.body.findViewWithTag("bookmark-books");
+    books.performItemClick(null, 0, 0);
+    android.widget.ListView list = a.body.findViewWithTag("bookmark-places");
+    LinearLayout row = (LinearLayout) list.getAdapter().getView(0, null, list);
     row.getChildAt(row.getChildCount() - 1).performClick();
     AlertDialog cancel = ShadowAlertDialog.getLatestAlertDialog();
     assertTrue(cancel.isShowing());
     cancel.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
     org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-    assertTrue(a.store.bookmarked(r));
+    assertTrue(a.store.places.contains(r));
     row.getChildAt(row.getChildCount() - 1).performClick();
     ShadowAlertDialog.getLatestAlertDialog()
         .getButton(DialogInterface.BUTTON_POSITIVE)
         .performClick();
     org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-    assertFalse(a.store.bookmarked(r));
+    assertFalse(a.store.places.contains(r));
     assertEquals(1, a.store.documents(true).size());
     assertNotNull(a.store.get(r.id()));
   }
@@ -409,7 +410,7 @@ public class ActivityTest {
   public void themeChangesRetainLibrary() {
     DocRef r = new DocRef("content://documents/document/readme");
     r.name = "Readme";
-    a.store.bookmark(r, true);
+    a.store.places.add(r, "Place", "", BookmarkStore.kind(r), false, 0, -1);
     for (int theme : new int[] {1, 2, 0}) {
       a.prefs.edit().putInt("theme", theme).apply();
       a.applyTheme();

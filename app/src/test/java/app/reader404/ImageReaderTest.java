@@ -156,18 +156,18 @@ public class ImageReaderTest {
     album(100);
     DocRef second = new DocRef("file:///synthetic/11.jpg");
     second.name = "11.jpg";
-    a.store.bookmark(second, true);
+    a.store.places.add(second, "Place", "", BookmarkStore.kind(second), false, 0, -1);
     session.rows.put(
         50, new DirectoryIndex.Row(50, 50, "11.jpg", "image/jpeg", second.uri, false, -1));
     session.canvas.go(50);
     paint();
     assertEquals(second.id(), a.current.id());
-    assertTrue(a.store.bookmarked(a.current));
+    assertTrue(a.store.places.contains(a.current));
     session.rows.put(
         51, new DirectoryIndex.Row(51, 51, "11.jpg", "image/jpeg", second.uri, false, -1));
     session.canvas.go(51);
     paint();
-    assertTrue(a.store.bookmarked(a.current));
+    assertTrue(a.store.places.contains(a.current));
   }
 
   @Test

@@ -1,0 +1,114 @@
+package app.reader404;
+
+import android.os.Parcelable;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+
+/** Virtual folders: one document opens its own independently saved places. */
+final class BookmarkLibrary {
+  final MainActivity app;
+  String document = "", displayed = "";
+  ListView list;
+  final Map<String, Parcelable> positions = new HashMap<>();
+
+  BookmarkLibrary(MainActivity app) {
+    this.app = app;
+  }
+
+  void save() {
+    if (list != null) positions.put(displayed, list.onSaveInstanceState());
+  }
+
+  void up() {
+    save();
+    document = "";
+    app.showScreen("bookmarks");
+  }
+
+  String title() {
+    DocRef ref = document.isEmpty() ? null : app.store.get(document);
+    return ref == null ? app.s(R.string.bookmarks) : ref.label();
+  }
+
+  void show() {
+    DocRef ref = document.isEmpty() ? null : app.store.get(document);
+    if (ref == null) document = "";
+    displayed = document;
+    List<?> rows = ref == null ? app.store.documents(false) : app.bookmarks.list(ref);
+    list = new ListView(app);
+    list.setTag(ref == null ? "bookmark-books" : "bookmark-places");
+    TextView empty = app.text(app.s(R.string.empty_bookmarks), 18, app.muted);
+    empty.setPadding(app.dp(24), app.dp(24), app.dp(24), app.dp(24));
+    FrameLayout content = new FrameLayout(app);
+    content.addView(empty);
+    content.addView(list);
+    app.body.addView(content);
+    list.setEmptyView(empty);
+    list.setAdapter(
+        new BaseAdapter() {
+          public int getCount() {
+            return rows.size();
+          }
+
+          public Object getItem(int p) {
+            return rows.get(p);
+          }
+
+          public long getItemId(int p) {
+            return p;
+          }
+
+          public View getView(int p, View recycled, ViewGroup parent) {
+            Object row = rows.get(p);
+            LinearLayout item;
+            if (row instanceof DocRef book) {
+              int count = app.store.places.count(book);
+              item =
+                  app.item(
+                      book.label(),
+                      app.getResources().getQuantityString(R.plurals.bookmark_count, count, count),
+                      "folder",
+                      () -> {
+                        save();
+                        document = book.id();
+                        app.showScreen("bookmarks");
+                      });
+            } else {
+              ReadingBookmark mark = (ReadingBookmark) row;
+              item =
+                  app.item(
+                      mark.title(),
+                      mark.detail(),
+                      "bookmark",
+                      () -> {
+                        app.returnScreen = "bookmarks";
+                        app.bookmarks.open(mark);
+                      });
+              item.addView(
+                  app.icon(
+                      "close",
+                      R.string.remove_bookmark,
+                      () -> {
+                        app.bookmarks.remove(mark, () -> app.showScreen("bookmarks"));
+                      }));
+            }
+            return item;
+          }
+        });
+    list.setOnItemClickListener(
+        (parent, view, index, id) -> {
+          Object row = rows.get(index);
+          if (row instanceof DocRef book) {
+            save();
+            document = book.id();
+            app.showScreen("bookmarks");
+          } else {
+            app.returnScreen = "bookmarks";
+            app.bookmarks.open((ReadingBookmark) row);
+          }
+        });
+    Parcelable position = positions.get(displayed);
+    if (position != null) list.onRestoreInstanceState(position);
+  }
+}

@@ -156,13 +156,13 @@ public class PdfReaderTest {
     pdf.go(2);
     a.savePosition();
     assertEquals(2, a.store.get(a.current.id()).pdfPage);
-    a.store.pdfBookmark(a.current, 0, true);
-    a.store.pdfBookmark(a.current, 2, true);
-    a.store.pdfBookmark(a.current, 2, true);
-    assertEquals(Arrays.asList(0, 2), a.store.pdfBookmarks(a.current));
+    a.store.places.addPage(a.current, 0);
+    a.store.places.addPage(a.current, 2);
+    a.store.places.addPage(a.current, 2);
+    assertEquals(Arrays.asList(0, 2), a.store.places.pages(a.current));
     assertEquals(1, a.store.documents(false).size());
-    a.store.pdfBookmark(a.current, 0, false);
-    assertEquals(Collections.singletonList(2), a.store.pdfBookmarks(a.current));
+    a.store.places.remove(a.store.places.list(a.current).stream().filter(m -> m.ref().pdfPage == 0).findFirst().orElseThrow().id());
+    assertEquals(Collections.singletonList(2), a.store.places.pages(a.current));
   }
 
   @Test
@@ -441,14 +441,14 @@ public class PdfReaderTest {
     assertNotNull(previous);
     assertEquals(137, previous.y, 0);
     assertEquals(1, previous.pdfZoom, 0);
-    assertTrue(a.store.bookmarked(previous));
-    assertEquals(5, a.store.getReadableDatabase().getVersion());
+    assertFalse(a.store.places.contains(previous));
+    assertEquals(6, a.store.getReadableDatabase().getVersion());
     DocRef pdf = new DocRef("content://test/book.pdf");
     pdf.pdfPage = 7;
     pdf.pdfZoom = 2;
-    a.store.pdfBookmark(pdf, 7, true);
-    assertEquals(Collections.singletonList(7), a.store.pdfBookmarks(pdf));
-    assertEquals(2, a.store.documents(false).size());
+    a.store.places.addPage(pdf, 7);
+    assertEquals(Collections.singletonList(7), a.store.places.pages(pdf));
+    assertEquals(1, a.store.documents(false).size());
   }
 
   @Test

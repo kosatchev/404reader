@@ -8,14 +8,20 @@ import java.util.function.IntConsumer;
 final class ReadingSwipe {
   final WebView view;
   final IntConsumer turn;
+  final boolean protectBlocks;
   float x, y;
   long time;
   int generation;
   boolean multiple, claimed, blocked;
 
   ReadingSwipe(WebView view, IntConsumer turn) {
+    this(view, turn, true);
+  }
+
+  ReadingSwipe(WebView view, IntConsumer turn, boolean protectBlocks) {
     this.view = view;
     this.turn = turn;
+    this.protectBlocks = protectBlocks;
   }
 
   boolean touch(MotionEvent event) {
@@ -28,7 +34,7 @@ final class ReadingSwipe {
       multiple = claimed = blocked = false;
       int token = ++generation;
       float scale = Math.max(.01f, view.getScale());
-      if (view.getSettings().getJavaScriptEnabled())
+      if (protectBlocks && view.getSettings().getJavaScriptEnabled())
         view.evaluateJavascript(
             "(function(){var e=document.elementFromPoint("
                 + (x / scale)

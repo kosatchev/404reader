@@ -23,6 +23,13 @@ final class CodeLayout {
     // evaluateJavascript is invoked only by native gestures. CSP disallows all authored scripts.
     view.getSettings().setJavaScriptEnabled(true);
     boolean[] sequence = {false};
+    ReadingSwipe bookmarks =
+        new ReadingSwipe(
+            view,
+            direction -> {
+              if (view.getContext() instanceof MainActivity app) app.bookmarks.step(direction);
+            },
+            false);
     GestureDetector taps =
         new GestureDetector(
             view.getContext(),
@@ -55,6 +62,8 @@ final class CodeLayout {
             cancel.recycle();
           }
           boolean consumed = sequence[0];
+          if (!consumed && view.getContext() instanceof MainActivity app && app.bookmarks.mode())
+            consumed = bookmarks.touch(event);
           if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
             sequence[0] = false;
           return consumed;

@@ -33,7 +33,7 @@ public class OfficeActivityTest {
     for(String name:new String[]{"reader.rtf","reader.odt","reader.fodt"}){
       var r=open(name,DocumentKind.mime(name));var response=r.intercept(Uri.parse(app.page.getUrl()));assertTrue(response.getResponseHeaders().get("Content-Security-Policy").contains("script-src 'none'"));
       String image=r.book.entries.values().stream().map(BookContent.Entry::path).filter(p->p.endsWith(".png")&&p.contains("office-images")).findFirst().orElseThrow();assertEquals(200,r.intercept(Uri.parse(r.book.url(new BookContent.Target(image,"")))).getStatusCode());
-      r.open(r.book.contents.get(1).target(),"");app.savePosition();app.store.chmBookmark(app.current,"Second section",true);assertTrue(app.store.chmBookmarks(app.current).stream().anyMatch(b->b.path().equals(app.current.chmPath)));assertFalse(((EbookBook)r.book).noteTargets.isEmpty());
+      r.open(r.book.contents.get(1).target(),"");app.savePosition();app.store.places.add(app.current,"Second section","","text",false,0,-1);assertTrue(app.store.places.list(app.current).stream().anyMatch(b->b.ref().chmPath.equals(app.current.chmPath)));assertFalse(((EbookBook)r.book).noteTargets.isEmpty());
     }
   }
   @Test public void mimeOnlyOpenDocumentAndRtfAreAccepted()throws Exception{

@@ -49,13 +49,13 @@ public class ComicActivityTest {
     reader.canvas.setMode(PdfReadMode.PAGED);
     reader.canvas.go(2);
     reader.focus(2);
-    a.store.pdfBookmark(a.current, 2, true);
+    a.store.places.addPage(a.current, 2);
     a.savePosition();
     a.store.save(a.current);
     DocRef saved = a.store.get(original);
     assertEquals(original, saved.uri);
     assertEquals(2, saved.pdfPage);
-    assertEquals(java.util.List.of(2), a.store.pdfBookmarks(saved));
+    assertEquals(java.util.List.of(2), a.store.places.pages(saved));
     assertEquals("pages/11.png", reader.comic.pages.get(2).name());
     assertFalse(reader.sourceAvailable());
     reader.canvas.setMode(PdfReadMode.CONTINUOUS);

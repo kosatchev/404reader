@@ -155,7 +155,7 @@ public class ReaderInteractionTest {
   public void resetDoesNotGetUndoneByOldReaderCallbacks() throws Exception {
     reader.view.scrollTo(0, 360);
     a.current.bookAnchor = "3";
-    a.store.bookmark(a.current, true);
+    a.store.places.add(a.current, "Place", "", BookmarkStore.kind(a.current), false, 0, -1);
     a.savePosition();
     BookReaderSession old = reader;
     a.resetProgress(false);
@@ -165,7 +165,7 @@ public class ReaderInteractionTest {
     idle();
     assertEquals("", a.current.bookAnchor);
     assertEquals(reader.book.home, a.current.chmPath);
-    assertTrue(a.store.bookmarked(a.current));
+    assertTrue(a.store.places.contains(a.current));
     assertEquals(0, a.store.get(a.current.id()).bookProgress, 0);
   }
 

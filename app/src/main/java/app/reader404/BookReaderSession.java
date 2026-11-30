@@ -86,7 +86,7 @@ class BookReaderSession implements ReaderSession {
     bar.setBackgroundColor(app.palette.surface());
     previous = icon("back", R.string.chm_previous, () -> turn(-1));
     bar.addView(previous);
-    chapter = button("", () -> topics(R.string.chm_chapters, chapterTopics()));
+    chapter = button("", () -> app.bookmarks.show(app.bookmarks.mode()));
     chapter.setSingleLine();
     chapter.setEllipsize(TextUtils.TruncateAt.END);
     bar.addView(chapter, new LinearLayout.LayoutParams(0, dp(48), 1));
@@ -205,19 +205,34 @@ class BookReaderSession implements ReaderSession {
   void updateBar() {
     int at = book.chapters.indexOf(app.current.chmPath);
     boolean paged = app.prefs.getBoolean("book_paged", false);
-    previous.setContentDescription(s(paged ? R.string.pdf_previous_page : R.string.chm_previous));
-    next.setContentDescription(s(paged ? R.string.pdf_next_page : R.string.chm_next));
+    boolean bookmarkMode = app.bookmarks.mode();
+    previous.setContentDescription(
+        s(
+            bookmarkMode
+                ? R.string.bookmark_previous
+                : paged ? R.string.pdf_previous_page : R.string.chm_previous));
+    next.setContentDescription(
+        s(
+            bookmarkMode
+                ? R.string.bookmark_next
+                : paged ? R.string.pdf_next_page : R.string.chm_next));
     previous.setTooltipText(previous.getContentDescription());
     next.setTooltipText(next.getContentDescription());
     chapter.setText(
-        (at >= 0 ? (at + 1) + " / " + book.chapters.size() + "  ·  " : "")
-            + book.label(app.current.chmPath)
-            + (book.format.equals("chm") ? "" : "  ·  " + progress() + "%"));
+        app.bookmarks.label(
+            (at >= 0 ? (at + 1) + " / " + book.chapters.size() + "  ·  " : "")
+                + book.label(app.current.chmPath)
+                + (book.format.equals("chm") ? "" : "  ·  " + progress() + "%")));
+    app.bookmarks.decorate(chapter);
     previous.setEnabled(
-        at > 0 || app.prefs.getBoolean("book_paged", false) && view.canScrollVertically(-1));
+        bookmarkMode
+            ? app.bookmarks.canStep(-1)
+            : at > 0 || app.prefs.getBoolean("book_paged", false) && view.canScrollVertically(-1));
     next.setEnabled(
-        at >= 0 && at < book.chapters.size() - 1
-            || app.prefs.getBoolean("book_paged", false) && view.canScrollVertically(1));
+        bookmarkMode
+            ? app.bookmarks.canStep(1)
+            : at >= 0 && at < book.chapters.size() - 1
+                || app.prefs.getBoolean("book_paged", false) && view.canScrollVertically(1));
     app.display.hint(positionLabel());
     previous.setAlpha(previous.isEnabled() ? 1 : .3f);
     next.setAlpha(next.isEnabled() ? 1 : .3f);
@@ -230,6 +245,7 @@ class BookReaderSession implements ReaderSession {
 
   @Override
   public String positionLabel() {
+    if (app.bookmarks.mode()) return chapter.getText().toString();
     String label = book.label(app.current.chmPath);
     if (app.prefs.getBoolean("book_paged", false))
       return app.getString(
@@ -249,6 +265,7 @@ class BookReaderSession implements ReaderSession {
   }
 
   void turn(int direction) {
+    if (app.bookmarks.step(direction)) return;
     if (app.prefs.getBoolean("book_paged", false) && view.canScrollVertically(direction)) {
       view.scrollBy(0, direction * Math.max(1, view.getHeight() - dp(24)));
     } else if (app.prefs.getBoolean("book_paged", false)
@@ -670,11 +687,7 @@ class BookReaderSession implements ReaderSession {
     menu.add(0, 3, 2, s(R.string.chm_chapters));
     menu.add(0, 4, 3, s(R.string.chm_search_book));
     menu.add(0, 5, 4, s(R.string.search_page));
-    boolean marked = false;
-    for (var mark : app.store.chmBookmarks(app.current))
-      if (mark.path().equals(app.current.chmPath) && mark.fragment().equals(app.current.fragment))
-        marked = true;
-    menu.add(0, 6, 5, s(R.string.chm_chapter_bookmark)).setCheckable(true).setChecked(marked);
+    menu.add(0, 6, 5, s(R.string.add_reading_bookmark));
     menu.add(0, 7, 6, s(R.string.chm_bookmarks));
     menu.add(0, 8, 7, s(R.string.chm_text_size));
     menu.add(0, 9, 8, s(R.string.chm_copy_text));
@@ -701,22 +714,18 @@ class BookReaderSession implements ReaderSession {
       menu.add(0, 14, 21, s(R.string.reading_override))
           .setCheckable(true)
           .setChecked(ReadingTheme.override(app.prefs, styleGroup));
-    final boolean bookmarked = marked;
     popup.setOnMenuItemClickListener(
         item -> {
           switch (item.getItemId()) {
-            case 1 -> topics(R.string.chm_contents, book.contents);
+            case 1 -> app.bookmarks.show(false);
             case 2 -> {
               if (book.index.isEmpty()) app.toast(R.string.chm_no_index);
               else topics(R.string.chm_index, book.index);
             }
-            case 3 -> topics(R.string.chm_chapters, chapterTopics());
+            case 3 -> app.bookmarks.show(false);
             case 4 -> searchDialog();
             case 5 -> app.startSearch(false);
-            case 6 -> {
-              app.savePosition();
-              app.store.chmBookmark(app.current, book.label(app.current.chmPath), !bookmarked);
-            }
+            case 6 -> app.bookmarks.add(null);
             case 7 -> bookmarks();
             case 8 -> textSize();
             case 9 -> copyText();
@@ -814,32 +823,33 @@ class BookReaderSession implements ReaderSession {
   }
 
   void bookmarks() {
-    List<LibraryStore.ChmBookmark> marks = app.store.chmBookmarks(app.current);
-    if (marks.isEmpty()) {
-      app.toast(R.string.chm_no_bookmarks);
-      return;
-    }
-    String[] names = new String[marks.size()];
-    for (int i = 0; i < names.length; i++) names[i] = marks.get(i).title();
-    toolDialog =
-        new AlertDialog.Builder(app)
-            .setTitle(R.string.chm_bookmarks)
-            .setItems(
-                names,
-                (dialog, which) -> {
-                  var mark = marks.get(which);
-                  DocRef ref = app.current.copy();
-                  ref.chmPath = mark.path();
-                  ref.fragment = mark.fragment();
-                  ref.x = mark.x();
-                  ref.y = mark.y();
-                  ref.bookAnchor = mark.anchor();
-                  ref.bookOffset = mark.offset();
-                  ref.bookProgress = mark.progress();
-                  load(ref, true, true, "");
-                })
-            .setNegativeButton(R.string.close, null)
-            .show();
+    app.bookmarks.show(true);
+  }
+
+  @Override
+  public java.util.List<BookmarkController.Section> sections() {
+    java.util.List<BookmarkController.Section> result = new ArrayList<>();
+    for (var topic : book.contents)
+      if (topic.target() != null)
+        result.add(
+            new BookmarkController.Section(
+                topic.title(),
+                "",
+                topic.depth(),
+                () -> withPosition(() -> open(topic.target(), ""))));
+    return result;
+  }
+
+  @Override
+  public void bookmarksChanged() {
+    updateBar();
+  }
+
+  @Override
+  public boolean openBookmark(ReadingBookmark mark) {
+    if (!active() || book.entry(mark.ref().chmPath) == null) return false;
+    load(mark.ref(), true, true, "");
+    return true;
   }
 
   void encoding() {

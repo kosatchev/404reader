@@ -134,11 +134,11 @@ public class DjvuActivityTest {
     position.pdfOffset = .2f;
     r.canvas.position(position);
     a.savePosition();
-    a.store.pdfBookmark(a.current, 2, true);
+    a.store.places.addPage(a.current, 2);
     PdfReaderSession reopened = open("book.djvu");
     assertEquals(2, reopened.canvas.currentPage());
     assertEquals(2.5f, a.current.pdfZoom, 0);
-    assertEquals(Collections.singletonList(2), a.store.pdfBookmarks(a.current));
+    assertEquals(Collections.singletonList(2), a.store.places.pages(a.current));
     assertArrayEquals(
         Files.readAllBytes(DjvuTest.fixture("reader.djvu").toPath()),
         Files.readAllBytes(new File(a.getFilesDir(), "book.djvu").toPath()));

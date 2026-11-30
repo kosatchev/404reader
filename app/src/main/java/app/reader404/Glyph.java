@@ -20,6 +20,37 @@ final class Glyph extends View {
     setLayerType(View.LAYER_TYPE_SOFTWARE, null);
   }
 
+  static android.graphics.drawable.Drawable drawable(Context context, String kind, int color) {
+    int size = Math.round(20 * context.getResources().getDisplayMetrics().density);
+    Glyph icon = new Glyph(context, kind, color);
+    icon.layout(0, 0, size * 2, size * 2);
+    return new android.graphics.drawable.Drawable() {
+      public void draw(Canvas canvas) {
+        canvas.save();
+        canvas.translate(getBounds().left - size / 2f, getBounds().top - size / 2f);
+        icon.draw(canvas);
+        canvas.restore();
+      }
+
+      public int getIntrinsicWidth() {
+        return size;
+      }
+
+      public int getIntrinsicHeight() {
+        return size;
+      }
+
+      public void setAlpha(int alpha) {}
+
+      public void setColorFilter(ColorFilter filter) {}
+
+      @SuppressWarnings("deprecation")
+      public int getOpacity() {
+        return PixelFormat.TRANSLUCENT;
+      }
+    };
+  }
+
   void line(Canvas c, float... points) {
     Path path = new Path();
     path.moveTo(points[0], points[1]);
@@ -68,6 +99,12 @@ final class Glyph extends View {
       case "folder", "open" -> {
         line(c, 3, 6, 10, 6, 12, 9, 21, 9, 21, 20, 3, 20, 3, 6);
         if (kind.equals("open")) line(c, 8, 14, 12, 11, 16, 14);
+      }
+      case "chapters" -> {
+        for (int y = 6; y <= 18; y += 6) {
+          line(c, 8, y, 21, y);
+          c.drawCircle(3, y, .8f, p);
+        }
       }
       case "bookmark" -> line(c, 6, 3, 18, 3, 18, 21, 12, 17, 6, 21, 6, 3);
       case "history" -> {

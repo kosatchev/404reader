@@ -457,8 +457,10 @@ public final class AcceptanceRunner extends Instrumentation {
           () ->
               ui(
                   () -> {
-                    a.store.bookmark(a.current, true);
-                    a.store.bookmark(a.current, true);
+                    a.store.places.add(
+                        a.current, "Place", "", BookmarkStore.kind(a.current), false, 0, -1);
+                    a.store.places.add(
+                        a.current, "Place", "", BookmarkStore.kind(a.current), false, 0, -1);
                     a.store.visited(a.current);
                     a.store.visited(a.current);
                     check(a.store.documents(false).size() == 1, "one bookmark");
@@ -469,7 +471,7 @@ public final class AcceptanceRunner extends Instrumentation {
                             == 1,
                         "one history entry");
                     a.store.remove("history", a.current.id());
-                    check(a.store.bookmarked(a.current), "bookmark retained");
+                    check(a.store.places.contains(a.current), "bookmark retained");
                     check(a.store.get(a.current.id()) != null, "position retained");
                   }));
       step(
@@ -753,12 +755,13 @@ public final class AcceptanceRunner extends Instrumentation {
           () ->
               ui(
                   () -> {
-                    a.store.bookmark(a.current, true);
+                    a.store.places.add(
+                        a.current, "Place", "", BookmarkStore.kind(a.current), false, 0, -1);
                     a.store.clearHistory();
                     a.openAux("help");
                     a.leaveAux();
                     check(a.store.documents(true).isEmpty(), "history stays empty");
-                    check(a.store.bookmarked(a.current), "bookmark retained");
+                    check(a.store.places.contains(a.current), "bookmark retained");
                     check(a.store.get(a.current.id()) != null, "position retained");
                   }));
       step(
@@ -886,13 +889,13 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(
               () -> {
                 a.savePosition();
-                a.store.chmBookmark(a.current, "Chapter", true);
+                a.store.places.add(a.current, "Chapter", "", "text", false, 0, -1);
               });
           chmOpen("manual-cp1251.chm");
           ui(
               () -> {
                 check(a.current.chmPath.endsWith("Глава два.htm"), "chapter restored");
-                check(a.store.chmBookmarks(a.current).size() == 1, "chapter bookmark");
+                check(a.store.places.list(a.current).size() == 1, "chapter bookmark");
               });
         });
     step(
@@ -1152,13 +1155,13 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(
               () -> {
                 a.savePosition();
-                a.store.chmBookmark(a.current, "Chapter 2", true);
+                a.store.places.add(a.current, "Chapter 2", "", "text", false, 0, -1);
               });
           bookOpen("reader.fb2");
           ui(
               () -> {
                 check(a.current.chmPath.endsWith("00002.html"), "last chapter");
-                check(a.store.chmBookmarks(a.current).size() == 1, "chapter bookmark");
+                check(a.store.places.list(a.current).size() == 1, "chapter bookmark");
               });
           for (int theme : new int[] {2, 1}) {
             ui(
@@ -1302,12 +1305,12 @@ public final class AcceptanceRunner extends Instrumentation {
           until(() -> state(() -> a.ready));
           ui(
               () -> {
-                a.store.chmBookmark(a.current, "Kindle place", true);
+                a.store.places.add(a.current, "Kindle place", "", "text", false, 0, -1);
                 a.store.save(a.current);
               });
           kindleOpen("palmdoc.mobi");
           kindleOpen("reader.mobi");
-          ui(() -> check(a.store.chmBookmarks(a.current).size() == 1, "Kindle bookmark retained"));
+          ui(() -> check(a.store.places.list(a.current).size() == 1, "Kindle bookmark retained"));
         });
     step(
         "Real JNI rejects DRM and damaged Kindle and can reopen a book",
@@ -1479,7 +1482,7 @@ public final class AcceptanceRunner extends Instrumentation {
                 ref.pdfZoom = 1.8f;
                 reader.canvas.position(ref);
                 a.savePosition();
-                a.store.pdfBookmark(a.current, 2, true);
+                a.store.places.addPage(a.current, 2);
               });
           djvuOpen("color.djvu");
           djvuOpen("reader.djvu");
@@ -1488,7 +1491,7 @@ public final class AcceptanceRunner extends Instrumentation {
                   check(
                       a.current.pdfPage == 2
                           && Math.abs(a.current.pdfZoom - 1.8f) < .01f
-                          && a.store.pdfBookmarks(a.current).contains(2),
+                          && a.store.places.pages(a.current).contains(2),
                       "saved position/bookmark"));
         });
     step(
@@ -1688,9 +1691,9 @@ public final class AcceptanceRunner extends Instrumentation {
                 a.closeSearch();
                 PdfReaderSession pdf = (PdfReaderSession) a.readerSession;
                 pdf.go(2);
-                a.store.pdfBookmark(a.current, 2, true);
+                a.store.places.addPage(a.current, 2);
                 a.savePosition();
-                check(a.store.pdfBookmarks(a.current).contains(2), "page bookmark");
+                check(a.store.places.pages(a.current).contains(2), "page bookmark");
                 check(a.store.get(a.current.id()).pdfPage == 2, "saved page");
                 pdf.nightPages(true);
                 check(pdf.canvas.night, "independent PDF night mode");
@@ -1835,7 +1838,7 @@ public final class AcceptanceRunner extends Instrumentation {
               () -> {
                 PdfReaderSession pdf = (PdfReaderSession) a.readerSession;
                 pdf.refreshOcr();
-                check(a.store.pdfBookmarks(a.current) != null, "library remains available");
+                check(a.store.places.pages(a.current) != null, "library remains available");
               });
           until(() -> state(() -> !a.busySearch && a.searchTotal == 0));
           ui(

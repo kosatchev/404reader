@@ -125,8 +125,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
                     && Math.abs(vx) > Math.abs(vy) * 1.3f
                     && Math.abs(end.getX() - first.getX()) > getWidth() * .12f
                     && zoom <= 1.05f) {
-                  int next = focused + (vx < 0 ? 1 : -1);
-                  if (next >= 0 && next < count) go(next);
+                  host.turn(vx < 0 ? 1 : -1);
                   return true;
                 }
                 if (mode == PdfReadMode.PAGED
@@ -136,7 +135,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
                     && Math.abs(end.getY() - first.getY()) > host.a.dp(40)
                     && (vy < 0 && top <= Math.min(0, getHeight() - rowHeight(focused)) + 1
                         || vy > 0 && top >= -1)) {
-                  go(focused + (vy < 0 ? 1 : -1));
+                  host.turn(vy < 0 ? 1 : -1);
                   return true;
                 }
                 lastScroll = 0;

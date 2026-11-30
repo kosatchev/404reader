@@ -61,6 +61,10 @@ final class PdfCanvas extends View {
     default void selectionCleared() {}
 
     default void scaleChanged() {}
+
+    default boolean bookmarkTurn(int direction) {
+      return false;
+    }
   }
 
   final List<PdfEngine.PageSize> pages;
@@ -593,6 +597,7 @@ final class PdfCanvas extends View {
   }
 
   void turn(int delta) {
+    if (host.bookmarkTurn(delta)) return;
     int p = currentPage() + delta;
     if (p >= 0 && p < pages.size()) host.openPage(p);
   }

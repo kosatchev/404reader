@@ -62,8 +62,8 @@ public class WordActivityTest {
     assertTrue(page.getResponseHeaders().get("Content-Security-Policy").contains("script-src 'none'"));
     reader.open(reader.book.contents.get(1).target(), "");
     assertEquals(reader.book.chapters.get(1), a.current.chmPath);
-    a.savePosition(); a.store.chmBookmark(a.current, "Word second chapter", true);
-    assertTrue(a.store.chmBookmarks(a.current).stream().anyMatch(b -> b.path().equals(a.current.chmPath)));
+    a.savePosition(); a.store.places.add(a.current, "Word second chapter", "", "text", false, 0, -1);
+    assertTrue(a.store.places.list(a.current).stream().anyMatch(b -> b.ref().chmPath.equals(a.current.chmPath)));
   }
   @Test public void opaqueFileNameUsesItsWordMimeType() throws Exception {
     File target = new File(a.getFilesDir(), "opaque-word-file");

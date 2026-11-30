@@ -4,6 +4,20 @@ package app.reader404;
 interface ReaderSession extends AutoCloseable {
   void savePosition(DocRef ref);
 
+  default java.util.List<BookmarkController.Section> sections() {
+    return java.util.List.of();
+  }
+
+  default int sectionTitle() {
+    return R.string.chm_chapters;
+  }
+
+  default void bookmarksChanged() {}
+
+  default boolean openBookmark(ReadingBookmark mark) {
+    return false;
+  }
+
   TextSearch find(TextSearch.Result result);
 
   default void fullscreen(boolean on) {}

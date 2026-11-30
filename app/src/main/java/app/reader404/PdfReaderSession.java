@@ -74,13 +74,13 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     toolbar = bar;
     bar.setGravity(Gravity.CENTER_VERTICAL);
     bar.setBackgroundColor(host.palette().surface());
-    previous = icon("back", R.string.pdf_previous_page, () -> go(canvas.currentPage() - 1));
+    previous = icon("back", R.string.pdf_previous_page, () -> turn(-1));
     bar.addView(previous);
-    pageButton = button("", this::pageDialog);
+    pageButton = button("", () -> navigationDialog(false));
     pageButton.setSingleLine(true);
     pageButton.setEllipsize(android.text.TextUtils.TruncateAt.END);
     bar.addView(pageButton, new LinearLayout.LayoutParams(0, dp(48), 1));
-    next = icon("forward", R.string.pdf_next_page, () -> go(canvas.currentPage() + 1));
+    next = icon("forward", R.string.pdf_next_page, () -> turn(1));
     bar.addView(next);
     View tools = icon("more", R.string.pdf_tools, () -> {});
     tools.setOnClickListener(v -> tools(v));
@@ -290,13 +290,19 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
   public void pageChanged(int page) {
     if (closed) return;
     page = Math.max(0, Math.min(engine.sizes().size() - 1, page));
-    pageButton.setText(
-        host.activity().getString(R.string.pdf_page_of, page + 1, engine.sizes().size()));
-    previous.setEnabled(page > 0);
-    next.setEnabled(page < engine.sizes().size() - 1);
+    String label = host.activity().getString(R.string.pdf_page_of, page + 1, engine.sizes().size());
+    MainActivity app = host.activity() instanceof MainActivity a ? a : null;
+    pageButton.setText(app == null ? label : app.bookmarks.label(label));
+    if (app != null) app.bookmarks.decorate(pageButton);
+    boolean marks = app != null && app.bookmarks.mode();
+    previous.setContentDescription(
+        s(marks ? R.string.bookmark_previous : R.string.pdf_previous_page));
+    next.setContentDescription(s(marks ? R.string.bookmark_next : R.string.pdf_next_page));
+    previous.setEnabled(marks ? app.bookmarks.canStep(-1) : page > 0);
+    next.setEnabled(marks ? app.bookmarks.canStep(1) : page < engine.sizes().size() - 1);
     previous.setAlpha(previous.isEnabled() ? 1 : .3f);
     next.setAlpha(next.isEnabled() ? 1 : .3f);
-    if (host.activity() instanceof MainActivity app) app.display.hint(positionLabel());
+    if (app != null) app.display.hint(positionLabel());
     host.changed().run();
   }
 
@@ -405,6 +411,12 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     PopupMenu popup = new PopupMenu(host.activity(), anchor);
     android.view.Menu menu = popup.getMenu();
     menu.add(0, 1, 0, s(R.string.pdf_outline));
+    menu.add(R.string.pdf_go_page)
+        .setOnMenuItemClickListener(
+            item -> {
+              pageDialog();
+              return true;
+            });
     android.view.SubMenu modes = menu.addSubMenu(0, 11, 1, s(R.string.pdf_read_mode));
     for (PdfReadMode mode : PdfReadMode.values())
       modes
@@ -429,9 +441,8 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     columns.setGroupCheckable(3, true, true);
     menu.add(0, 3, 4, s(R.string.pdf_fit));
     PageZoom.menu(menu, host.activity(), canvas.rasterUnits, canvas::zoomTo, canvas::thumbnails);
-    boolean marked = host.library().pdfBookmarks(host.ref()).contains(canvas.currentPage());
-    menu.add(
-        0, 4, 5, s(marked ? R.string.pdf_remove_page_bookmark : R.string.pdf_add_page_bookmark));
+
+    menu.add(0, 4, 5, s(R.string.add_reading_bookmark));
     menu.add(0, 5, 6, s(R.string.pdf_page_bookmarks));
     menu.add(0, 6, 7, s(R.string.pdf_page_text));
     menu.add(0, 7, 8, s(R.string.pdf_night)).setCheckable(true).setChecked(canvas.night);
@@ -453,7 +464,11 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
             case 1 -> outlineDialog();
             case 3 -> canvas.fit();
             case 4 -> {
-              host.library().pdfBookmark(host.ref(), canvas.currentPage(), !marked);
+              DocRef ref = host.ref().copy();
+              savePosition(ref);
+              String label = host.activity().getString(R.string.reading_screen, ref.pdfPage + 1);
+              host.library().places.add(ref, label, label, "page", false, 0, ref.pdfPage);
+              bookmarksChanged();
               host.changed().run();
             }
             case 5 -> bookmarkDialog();
@@ -654,42 +669,75 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     canvas.invalidate();
   }
 
+  void navigationDialog(boolean selected) {
+    if (host.activity() instanceof MainActivity app)
+      app.bookmarks.show(selected || app.bookmarks.mode());
+  }
+
   void outlineDialog() {
-    List<PdfEngine.Outline> outline = engine.outline();
-    if (outline.isEmpty()) {
-      error(R.string.pdf_no_outline);
-      return;
-    }
-    String[] labels = new String[outline.size()];
-    for (int i = 0; i < labels.length; i++) {
-      var entry = outline.get(i);
-      labels[i] =
-          "  ".repeat(Math.min(12, entry.depth())) + entry.title() + "  ·  " + (entry.page() + 1);
-    }
-    toolDialog =
-        new AlertDialog.Builder(host.activity())
-            .setTitle(R.string.pdf_outline)
-            .setItems(labels, (d, index) -> go(outline.get(index).page()))
-            .setNegativeButton(R.string.close, null)
-            .show();
+    if (host.activity() instanceof MainActivity app) app.bookmarks.show(false);
   }
 
   void bookmarkDialog() {
-    List<Integer> pages = host.library().pdfBookmarks(host.ref());
-    if (pages.isEmpty()) {
-      error(R.string.pdf_no_bookmarks);
-      return;
+    if (host.activity() instanceof MainActivity app) app.bookmarks.show(true);
+  }
+
+  @Override
+  public java.util.List<BookmarkController.Section> sections() {
+    List<PdfEngine.Outline> outline = engine.outline();
+    if (!outline.isEmpty()) {
+      List<BookmarkController.Section> items = new ArrayList<>();
+      for (var entry : outline)
+        items.add(
+            new BookmarkController.Section(
+                entry.title(),
+                host.activity().getString(R.string.reading_screen, entry.page() + 1),
+                entry.depth(),
+                () -> go(entry.page())));
+      return items;
     }
-    String[] labels = new String[pages.size()];
-    for (int i = 0; i < labels.length; i++)
-      labels[i] =
-          host.activity().getString(R.string.pdf_page_of, pages.get(i) + 1, engine.sizes().size());
-    toolDialog =
-        new AlertDialog.Builder(host.activity())
-            .setTitle(R.string.pdf_page_bookmarks)
-            .setItems(labels, (d, index) -> go(pages.get(index)))
-            .setNegativeButton(R.string.close, null)
-            .show();
+    return new AbstractList<>() {
+      public int size() {
+        return engine.sizes().size();
+      }
+
+      public BookmarkController.Section get(int page) {
+        return new BookmarkController.Section(
+            host.activity().getString(R.string.reading_screen, page + 1), "", 0, () -> go(page));
+      }
+    };
+  }
+
+  @Override
+  public int sectionTitle() {
+    return engine.outline().isEmpty() ? R.string.bookmark_pages : R.string.chm_chapters;
+  }
+
+  @Override
+  public void bookmarksChanged() {
+    pageChanged(canvas.currentPage());
+  }
+
+  void turn(int direction) {
+    if (!bookmarkTurn(direction)) go(canvas.currentPage() + direction);
+  }
+
+  @Override
+  public boolean bookmarkTurn(int direction) {
+    return host.activity() instanceof MainActivity app && app.bookmarks.step(direction);
+  }
+
+  @Override
+  public boolean openBookmark(ReadingBookmark mark) {
+    savePosition(navigation.get(navIndex));
+    while (navigation.size() > navIndex + 1) navigation.remove(navigation.size() - 1);
+    canvas.clearSelection();
+    canvas.position(mark.ref());
+    canvas.save(host.ref());
+    navigation.add(host.ref().copy());
+    navIndex = navigation.size() - 1;
+    host.changed().run();
+    return true;
   }
 
   @Override
