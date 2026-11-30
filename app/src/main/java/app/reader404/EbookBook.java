@@ -6,15 +6,7 @@ import java.nio.file.Files;
 import java.util.*;
 import java.util.function.Function;
 import java.util.zip.*;
-import org.commonmark.Extension;
-import org.commonmark.ext.autolink.AutolinkExtension;
-import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension;
-import org.commonmark.ext.gfm.tables.TablesExtension;
-import org.commonmark.ext.task.list.items.TaskListItemsExtension;
 import org.commonmark.node.*;
-import org.commonmark.parser.IncludeSourceSpans;
-import org.commonmark.parser.Parser;
-import org.commonmark.renderer.html.HtmlRenderer;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.*;
 import org.jsoup.nodes.Document;
@@ -117,10 +109,20 @@ final class EbookBook extends BookContent {
   static String format(String name, String mime) {
     String ext = DocumentKind.extension(name);
     if (DocumentKind.richText(name, mime)) {
-      if (ext.equals("rtf") || mime.equals("application/rtf") || mime.equals("text/rtf") || mime.equals("application/x-rtf")) return "rtf";
-      return ext.equals("fodt") || mime.equals("application/vnd.oasis.opendocument.text-flat-xml") ? "fodt" : "odt";
+      if (ext.equals("rtf")
+          || mime.equals("application/rtf")
+          || mime.equals("text/rtf")
+          || mime.equals("application/x-rtf")) return "rtf";
+      return ext.equals("fodt") || mime.equals("application/vnd.oasis.opendocument.text-flat-xml")
+          ? "fodt"
+          : "odt";
     }
-    if (DocumentKind.word(name, mime)) return ext.equals("docx") || mime.equals("application/vnd.openxmlformats-officedocument.wordprocessingml.document") ? "docx" : "doc";
+    if (DocumentKind.word(name, mime))
+      return ext.equals("docx")
+              || mime.equals(
+                  "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+          ? "docx"
+          : "doc";
     if (ext.equals("epub") || mime.equals("application/epub+zip")) return "epub";
     if (ext.equals("fb2") || mime.equals("application/x-fictionbook+xml")) return "fb2";
     if (ext.equals("zip") || ext.equals("fbz")) return "fb2zip";
@@ -284,7 +286,9 @@ final class EbookBook extends BookContent {
   @Override
   String decode(byte[] bytes) throws IOException {
     // libmobi already converts text flows to UTF-8; old HTML charset tags can remain.
-    return kindle || format.equals("doc") || format.equals("docx") || OfficeDocument.format(format) ? TextCodec.decode(bytes, "UTF-8") : super.decode(bytes);
+    return kindle || format.equals("doc") || format.equals("docx") || OfficeDocument.format(format)
+        ? TextCodec.decode(bytes, "UTF-8")
+        : super.decode(bytes);
   }
 
   @Override
@@ -318,6 +322,7 @@ final class EbookBook extends BookContent {
 
   @Override
   void decorate(Document doc, String path) throws IOException {
+    if (format.equals("md")) MarkdownAssets.decorate(doc, this);
     if (format.equals("docx") || format.equals("doc") || OfficeDocument.format(format)) {
       doc.head().appendElement("style").text(WordBuilder.CSS);
       for (Element link : doc.select("a[href^=#]")) {
@@ -650,45 +655,7 @@ final class EbookBook extends BookContent {
   }
 
   void markdown(File file) throws IOException {
-    String source = decode(TextCodec.read(new FileInputStream(file), 8 * 1024 * 1024));
-    List<Extension> extensions =
-        Arrays.asList(
-            TablesExtension.create(),
-            StrikethroughExtension.create(),
-            TaskListItemsExtension.create(),
-            AutolinkExtension.create());
-    Parser parser =
-        Parser.builder()
-            .extensions(extensions)
-            .includeSourceSpans(IncludeSourceSpans.BLOCKS)
-            .build();
-    HtmlRenderer renderer = HtmlRenderer.builder().extensions(extensions).build();
-    org.commonmark.node.Node doc = parser.parse(source);
-    List<Integer> lineStarts = new ArrayList<>();
-    lineStarts.add(0);
-    for (int i = 0; i < source.length(); i++) if (source.charAt(i) == '\n') lineStarts.add(i + 1);
-    StringBuilder body = new StringBuilder();
-    int part = 1, start = 0, lastEnd = 0;
-    String label = title;
-    for (org.commonmark.node.Node node = doc.getFirstChild(); node != null; node = node.getNext()) {
-      check();
-      int nodeStart = lastEnd;
-      List<SourceSpan> spans = node.getSourceSpans();
-      if (!spans.isEmpty()) nodeStart = lineStarts.get(spans.get(0).getLineIndex());
-      if (body.length() > 0
-          && (node instanceof Heading h && h.getLevel() <= 2 || body.length() > 180000)) {
-        markdownPage(part++, label, body.toString(), source.substring(start, nodeStart));
-        body.setLength(0);
-        start = nodeStart;
-      }
-      if (node instanceof Heading h && h.getLevel() <= 2) {
-        label = plainHeading(h);
-        if (part == 1 && body.length() == 0) title = label;
-      }
-      body.append(renderer.render(node));
-      lastEnd = nodeStart;
-    }
-    markdownPage(part, label, body.toString(), source.substring(start));
+    MarkdownBook.read(this, decode(TextCodec.read(new FileInputStream(file), 8 * 1024 * 1024)));
   }
 
   static String plainHeading(org.commonmark.node.Node h) {
@@ -713,8 +680,12 @@ final class EbookBook extends BookContent {
     Document doc = Jsoup.parseBodyFragment(body);
     Set<String> used = markdownIds;
     for (Element h : doc.select("h1,h2,h3,h4,h5,h6")) {
+      String headingText = MarkdownBook.visibleText(h);
       String slug =
-          h.text().toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}_ -]", "").replace(' ', '-');
+          headingText
+              .toLowerCase(Locale.ROOT)
+              .replaceAll("[^\\p{L}\\p{N}_ -]", "")
+              .replace(' ', '-');
       if (slug.isEmpty()) slug = "section";
       String id = slug;
       int suffix = 1;
@@ -723,7 +694,16 @@ final class EbookBook extends BookContent {
       markdownTargets.putIfAbsent(id, new Target(path, id));
       contents.add(
           new Topic(
-              h.text(), new Target(path, id), Integer.parseInt(h.tagName().substring(1)) - 1));
+              headingText, new Target(path, id), Integer.parseInt(h.tagName().substring(1)) - 1));
+    }
+    MarkdownBook.blocks(doc);
+    for (Element element : doc.select("[id]"))
+      markdownTargets.putIfAbsent(element.id(), new Target(path, element.id()));
+    for (Element note : doc.select("[data-footnotes] li[id]")) {
+      noteTargets.add(path + "#" + note.id());
+      Element copy = note.clone();
+      copy.select("a[data-footnote-backref]").remove();
+      noteText.put(path + "#" + note.id(), copy.text());
     }
     page(path, label, doc.body().html(), source);
   }

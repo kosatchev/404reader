@@ -69,6 +69,10 @@ class BookReaderSession implements ReaderSession {
         book.format.equals("chm")
             ? ChmLayout.readerCss(app, book)
             : BookStyle.css(app.prefs, app.palette, true);
+    if (book.format.equals("md")) {
+      book.readerCss += MarkdownAssets.css(app.palette);
+      book.readerLanguage = app.getResources().getConfiguration().getLocales().get(0).getLanguage();
+    }
     view.getSettings()
         .setTextZoom(app.prefs.getInt("book_text_zoom", app.prefs.getInt("chm_text_zoom", 100)));
     textZoom =
@@ -78,6 +82,7 @@ class BookReaderSession implements ReaderSession {
             () -> {
               if (book.format.equals("chm")) ChmLayout.apply(view, ChmLayout.mode(app, book));
             });
+    textZoom.codeAware = book.format.equals("md");
     view.setWebViewClient(new Client());
     root.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout bar = new LinearLayout(app);
@@ -283,6 +288,7 @@ class BookReaderSession implements ReaderSession {
         book.format.equals("chm")
             ? ChmLayout.readerCss(app, book)
             : BookStyle.css(app.prefs, app.palette, true);
+    if (book.format.equals("md")) book.readerCss += MarkdownAssets.css(app.palette);
     load(app.current.copy(), false, true, "");
   }
 
@@ -422,6 +428,7 @@ class BookReaderSession implements ReaderSession {
     public boolean shouldOverrideUrlLoading(WebView web, WebResourceRequest request) {
       if (closed) return true;
       Uri uri = request.getUrl();
+      if (MarkdownAssets.action(BookReaderSession.this, uri)) return true;
       try {
         ChmBook.Target target = book.target(uri.toString(), app.current.chmPath);
         if (target != null) {
@@ -521,6 +528,8 @@ class BookReaderSession implements ReaderSession {
   WebResourceResponse intercept(Uri uri) {
     try {
       if (closed) return SiteServer.denied();
+      if (book.format.equals("md") && MarkdownAssets.owns(uri))
+        return MarkdownAssets.intercept(app, uri);
       if (!book.host.equals(uri.getHost()) || !"https".equals(uri.getScheme())) {
         if (Arrays.asList("data", "blob").contains(uri.getScheme())) return null;
         if (Arrays.asList("http", "https").contains(uri.getScheme())
@@ -562,9 +571,18 @@ class BookReaderSession implements ReaderSession {
           "Content-Security-Policy",
           "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'"
               + remote
-              + (!book.format.equals("chm") || !app.prefs.getBoolean("javascript", true)
-                  ? "; script-src 'none'"
-                  : "")
+              + (book.format.equals("md")
+                  ? ";script-src 'nonce-"
+                      + book.readerNonce
+                      + "';style-src 'self' 'unsafe-inline' "
+                      + MarkdownAssets.ORIGIN
+                      + remote
+                      + ";font-src 'self' "
+                      + MarkdownAssets.ORIGIN
+                      + ";connect-src 'none'"
+                  : !book.format.equals("chm") || !app.prefs.getBoolean("javascript", true)
+                      ? "; script-src 'none'"
+                      : "")
               + "; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'none'");
       return new WebResourceResponse(mime, encoding, 200, "OK", headers, data);
     } catch (Exception | OutOfMemoryError failure) {

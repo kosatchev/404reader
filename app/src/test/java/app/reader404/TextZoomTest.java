@@ -89,4 +89,39 @@ public class TextZoomTest {
       scale.invoke(null, 1f);
     }
   }
+
+  @Test
+  public void codeDoubleTapWrapsWithoutChangingTypographyAndTextStillZooms() {
+    zoom.codeAware = true;
+    doubleTap();
+    var callback = Shadows.shadowOf(view).getLastEvaluatedJavascriptCallback();
+    assertTrue(Shadows.shadowOf(view).getLastEvaluatedJavascript().contains("ReaderMd.wrapAt"));
+    callback.onReceiveValue("true");
+    waitForAnimation();
+    assertEquals(100, view.getSettings().getTextZoom());
+    doubleTap();
+    Shadows.shadowOf(view).getLastEvaluatedJavascriptCallback().onReceiveValue("false");
+    waitForAnimation();
+    assertEquals(125, view.getSettings().getTextZoom());
+  }
+
+  @Test
+  public void nativeInspectorDoubleTapTogglesOnlyGeneratedLayout() {
+    CodeLayout.attach(view);
+    long t = android.os.SystemClock.uptimeMillis() + 1000;
+    for (int i = 0; i < 4; i++) {
+      MotionEvent e =
+          MotionEvent.obtain(
+              t,
+              t + i * 40,
+              i % 2 == 0 ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_UP,
+              180,
+              320,
+              0);
+      view.dispatchTouchEvent(e);
+      e.recycle();
+    }
+    assertEquals(CodeLayout.TOGGLE, Shadows.shadowOf(view).getLastEvaluatedJavascript());
+    assertEquals(100, view.getSettings().getTextZoom());
+  }
 }

@@ -125,7 +125,7 @@ public class MobiActivityTest {
             .getStatusCode());
     a.code.getWebViewClient().onPageFinished(a.code, a.code.getUrl());
     assertTrue(a.sourceReady);
-    assertFalse(a.code.getSettings().getJavaScriptEnabled());
+    assertTrue(a.code.getSettings().getJavaScriptEnabled());
   }
 
   @Test

@@ -1,0 +1,2 @@
+Delimiter recognition adapted from TUInk libs/markdown/commonmark/src/main/java/dev/tuink/markdown/commonmark/CommonmarkMarkdownParser.java, workspace snapshot 2026-11-30.
+Apache-2.0, licence included. Only dollar-delimiter recognition and block parser rules were adapted into MarkdownBook.java. No terminal renderer or TUInk dependency is bundled.

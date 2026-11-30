@@ -2328,7 +2328,8 @@ public final class MainActivity extends Activity {
               + new String(
                   TextCodec.read(getAssets().open("NOTICE_WORD.txt"), 2 * 1024 * 1024),
                   StandardCharsets.UTF_8);
-      for (String asset : new String[] {"NOTICE_OFFICE.txt", "NOTICE_COMICS.txt"})
+      for (String asset :
+          new String[] {"NOTICE_OFFICE.txt", "NOTICE_COMICS.txt", "NOTICE_MARKDOWN.txt"})
         notice +=
             "\n\n"
                 + new String(

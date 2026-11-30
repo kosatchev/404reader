@@ -115,7 +115,7 @@ public class ChmActivityTest {
     a.toggleSource();
     await(() -> a.sourceText != null && a.sourceText.contains("Русская книга"));
     assertEquals(r.book.source("/index.htm"), a.sourceText);
-    assertFalse(a.code.getSettings().getJavaScriptEnabled());
+    assertTrue(a.code.getSettings().getJavaScriptEnabled());
     r.open(r.book.index.get(0).target(), "");
     finish();
     await(() -> a.sourceText != null && a.sourceText.contains("ms-its:manual"));

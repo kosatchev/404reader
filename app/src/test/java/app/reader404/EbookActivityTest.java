@@ -83,7 +83,7 @@ public class EbookActivityTest {
       r.source.performClick();
       await(() -> a.sourceText != null && !a.sourceText.isEmpty());
       assertEquals(r.book.source(a.current.chmPath), a.sourceText);
-      assertFalse(a.code.getSettings().getJavaScriptEnabled());
+      assertTrue(a.code.getSettings().getJavaScriptEnabled());
       a.closeSource();
     }
   }
@@ -94,7 +94,10 @@ public class EbookActivityTest {
     var response = r.intercept(Uri.parse(a.page.getUrl()));
     assertEquals(200, response.getStatusCode());
     assertTrue(
-        response.getResponseHeaders().get("Content-Security-Policy").contains("script-src 'none'"));
+        response
+            .getResponseHeaders()
+            .get("Content-Security-Policy")
+            .contains("script-src 'nonce-" + r.book.readerNonce + "'"));
     String html = TextCodec.decode(response.getData().readAllBytes());
     assertTrue(html.contains("data-reader-style"));
     assertTrue(html.contains("data-reader-anchor"));

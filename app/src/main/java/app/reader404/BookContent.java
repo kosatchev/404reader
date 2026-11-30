@@ -25,6 +25,8 @@ abstract class BookContent implements AutoCloseable {
   final String format;
   String title, encoding = "windows-1252", home, homeFragment = "", author = "", cover = "";
   volatile String readerCss = "";
+  final String readerNonce = java.util.UUID.randomUUID().toString();
+  String readerLanguage = java.util.Locale.getDefault().getLanguage();
   volatile boolean closed;
 
   BookContent(
@@ -111,7 +113,7 @@ abstract class BookContent implements AutoCloseable {
   }
 
   String searchIdentity() {
-    return fingerprint + ":" + forcedEncoding;
+    return fingerprint + ":" + forcedEncoding + (format.equals("md") ? ":markdown-013" : "");
   }
 
   String decode(byte[] bytes) throws IOException {
@@ -244,7 +246,7 @@ abstract class BookContent implements AutoCloseable {
     }
     decorate(doc, path);
     int anchor = 0;
-    for (Element element : doc.select("p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,img"))
+    for (Element element : doc.select("p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,img,.md-block"))
       element.attr("data-reader-anchor", String.valueOf(anchor++));
     if (!readerCss.isEmpty())
       doc.head().appendElement("style").attr("data-reader-style", "true").text(readerCss);

@@ -167,7 +167,7 @@ public class ActivityTest {
     a.page.getWebViewClient().onPageFinished(a.page, a.page.getUrl());
     a.toggleSource();
     await(() -> a.code != null);
-    assertFalse(a.code.getSettings().getJavaScriptEnabled());
+    assertTrue(a.code.getSettings().getJavaScriptEnabled());
     assertEquals(WebSettings.FORCE_DARK_OFF, a.code.getSettings().getForceDark());
     assertTrue(a.code.getSettings().getBlockNetworkLoads());
     assertEquals(html, a.sourceText);
@@ -286,7 +286,7 @@ public class ActivityTest {
       assertTrue(a.standalone);
       assertNull(a.page);
       assertEquals(original, a.sourceText);
-      assertFalse(a.code.getSettings().getJavaScriptEnabled());
+      assertTrue(a.code.getSettings().getJavaScriptEnabled());
     }
   }
 

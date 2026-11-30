@@ -129,7 +129,7 @@ public class EbookTest {
     assertEquals(2, b.chapters.size());
     assertEquals("Первая глава", b.title);
     String html = b.html(b.home);
-    assertTrue(html.contains("<table>"));
+    assertFalse(org.jsoup.Jsoup.parse(html).select("table").isEmpty());
     assertTrue(html.contains("type=\"checkbox\""));
     assertTrue(html.contains("<del>"));
     assertTrue(html.contains("language-java"));

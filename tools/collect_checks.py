@@ -50,6 +50,13 @@ if stress.exists():
     match=re.search(r'IMAGE_STRESS rows=(\d+) maxWindow=(\d+) imageOpens=(\d+) diskBytes=(\d+) elapsedMs=(\d+)',text)
     if match:
         summary['imageDirectoryStress']=dict(zip(['entries','maxWindow','imageOpens','diskBytes','elapsedMs'],map(int,match.groups())))
+summary['markdownEnhanced']=True
+summary['markdownTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.MarkdownTest','app.reader404.MarkdownActivityTest'})
+markdownHost=out/'markdown-host.json'
+md=json.loads(markdownHost.read_text()) if markdownHost.exists() else None
+if md:assert all(c['status']=='passed' for c in md['checks'])
+summary['desktopMarkdownChecks']=len(md['checks']) if md else 0
+summary['realMarkdownAndroidAcceptance']='not_run_by_user_request'
 summary['comics']=True
 summary['comicTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.ComicTest','app.reader404.ComicActivityTest','app.reader404.ComicRuntimeTest'})
 summary['comicDesktopApiIsolation']='passed' if any(s['suite']=='app.reader404.ComicRuntimeTest' for s in suites) else 'not_run'
@@ -97,6 +104,11 @@ attempt=json.loads((out/'android-emulator-attempt.json').read_text()) if (out/'a
 if attempt and attempt.get('versionCode')==VERSION_CODE:
     summary['androidProbeEnvironment']=attempt['status']
     summary['androidProbeEnvironmentReason']=attempt['reason']
+installation=out/'device-install.json'
+receipt=json.loads(installation.read_text()) if installation.exists() else None
+installed=bool(receipt and receipt.get('apkSha256')==apk['sha256'] and receipt.get('versionCode')==VERSION_CODE)
+summary['physicalDeviceInstallation']=receipt if installed else 'not_installed_for_this_build'
+physical='Installed on the user-authorized test phone; no launch or UI acceptance requested by assistant.' if installed else 'This APK has not yet been installed by the assistant.'
 (out/'summary.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2)+'\n')
 (out/'runtime-environment.txt').write_text(f"""404reader {VERSION} build {VERSION_CODE}
 Android ID: {APPLICATION_ID}
@@ -108,10 +120,11 @@ Media3 container parsing and seeking fixtures: {summary['media3ContainerTests']}
 Video format/open/initialisation tests: {summary['videoFormatAndOpenTests']}.
 Mixed folder stress: {json.dumps(summary.get('mediaDirectoryStress', {}), sort_keys=True)}
 Comic tests: {summary['comicTests']}; zoom tests: {summary['zoomTests']}; desktop Chromium layout checks: {summary['desktopZoomLayoutChecks']}.
+Markdown tests: {summary['markdownTests']}; desktop Chromium checks: {summary['desktopMarkdownChecks']}.
 Word tests: {summary['wordTests']}; desktop API isolation: {summary['wordDesktopApiIsolation']}.
 Word rendering and gestures on physical Android: NOT RUN by user request.
 Actual video hardware decoding, TextureView, audio and Android gestures: NOT RUN by user request.
-Physical phone: no installation and no execution.
+Physical phone: {physical}
 Full Android/WebView/PDFium/Tesseract/DjVu/Kindle acceptance: NOT RUN for this release.
 Desktop receipts for unchanged PDF/OCR/CHM/MOBI/DjVu/image engines retain their recorded provenance.
 PDF host checks: {summary['desktopPdfiumChecks']}; OCR host checks: {summary['desktopOcrChecks']}.

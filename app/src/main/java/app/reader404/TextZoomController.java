@@ -24,7 +24,7 @@ final class TextZoomController implements AutoCloseable {
   final ZoomTransition transition = new ZoomTransition();
   final Runnable layoutChanged;
   final boolean reflow;
-  boolean closed, scaling, doubleSequence;
+  boolean closed, scaling, doubleSequence, codeAware;
   float pinchValue;
   int generation;
 
@@ -81,7 +81,25 @@ final class TextZoomController implements AutoCloseable {
               @Override
               public boolean onDoubleTap(MotionEvent e) {
                 doubleSequence = true;
-                animateTo(ZoomSettings.nextText(view.getSettings().getTextZoom(), prefs));
+                if (!codeAware) {
+                  animateTo(ZoomSettings.nextText(view.getSettings().getTextZoom(), prefs));
+                  cancelNative();
+                  return true;
+                }
+                float density = view.getResources().getDisplayMetrics().density;
+                float scale = Math.max(.01f, view.getScale() / density);
+                float x = e.getX() / density / scale, y = e.getY() / density / scale;
+                int token = generation;
+                view.evaluateJavascript(
+                    "(function(){return !!(window.ReaderMd&&ReaderMd.wrapAt("
+                        + x
+                        + ","
+                        + y
+                        + "))})()",
+                    wrapped -> {
+                      if (!closed && token == generation && !"true".equals(wrapped))
+                        animateTo(ZoomSettings.nextText(view.getSettings().getTextZoom(), prefs));
+                    });
                 cancelNative();
                 return true;
               }
