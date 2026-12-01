@@ -1,26 +1,28 @@
 package app.reader404;
 
+import app.reader404.reader.AppPalette;
+
 import android.content.Context;
 import android.graphics.*;
 import android.view.View;
 
-final class Glyph extends View {
+public final class Glyph extends View {
   public Glyph(Context c) {
     this(c, "file", AppPalette.forMode(false).foreground());
   }
 
-  final String kind;
-  final int color;
-  final Paint p = new Paint(3);
+  public final String kind;
+  public final int color;
+  public final Paint p = new Paint(3);
 
-  Glyph(Context c, String kind, int color) {
+  public Glyph(Context c, String kind, int color) {
     super(c);
     this.kind = kind;
     this.color = color;
     setLayerType(View.LAYER_TYPE_SOFTWARE, null);
   }
 
-  static android.graphics.drawable.Drawable drawable(Context context, String kind, int color) {
+  public static android.graphics.drawable.Drawable drawable(Context context, String kind, int color) {
     int size = Math.round(20 * context.getResources().getDisplayMetrics().density);
     Glyph icon = new Glyph(context, kind, color);
     icon.layout(0, 0, size * 2, size * 2);
@@ -51,7 +53,7 @@ final class Glyph extends View {
     };
   }
 
-  void line(Canvas c, float... points) {
+  public void line(Canvas c, float... points) {
     Path path = new Path();
     path.moveTo(points[0], points[1]);
     for (int i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i + 1]);

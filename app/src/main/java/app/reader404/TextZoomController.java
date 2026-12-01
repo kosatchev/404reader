@@ -1,34 +1,37 @@
 package app.reader404;
 
+import app.reader404.ui.WrapTransition;
+import app.reader404.ui.ZoomTransition;
+
 import android.content.SharedPreferences;
 import android.view.*;
 import android.webkit.WebView;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Gestures change typography, never WebView's page scale, so text continues to wrap. */
-final class TextZoomController implements AutoCloseable {
-  static final String REFLOW =
+public final class TextZoomController implements AutoCloseable {
+  public static final String REFLOW =
       "html,body{width:auto!important;max-width:100%!important;min-width:0!important}p,li,td,th{overflow-wrap:anywhere}pre{white-space:pre-wrap!important;overflow-wrap:anywhere!important}img,svg{max-width:100%;height:auto}table{display:table!important;width:100%!important;max-width:100%!important;table-layout:fixed!important}td,th{min-width:0}";
-  static final String CAPTURE =
+  public static final String CAPTURE =
       "(function(){var"
           + " y=12,e=document.elementFromPoint(innerWidth*.5,y);if(e&&e.closest)e=e.closest('[data-reader-anchor]')||e;var"
           + " r=e?e.getBoundingClientRect():null;window.__readerTextZoom={node:e,fraction:r?(y-r.top)/Math.max(1,r.height):0,y:y}})()";
-  static final String RESTORE =
+  public static final String RESTORE =
       "(function(){var"
           + " a=window.__readerTextZoom;if(!a||!a.node||!a.node.isConnected)return;requestAnimationFrame(function(){var"
           + " r=a.node.getBoundingClientRect();window.scrollTo(window.scrollX,window.scrollY+r.top+a.fraction*r.height-a.y)})})()";
-  final WebView view;
-  final SharedPreferences prefs;
-  final ScaleGestureDetector pinch;
-  final GestureDetector taps;
-  final ZoomTransition transition = new ZoomTransition();
-  final Runnable layoutChanged;
-  final boolean reflow;
-  boolean closed, scaling, doubleSequence, codeAware;
-  float pinchValue;
-  int generation;
+  public final WebView view;
+  public final SharedPreferences prefs;
+  public final ScaleGestureDetector pinch;
+  public final GestureDetector taps;
+  public final ZoomTransition transition = new ZoomTransition();
+  public final Runnable layoutChanged;
+  public final boolean reflow;
+  public boolean closed, scaling, doubleSequence, codeAware;
+  public float pinchValue;
+  public int generation;
 
-  TextZoomController(WebView view, boolean reflow, Runnable layoutChanged) {
+  public TextZoomController(WebView view, boolean reflow, Runnable layoutChanged) {
     this.view = view;
     this.reflow = reflow;
     this.layoutChanged = layoutChanged;
@@ -107,7 +110,7 @@ final class TextZoomController implements AutoCloseable {
             });
   }
 
-  void cancelNative() {
+  public void cancelNative() {
     MotionEvent cancel =
         MotionEvent.obtain(
             android.os.SystemClock.uptimeMillis(),
@@ -120,7 +123,7 @@ final class TextZoomController implements AutoCloseable {
     cancel.recycle();
   }
 
-  boolean touch(MotionEvent event) {
+  public boolean touch(MotionEvent event) {
     if (closed) return false;
     if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
       doubleSequence = false;
@@ -139,7 +142,7 @@ final class TextZoomController implements AutoCloseable {
     return consumed;
   }
 
-  void ready() {
+  public void ready() {
     if (closed) return;
     if (reflow)
       view.evaluateJavascript(
@@ -151,7 +154,7 @@ final class TextZoomController implements AutoCloseable {
     layoutChanged.run();
   }
 
-  void apply(int value) {
+  public void apply(int value) {
     if (closed) return;
     int bounded = ZoomSettings.clamp(value, prefs);
     if (view.getSettings().getTextZoom() != bounded) view.getSettings().setTextZoom(bounded);
@@ -159,11 +162,11 @@ final class TextZoomController implements AutoCloseable {
     restore();
   }
 
-  void restore() {
+  public void restore() {
     if (!closed) view.evaluateJavascript(RESTORE, null);
   }
 
-  void animateTo(int value) {
+  public void animateTo(int value) {
     if (closed) return;
     transition.cancel();
     int token = ++generation;
@@ -189,14 +192,14 @@ final class TextZoomController implements AutoCloseable {
     view.postDelayed(start, 80);
   }
 
-  void persist() {
+  public void persist() {
     if (!closed) {
       int n = view.getSettings().getTextZoom();
       prefs.edit().putInt(ZoomSettings.TEXT_VALUE, n).apply();
     }
   }
 
-  void refresh() {
+  public void refresh() {
     apply(ZoomSettings.textValue(prefs));
     persist();
   }

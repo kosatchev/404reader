@@ -1,5 +1,24 @@
 package app.reader404;
 
+import app.reader404.formats.ChmBook;
+import app.reader404.formats.CodeRenderer;
+import app.reader404.formats.EbookBook;
+import app.reader404.formats.OcrCache;
+import app.reader404.formats.OcrPdfEngine;
+import app.reader404.formats.OcrProfile;
+import app.reader404.formats.SiteServer;
+import app.reader404.formats.TextCodec;
+import app.reader404.media.ImageSettings;
+import app.reader404.reader.AppPalette;
+import app.reader404.reader.DocumentLoader;
+import app.reader404.reader.ReadingStyle;
+import app.reader404.reader.TextSearch;
+import app.reader404.storage.DirectoryIndex;
+import app.reader404.storage.DocRef;
+import app.reader404.storage.SafePaths;
+import app.reader404.storage.StorageAccess;
+import app.reader404.ui.WrapTransition;
+
 import android.app.*;
 import android.content.*;
 import android.content.res.Configuration;
@@ -23,26 +42,26 @@ import java.util.regex.*;
 import org.json.*;
 
 public final class MainActivity extends Activity {
-  static final int FILE_PICK = 10, TREE_PICK = 11;
-  final Handler main = new Handler(Looper.getMainLooper());
-  final ExecutorService io = Executors.newFixedThreadPool(3);
-  SharedPreferences prefs;
-  LibraryStore store;
-  StorageAccess storage;
-  DocumentLoader loader;
-  DocumentLoader.PdfFactory pdfFactory =
+  public static final int FILE_PICK = 10, TREE_PICK = 11;
+  public final Handler main = new Handler(Looper.getMainLooper());
+  public final ExecutorService io = Executors.newFixedThreadPool(3);
+  public SharedPreferences prefs;
+  public LibraryStore store;
+  public StorageAccess storage;
+  public DocumentLoader loader;
+  public DocumentLoader.PdfFactory pdfFactory =
       (file, password) -> OcrPdfEngine.open(this, file, password);
-  ReaderSession readerSession;
-  SiteServer server;
-  LinearLayout root, header, bottom, home, reading, sourcePanel, sourceBar, hint, searchBox;
-  FrameLayout body, homeFrame, pageHost, sourceHost;
-  TextView title, searchCount, searchTarget;
-  EditText searchInput;
-  ProgressBar progress;
-  View sourceButton, showControls, copyButton, expandButton;
-  WebView page, code;
-  DocRef current;
-  boolean dark,
+  public ReaderSession readerSession;
+  public SiteServer server;
+  public LinearLayout root, header, bottom, home, reading, sourcePanel, sourceBar, hint, searchBox;
+  public FrameLayout body, homeFrame, pageHost, sourceHost;
+  public TextView title, searchCount, searchTarget;
+  public EditText searchInput;
+  public ProgressBar progress;
+  public View sourceButton, showControls, copyButton, expandButton;
+  public WebView page, code;
+  public DocRef current;
+  public boolean dark,
       ready,
       standalone,
       archive,
@@ -53,14 +72,14 @@ public final class MainActivity extends Activity {
       sourceReady,
       hintDismissed,
       settingsReload;
-  int bg, fg, muted, surface, accent, line;
-  AppPalette palette;
-  final ReaderDisplay display = new ReaderDisplay(this);
-  final BookmarkController bookmarks = new BookmarkController(this);
-  final BookmarkLibrary bookmarkLibrary = new BookmarkLibrary(this);
-  final ListFilter listFilter = new ListFilter(this);
-  final HistoryList historyList = new HistoryList(this);
-  String screen = "home",
+  public int bg, fg, muted, surface, accent, line;
+  public AppPalette palette;
+  public final ReaderDisplay display = new ReaderDisplay(this);
+  public final BookmarkController bookmarks = new BookmarkController(this);
+  public final BookmarkLibrary bookmarkLibrary = new BookmarkLibrary(this);
+  public final ListFilter listFilter = new ListFilter(this);
+  public final HistoryList historyList = new HistoryList(this);
+  public String screen = "home",
       previousScreen = "home",
       returnScreen = "",
       sourceText = "",
@@ -68,34 +87,34 @@ public final class MainActivity extends Activity {
       folderTree = "",
       folderPath = "",
       pendingRemote = "";
-  String sourceHtml = "";
-  final DocumentRoute navigation = new DocumentRoute();
-  int loadEpoch, sourceEpoch, folderEpoch;
-  Future<?> loadTask, sourceTask, folderTask;
-  TextSearch finder;
-  boolean finding, busySearch;
-  int searchCurrent, searchTotal;
-  volatile HttpURLConnection sourceConnection;
-  DirectoryAdapter directoryAdapter;
-  android.os.CancellationSignal directoryCancel;
-  FileActions fileActions;
-  boolean deviceAccess, resumed;
-  ListView folderList;
-  android.os.Parcelable folderListState;
-  View folderView;
-  ScrollView folderRootScroll;
-  java.util.function.Consumer<String> folderFilterApply;
-  String folderViewKey = "";
-  final Map<String, Integer> listPositions = new HashMap<>();
-  boolean attachFolder;
-  float touchY;
-  boolean touchSingle;
-  final Runnable persist =
+  public String sourceHtml = "";
+  public final DocumentRoute navigation = new DocumentRoute();
+  public int loadEpoch, sourceEpoch, folderEpoch;
+  public Future<?> loadTask, sourceTask, folderTask;
+  public TextSearch finder;
+  public boolean finding, busySearch;
+  public int searchCurrent, searchTotal;
+  public volatile HttpURLConnection sourceConnection;
+  public DirectoryAdapter directoryAdapter;
+  public android.os.CancellationSignal directoryCancel;
+  public FileActions fileActions;
+  public boolean deviceAccess, resumed;
+  public ListView folderList;
+  public android.os.Parcelable folderListState;
+  public View folderView;
+  public ScrollView folderRootScroll;
+  public java.util.function.Consumer<String> folderFilterApply;
+  public String folderViewKey = "";
+  public final Map<String, Integer> listPositions = new HashMap<>();
+  public boolean attachFolder;
+  public float touchY;
+  public boolean touchSingle;
+  public final Runnable persist =
       () -> {
         savePosition();
         if (bookmarks.mode() && (standalone || sourceOpen)) bookmarks.changed();
       };
-  final Runnable searchRun =
+  public final Runnable searchRun =
       () -> {
         if (finder != null) finder.query(query);
       };
@@ -196,7 +215,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  boolean isDark() {
+  public boolean isDark() {
     int mode = prefs.getInt("theme", 0);
     return mode == 2
         || mode == 0
@@ -204,11 +223,11 @@ public final class MainActivity extends Activity {
                 == Configuration.UI_MODE_NIGHT_YES;
   }
 
-  String s(int id) {
+  public String s(int id) {
     return getString(id);
   }
 
-  String aboutText() {
+  public String aboutText() {
     return getApplicationInfo().loadLabel(getPackageManager())
         + " "
         + s(R.string.app_version)
@@ -216,24 +235,24 @@ public final class MainActivity extends Activity {
         + s(R.string.about_body);
   }
 
-  int dp(float n) {
+  public int dp(float n) {
     return Math.round(n * getResources().getDisplayMetrics().density);
   }
 
-  LinearLayout column() {
+  public LinearLayout column() {
     LinearLayout v = new LinearLayout(this);
     v.setOrientation(LinearLayout.VERTICAL);
     return v;
   }
 
-  LinearLayout row() {
+  public LinearLayout row() {
     LinearLayout v = new LinearLayout(this);
     v.setOrientation(LinearLayout.HORIZONTAL);
     v.setGravity(Gravity.CENTER_VERTICAL);
     return v;
   }
 
-  TextView text(String value, float size, int color) {
+  public TextView text(String value, float size, int color) {
     TextView t = new TextView(this);
     t.setText(value);
     t.setTextSize(size);
@@ -241,14 +260,14 @@ public final class MainActivity extends Activity {
     return t;
   }
 
-  GradientDrawable shape(int color, int radius) {
+  public GradientDrawable shape(int color, int radius) {
     GradientDrawable d = new GradientDrawable();
     d.setColor(color);
     d.setCornerRadius(dp(radius));
     return d;
   }
 
-  void ripple(View v, int color, int radius) {
+  public void ripple(View v, int color, int radius) {
     v.setBackground(
         new RippleDrawable(
             android.content.res.ColorStateList.valueOf(
@@ -257,7 +276,7 @@ public final class MainActivity extends Activity {
             null));
   }
 
-  View icon(String kind, int label, Runnable action) {
+  public View icon(String kind, int label, Runnable action) {
     Glyph g = new Glyph(this, kind, fg);
     g.setContentDescription(s(label));
     g.setFocusable(true);
@@ -269,7 +288,7 @@ public final class MainActivity extends Activity {
     return g;
   }
 
-  Button button(int label, Runnable action) {
+  public Button button(int label, Runnable action) {
     Button b = new Button(this);
     b.setText(s(label));
     b.setAllCaps(false);
@@ -280,7 +299,7 @@ public final class MainActivity extends Activity {
     return b;
   }
 
-  void build() {
+  public void build() {
     palette = AppPalette.forMode(dark);
     bg = palette.background();
     fg = palette.foreground();
@@ -332,7 +351,7 @@ public final class MainActivity extends Activity {
     setContentView(root);
   }
 
-  void createHome() {
+  public void createHome() {
     homeFrame = new FrameLayout(this);
     home = column();
     homeFrame.addView(home, new FrameLayout.LayoutParams(-1, -1));
@@ -436,7 +455,7 @@ public final class MainActivity extends Activity {
     welcome();
   }
 
-  void welcome() {
+  public void welcome() {
     pageHost.removeAllViews();
     ScrollView sc = new ScrollView(this);
     sc.setFillViewport(true);
@@ -468,7 +487,7 @@ public final class MainActivity extends Activity {
     pageHost.addView(sc);
   }
 
-  void updateHeader() {
+  public void updateHeader() {
     if (listFilter.ownsHeader()) {
       display.refresh();
       return;
@@ -579,7 +598,7 @@ public final class MainActivity extends Activity {
     display.refresh();
   }
 
-  void showScreen(String target) {
+  public void showScreen(String target) {
     savePosition();
     if (screen.equals("bookmarks")) bookmarkLibrary.save();
     if (screen.equals("history")) historyList.save();
@@ -607,7 +626,7 @@ public final class MainActivity extends Activity {
     updateHeader();
   }
 
-  void menu(View anchor) {
+  public void menu(View anchor) {
     PopupMenu popup = new PopupMenu(this, anchor);
     android.view.Menu m = popup.getMenu();
     if (screen.equals("home")) {
@@ -695,11 +714,11 @@ public final class MainActivity extends Activity {
     popup.show();
   }
 
-  void toast(int id) {
+  public void toast(int id) {
     Toast.makeText(this, s(id), Toast.LENGTH_SHORT).show();
   }
 
-  void confirm(String title, String message, int positive, Runnable action) {
+  public void confirm(String title, String message, int positive, Runnable action) {
     new AlertDialog.Builder(this)
         .setTitle(title)
         .setMessage(message)
@@ -708,7 +727,7 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  void message(int title, int body) {
+  public void message(int title, int body) {
     new AlertDialog.Builder(this)
         .setTitle(title)
         .setMessage(body)
@@ -716,7 +735,7 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  void pickFile() {
+  public void pickFile() {
     startActivityForResult(
         new Intent(Intent.ACTION_OPEN_DOCUMENT)
             .setType("*/*")
@@ -728,7 +747,7 @@ public final class MainActivity extends Activity {
         FILE_PICK);
   }
 
-  void pickTree(boolean attach) {
+  public void pickTree(boolean attach) {
     attachFolder = attach;
     Intent i =
         new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -795,7 +814,7 @@ public final class MainActivity extends Activity {
     handleIntent(intent);
   }
 
-  void persistGrant(Intent intent) {
+  public void persistGrant(Intent intent) {
     Uri uri = intent.getData();
     if (uri == null || !"content".equals(uri.getScheme())) return;
     int grants = 0;
@@ -810,7 +829,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  void handleIntent(Intent intent) {
+  public void handleIntent(Intent intent) {
     Uri uri = intent.getData();
     if (uri == null) return;
     uri = uri.normalizeScheme();
@@ -823,7 +842,7 @@ public final class MainActivity extends Activity {
     openUri(uri, intent.getType());
   }
 
-  void openUri(Uri uri, String mime) {
+  public void openUri(Uri uri, String mime) {
     uri = uri.normalizeScheme();
     DocRef r = store.get(uri.buildUpon().fragment(null).build().toString());
     if (r == null) r = new DocRef(uri.buildUpon().fragment(null).build().toString());
@@ -836,11 +855,11 @@ public final class MainActivity extends Activity {
     open(r, true, true, false);
   }
 
-  void open(DocRef ref, boolean append, boolean visit, boolean restoring) {
+  public void open(DocRef ref, boolean append, boolean visit, boolean restoring) {
     open(ref, append, visit, restoring, null);
   }
 
-  void open(DocRef ref, boolean append, boolean visit, boolean restoring, String password) {
+  public void open(DocRef ref, boolean append, boolean visit, boolean restoring, String password) {
     Uri requested = Uri.parse(ref.uri);
     if (("http".equals(requested.getScheme()) || "https".equals(requested.getScheme()))
         && !prefs.getBoolean("network", false)) {
@@ -989,7 +1008,7 @@ public final class MainActivity extends Activity {
             });
   }
 
-  void closeReader() {
+  public void closeReader() {
     bookmarks.dismissDialog();
     ready = false;
     if (readerSession != null) {
@@ -1003,7 +1022,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  void passwordDialog(DocRef ref, boolean append, boolean visit, boolean restoring, boolean wrong) {
+  public void passwordDialog(DocRef ref, boolean append, boolean visit, boolean restoring, boolean wrong) {
     EditText input = new EditText(this);
     input.setSingleLine(true);
     input.setInputType(
@@ -1022,7 +1041,7 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  void pdfLink(String url) {
+  public void pdfLink(String url) {
     Uri uri = Uri.parse(url);
     String scheme = uri.getScheme();
     if (!Arrays.asList("http", "https", "mailto", "tel").contains(scheme)) {
@@ -1048,7 +1067,7 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  void openFailure(Exception e, Runnable retry) {
+  public void openFailure(Exception e, Runnable retry) {
     android.util.Log.e("404reader", "Document opening failed", e);
     int error = R.string.open_error;
     if (e instanceof SecurityException) error = R.string.access_error;
@@ -1121,7 +1140,7 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  void openErrorDetails(Exception e) {
+  public void openErrorDetails(Exception e) {
     StringWriter stack = new StringWriter();
     e.printStackTrace(new PrintWriter(stack));
     String details =
@@ -1159,7 +1178,7 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  @android.annotation.SuppressLint("ClickableViewAccessibility")
+  public @android.annotation.SuppressLint("ClickableViewAccessibility")
   @SuppressWarnings("deprecation")
   void configure(WebView view, boolean inspector) {
     WebSettings w = view.getSettings();
@@ -1247,7 +1266,7 @@ public final class MainActivity extends Activity {
           });
   }
 
-  void createPage(int epoch, boolean visit, boolean restoring, File archiveCache) {
+  public void createPage(int epoch, boolean visit, boolean restoring, File archiveCache) {
     closeReader();
     page = new WebView(this);
     WebView viewing = page;
@@ -1387,11 +1406,11 @@ public final class MainActivity extends Activity {
     viewing.loadUrl(url);
   }
 
-  static boolean sameDocument(Uri a, Uri b) {
+  public static boolean sameDocument(Uri a, Uri b) {
     return a.buildUpon().fragment(null).build().equals(b.buildUpon().fragment(null).build());
   }
 
-  void followLocal(Uri uri) {
+  public void followLocal(Uri uri) {
     int epoch = loadEpoch;
     savePosition();
     io.execute(
@@ -1427,7 +1446,7 @@ public final class MainActivity extends Activity {
         });
   }
 
-  void commit(boolean visit) {
+  public void commit(boolean visit) {
     if (current == null) return;
     if (visit) store.visited(current);
     else store.save(current);
@@ -1435,7 +1454,7 @@ public final class MainActivity extends Activity {
     navigation.update(current);
   }
 
-  void loadPageError(int reason) {
+  public void loadPageError(int reason) {
     ready = false;
     progress.setVisibility(View.GONE);
     sourceButton.setVisibility(View.GONE);
@@ -1451,7 +1470,7 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  boolean canMoveInDocument(int delta) {
+  public boolean canMoveInDocument(int delta) {
     return ready
         && screen.equals("home")
         && readerSession != null
@@ -1459,12 +1478,12 @@ public final class MainActivity extends Activity {
   }
 
   /** Header arrows stop at the bounds of this session, independently of bookmark navigation. */
-  void moveInDocument(int delta) {
+  public void moveInDocument(int delta) {
     if (canMoveInDocument(delta)) readerSession.navigate(delta);
   }
 
   /** App Back can return to an earlier file; header arrows never call this route. */
-  void moveDocumentHistory(int delta) {
+  public void moveDocumentHistory(int delta) {
     int index = navigation.index + delta;
     if (index < 0 || index >= navigation.entries.size()) return;
     savePosition();
@@ -1493,7 +1512,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  void restoreScroll(WebView view, float x, float y) {
+  public void restoreScroll(WebView view, float x, float y) {
     // Restore after the first layout, once per load. Anchors have priority over saved offsets.
     if (current != null && !current.fragment.isEmpty()) return;
     main.postDelayed(
@@ -1506,7 +1525,7 @@ public final class MainActivity extends Activity {
         160);
   }
 
-  void savePosition() {
+  public void savePosition() {
     if (current == null || !ready) return;
     if (readerSession != null && !standalone) readerSession.savePosition(current);
     if (code != null && sourceReady) {
@@ -1517,7 +1536,7 @@ public final class MainActivity extends Activity {
     navigation.update(current);
   }
 
-  void toggleSource() {
+  public void toggleSource() {
     if (!ready || standalone || readerSession != null && !readerSession.sourceAvailable()) return;
     if (sourceOpen) closeSource();
     else {
@@ -1528,7 +1547,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  void closeSource() {
+  public void closeSource() {
     if (standalone) return;
     savePosition();
     sourceOpen = false;
@@ -1548,7 +1567,7 @@ public final class MainActivity extends Activity {
     sourceLayout();
   }
 
-  void sourceLayout() {
+  public void sourceLayout() {
     boolean pdf =
         readerSession instanceof PdfReaderSession || readerSession instanceof ImageReaderSession;
     boolean visible = !pdf && (standalone || sourceOpen);
@@ -1607,9 +1626,9 @@ public final class MainActivity extends Activity {
     display.refresh();
   }
 
-  record SourceContent(byte[] bytes, String charset) {}
+  public record SourceContent(byte[] bytes, String charset) {}
 
-  SourceContent sourceBytes(DocRef r) throws Exception {
+  public SourceContent sourceBytes(DocRef r) throws Exception {
     if (!r.chmPath.isEmpty()
         && readerSession instanceof BookReaderSession chm
         && r.id().equals(current.id())) {
@@ -1655,7 +1674,7 @@ public final class MainActivity extends Activity {
     throw new IOException("network");
   }
 
-  void loadSource(boolean primary, boolean visit, boolean restoring) {
+  public void loadSource(boolean primary, boolean visit, boolean restoring) {
     if (current == null || !sourceOpen) return;
     int token = ++sourceEpoch, documentEpoch = loadEpoch;
     DocRef ref = current.copy();
@@ -1759,7 +1778,7 @@ public final class MainActivity extends Activity {
             });
   }
 
-  void showSourceError(int message, boolean primary, boolean visit, boolean restoring) {
+  public void showSourceError(int message, boolean primary, boolean visit, boolean restoring) {
     ++sourceEpoch;
     sourceReady = false;
     sourceHost.removeAllViews();
@@ -1781,7 +1800,7 @@ public final class MainActivity extends Activity {
     sourceLayout();
   }
 
-  void copySource() {
+  public void copySource() {
     if (!sourceReady) return;
     try {
       if (sourceText.getBytes(StandardCharsets.UTF_8).length > 512 * 1024)
@@ -1794,7 +1813,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  void startSearch(boolean inCode) {
+  public void startSearch(boolean inCode) {
     if (inCode && !sourceReady || !inCode && !ready) return;
     detachFinder();
     searchCode = inCode;
@@ -1808,7 +1827,7 @@ public final class MainActivity extends Activity {
         .showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT);
   }
 
-  void attachFinder() {
+  public void attachFinder() {
     detachFinder();
     if (!finding) return;
     TextSearch.Result result =
@@ -1828,7 +1847,7 @@ public final class MainActivity extends Activity {
     finder.query(query);
   }
 
-  void detachFinder() {
+  public void detachFinder() {
     main.removeCallbacks(searchRun);
     if (finder != null) {
       finder.close();
@@ -1836,7 +1855,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  void updateCounter() {
+  public void updateCounter() {
     searchCount.setText(
         query.isEmpty()
             ? ""
@@ -1849,7 +1868,7 @@ public final class MainActivity extends Activity {
             : !busySearch && searchTotal == 0 ? s(R.string.no_matches) : searchCount.getText());
   }
 
-  void closeSearch() {
+  public void closeSearch() {
     finding = false;
     query = "";
     detachFinder();
@@ -1860,13 +1879,13 @@ public final class MainActivity extends Activity {
     searchInput.clearFocus();
   }
 
-  void hidePanels(boolean hidden) {
+  public void hidePanels(boolean hidden) {
     panelsHidden = hidden;
     updateHeader();
     sourceLayout();
   }
 
-  void showFolders() {
+  public void showFolders() {
     if (folderTree.equals(DeviceStorage.ROOT)) {
       if (!DeviceStorage.granted(this)) {
         folderTree = "";
@@ -1985,14 +2004,14 @@ public final class MainActivity extends Activity {
     body.addView(frame);
   }
 
-  TextView empty(int id) {
+  public TextView empty(int id) {
     TextView t = text(s(id), 17, muted);
     t.setPadding(dp(16), dp(48), dp(16), dp(48));
     t.setGravity(Gravity.CENTER);
     return t;
   }
 
-  LinearLayout item(String name, String subtitle, String glyph, Runnable click) {
+  public LinearLayout item(String name, String subtitle, String glyph, Runnable click) {
     LinearLayout row = row();
     row.setPadding(dp(8), dp(10), dp(2), dp(10));
     ripple(row, surface, 14);
@@ -2021,7 +2040,7 @@ public final class MainActivity extends Activity {
     return row;
   }
 
-  void showDirectory() {
+  public void showDirectory() {
     if (folderView != null) {
       body.addView(folderView);
       listFilter.bind(folderViewKey, folderList, folderFilterApply);
@@ -2153,12 +2172,12 @@ public final class MainActivity extends Activity {
             });
   }
 
-  String folderLabel(String tree) {
+  public String folderLabel(String tree) {
     for (LibraryStore.Folder f : store.folders()) if (f.uri().equals(tree)) return f.name();
     return storage.name(storage.root(tree));
   }
 
-  void openEntry(StorageAccess.Entry entry) {
+  public void openEntry(StorageAccess.Entry entry) {
     if (entry.directory()) {
       folderListState = null;
       folderList = null;
@@ -2177,7 +2196,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  void upFolder() {
+  public void upFolder() {
     ++folderEpoch;
     folderView = null;
     folderList = null;
@@ -2189,26 +2208,26 @@ public final class MainActivity extends Activity {
     showScreen("folders");
   }
 
-  final ArrayDeque<String> auxiliary = new ArrayDeque<>();
+  public final ArrayDeque<String> auxiliary = new ArrayDeque<>();
 
-  void openAux(String target) {
+  public void openAux(String target) {
     savePosition();
     auxiliary.addLast(screen);
     showScreen(target);
   }
 
-  void leaveAux() {
+  public void leaveAux() {
     if (screen.equals("settings")) applySettings();
     String target = auxiliary.isEmpty() ? "home" : auxiliary.removeLast();
     showScreen(target);
   }
 
-  String imagePreloadLabel() {
+  public String imagePreloadLabel() {
     int n = ImageSettings.preload(prefs);
     return n == 0 ? s(R.string.image_preload_none) : getString(R.string.image_preload_screens, n);
   }
 
-  void showSettings() {
+  public void showSettings() {
     ScrollView scroll = new ScrollView(this);
     LinearLayout content = column();
     content.setPadding(dp(20), dp(12), dp(20), dp(24));
@@ -2345,7 +2364,7 @@ public final class MainActivity extends Activity {
     content.addView(button(R.string.pdf_licenses, this::showLicenses));
   }
 
-  void ocrQualityDialog() {
+  public void ocrQualityDialog() {
     OcrProfile[] profiles = OcrProfile.values();
     String[] labels = {s(R.string.ocr_fast), s(R.string.ocr_best)};
     new AlertDialog.Builder(this)
@@ -2367,7 +2386,7 @@ public final class MainActivity extends Activity {
         .show();
   }
 
-  void clearOcrCache() {
+  public void clearOcrCache() {
     if (readerSession instanceof PdfReaderSession pdf) pdf.cancelOcr();
     android.content.Context app = getApplicationContext();
     io.execute(
@@ -2389,7 +2408,7 @@ public final class MainActivity extends Activity {
         });
   }
 
-  void showLicenses() {
+  public void showLicenses() {
     try {
       String notice =
           new String(
@@ -2457,14 +2476,14 @@ public final class MainActivity extends Activity {
     }
   }
 
-  void section(LinearLayout parent, int label) {
+  public void section(LinearLayout parent, int label) {
     TextView t = text(s(label), 13, accent);
     t.setTypeface(null, android.graphics.Typeface.BOLD);
     t.setPadding(0, dp(20), 0, dp(8));
     parent.addView(t);
   }
 
-  void toggle(
+  public void toggle(
       LinearLayout parent, int label, int desc, String key, boolean fallback, boolean reload) {
     LinearLayout block = column();
     block.setPadding(0, dp(8), 0, dp(16));
@@ -2499,7 +2518,7 @@ public final class MainActivity extends Activity {
         });
   }
 
-  void applySettings() {
+  public void applySettings() {
     if (!pendingRemote.isEmpty() && prefs.getBoolean("network", false)) {
       String remote = pendingRemote;
       pendingRemote = "";
@@ -2514,7 +2533,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  void applyTheme() {
+  public void applyTheme() {
     savePosition();
     dark = isDark();
     setTheme(dark ? R.style.AppThemeDark : R.style.AppTheme);
@@ -2540,7 +2559,7 @@ public final class MainActivity extends Activity {
     if (focused) display.systemBars();
   }
 
-  void confirmResetProgress(boolean all) {
+  public void confirmResetProgress(boolean all) {
     confirm(
         s(all ? R.string.reset_all_progress : R.string.reset_document_progress),
         s(all ? R.string.reset_all_progress_question : R.string.reset_document_progress_question),
@@ -2548,7 +2567,7 @@ public final class MainActivity extends Activity {
         () -> resetProgress(all));
   }
 
-  void resetProgress(boolean all) {
+  public void resetProgress(boolean all) {
     savePosition();
     boolean resetCurrent = current != null && (!all || current.readingDocument());
     if (resetCurrent) {
@@ -2575,7 +2594,7 @@ public final class MainActivity extends Activity {
     toast(R.string.progress_reset);
   }
 
-  void showHelp() {
+  public void showHelp() {
     ScrollView scroll = new ScrollView(this);
     LinearLayout content = column();
     content.setPadding(dp(24), dp(24), dp(24), dp(32));

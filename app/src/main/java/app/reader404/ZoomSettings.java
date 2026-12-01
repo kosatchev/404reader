@@ -5,29 +5,29 @@ import android.content.*;
 import java.util.*;
 
 /** Page scale steps and reflowing text zoom are intentionally separate preferences. */
-final class ZoomSettings {
-  static final String TEXT_VALUE = "reader_text_zoom",
+public final class ZoomSettings {
+  public static final String TEXT_VALUE = "reader_text_zoom",
       TEXT_CYCLE = "text_zoom_cycle",
       TEXT_MIN = "text_zoom_min",
       TEXT_MAX = "text_zoom_max";
 
-  static int min(SharedPreferences p) {
+  public static int min(SharedPreferences p) {
     return Math.max(50, Math.min(200, p.getInt(TEXT_MIN, 75)));
   }
 
-  static int max(SharedPreferences p) {
+  public static int max(SharedPreferences p) {
     return Math.max(min(p), Math.min(400, p.getInt(TEXT_MAX, 250)));
   }
 
-  static int clamp(int value, SharedPreferences p) {
+  public static int clamp(int value, SharedPreferences p) {
     return Math.max(min(p), Math.min(max(p), value));
   }
 
-  static int textValue(SharedPreferences p) {
+  public static int textValue(SharedPreferences p) {
     return clamp(p.getInt(TEXT_VALUE, 100), p);
   }
 
-  static int[] textSteps(SharedPreferences p) {
+  public static int[] textSteps(SharedPreferences p) {
     Set<Integer> result = new LinkedHashSet<>();
     for (String text : p.getString(TEXT_CYCLE, "100,125,150,200").split(","))
       try {
@@ -39,7 +39,7 @@ final class ZoomSettings {
     return result.stream().mapToInt(Integer::intValue).toArray();
   }
 
-  static int nextText(int current, SharedPreferences p) {
+  public static int nextText(int current, SharedPreferences p) {
     int[] values = textSteps(p);
     for (int i = 0; i < values.length; i++)
       if (Math.abs(current - values[i]) < 3) return values[(i + 1) % values.length];
@@ -47,20 +47,20 @@ final class ZoomSettings {
     return values[0];
   }
 
-  static void pages(Context context) {
+  public static void pages(Context context) {
     new PageStepsEditor(context).show();
   }
 
   /** A working copy keeps Cancel transactional and preserves the user's exact cycle order. */
-  static final class PageStepsEditor {
-    final Context context;
-    final SharedPreferences prefs;
-    final List<PageZoom.Mode> modes;
-    final android.widget.LinearLayout rows;
-    final android.widget.Button add;
-    final android.widget.LinearLayout content;
+  public static final class PageStepsEditor {
+    public final Context context;
+    public final SharedPreferences prefs;
+    public final List<PageZoom.Mode> modes;
+    public final android.widget.LinearLayout rows;
+    public final android.widget.Button add;
+    public final android.widget.LinearLayout content;
 
-    PageStepsEditor(Context context) {
+    public PageStepsEditor(Context context) {
       this.context = context;
       prefs = PageZoom.preferences(context);
       modes = new ArrayList<>(PageZoom.configured(prefs));
@@ -97,11 +97,11 @@ final class ZoomSettings {
       rebuild();
     }
 
-    int dp(int value) {
+    public int dp(int value) {
       return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
-    void rebuild() {
+    public void rebuild() {
       rows.removeAllViews();
       for (int index = 0; index < modes.size(); index++) {
         int position = index;
@@ -149,7 +149,7 @@ final class ZoomSettings {
       add.setEnabled(modes.size() < PageZoom.Mode.values().length);
     }
 
-    android.widget.Button action(String glyph, String description, String tag, Runnable action) {
+    public android.widget.Button action(String glyph, String description, String tag, Runnable action) {
       android.widget.Button button = new android.widget.Button(context);
       button.setText(glyph);
       button.setContentDescription(description);
@@ -162,14 +162,14 @@ final class ZoomSettings {
       return button;
     }
 
-    void move(int from, int delta) {
+    public void move(int from, int delta) {
       int to = from + delta;
       if (to < 0 || to >= modes.size()) return;
       Collections.swap(modes, from, to);
       rebuild();
     }
 
-    void addStep() {
+    public void addStep() {
       List<PageZoom.Mode> available = new ArrayList<>();
       for (var mode : PageZoom.Mode.values()) if (!modes.contains(mode)) available.add(mode);
       String[] labels =
@@ -186,7 +186,7 @@ final class ZoomSettings {
           .show();
     }
 
-    void show() {
+    public void show() {
       AlertDialog dialog =
           new AlertDialog.Builder(context)
               .setTitle(R.string.zoom_page_settings)
@@ -219,7 +219,7 @@ final class ZoomSettings {
     }
   }
 
-  static void text(Context context) {
+  public static void text(Context context) {
     SharedPreferences prefs = PageZoom.preferences(context);
     String[] labels = {
       context.getString(R.string.zoom_text_steps),
@@ -259,7 +259,7 @@ final class ZoomSettings {
         .show();
   }
 
-  static void textStepsDialog(Context context) {
+  public static void textStepsDialog(Context context) {
     SharedPreferences prefs = PageZoom.preferences(context);
     int[] choices =
         Arrays.stream(new int[] {50, 75, 100, 125, 150, 175, 200, 250, 300, 400})
@@ -291,7 +291,7 @@ final class ZoomSettings {
         .show();
   }
 
-  static void refresh(Context context) {
+  public static void refresh(Context context) {
     if (context instanceof MainActivity app) {
       if (app.readerSession instanceof BookReaderSession book) book.textZoom.refresh();
       else if (app.readerSession instanceof WebReaderSession web) web.textZoom.refresh();

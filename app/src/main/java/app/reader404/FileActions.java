@@ -1,5 +1,10 @@
 package app.reader404;
 
+import app.reader404.storage.DirectoryIndex;
+import app.reader404.storage.DocRef;
+import app.reader404.storage.FileOperations;
+import app.reader404.storage.SafePaths;
+
 import android.app.*;
 import android.database.Cursor;
 import android.net.Uri;
@@ -13,29 +18,29 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 
 /** Native file-manager actions shared by folders and the current document. */
-final class FileActions implements AutoCloseable {
-  record Destination(String tree, String path, Uri uri) {}
+public final class FileActions implements AutoCloseable {
+  public record Destination(String tree, String path, Uri uri) {}
 
-  final MainActivity a;
-  final ExecutorService worker = Executors.newSingleThreadExecutor();
-  CancellationSignal cancel;
-  volatile boolean closed;
-  boolean busy;
-  AlertDialog destinationDialog, collisionDialog;
-  ProgressDialog progressDialog;
-  DirectoryAdapter destinationAdapter;
-  CancellationSignal destinationCancel;
-  int destinationEpoch;
+  public final MainActivity a;
+  public final ExecutorService worker = Executors.newSingleThreadExecutor();
+  public CancellationSignal cancel;
+  public volatile boolean closed;
+  public boolean busy;
+  public AlertDialog destinationDialog, collisionDialog;
+  public ProgressDialog progressDialog;
+  public DirectoryAdapter destinationAdapter;
+  public CancellationSignal destinationCancel;
+  public int destinationEpoch;
 
-  FileActions(MainActivity activity) {
+  public FileActions(MainActivity activity) {
     a = activity;
   }
 
-  boolean alive() {
+  public boolean alive() {
     return !closed && !a.isDestroyed();
   }
 
-  void error(Throwable e) {
+  public void error(Throwable e) {
     int message =
         e instanceof SecurityException
             ? R.string.file_access_error
@@ -54,7 +59,7 @@ final class FileActions implements AutoCloseable {
           .show();
   }
 
-  void folderMenu(View anchor) {
+  public void folderMenu(View anchor) {
     if (busy) {
       a.toast(R.string.file_busy);
       return;
@@ -107,7 +112,7 @@ final class FileActions implements AutoCloseable {
     menu.show();
   }
 
-  DocRef ref(DirectoryIndex.Row row) {
+  public DocRef ref(DirectoryIndex.Row row) {
     DocRef r = new DocRef(row.uri());
     r.name = row.name();
     r.mime = row.mime();
@@ -116,7 +121,7 @@ final class FileActions implements AutoCloseable {
     return r;
   }
 
-  void documentMenu(View anchor) {
+  public void documentMenu(View anchor) {
     if (busy) {
       a.toast(R.string.file_busy);
       return;
@@ -143,7 +148,7 @@ final class FileActions implements AutoCloseable {
     menu.show();
   }
 
-  void chooseCollision(Consumer<FileOperations.Collision> action, Runnable dismissed) {
+  public void chooseCollision(Consumer<FileOperations.Collision> action, Runnable dismissed) {
     boolean[] chosen = {false};
     collisionDialog =
         new AlertDialog.Builder(a)
@@ -163,7 +168,7 @@ final class FileActions implements AutoCloseable {
             .show();
   }
 
-  void chooseDestination(Consumer<Destination> selected, Runnable dismissed) {
+  public void chooseDestination(Consumer<Destination> selected, Runnable dismissed) {
     List<LibraryStore.Folder> roots = a.store.folders();
     if (DeviceStorage.granted(a))
       for (File f : DeviceStorage.volumes(a))
@@ -313,7 +318,7 @@ final class FileActions implements AutoCloseable {
     dialog.show();
   }
 
-  void volumes(boolean destination) {
+  public void volumes(boolean destination) {
     if (!DeviceStorage.granted(a)) return;
     a.folderTree = DeviceStorage.ROOT;
     a.folderPath = "";
@@ -321,7 +326,7 @@ final class FileActions implements AutoCloseable {
     a.showScreen("folders");
   }
 
-  void input(int title, String initial, Consumer<String> action) {
+  public void input(int title, String initial, Consumer<String> action) {
     EditText input = new EditText(a);
     input.setSingleLine(true);
     input.setText(initial);
@@ -334,7 +339,7 @@ final class FileActions implements AutoCloseable {
         .show();
   }
 
-  void createDirectory() {
+  public void createDirectory() {
     String tree = a.folderTree, path = a.folderPath;
     input(
         R.string.file_create_folder,
@@ -355,7 +360,7 @@ final class FileActions implements AutoCloseable {
                 }));
   }
 
-  void rename(DocRef source) {
+  public void rename(DocRef source) {
     input(
         R.string.file_rename,
         source.name,
@@ -383,7 +388,7 @@ final class FileActions implements AutoCloseable {
                 }));
   }
 
-  void transfer(
+  public void transfer(
       DirectoryIndex index,
       DocRef single,
       Destination dest,
@@ -487,7 +492,7 @@ final class FileActions implements AutoCloseable {
         });
   }
 
-  DocRef rowRef(DirectoryIndex index, DirectoryIndex.Row row) {
+  public DocRef rowRef(DirectoryIndex index, DirectoryIndex.Row row) {
     DocRef r = new DocRef(row.uri());
     r.name = row.name();
     r.mime = row.mime();
@@ -496,7 +501,7 @@ final class FileActions implements AutoCloseable {
     return r;
   }
 
-  void relocatedOnUi(String old, DocRef next) throws InterruptedException {
+  public void relocatedOnUi(String old, DocRef next) throws InterruptedException {
     CountDownLatch done = new CountDownLatch(1);
     a.main.post(
         () -> {
@@ -509,7 +514,7 @@ final class FileActions implements AutoCloseable {
     while (!done.await(100, TimeUnit.MILLISECONDS) && !closed) {}
   }
 
-  void relocated(String old, DocRef next) {
+  public void relocated(String old, DocRef next) {
     if (!alive()) return;
     for (DocRef entry : a.navigation.entries)
       if (entry.id().equals(new DocRef(old).id())) {
@@ -533,7 +538,7 @@ final class FileActions implements AutoCloseable {
     }
   }
 
-  void refresh() {
+  public void refresh() {
     if (!alive()) return;
     a.storage.invalidate();
     DirectoryIndex.invalidate();

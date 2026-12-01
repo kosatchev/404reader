@@ -12,10 +12,10 @@ import java.io.File;
 import java.util.*;
 
 /** User storage only; broad access never grants access to other apps' private directories. */
-final class DeviceStorage {
-  static final String ROOT = "device:///";
+public final class DeviceStorage {
+  public static final String ROOT = "device:///";
 
-  static boolean granted(Context c) {
+  public static boolean granted(Context c) {
     return Build.VERSION.SDK_INT >= 30
         ? Environment.isExternalStorageManager()
         : c.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -24,7 +24,7 @@ final class DeviceStorage {
                 == PackageManager.PERMISSION_GRANTED;
   }
 
-  static void request(Activity a) {
+  public static void request(Activity a) {
     if (Build.VERSION.SDK_INT >= 30) {
       try {
         a.startActivity(
@@ -42,7 +42,7 @@ final class DeviceStorage {
           31);
   }
 
-  static List<File> volumes(Context c) {
+  public static List<File> volumes(Context c) {
     LinkedHashSet<File> roots = new LinkedHashSet<>();
     roots.add(Environment.getExternalStorageDirectory());
     if (Build.VERSION.SDK_INT >= 30) {

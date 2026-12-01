@@ -1,5 +1,7 @@
 package app.reader404;
 
+import app.reader404.storage.DirectoryIndex;
+
 import android.os.*;
 import android.view.*;
 import android.widget.*;
@@ -7,29 +9,29 @@ import java.util.*;
 import java.util.concurrent.*;
 
 /** Recycled rows and four small asynchronous windows, independent of directory size. */
-final class DirectoryAdapter extends BaseAdapter implements AutoCloseable {
-  interface Click {
-    void click(DirectoryIndex.Row row);
+public final class DirectoryAdapter extends BaseAdapter implements AutoCloseable {
+  public interface Click {
+    public void click(DirectoryIndex.Row row);
   }
 
-  final MainActivity activity;
-  final DirectoryIndex index;
-  final Click click, hold;
-  final ExecutorService worker = Executors.newSingleThreadExecutor();
-  final Handler ui = new Handler(Looper.getMainLooper());
-  final Map<Integer, List<DirectoryIndex.Row>> windows =
+  public final MainActivity activity;
+  public final DirectoryIndex index;
+  public final Click click, hold;
+  public final ExecutorService worker = Executors.newSingleThreadExecutor();
+  public final Handler ui = new Handler(Looper.getMainLooper());
+  public final Map<Integer, List<DirectoryIndex.Row>> windows =
       new LinkedHashMap<>(8, .75f, true) {
         protected boolean removeEldestEntry(Map.Entry<Integer, List<DirectoryIndex.Row>> e) {
           return size() > 4;
         }
       };
-  final Set<Integer> pending = new HashSet<>();
-  String filter = "";
-  int count;
-  volatile int generation;
-  volatile boolean closed;
+  public final Set<Integer> pending = new HashSet<>();
+  public String filter = "";
+  public int count;
+  public volatile int generation;
+  public volatile boolean closed;
 
-  DirectoryAdapter(MainActivity a, DirectoryIndex i, Click c, Click h) {
+  public DirectoryAdapter(MainActivity a, DirectoryIndex i, Click c, Click h) {
     activity = a;
     index = i;
     click = c;
@@ -37,7 +39,7 @@ final class DirectoryAdapter extends BaseAdapter implements AutoCloseable {
     count = i.count;
   }
 
-  void filter(String q, Runnable changed) {
+  public void filter(String q, Runnable changed) {
     filter = q;
     int token = ++generation;
     windows.clear();
@@ -69,7 +71,7 @@ final class DirectoryAdapter extends BaseAdapter implements AutoCloseable {
     return p;
   }
 
-  DirectoryIndex.Row cached(int p) {
+  public DirectoryIndex.Row cached(int p) {
     int start = p / 64 * 64;
     List<DirectoryIndex.Row> rows = windows.get(start);
     if (rows != null) return p - start < rows.size() ? rows.get(p - start) : null;

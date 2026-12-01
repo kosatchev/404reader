@@ -1,5 +1,18 @@
 package app.reader404;
 
+import app.reader404.formats.ComicArchive;
+import app.reader404.formats.PdfMargins;
+import app.reader404.formats.PdfReadMode;
+import app.reader404.library.ReadingBookmark;
+import app.reader404.media.ImageCodec;
+import app.reader404.media.ImageSettings;
+import app.reader404.media.VideoCodec;
+import app.reader404.media.VideoKinds;
+import app.reader404.reader.TextSearch;
+import app.reader404.storage.DirectoryIndex;
+import app.reader404.storage.DocRef;
+import app.reader404.storage.SafePaths;
+
 import android.app.*;
 import android.graphics.*;
 import android.net.Uri;
@@ -14,67 +27,67 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /**
  * Virtual image album: disk metadata, one decoder, bounded posters/regions, one active animation.
  */
-final class ImageReaderSession implements ReaderSession {
-  record Photo(
+public final class ImageReaderSession implements ReaderSession {
+  public record Photo(
       ImageCodec.Metadata metadata, PdfMargins.Bounds margins, String error, long duration) {
-    Photo(ImageCodec.Metadata metadata, PdfMargins.Bounds margins, String error) {
+    public Photo(ImageCodec.Metadata metadata, PdfMargins.Bounds margins, String error) {
       this(metadata, margins, error, 0);
     }
   }
 
-  record Key(String uri, int version, int pixels, int l, int t, int r, int b) {
-    RectF area() {
+  public record Key(String uri, int version, int pixels, int l, int t, int r, int b) {
+    public RectF area() {
       return new RectF(l / 32f, t / 32f, r / 32f, b / 32f);
     }
   }
 
-  record Want(int page, RectF area, int pixels, boolean visible) {}
+  public record Want(int page, RectF area, int pixels, boolean visible) {}
 
-  final MainActivity a;
-  final LinearLayout root;
-  LinearLayout toolbar;
-  final GalleryCanvas canvas;
-  final GalleryVideo video;
-  final Button pageButton;
-  final ImageCodec codec;
-  final String tree, path;
-  final ComicArchive comic;
-  final ExecutorService decoder = Executors.newSingleThreadExecutor();
-  final Handler ui = new Handler(Looper.getMainLooper());
-  final CancellationSignal scanning = new CancellationSignal();
-  final AtomicBoolean draining = new AtomicBoolean();
-  final LruCache<Integer, DirectoryIndex.Row> rows = new LruCache<>(512);
-  final LruCache<String, Photo> photos = new LruCache<>(512);
-  final LruCache<String, Float> resolutions = new LruCache<>(512);
-  final LruCache<String, Integer> revisions = new LruCache<>(512);
-  volatile int imageRevision;
-  final LruCache<String, ImageCodec.Raster> posters =
+  public final MainActivity a;
+  public final LinearLayout root;
+  public LinearLayout toolbar;
+  public final GalleryCanvas canvas;
+  public final GalleryVideo video;
+  public final Button pageButton;
+  public final ImageCodec codec;
+  public final String tree, path;
+  public final ComicArchive comic;
+  public final ExecutorService decoder = Executors.newSingleThreadExecutor();
+  public final Handler ui = new Handler(Looper.getMainLooper());
+  public final CancellationSignal scanning = new CancellationSignal();
+  public final AtomicBoolean draining = new AtomicBoolean();
+  public final LruCache<Integer, DirectoryIndex.Row> rows = new LruCache<>(512);
+  public final LruCache<String, Photo> photos = new LruCache<>(512);
+  public final LruCache<String, Float> resolutions = new LruCache<>(512);
+  public final LruCache<String, Integer> revisions = new LruCache<>(512);
+  public volatile int imageRevision;
+  public final LruCache<String, ImageCodec.Raster> posters =
       new LruCache<>(12 * 1024 * 1024) {
         protected int sizeOf(String k, ImageCodec.Raster v) {
           return v.bitmap().getAllocationByteCount();
         }
       };
-  final LruCache<Key, ImageCodec.Raster> regions =
+  public final LruCache<Key, ImageCodec.Raster> regions =
       new LruCache<>(16 * 1024 * 1024) {
         protected int sizeOf(Key k, ImageCodec.Raster v) {
           return v.bitmap().getAllocationByteCount();
         }
       };
-  final LruCache<Key, Boolean> failedRegions = new LruCache<>(256);
-  final LruCache<String, Key> display = new LruCache<>(256);
-  volatile DirectoryIndex index;
-  volatile List<Want> wants = Collections.emptyList();
-  volatile boolean closed, foreground = true, animationsEnabled = true;
-  final LruCache<String, Integer> unavailableVideoPosters = new LruCache<>(512);
-  volatile int animationPage = -1;
-  volatile String animationIdentity = "", animationAttempt = "";
-  ImageCodec.Animation animation;
-  volatile int scanEpoch, dataEpoch;
-  int count = 1, focused = 0;
-  boolean relocating, skipPreviousSave;
-  final Runnable settled = this::persistSettled;
+  public final LruCache<Key, Boolean> failedRegions = new LruCache<>(256);
+  public final LruCache<String, Key> display = new LruCache<>(256);
+  public volatile DirectoryIndex index;
+  public volatile List<Want> wants = Collections.emptyList();
+  public volatile boolean closed, foreground = true, animationsEnabled = true;
+  public final LruCache<String, Integer> unavailableVideoPosters = new LruCache<>(512);
+  public volatile int animationPage = -1;
+  public volatile String animationIdentity = "", animationAttempt = "";
+  public ImageCodec.Animation animation;
+  public volatile int scanEpoch, dataEpoch;
+  public int count = 1, focused = 0;
+  public boolean relocating, skipPreviousSave;
+  public final Runnable settled = this::persistSettled;
 
-  void persistSettled() {
+  public void persistSettled() {
     if (!closed && a.ready) {
       a.savePosition();
       a.store.visited(a.current);
@@ -82,11 +95,11 @@ final class ImageReaderSession implements ReaderSession {
     }
   }
 
-  ImageReaderSession(MainActivity activity, DocRef initial) {
+  public ImageReaderSession(MainActivity activity, DocRef initial) {
     this(activity, initial, null);
   }
 
-  ImageReaderSession(MainActivity activity, DocRef initial, ComicArchive archive) {
+  public ImageReaderSession(MainActivity activity, DocRef initial, ComicArchive archive) {
     comic = archive;
     a = activity;
     foreground = a.resumed && a.screen.equals("home");
@@ -137,32 +150,32 @@ final class ImageReaderSession implements ReaderSession {
     return pageButton.getText().toString();
   }
 
-  DirectoryIndex.Row row(int page) {
+  public DirectoryIndex.Row row(int page) {
     return rows.get(page);
   }
 
-  Photo photo(int page) {
+  public Photo photo(int page) {
     DirectoryIndex.Row r = row(page);
     return r == null ? null : photos.get(r.uri());
   }
 
-  ImageCodec.Raster poster(int page) {
+  public ImageCodec.Raster poster(int page) {
     DirectoryIndex.Row r = row(page);
     return r == null ? null : posters.get(r.uri());
   }
 
-  ImageCodec.Raster region(int page) {
+  public ImageCodec.Raster region(int page) {
     DirectoryIndex.Row r = row(page);
     if (r == null) return null;
     Key key = display.get(r.uri());
     return key == null ? null : regions.get(key);
   }
 
-  Key key(String uri, RectF area, int pixels) {
+  public Key key(String uri, RectF area, int pixels) {
     return key(uri, area, pixels, imageRevision);
   }
 
-  static Key key(String uri, RectF area, int pixels, int version) {
+  public static Key key(String uri, RectF area, int pixels, int version) {
     return new Key(
         uri,
         version,
@@ -177,7 +190,7 @@ final class ImageReaderSession implements ReaderSession {
         Math.min(32, (int) Math.ceil(area.bottom * 32)));
   }
 
-  void wanted(List<Want> requests, int center) {
+  public void wanted(List<Want> requests, int center) {
     if (closed || relocating) return;
     animationPage = canvas.grid() ? -1 : center;
     focus(center);
@@ -211,7 +224,7 @@ final class ImageReaderSession implements ReaderSession {
             && !identity.equals(animationAttempt)) drain();
   }
 
-  void drain() {
+  public void drain() {
     if (closed || !foreground || !draining.compareAndSet(false, true)) return;
     decoder.execute(
         () -> {
@@ -332,12 +345,12 @@ final class ImageReaderSession implements ReaderSession {
         });
   }
 
-  boolean wantedNow(int page) {
+  public boolean wantedNow(int page) {
     for (Want w : wants) if (w.page() == page) return true;
     return false;
   }
 
-  boolean missing() {
+  public boolean missing() {
     for (Want w : wants) {
       DirectoryIndex.Row r = rows.get(w.page());
       if (r == null) return true;
@@ -358,7 +371,7 @@ final class ImageReaderSession implements ReaderSession {
     return false;
   }
 
-  void prepareAnimation() {
+  public void prepareAnimation() {
     int revision = imageRevision;
     int page = animationPage;
     DirectoryIndex.Row row = rows.get(page);
@@ -403,14 +416,14 @@ final class ImageReaderSession implements ReaderSession {
     }
   }
 
-  void stopAnimation() {
+  public void stopAnimation() {
     if (animation != null) {
       animation.close();
       animation = null;
     }
   }
 
-  void active(boolean value) {
+  public void active(boolean value) {
     foreground = value && a.resumed && !closed;
     video.active(foreground);
     animationsEnabled = a.prefs.getBoolean(ImageSettings.AUTO_ANIMATION, true);
@@ -422,12 +435,12 @@ final class ImageReaderSession implements ReaderSession {
     if (foreground) canvas.invalidate();
   }
 
-  boolean isVideo(int page) {
+  public boolean isVideo(int page) {
     DirectoryIndex.Row row = row(page);
     return row != null && VideoKinds.supported(row.name(), row.mime());
   }
 
-  void videoSize(String uri, int width, int height) {
+  public void videoSize(String uri, int width, int height) {
     if (closed || width <= 0 || height <= 0 || width > 65536 || height > 65536) return;
     Photo before = photos.get(uri);
     if (before != null
@@ -443,7 +456,7 @@ final class ImageReaderSession implements ReaderSession {
     canvas.dataChanged();
   }
 
-  void settingsChanged() {
+  public void settingsChanged() {
     boolean next = a.prefs.getBoolean(ImageSettings.AUTO_ANIMATION, true);
     if (next != animationsEnabled) {
       animationsEnabled = next;
@@ -454,7 +467,7 @@ final class ImageReaderSession implements ReaderSession {
     canvas.invalidate();
   }
 
-  void focus(int page) {
+  public void focus(int page) {
     if (relocating) return;
     if (comic != null) {
       boolean changed = focused != page;
@@ -500,12 +513,12 @@ final class ImageReaderSession implements ReaderSession {
     ui.postDelayed(settled, 500);
   }
 
-  void positionChanged() {
+  public void positionChanged() {
     ui.removeCallbacks(settled);
     ui.postDelayed(settled, 500);
   }
 
-  void updateLabel() {
+  public void updateLabel() {
     DirectoryIndex.Row r = row(canvas.currentPage());
     pageButton.setText(
         a.bookmarks.label(
@@ -532,14 +545,14 @@ final class ImageReaderSession implements ReaderSession {
     a.display.hint(positionLabel());
   }
 
-  void go(int page) {
+  public void go(int page) {
     if (page < 0 || page >= count) return;
     a.savePosition();
     canvas.go(page);
     updateLabel();
   }
 
-  void pageDialog() {
+  public void pageDialog() {
     EditText input = new EditText(a);
     input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
     input.setHint("1–" + count);
@@ -558,7 +571,7 @@ final class ImageReaderSession implements ReaderSession {
         .show();
   }
 
-  void tools(View anchor) {
+  public void tools(View anchor) {
     PopupMenu menu = new PopupMenu(a, anchor);
     android.view.Menu m = menu.getMenu();
     m.add(0, 1, 0, a.s(R.string.pdf_mode_paged))
@@ -631,11 +644,11 @@ final class ImageReaderSession implements ReaderSession {
     menu.show();
   }
 
-  void comicBookmarks() {
+  public void comicBookmarks() {
     a.bookmarks.show(true);
   }
 
-  void turn(int direction) {
+  public void turn(int direction) {
     if (!a.bookmarks.step(direction)) go(canvas.currentPage() + direction);
   }
 
@@ -686,7 +699,7 @@ final class ImageReaderSession implements ReaderSession {
     return true;
   }
 
-  void scan(boolean refresh) {
+  public void scan(boolean refresh) {
     if (tree.isEmpty()) return;
     int epoch = ++scanEpoch;
     String selected = a.current.uri;
@@ -766,7 +779,7 @@ final class ImageReaderSession implements ReaderSession {
         });
   }
 
-  void fileRelocated(String old, DocRef next) {
+  public void fileRelocated(String old, DocRef next) {
     relocating = true;
     skipPreviousSave = true;
     ui.removeCallbacks(settled);
@@ -775,7 +788,7 @@ final class ImageReaderSession implements ReaderSession {
     a.current = next.copy();
   }
 
-  void refresh() {
+  public void refresh() {
     if (comic != null && !closed) {
       a.open(a.current.copy(), false, false, false);
       return;

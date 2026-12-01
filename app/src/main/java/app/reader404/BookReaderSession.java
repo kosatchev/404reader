@@ -1,5 +1,21 @@
 package app.reader404;
 
+import app.reader404.formats.BookContent;
+import app.reader404.formats.ChmBook;
+import app.reader404.formats.ChmSearchIndex;
+import app.reader404.formats.ChmTextCodec;
+import app.reader404.formats.EbookBook;
+import app.reader404.formats.OfficeDocument;
+import app.reader404.formats.SiteServer;
+import app.reader404.library.ReadingBookmark;
+import app.reader404.reader.BookStyle;
+import app.reader404.reader.DocumentKind;
+import app.reader404.reader.ReaderPosition;
+import app.reader404.reader.ReadingStyle;
+import app.reader404.reader.ReadingSwipe;
+import app.reader404.reader.TextSearch;
+import app.reader404.storage.DocRef;
+
 import android.app.*;
 import android.content.*;
 import android.net.Uri;
@@ -16,44 +32,44 @@ import java.util.concurrent.*;
 /**
  * HTML reading inside one CHM, with book-local navigation, bookmarks and persistent text search.
  */
-class BookReaderSession implements ReaderSession {
-  final MainActivity app;
-  final BookContent book;
-  final File cache;
-  final LinearLayout root;
-  final WebView view;
-  final Button chapter;
-  final View previous, next, source;
-  final ChmSearchIndex index;
-  final ExecutorService indexWorker = Executors.newSingleThreadExecutor();
-  final ExecutorService queryWorker = Executors.newSingleThreadExecutor();
-  final List<DocRef> navigation = new ArrayList<>();
-  final boolean visit;
-  volatile boolean closed;
-  int navIndex, loadToken, indexEpoch, queryEpoch;
-  boolean first = true, restorePosition, indexing, pageFailed;
-  String pendingFind = "";
-  Dialog toolDialog;
-  Future<?> indexTask, queryTask;
-  CancellationSignal querySignal;
-  ChmSearchIndex.State indexState;
-  EditText bookQuery;
-  TextView searchStatus;
-  ProgressBar searchProgress;
-  ListView searchResults;
-  List<ChmSearchIndex.Result> results = new ArrayList<>();
-  boolean searchVisible;
-  float gestureX, gestureY;
-  long gestureTime;
-  boolean gestureMultiple, gesturePaging;
-  final Runnable captureRun = this::capturePosition;
-  final Runnable searchRun = this::runQuery;
+public class BookReaderSession implements ReaderSession {
+  public final MainActivity app;
+  public final BookContent book;
+  public final File cache;
+  public final LinearLayout root;
+  public final WebView view;
+  public final Button chapter;
+  public final View previous, next, source;
+  public final ChmSearchIndex index;
+  public final ExecutorService indexWorker = Executors.newSingleThreadExecutor();
+  public final ExecutorService queryWorker = Executors.newSingleThreadExecutor();
+  public final List<DocRef> navigation = new ArrayList<>();
+  public final boolean visit;
+  public volatile boolean closed;
+  public int navIndex, loadToken, indexEpoch, queryEpoch;
+  public boolean first = true, restorePosition, indexing, pageFailed;
+  public String pendingFind = "";
+  public Dialog toolDialog;
+  public Future<?> indexTask, queryTask;
+  public CancellationSignal querySignal;
+  public ChmSearchIndex.State indexState;
+  public EditText bookQuery;
+  public TextView searchStatus;
+  public ProgressBar searchProgress;
+  public ListView searchResults;
+  public List<ChmSearchIndex.Result> results = new ArrayList<>();
+  public boolean searchVisible;
+  public float gestureX, gestureY;
+  public long gestureTime;
+  public boolean gestureMultiple, gesturePaging;
+  public final Runnable captureRun = this::capturePosition;
+  public final Runnable searchRun = this::runQuery;
 
-  final TextZoomController textZoom;
-  final ReadingSwipe swipes;
-  LinearLayout toolbar;
+  public final TextZoomController textZoom;
+  public final ReadingSwipe swipes;
+  public LinearLayout toolbar;
 
-  BookReaderSession(MainActivity app, BookContent book, File cache, boolean visit) {
+  public BookReaderSession(MainActivity app, BookContent book, File cache, boolean visit) {
     this.app = app;
     this.book = book;
     this.cache = cache;
@@ -164,19 +180,19 @@ class BookReaderSession implements ReaderSession {
     updateBar();
   }
 
-  boolean active() {
+  public boolean active() {
     return !closed && app.readerSession == this;
   }
 
-  int dp(float value) {
+  public int dp(float value) {
     return Math.round(value * app.getResources().getDisplayMetrics().density);
   }
 
-  String s(int id) {
+  public String s(int id) {
     return app.getString(id);
   }
 
-  Button button(String title, Runnable click) {
+  public Button button(String title, Runnable click) {
     Button button = new Button(app);
     button.setText(title);
     button.setAllCaps(false);
@@ -186,7 +202,7 @@ class BookReaderSession implements ReaderSession {
     return button;
   }
 
-  View icon(String name, int label, Runnable click) {
+  public View icon(String name, int label, Runnable click) {
     Glyph view = new Glyph(app, name, app.palette.foreground());
     view.setContentDescription(s(label));
     view.setTooltipText(s(label));
@@ -196,11 +212,11 @@ class BookReaderSession implements ReaderSession {
     return view;
   }
 
-  void start() {
+  public void start() {
     load(app.current.copy(), false, true, "");
   }
 
-  void updateBar() {
+  public void updateBar() {
     int at = book.chapters.indexOf(app.current.chmPath);
     boolean paged = app.prefs.getBoolean("book_paged", false);
     boolean bookmarkMode = app.bookmarks.mode();
@@ -255,14 +271,14 @@ class BookReaderSession implements ReaderSession {
     return (at >= 0 ? (at + 1) + " / " + book.chapters.size() + " · " : "") + label;
   }
 
-  int progress() {
+  public int progress() {
     int at = Math.max(0, book.chapters.indexOf(app.current.chmPath));
     float max = Math.max(0, view.getContentHeight() * view.getScale() - view.getHeight());
     float ratio = max > 0 ? ReaderPosition.clamp(view.getScrollY() / max) : 0;
     return Math.round(100 * (at + ratio) / Math.max(1, book.chapters.size()));
   }
 
-  void turn(int direction) {
+  public void turn(int direction) {
     if (app.bookmarks.step(direction)) return;
     if (app.prefs.getBoolean("book_paged", false) && view.canScrollVertically(direction)) {
       view.scrollBy(0, direction * Math.max(1, view.getHeight() - dp(24)));
@@ -285,7 +301,7 @@ class BookReaderSession implements ReaderSession {
     } else step(direction);
   }
 
-  void capturePosition() {
+  public void capturePosition() {
     if (!active() || !app.ready) return;
     final int token = loadToken;
     final String path = app.current.chmPath;
@@ -302,7 +318,7 @@ class BookReaderSession implements ReaderSession {
         });
   }
 
-  void withPosition(Runnable change) {
+  public void withPosition(Runnable change) {
     app.savePosition();
     java.util.concurrent.atomic.AtomicBoolean done =
         new java.util.concurrent.atomic.AtomicBoolean();
@@ -322,7 +338,7 @@ class BookReaderSession implements ReaderSession {
         250);
   }
 
-  void configureReadingStyle() {
+  public void configureReadingStyle() {
     var pagePalette = ReadingTheme.palette(app);
     String group = ReadingTheme.group(book);
     boolean override = ReadingTheme.override(app.prefs, group);
@@ -345,18 +361,18 @@ class BookReaderSession implements ReaderSession {
     view.setBackgroundColor(override ? pagePalette.background() : android.graphics.Color.WHITE);
   }
 
-  void reloadReading() {
+  public void reloadReading() {
     configureReadingStyle();
     load(app.current.copy(), false, true, "");
   }
 
-  void step(int direction) {
+  public void step(int direction) {
     int at = book.chapters.indexOf(app.current.chmPath) + direction;
     if (at >= 0 && at < book.chapters.size())
       withPosition(() -> open(new ChmBook.Target(book.chapters.get(at), ""), ""));
   }
 
-  void open(ChmBook.Target target, String find) {
+  public void open(ChmBook.Target target, String find) {
     if (book instanceof EbookBook ebook)
       try {
         DocRef linked = ebook.linkedDocument(target);
@@ -423,7 +439,7 @@ class BookReaderSession implements ReaderSession {
     load(ref, true, resume, find);
   }
 
-  void load(DocRef destination, boolean append, boolean restore, String find) {
+  public void load(DocRef destination, boolean append, boolean restore, String find) {
     if (!active()) return;
     if (!first) app.savePosition();
     if (append) {
@@ -490,7 +506,7 @@ class BookReaderSession implements ReaderSession {
     app.updateHeader();
   }
 
-  final class Client extends WebViewClient {
+  public final class Client extends WebViewClient {
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView web, WebResourceRequest request) {
       return intercept(request.getUrl());
@@ -596,7 +612,7 @@ class BookReaderSession implements ReaderSession {
     }
   }
 
-  WebResourceResponse intercept(Uri uri) {
+  public WebResourceResponse intercept(Uri uri) {
     try {
       if (closed) return SiteServer.denied();
       if (book.format.equals("md") && MarkdownAssets.owns(uri))
@@ -661,22 +677,22 @@ class BookReaderSession implements ReaderSession {
     }
   }
 
-  List<ChmBook.Topic> chapterTopics() {
+  public List<ChmBook.Topic> chapterTopics() {
     List<ChmBook.Topic> topics = new ArrayList<>();
     for (String path : book.chapters)
       topics.add(new ChmBook.Topic(book.label(path), new ChmBook.Target(path, ""), 0));
     return topics;
   }
 
-  boolean isFormattedDocument() {
+  public boolean isFormattedDocument() {
     return isWord() || OfficeDocument.format(book.format);
   }
 
-  boolean isWord() {
+  public boolean isWord() {
     return book.format.equals("doc") || book.format.equals("docx");
   }
 
-  PopupMenu tools(View anchor) {
+  public PopupMenu tools(View anchor) {
     PopupMenu popup = new PopupMenu(app, anchor);
     android.view.Menu menu = popup.getMenu();
     menu.add(0, 1, 0, s(R.string.chm_contents));
@@ -746,7 +762,7 @@ class BookReaderSession implements ReaderSession {
     return popup;
   }
 
-  void topics(int title, List<ChmBook.Topic> topics) {
+  public void topics(int title, List<ChmBook.Topic> topics) {
     LinearLayout content = app.column();
     content.setBackgroundColor(app.palette.surface());
     EditText filter = new EditText(app);
@@ -819,7 +835,7 @@ class BookReaderSession implements ReaderSession {
     dialog.show();
   }
 
-  void bookmarks() {
+  public void bookmarks() {
     app.bookmarks.show(true);
   }
 
@@ -849,7 +865,7 @@ class BookReaderSession implements ReaderSession {
     return true;
   }
 
-  void encoding() {
+  public void encoding() {
     String[] values = ChmTextCodec.OPTIONS;
     String[] labels = {
       s(R.string.chm_encoding_auto), "Windows-1251", "UTF-8", "Windows-1252", "KOI8-R", "IBM866"
@@ -877,7 +893,7 @@ class BookReaderSession implements ReaderSession {
             .show();
   }
 
-  void textSize() {
+  public void textSize() {
     int[] values =
         java.util.stream.IntStream.of(75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400)
             .filter(n -> n >= ZoomSettings.min(app.prefs) && n <= ZoomSettings.max(app.prefs))
@@ -902,7 +918,7 @@ class BookReaderSession implements ReaderSession {
             .show();
   }
 
-  void readingSettings() {
+  public void readingSettings() {
     String[] labels = {
       s(R.string.chm_text_size),
       s(R.string.book_font),
@@ -993,7 +1009,7 @@ class BookReaderSession implements ReaderSession {
             .show();
   }
 
-  void choose(int title, String[] labels, int selected, java.util.function.IntConsumer action) {
+  public void choose(int title, String[] labels, int selected, java.util.function.IntConsumer action) {
     toolDialog =
         new AlertDialog.Builder(app)
             .setTitle(title)
@@ -1012,7 +1028,7 @@ class BookReaderSession implements ReaderSession {
             .show();
   }
 
-  void copyText() {
+  public void copyText() {
     final String path = app.current.chmPath;
     indexWorker.execute(
         () -> {
@@ -1036,7 +1052,7 @@ class BookReaderSession implements ReaderSession {
         });
   }
 
-  static TextWatcher watcher(Runnable action) {
+  public static TextWatcher watcher(Runnable action) {
     return new TextWatcher() {
       public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
 
@@ -1048,7 +1064,7 @@ class BookReaderSession implements ReaderSession {
     };
   }
 
-  void searchDialog() {
+  public void searchDialog() {
     LinearLayout content = app.column();
     content.setBackgroundColor(app.palette.surface());
     bookQuery = new EditText(app);
@@ -1146,7 +1162,7 @@ class BookReaderSession implements ReaderSession {
     startIndex();
   }
 
-  void updateStatus() {
+  public void updateStatus() {
     if (!active() || !searchVisible) return;
     String status =
         app.getString(R.string.chm_index_progress, indexState.indexed(), indexState.total());
@@ -1164,7 +1180,7 @@ class BookReaderSession implements ReaderSession {
       dialog.getButton(DialogInterface.BUTTON_NEUTRAL).setEnabled(indexing);
   }
 
-  void startIndex() {
+  public void startIndex() {
     if (!active() || !searchVisible) return;
     int token = ++indexEpoch;
     indexing = true;
@@ -1210,20 +1226,20 @@ class BookReaderSession implements ReaderSession {
             });
   }
 
-  void cancelIndex() {
+  public void cancelIndex() {
     indexEpoch++;
     if (indexTask != null) indexTask.cancel(true);
     indexing = false;
   }
 
-  void cancelQuery() {
+  public void cancelQuery() {
     queryEpoch++;
     app.main.removeCallbacks(searchRun);
     if (querySignal != null) querySignal.cancel();
     if (queryTask != null) queryTask.cancel(true);
   }
 
-  void runQuery() {
+  public void runQuery() {
     if (!active() || !searchVisible) return;
     cancelQuery();
     int token = queryEpoch;

@@ -1,5 +1,11 @@
 package app.reader404;
 
+import app.reader404.formats.BookContent;
+import app.reader404.formats.CodeRenderer;
+import app.reader404.formats.SiteServer;
+import app.reader404.reader.AppPalette;
+import app.reader404.ui.WrapTransition;
+
 import android.app.*;
 import android.content.*;
 import android.net.Uri;
@@ -12,14 +18,14 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.*;
 
 /** Only packaged, nonce-authorized scripts execute. Documents never receive a Java bridge. */
-final class MarkdownAssets {
-  static final String ORIGIN = "https://markdown.reader404.invalid/";
+public final class MarkdownAssets {
+  public static final String ORIGIN = "https://markdown.reader404.invalid/";
 
-  static boolean owns(Uri uri) {
+  public static boolean owns(Uri uri) {
     return "https".equals(uri.getScheme()) && "markdown.reader404.invalid".equals(uri.getHost());
   }
 
-  static WebResourceResponse intercept(android.content.Context context, Uri uri) {
+  public static WebResourceResponse intercept(android.content.Context context, Uri uri) {
     try {
       if (!owns(uri)) return SiteServer.denied();
       String path = uri.getPath();
@@ -53,7 +59,7 @@ final class MarkdownAssets {
     }
   }
 
-  static void decorate(Document doc, BookContent book) {
+  public static void decorate(Document doc, BookContent book) {
     doc.select("html").attr("lang", book.readerLanguage);
     doc.body().addClass("reader-md");
     for (String file : List.of("katex/katex.min.css", "reader.css"))
@@ -67,7 +73,7 @@ final class MarkdownAssets {
           .attr("defer", "");
   }
 
-  static String css(AppPalette p) {
+  public static String css(AppPalette p) {
     boolean dark = p.dark();
     return "body{--md-dark:"
         + (dark ? 1 : 0)
@@ -88,7 +94,7 @@ final class MarkdownAssets {
         + "}";
   }
 
-  static boolean prompt(
+  public static boolean prompt(
       BookReaderSession reader, String url, String message, String payload, JsPromptResult result) {
     if (!"reader404-md-v1".equals(message)) return false;
     result.confirm("");
@@ -126,9 +132,9 @@ final class MarkdownAssets {
     return true;
   }
 
-  static final String EXPANDED_URL = "https://inspector.reader404.invalid/expanded.html";
+  public static final String EXPANDED_URL = "https://inspector.reader404.invalid/expanded.html";
 
-  static WebViewClient expandedClient(MainActivity app, byte[] document) {
+  public static WebViewClient expandedClient(MainActivity app, byte[] document) {
     return new WebViewClient() {
       @Override
       public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -160,11 +166,11 @@ final class MarkdownAssets {
     };
   }
 
-  static void viewer(BookReaderSession reader, String source, String html) {
+  public static void viewer(BookReaderSession reader, String source, String html) {
     viewer(reader, source, html, "");
   }
 
-  static void viewer(BookReaderSession reader, String source, String html, String kind) {
+  public static void viewer(BookReaderSession reader, String source, String html, String kind) {
     var app = reader.app;
     if (reader.toolDialog != null && reader.toolDialog.isShowing()) reader.toolDialog.dismiss();
     Document safe = Jsoup.parseBodyFragment(html);
@@ -298,7 +304,7 @@ final class MarkdownAssets {
     web.loadUrl(EXPANDED_URL);
   }
 
-  static String expandedDocument(String html, AppPalette palette) {
+  public static String expandedDocument(String html, AppPalette palette) {
     return "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport'"
                + " content='width=device-width,initial-scale=1,minimum-scale=0.1,maximum-scale=16,user-scalable=yes'><link"
                + " rel='stylesheet' href='"

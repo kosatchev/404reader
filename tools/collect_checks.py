@@ -44,7 +44,7 @@ for filename,key in [('images-engine-host.json','desktopImageChecks'),('images-e
     data=json.loads((out/filename).read_text()) if (out/filename).exists() else None
     if data:assert all(c['status']=='passed' for c in data['checks'])
     summary[key]=len(data['checks']) if data else 0
-stress=out/'TEST-app.reader404.ImageStorageTest.xml'
+stress=out/'TEST-app.reader404.storage.ImageStorageTest.xml'
 if stress.exists():
     text=ET.parse(stress).getroot().findtext('system-out','')
     match=re.search(r'IMAGE_STRESS rows=(\d+) maxWindow=(\d+) imageOpens=(\d+) diskBytes=(\d+) elapsedMs=(\d+)',text)
@@ -54,7 +54,7 @@ themes=out/'reading-themes-host.json'
 pageThemes=json.loads(themes.read_text()) if themes.exists() else None
 if pageThemes:assert all(c['status']=='passed' for c in pageThemes['checks'])
 summary['readingThemes']=True
-summary['readingThemeTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.ReadingThemeTest','app.reader404.ReadingThemeActivityTest'})
+summary['readingThemeTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.reader.ReadingThemeTest','app.reader404.ui.ReadingThemeActivityTest'})
 summary['desktopReadingThemeChecks']=len(pageThemes['checks']) if pageThemes else 0
 summary['realReadingThemeAndroidAcceptance']='not_run_by_user_request'
 summary['immersiveReading']=True
@@ -62,27 +62,27 @@ summary['librarySchema']=6
 summary['locationBookmarks']=True
 summary['headerListFilter']=True
 summary['boundedDocumentHeaderNavigation']=True
-summary['webNavigationTests']=sum(s['tests'] for s in suites if s['suite']=='app.reader404.WebNavigationTest')
-summary['listFilterTests']=sum(s['tests'] for s in suites if s['suite']=='app.reader404.ListFilterTest')
+summary['webNavigationTests']=sum(s['tests'] for s in suites if s['suite']=='app.reader404.ui.WebNavigationTest')
+summary['listFilterTests']=sum(s['tests'] for s in suites if s['suite']=='app.reader404.ui.ListFilterTest')
 bookmarkHost=out/'bookmarks-host.json'
 bookmarkData=json.loads(bookmarkHost.read_text()) if bookmarkHost.exists() else None
 if bookmarkData:assert all(c['status']=='passed' for c in bookmarkData['checks'])
 summary['desktopBookmarkChecks']=len(bookmarkData['checks']) if bookmarkData else 0
 
-summary['bookmarkTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.BookmarkTest','app.reader404.BookmarkActivityTest'})
-summary['readingInteractionTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.ReaderInteractionTest','app.reader404.ProgressTest','app.reader404.ZoomOrderTest'})
+summary['bookmarkTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.library.BookmarkTest','app.reader404.ui.BookmarkActivityTest'})
+summary['readingInteractionTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.ui.ReaderInteractionTest','app.reader404.reader.ProgressTest','app.reader404.reader.ZoomOrderTest'})
 summary['realReadingInteractionAcceptance']='not_run_by_user_request'
 summary['markdownEnhanced']=True
-summary['markdownTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.MarkdownTest','app.reader404.MarkdownActivityTest'})
+summary['markdownTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.formats.MarkdownTest','app.reader404.ui.MarkdownActivityTest'})
 markdownHost=out/'markdown-host.json'
 md=json.loads(markdownHost.read_text()) if markdownHost.exists() else None
 if md:assert all(c['status']=='passed' for c in md['checks'])
 summary['desktopMarkdownChecks']=len(md['checks']) if md else 0
 summary['realMarkdownAndroidAcceptance']='not_run_by_user_request'
 summary['comics']=True
-summary['comicTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.ComicTest','app.reader404.ComicActivityTest','app.reader404.ComicRuntimeTest'})
-summary['comicDesktopApiIsolation']='passed' if any(s['suite']=='app.reader404.ComicRuntimeTest' for s in suites) else 'not_run'
-summary['zoomTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.PageZoomTest','app.reader404.TextZoomTest'})
+summary['comicTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.formats.ComicTest','app.reader404.ui.ComicActivityTest','app.reader404.formats.ComicRuntimeTest'})
+summary['comicDesktopApiIsolation']='passed' if any(s['suite']=='app.reader404.formats.ComicRuntimeTest' for s in suites) else 'not_run'
+summary['zoomTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.reader.PageZoomTest','app.reader404.ui.TextZoomTest'})
 zoomLayout=out/'zoom-layout-host.json'
 layout=json.loads(zoomLayout.read_text()) if zoomLayout.exists() else None
 if layout:assert all(c['status']=='passed' for c in layout['checks'])
@@ -94,18 +94,18 @@ if rtfLinks:assert len(rtfLinks['checks'])==6 and all(c['status']=='passed' for 
 summary['desktopRtfLinkChecks']=len(rtfLinks['checks']) if rtfLinks else 0
 summary['richText']=True
 summary['richTextFormats']=['RTF','ODT','FODT']
-summary['richTextTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.OfficeTest','app.reader404.OfficeActivityTest'})
+summary['richTextTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.formats.OfficeTest','app.reader404.ui.OfficeActivityTest'})
 summary['realRichTextWebViewAcceptance']='not_run_by_user_request'
 summary['word']=True
-summary['wordTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.WordTest','app.reader404.WordActivityTest','app.reader404.WordRuntimeTest'})
-summary['wordDesktopApiIsolation']='passed' if any(s['suite']=='app.reader404.WordRuntimeTest' for s in suites) else 'not_run'
+summary['wordTests']=sum(s['tests'] for s in suites if s['suite'] in {'app.reader404.formats.WordTest','app.reader404.ui.WordActivityTest','app.reader404.formats.WordRuntimeTest'})
+summary['wordDesktopApiIsolation']='passed' if any(s['suite']=='app.reader404.formats.WordRuntimeTest' for s in suites) else 'not_run'
 summary['realWordWebViewAcceptance']='not_run_by_user_request'
 summary['video']=True
 summary['realVideoPlaybackAcceptance']='not_run_by_user_request'
 summary['realVideoGesturesAcceptance']='not_run_by_user_request'
-formats=next((s for s in suites if s['suite']=='app.reader404.VideoFormatsTest'),None)
+formats=next((s for s in suites if s['suite']=='app.reader404.media.VideoFormatsTest'),None)
 summary['videoFormatAndOpenTests']=formats['tests'] if formats else 0
-formatReport=out/'TEST-app.reader404.VideoFormatsTest.xml'
+formatReport=out/'TEST-app.reader404.media.VideoFormatsTest.xml'
 summary['media3ContainerTests']=sum(t.get('name') in {'mp4','m4v','quicktime','webm','matroska','threeGp','fragmentedMp4','rotatedQuicktime'} for t in ET.parse(formatReport).getroot().findall('testcase')) if formatReport.exists() else 0
 if stress.exists():
     text=ET.parse(stress).getroot().findtext('system-out','')

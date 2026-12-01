@@ -1,17 +1,20 @@
 package app.reader404;
 
+import app.reader404.media.ImageKinds;
+import app.reader404.storage.DocRef;
+
 import android.content.*;
 import android.database.*;
 import android.database.sqlite.*;
 import java.util.*;
 import org.json.*;
 
-final class LibraryStore extends SQLiteOpenHelper {
-  record Folder(String uri, String name) {}
+public final class LibraryStore extends SQLiteOpenHelper {
+  public record Folder(String uri, String name) {}
 
-  final BookmarkStore places = new BookmarkStore(this);
+  public final BookmarkStore places = new BookmarkStore(this);
 
-  LibraryStore(Context c) {
+  public LibraryStore(Context c) {
     super(c, "library.db", null, 6);
   }
 
@@ -35,7 +38,7 @@ final class LibraryStore extends SQLiteOpenHelper {
     }
   }
 
-  synchronized void save(DocRef r) {
+  public synchronized void save(DocRef r) {
     ContentValues v = new ContentValues();
     v.put("uri", r.id());
     v.put("data", r.json().toString());
@@ -71,7 +74,7 @@ final class LibraryStore extends SQLiteOpenHelper {
     }
   }
 
-  synchronized DocRef chapter(DocRef document, String path) {
+  public synchronized DocRef chapter(DocRef document, String path) {
     try (Cursor cursor =
         getReadableDatabase()
             .rawQuery(
@@ -90,7 +93,7 @@ final class LibraryStore extends SQLiteOpenHelper {
     return null;
   }
 
-  synchronized void clearProgress(String id) {
+  public synchronized void clearProgress(String id) {
     SQLiteDatabase db = getWritableDatabase();
     db.beginTransaction();
     try {
@@ -119,7 +122,7 @@ final class LibraryStore extends SQLiteOpenHelper {
     }
   }
 
-  synchronized DocRef get(String uri) {
+  public synchronized DocRef get(String uri) {
     try (Cursor c =
         getReadableDatabase()
             .rawQuery("SELECT data FROM docs WHERE uri=?", new String[] {new DocRef(uri).id()})) {
@@ -129,7 +132,7 @@ final class LibraryStore extends SQLiteOpenHelper {
     return null;
   }
 
-  synchronized void visited(DocRef r) {
+  public synchronized void visited(DocRef r) {
     save(r);
     ContentValues v = new ContentValues();
     v.put("uri", r.id());
@@ -137,16 +140,16 @@ final class LibraryStore extends SQLiteOpenHelper {
     getWritableDatabase().insertWithOnConflict("history", null, v, SQLiteDatabase.CONFLICT_REPLACE);
   }
 
-  void remove(String table, String uri) {
+  public void remove(String table, String uri) {
     if (!Arrays.asList("history", "folders").contains(table)) throw new IllegalArgumentException();
     getWritableDatabase().delete(table, "uri=?", new String[] {uri});
   }
 
-  void clearHistory() {
+  public void clearHistory() {
     getWritableDatabase().delete("history", null, null);
   }
 
-  List<DocRef> documents(boolean history) {
+  public List<DocRef> documents(boolean history) {
     List<DocRef> list = new ArrayList<>();
     String table = history ? "history" : "(SELECT DISTINCT uri FROM reading_bookmarks)";
     try (Cursor c =
@@ -171,7 +174,7 @@ final class LibraryStore extends SQLiteOpenHelper {
   }
 
   /** Relocate identities and all saved places in one database transaction. */
-  synchronized void relocate(String oldUri, DocRef destination) {
+  public synchronized void relocate(String oldUri, DocRef destination) {
     String old = new DocRef(oldUri).id(), next = destination.id();
     if (old.equals(next)) {
       save(destination);
@@ -204,14 +207,14 @@ final class LibraryStore extends SQLiteOpenHelper {
     }
   }
 
-  void folder(String uri, String name) {
+  public void folder(String uri, String name) {
     ContentValues v = new ContentValues();
     v.put("uri", uri);
     v.put("name", name);
     getWritableDatabase().insertWithOnConflict("folders", null, v, SQLiteDatabase.CONFLICT_REPLACE);
   }
 
-  List<Folder> folders() {
+  public List<Folder> folders() {
     List<Folder> out = new ArrayList<>();
     try (Cursor c = getReadableDatabase().rawQuery("SELECT uri,name FROM folders", null)) {
       while (c.moveToNext()) out.add(new Folder(c.getString(0), c.getString(1)));

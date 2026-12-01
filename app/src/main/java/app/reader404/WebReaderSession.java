@@ -1,17 +1,23 @@
 package app.reader404;
 
+import app.reader404.library.ReadingBookmark;
+import app.reader404.reader.ReadingStyle;
+import app.reader404.reader.ReadingSwipe;
+import app.reader404.reader.TextSearch;
+import app.reader404.storage.DocRef;
+
 import android.webkit.WebView;
 
-final class WebReaderSession implements ReaderSession {
+public final class WebReaderSession implements ReaderSession {
   private final WebView view;
-  final TextZoomController textZoom;
-  final ReadingSwipe swipes;
+  public final TextZoomController textZoom;
+  public final ReadingSwipe swipes;
 
-  boolean owns(android.view.View target) {
+  public boolean owns(android.view.View target) {
     return target == view;
   }
 
-  WebReaderSession(WebView view) {
+  public WebReaderSession(WebView view) {
     this.view = view;
     swipes =
         new ReadingSwipe(
@@ -56,7 +62,7 @@ final class WebReaderSession implements ReaderSession {
             1 + Math.max(0, view.getScrollY()) / Math.max(1, view.getHeight() - 24));
   }
 
-  void applyReadingStyle() {
+  public void applyReadingStyle() {
     if (view.getContext() instanceof MainActivity app
         && !app.standalone
         && ReadingTheme.override(app.prefs, "html")

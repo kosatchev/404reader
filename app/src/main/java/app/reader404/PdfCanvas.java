@@ -1,5 +1,13 @@
 package app.reader404;
 
+import app.reader404.formats.PdfEngine;
+import app.reader404.formats.PdfMargins;
+import app.reader404.formats.PdfPageLayout;
+import app.reader404.formats.PdfReadMode;
+import app.reader404.reader.AppPalette;
+import app.reader404.storage.DocRef;
+import app.reader404.ui.ZoomTransition;
+
 import android.content.Context;
 import android.graphics.*;
 import android.os.Bundle;
@@ -11,9 +19,9 @@ import java.util.*;
 
 /** Virtual continuous PDF surface. Only visible 512px tiles are requested. */
 // This view requires document metadata and is constructed in code, never inflated from XML.
-@android.annotation.SuppressLint("ViewConstructor")
+public @android.annotation.SuppressLint("ViewConstructor")
 final class PdfCanvas extends View {
-  static final ColorMatrixColorFilter NIGHT_FILTER =
+  public static final ColorMatrixColorFilter NIGHT_FILTER =
       new ColorMatrixColorFilter(
           new float[] {
             -.7882353f,
@@ -37,70 +45,70 @@ final class PdfCanvas extends View {
             1,
             0
           });
-  static final int TILE = 512;
+  public static final int TILE = 512;
 
-  record Tile(int page, int width, int height, int x, int y, int w, int h) {}
+  public record Tile(int page, int width, int height, int x, int y, int w, int h) {}
 
-  record Anchor(int page, float x, float y, float screenX, float screenY) {}
+  public record Anchor(int page, float x, float y, float screenX, float screenY) {}
 
-  interface Host {
-    void tile(Tile tile);
+  public interface Host {
+    public void tile(Tile tile);
 
-    void preview(int page);
+    public void preview(int page);
 
-    void crop(int page);
+    public void crop(int page);
 
-    void openPage(int page);
+    public void openPage(int page);
 
-    void pageChanged(int page);
+    public void pageChanged(int page);
 
-    void tap(int page, float x, float y);
+    public void tap(int page, float x, float y);
 
-    void select(int page, float x, float y, Integer anchor);
+    public void select(int page, float x, float y, Integer anchor);
 
-    default void selectionCleared() {}
+    public default void selectionCleared() {}
 
-    default void scaleChanged() {}
+    public default void scaleChanged() {}
 
-    default boolean bookmarkTurn(int direction) {
+    public default boolean bookmarkTurn(int direction) {
       return false;
     }
   }
 
-  final List<PdfEngine.PageSize> pages;
-  final Host host;
-  final AppPalette palette;
-  final Paint paint = new Paint(3), labelPaint = new Paint(3);
-  final android.util.LongSparseArray<Tile> tileKeys = new android.util.LongSparseArray<>();
-  final Set<Tile> pending = new HashSet<>();
-  final Set<Integer> previewPending = new HashSet<>(),
+  public final List<PdfEngine.PageSize> pages;
+  public final Host host;
+  public final AppPalette palette;
+  public final Paint paint = new Paint(3), labelPaint = new Paint(3);
+  public final android.util.LongSparseArray<Tile> tileKeys = new android.util.LongSparseArray<>();
+  public final Set<Tile> pending = new HashSet<>();
+  public final Set<Integer> previewPending = new HashSet<>(),
       previewFailed = new HashSet<>(),
       cropPending = new HashSet<>();
-  final LruCache<Tile, Bitmap> tiles;
-  final LruCache<Integer, Bitmap> previews;
-  final PdfMargins.Bounds[] margins;
-  final OverScroller fling;
-  final ScaleGestureDetector scale;
-  final GestureDetector gestures;
-  volatile Set<Tile> wantedTiles = Collections.emptySet();
-  volatile Set<Integer> wantedPages = Collections.emptySet();
-  volatile boolean closed;
-  PdfPageLayout layout;
-  PdfReadMode readMode;
-  int thumbnailColumns, focusedPage, visiblePage = -1, highlightPage = -1;
-  float zoom = 1, sx, sy;
-  String zoomMode;
-  boolean rasterUnits;
-  java.util.function.IntToDoubleFunction sourceDpi = page -> 160;
-  final ZoomTransition zoomTransition = new ZoomTransition();
-  boolean cropEnabled, night, scaling, draggingSelection;
-  Integer anchor;
-  PdfEngine.Selection selection;
-  List<RectF> highlights = Collections.emptyList();
-  DocRef initial;
-  long lastSelection;
+  public final LruCache<Tile, Bitmap> tiles;
+  public final LruCache<Integer, Bitmap> previews;
+  public final PdfMargins.Bounds[] margins;
+  public final OverScroller fling;
+  public final ScaleGestureDetector scale;
+  public final GestureDetector gestures;
+  public volatile Set<Tile> wantedTiles = Collections.emptySet();
+  public volatile Set<Integer> wantedPages = Collections.emptySet();
+  public volatile boolean closed;
+  public PdfPageLayout layout;
+  public PdfReadMode readMode;
+  public int thumbnailColumns, focusedPage, visiblePage = -1, highlightPage = -1;
+  public float zoom = 1, sx, sy;
+  public String zoomMode;
+  public boolean rasterUnits;
+  public java.util.function.IntToDoubleFunction sourceDpi = page -> 160;
+  public final ZoomTransition zoomTransition = new ZoomTransition();
+  public boolean cropEnabled, night, scaling, draggingSelection;
+  public Integer anchor;
+  public PdfEngine.Selection selection;
+  public List<RectF> highlights = Collections.emptyList();
+  public DocRef initial;
+  public long lastSelection;
 
-  PdfCanvas(
+  public PdfCanvas(
       Context context,
       List<PdfEngine.PageSize> pages,
       DocRef initial,
@@ -267,43 +275,43 @@ final class PdfCanvas extends View {
             });
   }
 
-  int gap() {
+  public int gap() {
     return Math.round(12 * getResources().getDisplayMetrics().density);
   }
 
-  float minZoom() {
+  public float minZoom() {
     return 1f / thumbnailColumns;
   }
 
-  boolean overview() {
+  public boolean overview() {
     return "grid".equals(zoomMode);
   }
 
-  float left() {
+  public float left() {
     return Math.max(gap(), (getWidth() - layout.span) / 2f);
   }
 
-  float pageLeft(int p) {
+  public float pageLeft(int p) {
     return left() + layout.left[p] - sx;
   }
 
-  float fullLeft(int p) {
+  public float fullLeft(int p) {
     return pageLeft(p) - layout.crops[p].left() * layout.fullWidth[p];
   }
 
-  float fullTop(int p) {
+  public float fullTop(int p) {
     return layout.top[p] - sy - layout.crops[p].top() * layout.fullHeight[p];
   }
 
-  float pointX(int p, float x) {
+  public float pointX(int p, float x) {
     return fullLeft(p) + x * layout.fullWidth[p];
   }
 
-  float pointY(int p, float y) {
+  public float pointY(int p, float y) {
     return fullTop(p) + y * layout.fullHeight[p];
   }
 
-  void rebuild() {
+  public void rebuild() {
     int columns = overview() ? thumbnailColumns : 1;
     float factor = overview() ? 1f / columns : zoom;
     float width = Math.max(1, getWidth() - gap() * 2 - gap() * (columns - 1)) * factor;
@@ -343,7 +351,7 @@ final class PdfCanvas extends View {
     invalidate();
   }
 
-  void restore(DocRef ref) {
+  public void restore(DocRef ref) {
     focusedPage = Math.max(0, Math.min(pages.size() - 1, ref.pdfPage));
     if (layout.paged && layout.activePage != focusedPage) rebuild();
     var crop = layout.crops[focusedPage];
@@ -357,7 +365,7 @@ final class PdfCanvas extends View {
     constrain();
   }
 
-  void position(DocRef ref) {
+  public void position(DocRef ref) {
     cancelZoom();
     zoom = PageZoom.clamp(ref.pdfZoom);
     zoomMode = ref.pageZoomMode.isEmpty() ? "free" : ref.pageZoomMode;
@@ -373,7 +381,7 @@ final class PdfCanvas extends View {
     invalidate();
   }
 
-  void save(DocRef ref) {
+  public void save(DocRef ref) {
     ref.pdfZoom = zoom;
     ref.pageZoomMode = zoomMode;
     if (layout != null) {
@@ -386,7 +394,7 @@ final class PdfCanvas extends View {
     }
   }
 
-  Anchor anchorAt(float x, float y) {
+  public Anchor anchorAt(float x, float y) {
     int p = layout.closest(sx + x - left(), sy + y);
     return new Anchor(
         p,
@@ -396,7 +404,7 @@ final class PdfCanvas extends View {
         y);
   }
 
-  void restoreAnchor(Anchor a) {
+  public void restoreAnchor(Anchor a) {
     focusedPage = a.page();
     sx =
         left()
@@ -410,7 +418,7 @@ final class PdfCanvas extends View {
     constrain();
   }
 
-  PageZoom.Metrics metrics(int page) {
+  public PageZoom.Metrics metrics(int page) {
     int p = Math.max(0, Math.min(pages.size() - 1, page));
     PdfMargins.Bounds b = cropEnabled && margins[p] != null ? margins[p] : PdfMargins.Bounds.FULL;
     var size = pages.get(p);
@@ -426,13 +434,13 @@ final class PdfCanvas extends View {
         rasterUnits);
   }
 
-  void refreshPreset() {
+  public void refreshPreset() {
     PageZoom.Mode mode = PageZoom.Mode.from(zoomMode);
     if (mode != null && !zoomTransition.running() && getWidth() > 0 && getHeight() > 0)
       zoom = metrics(focusedPage).factor(mode);
   }
 
-  void cancelZoom() {
+  public void cancelZoom() {
     if (zoomTransition.running()) {
       zoomMode = "free";
       zoomTransition.cancel();
@@ -440,7 +448,7 @@ final class PdfCanvas extends View {
     scaling = false;
   }
 
-  void setZoom(float value, float focusX, float focusY) {
+  public void setZoom(float value, float focusX, float focusY) {
     if (layout == null) return;
     boolean grid = overview();
     if (grid && value > minZoom() * 1.35f) {
@@ -453,7 +461,7 @@ final class PdfCanvas extends View {
     applyZoom(value, focusX, focusY);
   }
 
-  void applyZoom(float value, float focusX, float focusY) {
+  public void applyZoom(float value, float focusX, float focusY) {
     if (layout == null) return;
     Anchor a = anchorAt(focusX, focusY);
     focusedPage = a.page();
@@ -466,15 +474,15 @@ final class PdfCanvas extends View {
     invalidate();
   }
 
-  void zoomTo(PageZoom.Mode mode) {
+  public void zoomTo(PageZoom.Mode mode) {
     zoomTo(mode, getWidth() / 2f, getHeight() / 2f, currentPage());
   }
 
-  void zoomTo(PageZoom.Mode mode, float x, float y) {
+  public void zoomTo(PageZoom.Mode mode, float x, float y) {
     if (layout != null) zoomTo(mode, x, y, anchorAt(x, y).page());
   }
 
-  void zoomTo(PageZoom.Mode mode, float x, float y, int page) {
+  public void zoomTo(PageZoom.Mode mode, float x, float y, int page) {
     cancelZoom();
     if (layout == null) {
       zoomMode = mode.id;
@@ -514,7 +522,7 @@ final class PdfCanvas extends View {
         });
   }
 
-  void thumbnails() {
+  public void thumbnails() {
     cancelZoom();
     if (layout == null) return;
     Anchor a = anchorAt(getWidth() / 2f, getHeight() / 2f);
@@ -527,11 +535,11 @@ final class PdfCanvas extends View {
     invalidate();
   }
 
-  void fit() {
+  public void fit() {
     zoomTo(PageZoom.Mode.FIT);
   }
 
-  void columns(int count) {
+  public void columns(int count) {
     DocRef position = new DocRef("");
     save(position);
     thumbnailColumns = Math.max(2, Math.min(6, count));
@@ -544,7 +552,7 @@ final class PdfCanvas extends View {
     }
   }
 
-  void crop(boolean enabled) {
+  public void crop(boolean enabled) {
     if (cropEnabled == enabled) return;
     Anchor a = layout == null ? null : anchorAt(getWidth() / 2f, getHeight() / 2f);
     cropEnabled = enabled;
@@ -557,7 +565,7 @@ final class PdfCanvas extends View {
     }
   }
 
-  void mode(PdfReadMode mode) {
+  public void mode(PdfReadMode mode) {
     if (readMode == mode) return;
     DocRef position = new DocRef("");
     save(position);
@@ -571,7 +579,7 @@ final class PdfCanvas extends View {
     }
   }
 
-  void go(int page, float fraction) {
+  public void go(int page, float fraction) {
     cancelZoom();
     page = Math.max(0, Math.min(pages.size() - 1, page));
     focusedPage = page;
@@ -592,13 +600,13 @@ final class PdfCanvas extends View {
     invalidate();
   }
 
-  void turn(int delta) {
+  public void turn(int delta) {
     if (host.bookmarkTurn(delta)) return;
     int p = currentPage() + delta;
     if (p >= 0 && p < pages.size()) host.openPage(p);
   }
 
-  void openThumbnail(float x, float y) {
+  public void openThumbnail(float x, float y) {
     int page = layout.hit(x + sx - left(), y + sy);
     if (page < 0) return;
     focusedPage = page;
@@ -608,7 +616,7 @@ final class PdfCanvas extends View {
     zoomTo(PageZoom.Mode.FIT, getWidth() / 2f, getHeight() / 2f, page);
   }
 
-  void scroll(float dx, float dy) {
+  public void scroll(float dx, float dy) {
     if (layout == null) return;
     sx += dx;
     sy += dy;
@@ -617,22 +625,22 @@ final class PdfCanvas extends View {
     invalidate();
   }
 
-  float maxX() {
+  public float maxX() {
     return Math.max(0, layout.span + gap() * 2 - getWidth());
   }
 
-  float maxScroll() {
+  public float maxScroll() {
     return Math.max(layout.total - getHeight(), layout.rowTop[layout.rowTop.length - 1]);
   }
 
-  void constrain() {
+  public void constrain() {
     if (layout != null) {
       sx = PdfPageLayout.clamp(sx, 0, maxX());
       sy = PdfPageLayout.clamp(sy, 0, maxScroll());
     }
   }
 
-  int currentPage() {
+  public int currentPage() {
     if (layout == null) return focusedPage;
     if (layout.paged) return layout.activePage;
     int first = layout.pageAt(sy + (overview() || !cropEnabled ? gap() : 0));
@@ -642,7 +650,7 @@ final class PdfCanvas extends View {
         : first;
   }
 
-  void notifyPage() {
+  public void notifyPage() {
     int p = currentPage();
     if (p != visiblePage) {
       visiblePage = p;
@@ -661,11 +669,11 @@ final class PdfCanvas extends View {
     }
   }
 
-  int rasterWidth(int p) {
+  public int rasterWidth(int p) {
     return Math.max(1, Math.min(65536, (int) Math.ceil(layout.fullWidth[p] / 64) * 64));
   }
 
-  int rasterHeight(int p, int width) {
+  public int rasterHeight(int p, int width) {
     return Math.max(
         1,
         Math.round(
@@ -819,7 +827,7 @@ final class PdfCanvas extends View {
     }
   }
 
-  void drawTile(Canvas canvas, Tile tile, Bitmap bitmap) {
+  public void drawTile(Canvas canvas, Tile tile, Bitmap bitmap) {
     int p = tile.page();
     canvas.drawBitmap(
         bitmap,
@@ -832,7 +840,7 @@ final class PdfCanvas extends View {
         paint);
   }
 
-  Tile tile(int page, int width, int height, int x, int y, int w, int h) {
+  public Tile tile(int page, int width, int height, int x, int y, int w, int h) {
     long key = ((long) page << 50) | ((long) width << 32) | ((long) (x / TILE) << 23) | (y / TILE);
     Tile result = tileKeys.get(key);
     if (result == null || result.height() != height || result.w() != w || result.h() != h) {
@@ -843,7 +851,7 @@ final class PdfCanvas extends View {
     return result;
   }
 
-  void drawBounds(Canvas canvas, int page, List<RectF> bounds, int color) {
+  public void drawBounds(Canvas canvas, int page, List<RectF> bounds, int color) {
     if (page < 0 || page >= pages.size() || (layout.paged && layout.activePage != page)) return;
     paint.setColor(color);
     int save = canvas.save();
@@ -862,7 +870,7 @@ final class PdfCanvas extends View {
     canvas.restoreToCount(save);
   }
 
-  void tileReady(Tile tile, Bitmap bitmap) {
+  public void tileReady(Tile tile, Bitmap bitmap) {
     pending.remove(tile);
     if (closed) {
       if (bitmap != null) bitmap.recycle();
@@ -872,7 +880,7 @@ final class PdfCanvas extends View {
     invalidate();
   }
 
-  void previewReady(int page, Bitmap bitmap, boolean failed) {
+  public void previewReady(int page, Bitmap bitmap, boolean failed) {
     previewPending.remove(page);
     if (closed) {
       if (bitmap != null) bitmap.recycle();
@@ -883,7 +891,7 @@ final class PdfCanvas extends View {
     invalidate();
   }
 
-  void cropReady(int page, PdfMargins.Bounds bounds) {
+  public void cropReady(int page, PdfMargins.Bounds bounds) {
     cropPending.remove(page);
     if (closed) return;
     if (bounds != null) {
@@ -898,15 +906,15 @@ final class PdfCanvas extends View {
     invalidate();
   }
 
-  boolean wanted(Tile tile) {
+  public boolean wanted(Tile tile) {
     return !closed && wantedTiles.contains(tile);
   }
 
-  boolean pageWanted(int page) {
+  public boolean pageWanted(int page) {
     return !closed && wantedPages.contains(page);
   }
 
-  void highlight(int page, List<RectF> bounds) {
+  public void highlight(int page, List<RectF> bounds) {
     highlightPage = page;
     highlights = bounds;
     if (!bounds.isEmpty() && layout != null) {
@@ -921,14 +929,14 @@ final class PdfCanvas extends View {
     invalidate();
   }
 
-  void clearSelection() {
+  public void clearSelection() {
     selection = null;
     anchor = null;
     host.selectionCleared();
     invalidate();
   }
 
-  void hit(float x, float y, boolean select, Integer anchor) {
+  public void hit(float x, float y, boolean select, Integer anchor) {
     if (layout == null) return;
     int p = layout.hit(x + sx - left(), y + sy);
     if (p < 0) return;
@@ -1020,7 +1028,7 @@ final class PdfCanvas extends View {
     return super.performAccessibilityAction(action, args);
   }
 
-  void close() {
+  public void close() {
     closed = true;
     zoomTransition.close();
     fling.forceFinished(true);

@@ -1,5 +1,8 @@
 package app.reader404;
 
+import app.reader404.library.BookCover;
+import app.reader404.storage.DocRef;
+
 import android.graphics.Bitmap;
 import android.os.Parcelable;
 import android.util.LruCache;
@@ -9,29 +12,29 @@ import java.io.File;
 import java.util.*;
 
 /** History filters metadata in place; only visible rows request a cover image. */
-final class HistoryList {
-  final MainActivity app;
-  ListView list;
-  BaseAdapter adapter;
-  List<DocRef> all = List.of(), visible = List.of();
-  TextView empty;
-  Parcelable position;
-  final LruCache<String, Bitmap> covers =
+public final class HistoryList {
+  public final MainActivity app;
+  public ListView list;
+  public BaseAdapter adapter;
+  public List<DocRef> all = List.of(), visible = List.of();
+  public TextView empty;
+  public Parcelable position;
+  public final LruCache<String, Bitmap> covers =
       new LruCache<>(2 * 1024 * 1024) {
         protected int sizeOf(String key, Bitmap value) {
           return value.getAllocationByteCount();
         }
       };
 
-  HistoryList(MainActivity app) {
+  public HistoryList(MainActivity app) {
     this.app = app;
   }
 
-  void save() {
+  public void save() {
     if (list != null) position = list.onSaveInstanceState();
   }
 
-  void show() {
+  public void show() {
     all = app.store.documents(true);
     list = new ListView(app);
     list.setTag("history-items");
@@ -104,7 +107,7 @@ final class HistoryList {
     if (position != null) list.onRestoreInstanceState(position);
   }
 
-  void filter(String query) {
+  public void filter(String query) {
     List<DocRef> rows = new ArrayList<>();
     for (DocRef ref : all)
       if (ListFilter.matches(query, ref.label(), ref.author, ref.name, ref.path, ref.uri))
@@ -115,7 +118,7 @@ final class HistoryList {
     app.listFilter.published(app.listFilter.key(), query);
   }
 
-  void open(DocRef ref) {
+  public void open(DocRef ref) {
     app.returnScreen = "history";
     app.open(ref, true, true, false);
   }

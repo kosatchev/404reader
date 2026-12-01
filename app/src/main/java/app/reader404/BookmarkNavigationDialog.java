@@ -1,26 +1,28 @@
 package app.reader404;
 
+import app.reader404.library.ReadingBookmark;
+
 import android.app.*;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
 
 /** A virtual list with two tabs; selecting a tab also selects the reader's arrow/swipe mode. */
-final class BookmarkNavigationDialog {
-  final BookmarkController controller;
-  final MainActivity app;
-  final List<BookmarkController.Section> sections;
-  final int sectionTitle;
-  final boolean initial;
-  List<?> rows = List.of();
-  boolean bookmarks;
-  AlertDialog dialog;
-  Button chaptersTab, bookmarksTab, add;
-  EditText filter;
-  ListView list;
-  BaseAdapter adapter;
+public final class BookmarkNavigationDialog {
+  public final BookmarkController controller;
+  public final MainActivity app;
+  public final List<BookmarkController.Section> sections;
+  public final int sectionTitle;
+  public final boolean initial;
+  public List<?> rows = List.of();
+  public boolean bookmarks;
+  public AlertDialog dialog;
+  public Button chaptersTab, bookmarksTab, add;
+  public EditText filter;
+  public ListView list;
+  public BaseAdapter adapter;
 
-  BookmarkNavigationDialog(
+  public BookmarkNavigationDialog(
       BookmarkController controller,
       List<BookmarkController.Section> sections,
       int sectionTitle,
@@ -32,7 +34,7 @@ final class BookmarkNavigationDialog {
     initial = selected;
   }
 
-  void show() {
+  public void show() {
     LinearLayout root = app.column(), tabs = app.row();
     chaptersTab = app.button(sectionTitle, () -> select(false));
     chaptersTab.setTag("navigation-chapters-tab");
@@ -122,7 +124,7 @@ final class BookmarkNavigationDialog {
     dialog.show();
   }
 
-  void select(boolean selected) {
+  public void select(boolean selected) {
     bookmarks = selected;
     controller.mode(selected);
     chaptersTab.setActivated(!selected);
@@ -137,7 +139,7 @@ final class BookmarkNavigationDialog {
     refresh();
   }
 
-  void refresh() {
+  public void refresh() {
     String query = filter.getText().toString().toLowerCase(Locale.ROOT);
     if (!bookmarks && query.isEmpty()) rows = sections;
     else {
@@ -163,7 +165,7 @@ final class BookmarkNavigationDialog {
     adapter.notifyDataSetChanged();
   }
 
-  void actions(ReadingBookmark mark) {
+  public void actions(ReadingBookmark mark) {
     new AlertDialog.Builder(app)
         .setItems(
             new String[] {app.s(R.string.file_rename), app.s(R.string.remove_bookmark)},

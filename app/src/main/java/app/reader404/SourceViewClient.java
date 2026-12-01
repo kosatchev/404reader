@@ -1,5 +1,7 @@
 package app.reader404;
 
+import app.reader404.formats.SiteServer;
+
 import android.net.Uri;
 import android.net.http.SslError;
 import android.webkit.SslErrorHandler;
@@ -13,8 +15,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /** Serves one rendered source document from memory, with no network or file access. */
-final class SourceViewClient extends WebViewClient {
-  static final String DOCUMENT_URL = "https://inspector.reader404.invalid/source.html";
+public final class SourceViewClient extends WebViewClient {
+  public static final String DOCUMENT_URL = "https://inspector.reader404.invalid/source.html";
   private final byte[] html;
   private final Runnable onReady;
   private final Runnable onError;
@@ -22,7 +24,7 @@ final class SourceViewClient extends WebViewClient {
   private boolean failed, completed;
 
   // The caller transfers ownership of these prepared, immutable bytes.
-  SourceViewClient(byte[] html, Runnable onReady, Runnable onError) {
+  public SourceViewClient(byte[] html, Runnable onReady, Runnable onError) {
     this.html = html;
     this.onReady = onReady;
     this.onError = onError;

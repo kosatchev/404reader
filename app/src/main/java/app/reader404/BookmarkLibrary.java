@@ -1,40 +1,43 @@
 package app.reader404;
 
+import app.reader404.library.ReadingBookmark;
+import app.reader404.storage.DocRef;
+
 import android.os.Parcelable;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
 
 /** Virtual folders: one document opens its own independently saved places. */
-final class BookmarkLibrary {
-  final MainActivity app;
-  String document = "", displayed = "";
-  ListView list;
-  BaseAdapter adapter;
-  TextView empty;
-  List<?> allRows = List.of(), rows = List.of();
-  final Map<String, Parcelable> positions = new HashMap<>();
+public final class BookmarkLibrary {
+  public final MainActivity app;
+  public String document = "", displayed = "";
+  public ListView list;
+  public BaseAdapter adapter;
+  public TextView empty;
+  public List<?> allRows = List.of(), rows = List.of();
+  public final Map<String, Parcelable> positions = new HashMap<>();
 
-  BookmarkLibrary(MainActivity app) {
+  public BookmarkLibrary(MainActivity app) {
     this.app = app;
   }
 
-  void save() {
+  public void save() {
     if (list != null) positions.put(displayed, list.onSaveInstanceState());
   }
 
-  void up() {
+  public void up() {
     save();
     document = "";
     app.showScreen("bookmarks");
   }
 
-  String title() {
+  public String title() {
     DocRef ref = document.isEmpty() ? null : app.store.get(document);
     return ref == null ? app.s(R.string.bookmarks) : ref.label();
   }
 
-  void show() {
+  public void show() {
     DocRef ref = document.isEmpty() ? null : app.store.get(document);
     if (ref == null) document = "";
     displayed = document;
@@ -117,7 +120,7 @@ final class BookmarkLibrary {
     if (position != null) list.onRestoreInstanceState(position);
   }
 
-  void filter(String query) {
+  public void filter(String query) {
     List<Object> visible = new ArrayList<>();
     for (Object row : allRows) {
       boolean matches;

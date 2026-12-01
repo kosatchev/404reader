@@ -8,33 +8,33 @@ import java.util.*;
 import java.util.function.Consumer;
 
 /** Header-only filtering, scoped to the currently displayed list, never document content. */
-final class ListFilter {
-  static final class State {
-    String query = "";
-    boolean open;
-    Parcelable unfiltered;
+public final class ListFilter {
+  public static final class State {
+    public String query = "";
+    public boolean open;
+    public Parcelable unfiltered;
   }
 
-  final MainActivity app;
-  final Map<String, State> states = new LinkedHashMap<>();
-  EditText input;
-  View action;
-  String inputKey = "", boundKey = "";
-  ListView boundList;
-  Consumer<String> apply;
-  boolean changing, requestKeyboard;
+  public final MainActivity app;
+  public final Map<String, State> states = new LinkedHashMap<>();
+  public EditText input;
+  public View action;
+  public String inputKey = "", boundKey = "";
+  public ListView boundList;
+  public Consumer<String> apply;
+  public boolean changing, requestKeyboard;
 
-  ListFilter(MainActivity app) {
+  public ListFilter(MainActivity app) {
     this.app = app;
   }
 
-  boolean available() {
+  public boolean available() {
     return app.screen.equals("folders")
         || app.screen.equals("bookmarks")
         || app.screen.equals("history");
   }
 
-  String key() {
+  public String key() {
     return switch (app.screen) {
       case "folders" ->
           "folders:" + app.folderTree.length() + ":" + app.folderTree + ":" + app.folderPath;
@@ -44,28 +44,28 @@ final class ListFilter {
     };
   }
 
-  State state() {
+  public State state() {
     return states.computeIfAbsent(key(), ignored -> new State());
   }
 
-  String query() {
+  public String query() {
     return available() ? state().query : "";
   }
 
-  String needle() {
+  public String needle() {
     return query().trim();
   }
 
-  String needle(String context) {
+  public String needle(String context) {
     State state = states.get(context);
     return state == null ? "" : state.query.trim();
   }
 
-  boolean active() {
+  public boolean active() {
     return available() && state().open;
   }
 
-  static boolean matches(String query, String... fields) {
+  public static boolean matches(String query, String... fields) {
     String needle = query.trim().toLowerCase(Locale.ROOT);
     if (needle.isEmpty()) return true;
     for (String field : fields)
@@ -73,14 +73,14 @@ final class ListFilter {
     return false;
   }
 
-  void bind(String key, ListView list, Consumer<String> filter) {
+  public void bind(String key, ListView list, Consumer<String> filter) {
     boundKey = key;
     boundList = list;
     apply = filter;
     if (available() && key.equals(key())) filter.accept(needle());
   }
 
-  void leave() {
+  public void leave() {
     if (input != null) {
       ((InputMethodManager) app.getSystemService(android.content.Context.INPUT_METHOD_SERVICE))
           .hideSoftInputFromWindow(input.getWindowToken(), 0);
@@ -92,14 +92,14 @@ final class ListFilter {
     requestKeyboard = false;
   }
 
-  void open() {
+  public void open() {
     if (!available()) return;
     state().open = true;
     requestKeyboard = true;
     app.updateHeader();
   }
 
-  void change(String value) {
+  public void change(String value) {
     if (!available()) return;
     State state = state();
     if (state.query.equals(value)) return;
@@ -112,7 +112,7 @@ final class ListFilter {
           app.s(value.isEmpty() ? R.string.close_list_filter : R.string.clear_filter));
   }
 
-  void published(String context, String query) {
+  public void published(String context, String query) {
     if (!context.equals(key()) || boundList == null || !boundKey.equals(context)) return;
     if (!query.equals(needle())) return;
     State state = state();
@@ -122,7 +122,7 @@ final class ListFilter {
     } else if (!query.isEmpty()) boundList.setSelection(0);
   }
 
-  void close() {
+  public void close() {
     if (!available()) return;
     change("");
     state().open = false;
@@ -135,17 +135,17 @@ final class ListFilter {
     app.updateHeader();
   }
 
-  boolean back() {
+  public boolean back() {
     if (!active()) return false;
     close();
     return true;
   }
 
-  boolean ownsHeader() {
+  public boolean ownsHeader() {
     return active() && input != null && inputKey.equals(key()) && input.getParent() == app.header;
   }
 
-  void title(TextView normal, boolean wasFocused) {
+  public void title(TextView normal, boolean wasFocused) {
     if (!active()) {
       app.header.addView(normal, new LinearLayout.LayoutParams(0, -2, 1));
       return;
@@ -204,7 +204,7 @@ final class ListFilter {
     }
   }
 
-  void action() {
+  public void action() {
     if (!available()) return;
     action =
         app.icon(
@@ -223,9 +223,9 @@ final class ListFilter {
     app.header.addView(action);
   }
 
-  record Row(View view, String[] fields) {}
+  public record Row(View view, String[] fields) {}
 
-  void rows(List<Row> rows, TextView empty, int emptyMessage) {
+  public void rows(List<Row> rows, TextView empty, int emptyMessage) {
     bind(
         key(),
         null,
@@ -241,7 +241,7 @@ final class ListFilter {
         });
   }
 
-  void save(Bundle out) {
+  public void save(Bundle out) {
     Bundle data = new Bundle();
     for (var entry : states.entrySet()) {
       if (!entry.getValue().open && entry.getValue().query.isEmpty()) continue;
@@ -253,7 +253,7 @@ final class ListFilter {
     out.putBundle("listFilter", data);
   }
 
-  void restore(Bundle saved) {
+  public void restore(Bundle saved) {
     Bundle data = saved.getBundle("listFilter");
     if (data == null) return;
     for (String key : data.keySet()) {

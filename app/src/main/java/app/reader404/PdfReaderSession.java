@@ -1,5 +1,17 @@
 package app.reader404;
 
+import app.reader404.formats.DjvuEngine;
+import app.reader404.formats.OcrPdfEngine;
+import app.reader404.formats.OcrProfile;
+import app.reader404.formats.PdfEngine;
+import app.reader404.formats.PdfMargins;
+import app.reader404.formats.PdfReadMode;
+import app.reader404.library.ReadingBookmark;
+import app.reader404.reader.AppPalette;
+import app.reader404.reader.DocumentKind;
+import app.reader404.reader.TextSearch;
+import app.reader404.storage.DocRef;
+
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
@@ -14,8 +26,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
 /** Owns the PDF document, native tasks, UI, navigation and search for its lifetime. */
-final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
-  record Host(
+public final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
+  public record Host(
       Activity activity,
       AppPalette palette,
       LibraryStore library,
@@ -23,33 +35,33 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
       Runnable changed,
       Consumer<String> openLink) {}
 
-  final Host host;
-  final PdfEngine engine;
-  final File cache;
-  final LinearLayout root;
-  LinearLayout toolbar;
-  final PdfCanvas canvas;
-  final Button pageButton;
-  final View previous, next;
-  final ExecutorService worker = Executors.newSingleThreadExecutor();
-  final Handler main = new Handler(Looper.getMainLooper());
-  final Map<Integer, List<PdfEngine.Link>> links = new HashMap<>();
-  final Set<PdfCanvas.Tile> failedTiles = new HashSet<>();
-  final List<DocRef> navigation = new ArrayList<>();
-  final AtomicInteger selectionEpoch = new AtomicInteger();
-  volatile boolean closed;
-  int navIndex;
-  boolean renderErrorShown, cropErrorShown;
-  ActionMode selectionMode;
-  Dialog toolDialog;
-  PdfSearch search;
-  LinearLayout ocrBar;
-  TextView ocrStatus;
-  ProgressBar ocrProgress;
-  View ocrCancel;
-  int ocrRun;
+  public final Host host;
+  public final PdfEngine engine;
+  public final File cache;
+  public final LinearLayout root;
+  public LinearLayout toolbar;
+  public final PdfCanvas canvas;
+  public final Button pageButton;
+  public final View previous, next;
+  public final ExecutorService worker = Executors.newSingleThreadExecutor();
+  public final Handler main = new Handler(Looper.getMainLooper());
+  public final Map<Integer, List<PdfEngine.Link>> links = new HashMap<>();
+  public final Set<PdfCanvas.Tile> failedTiles = new HashSet<>();
+  public final List<DocRef> navigation = new ArrayList<>();
+  public final AtomicInteger selectionEpoch = new AtomicInteger();
+  public volatile boolean closed;
+  public int navIndex;
+  public boolean renderErrorShown, cropErrorShown;
+  public ActionMode selectionMode;
+  public Dialog toolDialog;
+  public PdfSearch search;
+  public LinearLayout ocrBar;
+  public TextView ocrStatus;
+  public ProgressBar ocrProgress;
+  public View ocrCancel;
+  public int ocrRun;
 
-  PdfReaderSession(Host host, PdfEngine engine, File cache) {
+  public PdfReaderSession(Host host, PdfEngine engine, File cache) {
     this.host = host;
     this.engine = engine;
     this.cache = cache;
@@ -100,15 +112,15 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     return pageButton.getText().toString();
   }
 
-  SharedPreferences preferences() {
+  public SharedPreferences preferences() {
     return host.activity().getSharedPreferences("preferences", Context.MODE_PRIVATE);
   }
 
-  int dp(float n) {
+  public int dp(float n) {
     return Math.round(n * host.activity().getResources().getDisplayMetrics().density);
   }
 
-  String s(int id) {
+  public String s(int id) {
     if (DocumentKind.djvu(host.ref().name, host.ref().mime)) {
       if (id == R.string.pdf_no_text) return host.activity().getString(R.string.djvu_no_text);
       return host.activity().getString(id).replace("PDF", "DjVu");
@@ -116,7 +128,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     return host.activity().getString(id);
   }
 
-  Button button(String text, Runnable action) {
+  public Button button(String text, Runnable action) {
     Button b = new Button(host.activity());
     b.setText(text);
     b.setTextColor(host.palette().accent());
@@ -126,7 +138,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     return b;
   }
 
-  View icon(String glyph, int label, Runnable action) {
+  public View icon(String glyph, int label, Runnable action) {
     Glyph g = new Glyph(host.activity(), glyph, host.palette().foreground());
     g.setContentDescription(s(label));
     g.setTooltipText(s(label));
@@ -136,7 +148,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     return g;
   }
 
-  void task(Runnable work) {
+  public void task(Runnable work) {
     if (!closed)
       try {
         worker.execute(work);
@@ -144,7 +156,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
       }
   }
 
-  void error(int message) {
+  public void error(int message) {
     if (!closed) Toast.makeText(host.activity(), s(message), Toast.LENGTH_LONG).show();
   }
 
@@ -172,7 +184,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     go(page);
   }
 
-  static int[] rasterSize(PdfEngine.PageSize size, int maxEdge, int maxPixels) {
+  public static int[] rasterSize(PdfEngine.PageSize size, int maxEdge, int maxPixels) {
     double scale =
         Math.min(
             (double) maxEdge / Math.max(size.width(), size.height()),
@@ -271,7 +283,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
         });
   }
 
-  void loadLinks(int page) {
+  public void loadLinks(int page) {
     links.put(page, Collections.emptyList());
     task(
         () -> {
@@ -317,7 +329,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
       }
   }
 
-  void go(int page) {
+  public void go(int page) {
     if (closed || page < 0 || page >= engine.sizes().size()) return;
     savePosition(navigation.get(navIndex));
     while (navigation.size() > navIndex + 1) navigation.remove(navigation.size() - 1);
@@ -371,7 +383,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     return search;
   }
 
-  void pageDialog() {
+  public void pageDialog() {
     EditText input = new EditText(host.activity());
     input.setInputType(InputType.TYPE_CLASS_NUMBER);
     input.setSingleLine(true);
@@ -407,7 +419,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     dialog.show();
   }
 
-  PopupMenu tools(View anchor) {
+  public PopupMenu tools(View anchor) {
     PopupMenu popup = new PopupMenu(host.activity(), anchor);
     android.view.Menu menu = popup.getMenu();
     menu.add(0, 1, 0, s(R.string.pdf_outline));
@@ -497,7 +509,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     return popup;
   }
 
-  void createOcrBar() {
+  public void createOcrBar() {
     ocrBar = new LinearLayout(host.activity());
     ocrBar.setOrientation(LinearLayout.VERTICAL);
     ocrBar.setBackgroundColor(host.palette().hintSurface());
@@ -526,7 +538,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     root.addView(ocrBar, new LinearLayout.LayoutParams(-1, -2));
   }
 
-  void startOcr(boolean wholeDocument) {
+  public void startOcr(boolean wholeDocument) {
     if (!(engine instanceof OcrPdfEngine ocr) || closed || ocr.busy()) return;
     if (!wholeDocument) {
       beginOcr(canvas.currentPage(), canvas.currentPage(), false);
@@ -557,7 +569,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
             .show();
   }
 
-  void beginOcr(int first, int last, boolean skip) {
+  public void beginOcr(int first, int last, boolean skip) {
     if (!(engine instanceof OcrPdfEngine ocr) || closed) return;
     int token = ++ocrRun;
     OcrProfile profile = ocr.profile();
@@ -637,7 +649,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
         });
   }
 
-  void cancelOcr() {
+  public void cancelOcr() {
     if (engine instanceof OcrPdfEngine ocr && ocr.busy()) {
       ocr.cancel();
       if (ocrStatus != null) {
@@ -647,7 +659,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     }
   }
 
-  void ocrProfileChanged(OcrProfile profile) {
+  public void ocrProfileChanged(OcrProfile profile) {
     if (engine instanceof OcrPdfEngine ocr) {
       cancelOcr();
       ocr.profile(profile);
@@ -655,7 +667,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     }
   }
 
-  void refreshOcr() {
+  public void refreshOcr() {
     selectionEpoch.incrementAndGet();
     if (selectionMode != null) selectionMode.finish();
     canvas.clearSelection();
@@ -663,22 +675,22 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     if (search != null && search.active) search.query(search.queryText);
   }
 
-  void nightPages(boolean enabled) {
+  public void nightPages(boolean enabled) {
     canvas.night = enabled;
     preferences().edit().putBoolean("pdf_night", enabled).apply();
     canvas.invalidate();
   }
 
-  void navigationDialog(boolean selected) {
+  public void navigationDialog(boolean selected) {
     if (host.activity() instanceof MainActivity app)
       app.bookmarks.show(selected || app.bookmarks.mode());
   }
 
-  void outlineDialog() {
+  public void outlineDialog() {
     if (host.activity() instanceof MainActivity app) app.bookmarks.show(false);
   }
 
-  void bookmarkDialog() {
+  public void bookmarkDialog() {
     if (host.activity() instanceof MainActivity app) app.bookmarks.show(true);
   }
 
@@ -718,7 +730,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     pageChanged(canvas.currentPage());
   }
 
-  void turn(int direction) {
+  public void turn(int direction) {
     if (!bookmarkTurn(direction)) go(canvas.currentPage() + direction);
   }
 
@@ -764,7 +776,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
         });
   }
 
-  void startSelectionMode() {
+  public void startSelectionMode() {
     selectionMode =
         host.activity()
             .startActionMode(
@@ -796,7 +808,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
                 });
   }
 
-  void copy(String text) {
+  public void copy(String text) {
     if (text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 512 * 1024) {
       error(R.string.pdf_copy_limit);
       return;
@@ -810,7 +822,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
     }
   }
 
-  void textDialog(int page) {
+  public void textDialog(int page) {
     task(
         () -> {
           try {
@@ -847,16 +859,16 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
         });
   }
 
-  final class PdfSearch implements TextSearch {
-    final Result result;
-    final AtomicInteger epoch = new AtomicInteger();
-    volatile boolean active = true;
-    List<PdfEngine.Match> matches = Collections.emptyList();
-    int index = -1;
-    boolean busy;
-    String queryText = "";
+  public final class PdfSearch implements TextSearch {
+    public final Result result;
+    public final AtomicInteger epoch = new AtomicInteger();
+    public volatile boolean active = true;
+    public List<PdfEngine.Match> matches = Collections.emptyList();
+    public int index = -1;
+    public boolean busy;
+    public String queryText = "";
 
-    PdfSearch(Result result) {
+    public PdfSearch(Result result) {
       this.result = result;
     }
 
@@ -872,11 +884,11 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
       if (busy) scan(query, 0, token, new ArrayList<>());
     }
 
-    boolean stale(int token) {
+    public boolean stale(int token) {
       return closed || !active || token != epoch.get();
     }
 
-    void scan(String query, int page, int token, ArrayList<PdfEngine.Match> found) {
+    public void scan(String query, int page, int token, ArrayList<PdfEngine.Match> found) {
       task(
           () -> {
             if (stale(token)) return;
@@ -919,7 +931,7 @@ final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
           });
     }
 
-    void show(int token) {
+    public void show(int token) {
       if (index < 0 || index >= matches.size()) return;
       var match = matches.get(index);
       task(

@@ -5,27 +5,27 @@ import android.view.*;
 import android.widget.*;
 
 /** Immersive document presentation, independent of automatic toolbar hiding. */
-final class ReaderDisplay {
-  static final String EXIT_FAB = "reader_fullscreen_exit_fab";
-  final MainActivity app;
-  boolean full, applied;
-  View exit;
-  TextView caption;
-  String lastHint = "";
-  final Runnable clearHint =
+public final class ReaderDisplay {
+  public static final String EXIT_FAB = "reader_fullscreen_exit_fab";
+  public final MainActivity app;
+  public boolean full, applied;
+  public View exit;
+  public TextView caption;
+  public String lastHint = "";
+  public final Runnable clearHint =
       () -> {
         if (caption != null) caption.setVisibility(View.GONE);
       };
 
-  ReaderDisplay(MainActivity app) {
+  public ReaderDisplay(MainActivity app) {
     this.app = app;
   }
 
-  boolean active() {
+  public boolean active() {
     return full && app.screen.equals("home") && app.current != null;
   }
 
-  void attach(FrameLayout parent) {
+  public void attach(FrameLayout parent) {
     app.main.removeCallbacks(clearHint);
     lastHint = "";
     exit = app.icon("fullscreen-exit", R.string.exit_fullscreen, () -> set(false));
@@ -47,7 +47,7 @@ final class ReaderDisplay {
     caption.setVisibility(View.GONE);
   }
 
-  void set(boolean value) {
+  public void set(boolean value) {
     if (value && app.current == null) return;
     full = value;
     app.panelsHidden = false;
@@ -63,7 +63,7 @@ final class ReaderDisplay {
     if (value && app.readerSession != null) hint(app.readerSession.positionLabel());
   }
 
-  void refresh() {
+  public void refresh() {
     boolean enabled = active();
     if (exit != null)
       exit.setVisibility(
@@ -81,7 +81,7 @@ final class ReaderDisplay {
     if (enabled != applied) systemBars();
   }
 
-  @SuppressWarnings("deprecation")
+  public @SuppressWarnings("deprecation")
   void systemBars() {
     boolean enabled = active();
     if (Build.VERSION.SDK_INT >= 30) {
@@ -115,7 +115,7 @@ final class ReaderDisplay {
     applied = enabled;
   }
 
-  void hint(String text) {
+  public void hint(String text) {
     if (!active() || caption == null || text == null || text.isEmpty() || text.equals(lastHint))
       return;
     lastHint = text;
@@ -125,7 +125,7 @@ final class ReaderDisplay {
     app.main.postDelayed(clearHint, 1800);
   }
 
-  void menu(Menu menu) {
+  public void menu(Menu menu) {
     menu.add(0, R.string.reset_document_progress, 90, R.string.reset_document_progress)
         .setOnMenuItemClickListener(
             item -> {

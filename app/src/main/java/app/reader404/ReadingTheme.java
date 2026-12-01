@@ -1,5 +1,8 @@
 package app.reader404;
 
+import app.reader404.formats.BookContent;
+import app.reader404.reader.AppPalette;
+
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.view.View;
@@ -7,7 +10,7 @@ import android.widget.ArrayAdapter;
 import android.widget.TextView;
 
 /** Page colors are independent of the chrome, with format-specific opt-in for authored styles. */
-enum ReadingTheme {
+public enum ReadingTheme {
   APP("app", R.string.reading_theme_app, 0, 0, 0, 0, 0),
   PAPER_BLUE(
       "paper_blue",
@@ -50,9 +53,9 @@ enum ReadingTheme {
       0xffADBCCB,
       0xff192A3D);
 
-  static final String KEY = "reading_theme";
-  final String id;
-  final int label, bg, fg, link, muted, code;
+  public static final String KEY = "reading_theme";
+  public final String id;
+  public final int label, bg, fg, link, muted, code;
 
   ReadingTheme(String id, int label, int bg, int fg, int link, int muted, int code) {
     this.id = id;
@@ -64,13 +67,13 @@ enum ReadingTheme {
     this.code = code;
   }
 
-  static ReadingTheme selected(SharedPreferences prefs) {
+  public static ReadingTheme selected(SharedPreferences prefs) {
     String id = prefs.getString(KEY, "app");
     for (var value : values()) if (value.id.equals(id)) return value;
     return APP;
   }
 
-  AppPalette palette(AppPalette chrome) {
+  public AppPalette palette(AppPalette chrome) {
     if (this == APP) return chrome;
     boolean night = this == NIGHT_WARM || this == NIGHT_BLUE;
     AppPalette base = AppPalette.forMode(night);
@@ -106,11 +109,11 @@ enum ReadingTheme {
         selectedText);
   }
 
-  static AppPalette palette(MainActivity app) {
+  public static AppPalette palette(MainActivity app) {
     return selected(app.prefs).palette(app.palette);
   }
 
-  static String group(BookContent book) {
+  public static String group(BookContent book) {
     return switch (book.format) {
       case "chm" -> "chm";
       case "epub" -> "ebooks"; // The Kindle adapter also produces EPUB.
@@ -119,19 +122,19 @@ enum ReadingTheme {
     };
   }
 
-  static String key(String group) {
+  public static String key(String group) {
     return "reading_override_" + group;
   }
 
-  static boolean defaultOverride(String group) {
+  public static boolean defaultOverride(String group) {
     return group.equals("ebooks") || group.equals("office");
   }
 
-  static boolean override(SharedPreferences prefs, String group) {
+  public static boolean override(SharedPreferences prefs, String group) {
     return group.isEmpty() || prefs.getBoolean(key(group), defaultOverride(group));
   }
 
-  static void refresh(MainActivity app) {
+  public static void refresh(MainActivity app) {
     app.savePosition();
     if (app.screen.equals("settings")) {
       app.settingsReload = true;
@@ -143,7 +146,7 @@ enum ReadingTheme {
     }
   }
 
-  static void choose(MainActivity app) {
+  public static void choose(MainActivity app) {
     ReadingTheme[] choices = values();
     String[] names =
         java.util.Arrays.stream(choices).map(t -> app.s(t.label)).toArray(String[]::new);

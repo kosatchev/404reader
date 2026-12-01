@@ -1,5 +1,8 @@
 package app.reader404;
 
+import app.reader404.reader.DocumentKind;
+import app.reader404.storage.SafePaths;
+
 import android.database.*;
 import android.os.*;
 import android.provider.DocumentsContract;

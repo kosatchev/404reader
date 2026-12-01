@@ -1,5 +1,24 @@
 package app.reader404;
 
+import app.reader404.formats.BookContent;
+import app.reader404.formats.ChmBook;
+import app.reader404.formats.DjvuEngine;
+import app.reader404.formats.OcrCache;
+import app.reader404.formats.OcrModels;
+import app.reader404.formats.OcrPdfEngine;
+import app.reader404.formats.OcrProfile;
+import app.reader404.formats.PdfEngine;
+import app.reader404.formats.PdfMargins;
+import app.reader404.formats.PdfReadMode;
+import app.reader404.formats.PdfiumEngine;
+import app.reader404.media.ImageCodec;
+import app.reader404.media.ImageSettings;
+import app.reader404.reader.DocumentKind;
+import app.reader404.reader.DocumentLoader;
+import app.reader404.storage.DirectoryIndex;
+import app.reader404.storage.DocRef;
+import app.reader404.storage.StorageAccess;
+
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
@@ -17,19 +36,19 @@ import java.util.concurrent.atomic.*;
 
 /** Runs against the real Android WebView and the debug-only SAF fixture provider. */
 public final class AcceptanceRunner extends Instrumentation {
-  MainActivity a;
-  int passed;
-  String suite = "";
-  final StringBuilder report = new StringBuilder();
-  String tree;
-  String fixtureAuthority;
+  public MainActivity a;
+  public int passed;
+  public String suite = "";
+  public final StringBuilder report = new StringBuilder();
+  public String tree;
+  public String fixtureAuthority;
 
-  interface Check {
-    void run() throws Exception;
+  public interface Check {
+    public void run() throws Exception;
   }
 
-  interface Condition {
-    boolean get() throws Exception;
+  public interface Condition {
+    public boolean get() throws Exception;
   }
 
   @Override
@@ -41,7 +60,7 @@ public final class AcceptanceRunner extends Instrumentation {
     start();
   }
 
-  void ui(Runnable r) {
+  public void ui(Runnable r) {
     AtomicReference<Throwable> error = new AtomicReference<>();
     runOnMainSync(
         () -> {
@@ -54,11 +73,11 @@ public final class AcceptanceRunner extends Instrumentation {
     if (error.get() != null) throw new AssertionError(error.get());
   }
 
-  void check(boolean b, String reason) {
+  public void check(boolean b, String reason) {
     if (!b) throw new AssertionError(reason);
   }
 
-  void until(Condition c) throws Exception {
+  public void until(Condition c) throws Exception {
     long end = System.currentTimeMillis() + 60000;
     while (System.currentTimeMillis() < end) {
       if (c.get()) return;
@@ -67,13 +86,13 @@ public final class AcceptanceRunner extends Instrumentation {
     throw new AssertionError("Timed out waiting for UI");
   }
 
-  boolean state(java.util.function.BooleanSupplier c) {
+  public boolean state(java.util.function.BooleanSupplier c) {
     AtomicBoolean b = new AtomicBoolean();
     ui(() -> b.set(c.getAsBoolean()));
     return b.get();
   }
 
-  void step(String name, Check c) throws Exception {
+  public void step(String name, Check c) throws Exception {
     c.run();
     passed++;
     String line = "PASS " + passed + " " + name + "\n";
@@ -83,7 +102,7 @@ public final class AcceptanceRunner extends Instrumentation {
     sendStatus(0, b);
   }
 
-  String js(String expression) throws Exception {
+  public String js(String expression) throws Exception {
     CountDownLatch latch = new CountDownLatch(1);
     AtomicReference<String> value = new AtomicReference<>();
     ui(
@@ -98,11 +117,11 @@ public final class AcceptanceRunner extends Instrumentation {
     return value.get();
   }
 
-  void jsTrue(String expr) throws Exception {
+  public void jsTrue(String expr) throws Exception {
     until(() -> "true".equals(js(expr)));
   }
 
-  DocRef ref(String path) throws Exception {
+  public DocRef ref(String path) throws Exception {
     Uri uri = a.storage.resolve(tree, path);
     DocRef r = new DocRef(uri.toString());
     r.tree = tree;
@@ -112,13 +131,13 @@ public final class AcceptanceRunner extends Instrumentation {
     return r;
   }
 
-  void open(String path) throws Exception {
+  public void open(String path) throws Exception {
     DocRef r = ref(path);
     ui(() -> a.open(r, true, true, false));
     until(() -> state(() -> a.ready && a.current.id().equals(r.id())));
   }
 
-  void source() throws Exception {
+  public void source() throws Exception {
     ui(
         () -> {
           if (!a.sourceOpen) a.toggleSource();
@@ -126,7 +145,7 @@ public final class AcceptanceRunner extends Instrumentation {
     until(() -> state(() -> a.sourceReady));
   }
 
-  void search(String query, boolean code) throws Exception {
+  public void search(String query, boolean code) throws Exception {
     ui(
         () -> {
           a.startSearch(code);
@@ -135,20 +154,20 @@ public final class AcceptanceRunner extends Instrumentation {
     until(() -> state(() -> !a.busySearch && a.searchCount.getText().length() > 0));
   }
 
-  void dismissDialog() throws Exception {
+  public void dismissDialog() throws Exception {
     sendKeySync(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK));
     sendKeySync(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK));
     Thread.sleep(200);
   }
 
-  boolean hasText(View v, String text) {
+  public boolean hasText(View v, String text) {
     if (v instanceof TextView t && t.getText().toString().contains(text)) return true;
     if (v instanceof android.view.ViewGroup g)
       for (int i = 0; i < g.getChildCount(); i++) if (hasText(g.getChildAt(i), text)) return true;
     return false;
   }
 
-  Switch findSwitch(View v, String text) {
+  public Switch findSwitch(View v, String text) {
     if (v instanceof Switch s && s.getText().toString().equals(text)) return s;
     if (v instanceof android.view.ViewGroup g)
       for (int i = 0; i < g.getChildCount(); i++) {
@@ -158,7 +177,7 @@ public final class AcceptanceRunner extends Instrumentation {
     return null;
   }
 
-  void imageTests() throws Exception {
+  public void imageTests() throws Exception {
     File directory = new File(a.getFilesDir(), "fixtures/images");
     String[] fixtures = {
       "1.png",
@@ -836,13 +855,13 @@ public final class AcceptanceRunner extends Instrumentation {
     }
   }
 
-  void chmOpen(String name) throws Exception {
+  public void chmOpen(String name) throws Exception {
     Uri uri = DocumentsContract.buildDocumentUri(fixtureAuthority, "root/chm/" + name);
     ui(() -> a.openUri(uri, "application/vnd.ms-htmlhelp"));
     until(() -> state(() -> a.ready && a.readerSession instanceof ChmReaderSession));
   }
 
-  void chmTests() throws Exception {
+  public void chmTests() throws Exception {
     step(
         "CHM SAF, Windows-1251, CSS and image in real WebView",
         () -> {
@@ -1018,7 +1037,7 @@ public final class AcceptanceRunner extends Instrumentation {
         });
   }
 
-  void bookOpen(String name) throws Exception {
+  public void bookOpen(String name) throws Exception {
     DocRef ref =
         new DocRef(
             DocumentsContract.buildDocumentUri(fixtureAuthority, "root/books/" + name).toString());
@@ -1036,7 +1055,7 @@ public final class AcceptanceRunner extends Instrumentation {
                         && a.current.name.equals(name)));
   }
 
-  void bookTests() throws Exception {
+  public void bookTests() throws Exception {
     step(
         "EPUB 2 and 3 metadata, spine, contents and image",
         () -> {
@@ -1179,7 +1198,7 @@ public final class AcceptanceRunner extends Instrumentation {
         });
   }
 
-  File kindleFixture(String name) throws Exception {
+  public File kindleFixture(String name) throws Exception {
     File file = new File(getTargetContext().getFilesDir(), name);
     try (InputStream in = getTargetContext().getAssets().open("kindle/" + name);
         OutputStream out = new FileOutputStream(file)) {
@@ -1190,7 +1209,7 @@ public final class AcceptanceRunner extends Instrumentation {
     return file;
   }
 
-  void kindleOpen(String name) throws Exception {
+  public void kindleOpen(String name) throws Exception {
     File file = kindleFixture(name);
     AtomicReference<ReaderSession> previous = new AtomicReference<>();
     ui(
@@ -1208,7 +1227,7 @@ public final class AcceptanceRunner extends Instrumentation {
                         && a.current.name.equals(name)));
   }
 
-  void kindleFirst() throws Exception {
+  public void kindleFirst() throws Exception {
     ui(
         () -> {
           BookReaderSession reader = (BookReaderSession) a.readerSession;
@@ -1223,7 +1242,7 @@ public final class AcceptanceRunner extends Instrumentation {
                             ((BookReaderSession) a.readerSession).book.home)));
   }
 
-  void kindleTests() throws Exception {
+  public void kindleTests() throws Exception {
     step(
         "Real isolated JNI: MOBI and PalmDOC, Russian Unicode and image",
         () -> {
@@ -1340,7 +1359,7 @@ public final class AcceptanceRunner extends Instrumentation {
         });
   }
 
-  File djvuFixture(String name) throws Exception {
+  public File djvuFixture(String name) throws Exception {
     File file = new File(getTargetContext().getFilesDir(), name.replace('/', '-'));
     try (InputStream in = getTargetContext().getAssets().open("djvu/" + name);
         OutputStream out = new FileOutputStream(file)) {
@@ -1351,7 +1370,7 @@ public final class AcceptanceRunner extends Instrumentation {
     return file;
   }
 
-  void djvuOpen(String name) throws Exception {
+  public void djvuOpen(String name) throws Exception {
     File file = djvuFixture(name);
     AtomicReference<ReaderSession> previous = new AtomicReference<>();
     ui(
@@ -1368,13 +1387,13 @@ public final class AcceptanceRunner extends Instrumentation {
                         && a.readerSession != previous.get()));
   }
 
-  PdfEngine djvuEngine() {
+  public PdfEngine djvuEngine() {
     AtomicReference<PdfEngine> engine = new AtomicReference<>();
     ui(() -> engine.set(((PdfReaderSession) a.readerSession).engine));
     return engine.get();
   }
 
-  void djvuTests() throws Exception {
+  public void djvuTests() throws Exception {
     // PDF and DjVu deliberately share these preferences; make this suite rerunnable
     // after PDF scenarios without assuming their final control state.
     ui(
@@ -1524,7 +1543,7 @@ public final class AcceptanceRunner extends Instrumentation {
         });
   }
 
-  File pdfFixture(String name) throws Exception {
+  public File pdfFixture(String name) throws Exception {
     File file = new File(getTargetContext().getFilesDir(), name);
     try (InputStream in = getTargetContext().getAssets().open("pdf/" + name);
         OutputStream out = new FileOutputStream(file)) {
@@ -1535,7 +1554,7 @@ public final class AcceptanceRunner extends Instrumentation {
     return file;
   }
 
-  void pdfOpenTests() throws Exception {
+  public void pdfOpenTests() throws Exception {
     report.append(
         "Android "
             + Build.VERSION.RELEASE
@@ -1589,7 +1608,7 @@ public final class AcceptanceRunner extends Instrumentation {
         });
   }
 
-  void pdfTests() throws Exception {
+  public void pdfTests() throws Exception {
     File normal = pdfFixture("reader.pdf"),
         locked = pdfFixture("password.pdf"),
         large = pdfFixture("large.pdf"),
@@ -1729,7 +1748,7 @@ public final class AcceptanceRunner extends Instrumentation {
         });
   }
 
-  OcrPdfEngine.Outcome recognize(OcrPdfEngine engine, int first, int last, boolean skip)
+  public OcrPdfEngine.Outcome recognize(OcrPdfEngine engine, int first, int last, boolean skip)
       throws Exception {
     AtomicReference<OcrPdfEngine.Outcome> outcome = new AtomicReference<>();
     engine.recognize(
@@ -1747,7 +1766,7 @@ public final class AcceptanceRunner extends Instrumentation {
     return outcome.get();
   }
 
-  void ocrTests() throws Exception {
+  public void ocrTests() throws Exception {
     File fixture = pdfFixture("ocr-mixed.pdf");
     step(
         "OCR fast and best model bundles install offline",
@@ -1853,13 +1872,13 @@ public final class AcceptanceRunner extends Instrumentation {
         });
   }
 
-  Uri archiveUri(String name) {
+  public Uri archiveUri(String name) {
     return DocumentsContract.buildDocumentUriUsingTree(
         Uri.parse("content://" + fixtureAuthority + "/tree/root%2Farchives"),
         "root/archives/" + name);
   }
 
-  void networkTest() throws Exception {
+  public void networkTest() throws Exception {
     AtomicInteger hits = new AtomicInteger();
     ServerSocket socket = new ServerSocket(19091);
     socket.setSoTimeout(500);
@@ -1921,7 +1940,7 @@ public final class AcceptanceRunner extends Instrumentation {
     }
   }
 
-  void writeReport() {
+  public void writeReport() {
     try (FileOutputStream out =
         new FileOutputStream(new File(getTargetContext().getFilesDir(), "acceptance.txt"))) {
       out.write(report.toString().getBytes(StandardCharsets.UTF_8));

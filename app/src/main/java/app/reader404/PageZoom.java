@@ -6,11 +6,11 @@ import java.util.*;
 import java.util.function.Consumer;
 
 /** A scale is independent of the thumbnail state and of the surface used to paint a page. */
-final class PageZoom {
-  static final float MIN = .00001f, MAX = 32;
-  static final String CYCLE = "page_zoom_cycle";
+public final class PageZoom {
+  public static final float MIN = .00001f, MAX = 32;
+  public static final String CYCLE = "page_zoom_cycle";
 
-  enum Mode {
+  public enum Mode {
     FIT("fit", R.string.pdf_fit),
     WIDTH("width", R.string.zoom_width),
     HEIGHT("height", R.string.zoom_height),
@@ -21,21 +21,21 @@ final class PageZoom {
     SCREEN("screen", R.string.zoom_screen),
     PIXELS("pixels", R.string.zoom_pixels),
     DPI("dpi", R.string.zoom_dpi);
-    final String id;
-    final int label;
+    public final String id;
+    public final int label;
 
     Mode(String id, int label) {
       this.id = id;
       this.label = label;
     }
 
-    static Mode from(String id) {
+    public static Mode from(String id) {
       for (Mode m : values()) if (m.id.equals(id)) return m;
       return null;
     }
   }
 
-  record Metrics(
+  public record Metrics(
       float width,
       float height,
       float viewportWidth,
@@ -44,7 +44,7 @@ final class PageZoom {
       float screenDpi,
       float sourceDpi,
       boolean raster) {
-    float factor(Mode mode) {
+    public float factor(Mode mode) {
       float width = Math.max(1, this.width),
           height = Math.max(1, this.height),
           vw = Math.max(1, viewportWidth),
@@ -69,15 +69,15 @@ final class PageZoom {
     }
   }
 
-  static float clamp(float factor) {
+  public static float clamp(float factor) {
     return Float.isFinite(factor) ? Math.max(MIN, Math.min(MAX, factor)) : 1;
   }
 
-  static boolean same(float a, float b) {
+  public static boolean same(float a, float b) {
     return Math.abs(a - b) < .0001f || Math.abs(a - b) <= Math.max(a, b) * .02f;
   }
 
-  static List<Mode> configured(SharedPreferences prefs) {
+  public static List<Mode> configured(SharedPreferences prefs) {
     List<Mode> result = new ArrayList<>();
     for (String id : prefs.getString(CYCLE, "fit,width,width2").split(",")) {
       Mode mode = Mode.from(id);
@@ -86,7 +86,7 @@ final class PageZoom {
     return result.isEmpty() ? List.of(Mode.FIT, Mode.WIDTH, Mode.WIDTH_2) : result;
   }
 
-  static List<Mode> distinct(SharedPreferences prefs, Metrics metrics) {
+  public static List<Mode> distinct(SharedPreferences prefs, Metrics metrics) {
     List<Mode> result = new ArrayList<>();
     for (Mode mode : configured(prefs)) {
       if (mode == Mode.PIXELS && !metrics.raster()) continue;
@@ -102,7 +102,7 @@ final class PageZoom {
     return result.isEmpty() ? List.of(Mode.FIT) : result;
   }
 
-  static Mode next(float current, SharedPreferences prefs, Metrics metrics) {
+  public static Mode next(float current, SharedPreferences prefs, Metrics metrics) {
     List<Mode> modes = distinct(prefs, metrics);
     for (int i = 0; i < modes.size(); i++)
       if (same(current, metrics.factor(modes.get(i)))) return modes.get((i + 1) % modes.size());
@@ -110,7 +110,7 @@ final class PageZoom {
     return modes.get(0);
   }
 
-  static void menu(
+  public static void menu(
       Menu parent, Context context, boolean raster, Consumer<Mode> select, Runnable thumbnails) {
     SubMenu menu = parent.addSubMenu(R.string.zoom_menu);
     for (Mode mode : Mode.values()) {
@@ -136,7 +136,7 @@ final class PageZoom {
             });
   }
 
-  static SharedPreferences preferences(Context context) {
+  public static SharedPreferences preferences(Context context) {
     return context.getSharedPreferences("preferences", Context.MODE_PRIVATE);
   }
 }

@@ -1,5 +1,10 @@
 package app.reader404;
 
+import app.reader404.media.ImageSettings;
+import app.reader404.media.VideoKinds;
+import app.reader404.storage.DirectoryIndex;
+import app.reader404.storage.DocRef;
+
 import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
@@ -11,70 +16,70 @@ import androidx.media3.exoplayer.*;
 import java.util.Locale;
 
 /** One lazy player and one texture for the centred clip, never one player per album row. */
-@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
+public @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 final class GalleryVideo extends FrameLayout implements AutoCloseable {
-  interface Events {
-    void changed();
+  public interface Events {
+    public void changed();
 
-    void firstFrame();
+    public void firstFrame();
 
-    void size(int width, int height);
+    public void size(int width, int height);
 
-    void failed();
+    public void failed();
 
-    void interrupted();
+    public void interrupted();
   }
 
-  interface Backend extends AutoCloseable {
-    void load(String uri, long position);
+  public interface Backend extends AutoCloseable {
+    public void load(String uri, long position);
 
-    void play(boolean value);
+    public void play(boolean value);
 
-    void seek(long position);
+    public void seek(long position);
 
-    long position();
+    public long position();
 
-    long duration();
+    public long duration();
 
-    boolean playing();
+    public boolean playing();
 
-    boolean ended();
+    public boolean ended();
 
-    boolean seekable();
+    public boolean seekable();
 
-    void mute(boolean value);
+    public void mute(boolean value);
 
-    void stop();
+    public void stop();
 
-    void close();
+    public void close();
   }
 
-  interface Factory {
-    Backend create(TextureView texture, Events events);
+  public interface Factory {
+    public Backend create(TextureView texture, Events events);
   }
 
-  static Factory factory = ExoBackend::new;
+  public static Factory factory = ExoBackend::new;
 
-  record State(long position, boolean paused, boolean ended) {}
+  public record State(long position, boolean paused, boolean ended) {}
 
-  final ImageReaderSession host;
-  final FrameLayout frame, controls;
-  final TextureView texture;
-  final ImageButton play, sound;
-  final SeekBar progress;
-  final TextView time, error;
-  final android.util.LruCache<String, State> states = new android.util.LruCache<>(64);
-  final RectF area = new RectF();
-  Backend backend;
-  String uri = "";
-  long savedPosition, knownDuration, lastSaved;
-  int shownPlay = -1, shownSound = -1;
-  String shownTime = "", shownError = "";
-  boolean loaded, commandedPlay, requestedPlay, pausedByUser, finished, moving, seeking;
-  boolean lastAutoplay;
-  boolean foreground, controlsVisible = true, updating, closed;
-  String failure = "";
-  final Runnable ticker =
+  public final ImageReaderSession host;
+  public final FrameLayout frame, controls;
+  public final TextureView texture;
+  public final ImageButton play, sound;
+  public final SeekBar progress;
+  public final TextView time, error;
+  public final android.util.LruCache<String, State> states = new android.util.LruCache<>(64);
+  public final RectF area = new RectF();
+  public Backend backend;
+  public String uri = "";
+  public long savedPosition, knownDuration, lastSaved;
+  public int shownPlay = -1, shownSound = -1;
+  public String shownTime = "", shownError = "";
+  public boolean loaded, commandedPlay, requestedPlay, pausedByUser, finished, moving, seeking;
+  public boolean lastAutoplay;
+  public boolean foreground, controlsVisible = true, updating, closed;
+  public String failure = "";
+  public final Runnable ticker =
       new Runnable() {
         public void run() {
           if (closed || !foreground || !loaded) return;
@@ -89,7 +94,7 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
         }
       };
 
-  GalleryVideo(ImageReaderSession session) {
+  public GalleryVideo(ImageReaderSession session) {
     super(session.a);
     host = session;
     foreground = host.foreground;
@@ -175,7 +180,7 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
         });
   }
 
-  ImageButton icon(int description, Runnable action) {
+  public ImageButton icon(int description, Runnable action) {
     ImageButton button = new ImageButton(getContext());
     button.setContentDescription(host.a.s(description));
     button.setBackground(host.a.shape(0x66000000, 28));
@@ -184,7 +189,7 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     return button;
   }
 
-  boolean forwardTouch(View source, MotionEvent event) {
+  public boolean forwardTouch(View source, MotionEvent event) {
     int[] from = new int[2], to = new int[2];
     source.getLocationOnScreen(from);
     host.canvas.getLocationOnScreen(to);
@@ -206,7 +211,7 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     return true;
   }
 
-  void bind(DirectoryIndex.Row row, RectF bounds, boolean grid, long duration) {
+  public void bind(DirectoryIndex.Row row, RectF bounds, boolean grid, long duration) {
     String next =
         row != null && VideoKinds.supported(row.name(), row.mime()) && !grid && bounds != null
             ? row.uri()
@@ -276,11 +281,11 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     else if (durationChanged) refreshControls();
   }
 
-  boolean autoplay() {
+  public boolean autoplay() {
     return host.a.prefs.getBoolean(ImageSettings.AUTO_VIDEO, false);
   }
 
-  void sync() {
+  public void sync() {
     if (closed) return;
     boolean desired =
         !uri.isEmpty()
@@ -346,7 +351,7 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     refreshControls();
   }
 
-  void fail() {
+  public void fail() {
     if (closed) return;
     remember();
     failure = host.a.s(R.string.video_invalid);
@@ -357,7 +362,7 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     refreshControls();
   }
 
-  void togglePlay() {
+  public void togglePlay() {
     if (closed || uri.isEmpty() || !foreground || moving) return;
     if (commandedPlay) {
       requestedPlay = false;
@@ -376,13 +381,13 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     remember();
   }
 
-  void toggleControls() {
+  public void toggleControls() {
     if (uri.isEmpty()) return;
     controlsVisible = !controlsVisible;
     refreshControls();
   }
 
-  boolean singleTap(float x, float y) {
+  public boolean singleTap(float x, float y) {
     if (uri.isEmpty() || !area.contains(x, y)) return false;
     float radius = host.a.dp(36);
     // Match the last bound button position, even between a resize and the next draw.
@@ -392,7 +397,7 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     return true;
   }
 
-  void motionStarted() {
+  public void motionStarted() {
     if (moving) return;
     moving = true;
     requestedPlay = false;
@@ -400,13 +405,13 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     remember();
   }
 
-  void motionEnded() {
+  public void motionEnded() {
     if (!moving) return;
     moving = false;
     sync();
   }
 
-  void active(boolean value) {
+  public void active(boolean value) {
     foreground = value && !closed;
     if (!foreground) {
       requestedPlay = false;
@@ -425,18 +430,18 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     refreshControls();
   }
 
-  void settingsChanged() {
+  public void settingsChanged() {
     boolean next = autoplay();
     if (lastAutoplay && !next) requestedPlay = false;
     lastAutoplay = next;
     sync();
   }
 
-  long duration() {
+  public long duration() {
     return loaded && backend != null && backend.duration() > 0 ? backend.duration() : knownDuration;
   }
 
-  void remember() {
+  public void remember() {
     if (uri.isEmpty()) return;
     if (loaded && backend != null) savedPosition = Math.max(0, backend.position());
     states.put(uri, new State(savedPosition, pausedByUser, finished));
@@ -444,7 +449,7 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
       host.a.current.videoPosition = savedPosition;
   }
 
-  void position(long value) {
+  public void position(long value) {
     savedPosition = Math.max(0, value);
     finished = false;
     if (loaded && backend != null) backend.seek(savedPosition);
@@ -453,13 +458,13 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     refreshControls();
   }
 
-  void save(DocRef ref) {
+  public void save(DocRef ref) {
     if (!uri.equals(ref.uri)) return;
     remember();
     ref.videoPosition = savedPosition;
   }
 
-  void stopLoaded() {
+  public void stopLoaded() {
     removeCallbacks(ticker);
     commandedPlay = false;
     loaded = false;
@@ -468,7 +473,7 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     host.canvas.setKeepScreenOn(false);
   }
 
-  void reset() {
+  public void reset() {
     remember();
     stopLoaded();
     uri = "";
@@ -476,7 +481,7 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     frame.setVisibility(GONE);
   }
 
-  void refreshControls() {
+  public void refreshControls() {
     boolean playing = backend != null && loaded && backend.playing() && foreground && !moving;
     host.canvas.setKeepScreenOn(playing);
     controls.setVisibility(controlsVisible ? VISIBLE : GONE);
@@ -515,7 +520,7 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     error.setVisibility(failure.isEmpty() ? GONE : VISIBLE);
   }
 
-  static String clock(long millis) {
+  public static String clock(long millis) {
     long seconds = Math.max(0, millis) / 1000;
     return seconds >= 3600
         ? String.format(
@@ -537,11 +542,11 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     states.evictAll();
   }
 
-  static final class Symbol extends Drawable {
-    final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final int kind;
+  public static final class Symbol extends Drawable {
+    public final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    public final int kind;
 
-    Symbol(int kind) {
+    public Symbol(int kind) {
       this.kind = kind;
       paint.setColor(Color.WHITE);
     }
@@ -601,11 +606,11 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
     }
   }
 
-  static final class ExoBackend implements Backend {
-    final ExoPlayer player;
-    String currentUri = "";
+  public static final class ExoBackend implements Backend {
+    public final ExoPlayer player;
+    public String currentUri = "";
 
-    ExoBackend(TextureView texture, Events events) {
+    public ExoBackend(TextureView texture, Events events) {
       DefaultLoadControl load =
           new DefaultLoadControl.Builder()
               .setBufferDurationsMsForLocalPlayback(1000, 5000, 250, 500)
@@ -658,7 +663,7 @@ final class GalleryVideo extends FrameLayout implements AutoCloseable {
           });
       player.addAnalyticsListener(
           new androidx.media3.exoplayer.analytics.AnalyticsListener() {
-            boolean current(EventTime event) {
+            public boolean current(EventTime event) {
               if (currentUri.isEmpty()) return false;
               if (event.timeline.isEmpty()) {
                 MediaItem item = player.getCurrentMediaItem();

@@ -1,20 +1,23 @@
 package app.reader404;
 
+import app.reader404.formats.BookContent;
+import app.reader404.reader.BookStyle;
+
 import android.app.AlertDialog;
 import android.webkit.WebView;
 
 /** Fixed help pages can be adapted, shrunk without clipping, or shown in their original layout. */
-final class ChmLayout {
-  static String key(BookContent book) {
+public final class ChmLayout {
+  public static String key(BookContent book) {
     return "chm_layout_" + book.fingerprint;
   }
 
-  static String mode(MainActivity app, BookContent book) {
+  public static String mode(MainActivity app, BookContent book) {
     String value = app.prefs.getString(key(book), "adapt");
     return value.equals("fit") || value.equals("original") ? value : "adapt";
   }
 
-  static String readerCss(MainActivity app, BookContent book) {
+  public static String readerCss(MainActivity app, BookContent book) {
     String mode = mode(app, book);
     return (mode.equals("adapt") && ReadingTheme.override(app.prefs, "chm")
             ? BookStyle.css(app.prefs, app.palette, false)
@@ -22,7 +25,7 @@ final class ChmLayout {
         + css(mode);
   }
 
-  static String css(String mode) {
+  public static String css(String mode) {
     if (mode.equals("original")) return "";
     if (mode.equals("fit"))
       return "html{overflow-x:hidden!important;overflow-y:auto!important}body{margin:0!important;position:relative!important;overflow:hidden!important}";
@@ -30,7 +33,7 @@ final class ChmLayout {
                + " *{box-sizing:border-box;max-width:100%!important;overflow-wrap:anywhere!important;position:static!important;float:none!important}div,main,section,article,table,pre,blockquote{min-width:0!important;max-width:100%!important;width:auto!important}table{display:table!important;width:100%!important;table-layout:fixed!important}td,th{width:auto!important;white-space:normal!important}pre{white-space:pre-wrap!important}img,svg,video{max-width:100%!important;height:auto!important}";
   }
 
-  static final String FIT =
+  public static final String FIT =
       """
 (function(){
   if(window.__readerFixedFit){window.__readerFixedFit();return}
@@ -51,11 +54,11 @@ final class ChmLayout {
 })()
 """;
 
-  static void apply(WebView view, String mode) {
+  public static void apply(WebView view, String mode) {
     if (mode.equals("fit")) view.evaluateJavascript(FIT, null);
   }
 
-  static void choose(BookReaderSession reader) {
+  public static void choose(BookReaderSession reader) {
     String[] values = {"adapt", "fit", "original"};
     int selected = java.util.Arrays.asList(values).indexOf(mode(reader.app, reader.book));
     String[] labels = {

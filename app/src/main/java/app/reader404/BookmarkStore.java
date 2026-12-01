@@ -1,5 +1,12 @@
 package app.reader404;
 
+import app.reader404.formats.ComicArchive;
+import app.reader404.library.ReadingBookmark;
+import app.reader404.media.VideoKinds;
+import app.reader404.reader.DocumentKind;
+import app.reader404.storage.DocRef;
+import app.reader404.storage.NaturalOrder;
+
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -7,15 +14,15 @@ import java.util.*;
 import org.json.*;
 
 /** Independent location bookmarks, grouped by document. */
-final class BookmarkStore {
-  final LibraryStore library;
-  long revision;
+public final class BookmarkStore {
+  public final LibraryStore library;
+  public long revision;
 
-  BookmarkStore(LibraryStore library) {
+  public BookmarkStore(LibraryStore library) {
     this.library = library;
   }
 
-  static void create(SQLiteDatabase db) {
+  public static void create(SQLiteDatabase db) {
     db.execSQL(
         "CREATE TABLE IF NOT EXISTS reading_bookmarks (id TEXT PRIMARY KEY,uri TEXT NOT NULL,data"
             + " TEXT NOT NULL,title TEXT NOT NULL,detail TEXT NOT NULL,kind TEXT NOT NULL,source"
@@ -24,7 +31,7 @@ final class BookmarkStore {
     db.execSQL("CREATE INDEX IF NOT EXISTS reading_bookmarks_document ON reading_bookmarks(uri)");
   }
 
-  static DocRef decode(String data) {
+  public static DocRef decode(String data) {
     try {
       return DocRef.fromJson(new JSONObject(data));
     } catch (JSONException ignored) {
@@ -32,7 +39,7 @@ final class BookmarkStore {
     }
   }
 
-  static String kind(DocRef ref) {
+  public static String kind(DocRef ref) {
     if (DocumentKind.pdf(ref.name, ref.mime)
         || DocumentKind.djvu(ref.name, ref.mime)
         || ComicArchive.supported(ref.name, ref.mime)) return "page";
@@ -40,7 +47,7 @@ final class BookmarkStore {
     return "text";
   }
 
-  static void write(SQLiteDatabase db, ReadingBookmark mark) {
+  public static void write(SQLiteDatabase db, ReadingBookmark mark) {
     ContentValues value = new ContentValues();
     value.put("id", mark.id());
     value.put("uri", mark.ref().id());
@@ -55,7 +62,7 @@ final class BookmarkStore {
     db.insertWithOnConflict("reading_bookmarks", null, value, SQLiteDatabase.CONFLICT_REPLACE);
   }
 
-  List<ReadingBookmark> list(DocRef document) {
+  public List<ReadingBookmark> list(DocRef document) {
     List<ReadingBookmark> result = new ArrayList<>();
     try (Cursor c =
         library
@@ -92,7 +99,7 @@ final class BookmarkStore {
     return result;
   }
 
-  static int compare(ReadingBookmark a, ReadingBookmark b) {
+  public static int compare(ReadingBookmark a, ReadingBookmark b) {
     int compared =
         a.sequence() >= 0 && b.sequence() >= 0
             ? Integer.compare(a.sequence(), b.sequence())
@@ -117,12 +124,12 @@ final class BookmarkStore {
     return compared != 0 ? compared : a.id().compareTo(b.id());
   }
 
-  ReadingBookmark find(DocRef ref, String kind, boolean source, int line) {
+  public ReadingBookmark find(DocRef ref, String kind, boolean source, int line) {
     for (ReadingBookmark mark : list(ref)) if (mark.matches(ref, kind, source, line)) return mark;
     return null;
   }
 
-  ReadingBookmark add(
+  public ReadingBookmark add(
       DocRef ref,
       String title,
       String detail,
@@ -149,37 +156,37 @@ final class BookmarkStore {
     return mark;
   }
 
-  ReadingBookmark addPage(DocRef document, int page) {
+  public ReadingBookmark addPage(DocRef document, int page) {
     DocRef ref = document.copy();
     ref.pdfPage = page;
     ref.pdfOffset = ref.pdfX = 0;
     return add(ref, Integer.toString(page + 1), "", "page", false, 0, page);
   }
 
-  List<Integer> pages(DocRef ref) {
+  public List<Integer> pages(DocRef ref) {
     List<Integer> pages = new ArrayList<>();
     for (var mark : list(ref)) if (mark.kind().equals("page")) pages.add(mark.ref().pdfPage);
     return pages;
   }
 
-  void remove(String id) {
+  public void remove(String id) {
     library.getWritableDatabase().delete("reading_bookmarks", "id=?", new String[] {id});
     revision++;
   }
 
-  void rename(String id, String title) {
+  public void rename(String id, String title) {
     ContentValues value = new ContentValues();
     value.put("title", title);
     library.getWritableDatabase().update("reading_bookmarks", value, "id=?", new String[] {id});
     revision++;
   }
 
-  void clear(DocRef ref) {
+  public void clear(DocRef ref) {
     library.getWritableDatabase().delete("reading_bookmarks", "uri=?", new String[] {ref.id()});
     revision++;
   }
 
-  int count(DocRef ref) {
+  public int count(DocRef ref) {
     try (Cursor c =
         library
             .getReadableDatabase()
@@ -189,7 +196,7 @@ final class BookmarkStore {
     }
   }
 
-  boolean contains(DocRef ref) {
+  public boolean contains(DocRef ref) {
     return count(ref) > 0;
   }
 }

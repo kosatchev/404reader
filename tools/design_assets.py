@@ -15,7 +15,7 @@ java = 'package app.reader404;\n\nimport java.util.Locale;\n\n/** Shared native 
 for name, colors in [('DAY', DAY), ('NIGHT', NIGHT)]:
     java += '  private static final AppPalette ' + name + ' = new AppPalette(\n      ' + ', '.join('0xff' + c for c in colors) + ');\n'
 java += '  static final int LAUNCHER_BACKGROUND = 0xff' + LAUNCHER + ';\n  static AppPalette forMode(boolean dark) { return dark ? NIGHT : DAY; }\n  boolean dark() { return ((background >> 16 & 255)*299 + (background >> 8 & 255)*587 + (background & 255)*114) < 128000; }\n  static String css(int color) { return String.format(Locale.ROOT, "#%06x", color & 0xffffff); }\n}\n'
-(ROOT / 'app/src/main/java/app/reader404/AppPalette.java').write_text(java)
+(ROOT / 'app/src/main/java/app/reader404/reader/AppPalette.java').write_text(java)
 colors_xml = '<resources>\n'
 for mode, colors in [('day', DAY), ('night', NIGHT)]:
     for name, color in zip(FIELDS[:5], colors[:5]):

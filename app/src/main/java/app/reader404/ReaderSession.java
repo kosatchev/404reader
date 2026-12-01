@@ -1,45 +1,49 @@
 package app.reader404;
 
-/** A document session shared by web and PDF readers; source inspection is independent. */
-interface ReaderSession extends AutoCloseable {
-  void savePosition(DocRef ref);
+import app.reader404.library.ReadingBookmark;
+import app.reader404.reader.TextSearch;
+import app.reader404.storage.DocRef;
 
-  default java.util.List<BookmarkController.Section> sections() {
+/** A document session shared by web and PDF readers; source inspection is independent. */
+public interface ReaderSession extends AutoCloseable {
+  public void savePosition(DocRef ref);
+
+  public default java.util.List<BookmarkController.Section> sections() {
     return java.util.List.of();
   }
 
-  default int sectionTitle() {
+  public default int sectionTitle() {
     return R.string.chm_chapters;
   }
 
-  default void bookmarksChanged() {}
+  public default void bookmarksChanged() {}
 
-  default boolean openBookmark(ReadingBookmark mark) {
+  public default boolean openBookmark(ReadingBookmark mark) {
     return false;
   }
 
-  TextSearch find(TextSearch.Result result);
+  public TextSearch find(TextSearch.Result result);
 
-  default void fullscreen(boolean on) {}
+  public default void fullscreen(boolean on) {}
 
-  default String positionLabel() {
+  public default String positionLabel() {
     return "";
   }
 
-  default boolean dismissTransientUI() {
+  public default boolean dismissTransientUI() {
     return false;
   }
 
-  default boolean sourceAvailable() {
+  public default boolean sourceAvailable() {
     return true;
   }
 
-  default boolean canNavigate(int direction) {
+  public default boolean canNavigate(int direction) {
     return false;
   }
 
-  default void navigate(int direction) {}
+  public default void navigate(int direction) {}
 
-  @Override
+  public @Override
   void close();
 }

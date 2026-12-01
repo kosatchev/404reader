@@ -1,5 +1,14 @@
 package app.reader404;
 
+import app.reader404.formats.PdfMargins;
+import app.reader404.formats.PdfReadMode;
+import app.reader404.media.ImageCodec;
+import app.reader404.media.ImageSettings;
+import app.reader404.media.VideoKinds;
+import app.reader404.storage.DirectoryIndex;
+import app.reader404.storage.DocRef;
+import app.reader404.ui.ZoomTransition;
+
 import android.graphics.*;
 import android.graphics.drawable.Drawable;
 import android.view.*;
@@ -7,23 +16,23 @@ import android.widget.OverScroller;
 import java.util.*;
 
 /** A viewport anchored to a local row, never an array of all album page geometries. */
-final class GalleryCanvas extends View implements Drawable.Callback {
-  record Cell(int page, RectF rect, RectF content) {}
+public final class GalleryCanvas extends View implements Drawable.Callback {
+  public record Cell(int page, RectF rect, RectF content) {}
 
-  final ImageReaderSession host;
-  final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-  final GestureDetector gestures;
-  final ScaleGestureDetector scale;
-  final OverScroller scroller;
-  final List<Cell> cells = new ArrayList<>();
-  int anchor, focused, count = 1, columns, lastScroll;
-  float top, panX, zoom = 1, startOffset;
-  String zoomMode;
-  final ZoomTransition zoomTransition = new ZoomTransition();
-  boolean crop, scaling, multi, touching, restoring = true;
-  PdfReadMode mode;
+  public final ImageReaderSession host;
+  public final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+  public final GestureDetector gestures;
+  public final ScaleGestureDetector scale;
+  public final OverScroller scroller;
+  public final List<Cell> cells = new ArrayList<>();
+  public int anchor, focused, count = 1, columns, lastScroll;
+  public float top, panX, zoom = 1, startOffset;
+  public String zoomMode;
+  public final ZoomTransition zoomTransition = new ZoomTransition();
+  public boolean crop, scaling, multi, touching, restoring = true;
+  public PdfReadMode mode;
 
-  GalleryCanvas(ImageReaderSession session, DocRef initial) {
+  public GalleryCanvas(ImageReaderSession session, DocRef initial) {
     super(session.a);
     host = session;
     zoom = PageZoom.clamp(initial.pdfZoom);
@@ -144,40 +153,40 @@ final class GalleryCanvas extends View implements Drawable.Callback {
             });
   }
 
-  boolean grid() {
+  public boolean grid() {
     return "grid".equals(zoomMode);
   }
 
-  int step() {
+  public int step() {
     return grid() ? columns : 1;
   }
 
-  float gap() {
+  public float gap() {
     return crop && !grid() ? 0 : host.a.dp(grid() ? 6 : 10);
   }
 
-  PdfMargins.Bounds bounds(int page) {
+  public PdfMargins.Bounds bounds(int page) {
     ImageReaderSession.Photo p = host.photo(page);
     return crop && p != null && !host.isVideo(page) ? p.margins() : PdfMargins.Bounds.FULL;
   }
 
-  float ratio(int page) {
+  public float ratio(int page) {
     ImageReaderSession.Photo p = host.photo(page);
     PdfMargins.Bounds b = bounds(page);
     return p == null ? 1.414f : p.metadata().ratio() * b.height() / b.width();
   }
 
-  float rowHeight(int page) {
+  public float rowHeight(int page) {
     if (grid()) return getWidth() / (float) columns * 1.25f;
     float height = getWidth() * ratio(page);
     return Math.max(16, Math.min(2000000, height * zoom));
   }
 
-  int currentPage() {
+  public int currentPage() {
     return focused;
   }
 
-  void reindex(int page, int n, boolean refresh) {
+  public void reindex(int page, int n, boolean refresh) {
     count = n;
     anchor = focused = Math.max(0, Math.min(Math.max(0, n - 1), page));
     if (grid()) anchor = anchor / columns * columns;
@@ -189,7 +198,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     invalidate();
   }
 
-  void restorePosition(float offset) {
+  public void restorePosition(float offset) {
     startOffset = offset;
     panX /= Math.max(1, getWidth());
     top = 0;
@@ -197,7 +206,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     invalidate();
   }
 
-  void preserveCentre(float oldHeight) {
+  public void preserveCentre(float oldHeight) {
     if (grid() || restoring || scaling) return;
     for (Cell cell : cells)
       if (cell.page() == focused) {
@@ -208,7 +217,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
       }
   }
 
-  void dataChanged() {
+  public void dataChanged() {
     refreshPreset();
     preserveCentre(getHeight());
     normalize();
@@ -226,7 +235,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     }
   }
 
-  void go(int page) {
+  public void go(int page) {
     if (count == 0) return;
     cancelZoom();
     host.video.motionStarted();
@@ -241,18 +250,18 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     invalidate();
   }
 
-  void setMode(PdfReadMode value) {
+  public void setMode(PdfReadMode value) {
     int page = focused;
     mode = value;
     go(page);
   }
 
-  Cell at(float x, float y) {
+  public Cell at(float x, float y) {
     for (Cell c : cells) if (c.rect().contains(x, y)) return c;
     return null;
   }
 
-  PageZoom.Metrics metrics(int page) {
+  public PageZoom.Metrics metrics(int page) {
     ImageReaderSession.Photo photo = host.photo(page);
     PdfMargins.Bounds b = bounds(page);
     var screen = getResources().getDisplayMetrics();
@@ -271,13 +280,13 @@ final class GalleryCanvas extends View implements Drawable.Callback {
         true);
   }
 
-  void refreshPreset() {
+  public void refreshPreset() {
     PageZoom.Mode mode = PageZoom.Mode.from(zoomMode);
     if (mode != null && !zoomTransition.running() && getWidth() > 0 && getHeight() > 0)
       zoom = metrics(focused).factor(mode);
   }
 
-  void cancelZoom() {
+  public void cancelZoom() {
     if (zoomTransition.running()) {
       zoomMode = "free";
       zoomTransition.cancel();
@@ -285,7 +294,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     scaling = false;
   }
 
-  void setZoom(float value, float x, float y) {
+  public void setZoom(float value, float x, float y) {
     boolean before = grid();
     if (before && value > 1f / columns * 1.35f) {
       zoomMode = "free";
@@ -297,7 +306,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     applyZoom(value, x, y, before);
   }
 
-  void applyZoom(float value, float x, float y, boolean wasGrid) {
+  public void applyZoom(float value, float x, float y, boolean wasGrid) {
     host.video.motionStarted();
     Cell c = at(x, y);
     int page = c == null ? focused : c.page();
@@ -320,16 +329,16 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     invalidate();
   }
 
-  void zoomTo(PageZoom.Mode mode) {
+  public void zoomTo(PageZoom.Mode mode) {
     zoomTo(mode, getWidth() / 2f, getHeight() / 2f, focused);
   }
 
-  void zoomTo(PageZoom.Mode mode, float x, float y) {
+  public void zoomTo(PageZoom.Mode mode, float x, float y) {
     Cell tapped = at(x, y);
     zoomTo(mode, x, y, tapped == null ? focused : tapped.page());
   }
 
-  void zoomTo(PageZoom.Mode mode, float x, float y, int page) {
+  public void zoomTo(PageZoom.Mode mode, float x, float y, int page) {
     cancelZoom();
     Cell c = null;
     for (Cell candidate : cells)
@@ -382,7 +391,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
         });
   }
 
-  void thumbnails() {
+  public void thumbnails() {
     cancelZoom();
     int page = focused;
     zoomMode = "grid";
@@ -397,7 +406,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     invalidate();
   }
 
-  void move(float dy) {
+  public void move(float dy) {
     host.video.motionStarted();
     top -= dy;
     restoring = false;
@@ -406,7 +415,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     invalidate();
   }
 
-  void normalize() {
+  public void normalize() {
     if (getWidth() == 0 || count == 0) return;
     if (mode == PdfReadMode.PAGED && !grid()) {
       anchor = focused;
@@ -622,7 +631,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     host.wanted(bounded, center);
   }
 
-  static RectF destination(RectF area, RectF content, PdfMargins.Bounds crop) {
+  public static RectF destination(RectF area, RectF content, PdfMargins.Bounds crop) {
     return new RectF(
         content.left + (area.left - crop.left()) / crop.width() * content.width(),
         content.top + (area.top - crop.top()) / crop.height() * content.height(),
@@ -630,7 +639,7 @@ final class GalleryCanvas extends View implements Drawable.Callback {
         content.top + (area.bottom - crop.top()) / crop.height() * content.height());
   }
 
-  void draw(Canvas canvas, ImageCodec.Raster raster, RectF content, PdfMargins.Bounds crop) {
+  public void draw(Canvas canvas, ImageCodec.Raster raster, RectF content, PdfMargins.Bounds crop) {
     if (raster.bitmap().isRecycled()) return;
     canvas.save();
     canvas.clipRect(content);
@@ -638,11 +647,11 @@ final class GalleryCanvas extends View implements Drawable.Callback {
     canvas.restore();
   }
 
-  void save(DocRef ref) {
+  public void save(DocRef ref) {
     save(ref, focused);
   }
 
-  void save(DocRef ref, int page) {
+  public void save(DocRef ref, int page) {
     ref.pdfZoom = zoom;
     ref.pageZoomMode = zoomMode;
     ref.pdfPage = host.comic == null ? 0 : page;

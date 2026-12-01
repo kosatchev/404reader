@@ -1,16 +1,18 @@
 package app.reader404;
 
+import app.reader404.reader.TextSearch;
+
 import android.webkit.WebView;
 
 /** Serializes asynchronous WebView searches so stale queries cannot update the counter. */
-final class FindController implements WebView.FindListener, TextSearch {
+public final class FindController implements WebView.FindListener, TextSearch {
 
-  final WebView view;
-  final TextSearch.Result result;
-  String wanted = "", running = "";
-  boolean busy, active = true;
+  public final WebView view;
+  public final TextSearch.Result result;
+  public String wanted = "", running = "";
+  public boolean busy, active = true;
 
-  FindController(WebView v, TextSearch.Result r) {
+  public FindController(WebView v, TextSearch.Result r) {
     view = v;
     result = r;
     v.setFindListener(this);

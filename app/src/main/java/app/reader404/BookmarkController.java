@@ -1,5 +1,10 @@
 package app.reader404;
 
+import app.reader404.formats.SiteServer;
+import app.reader404.library.ReadingBookmark;
+import app.reader404.reader.ReaderPosition;
+import app.reader404.storage.DocRef;
+
 import android.app.*;
 import android.view.*;
 import android.webkit.WebView;
@@ -9,41 +14,41 @@ import java.util.function.Consumer;
 import org.json.*;
 
 /** One document-local navigation mode and one command for adding the current reading place. */
-final class BookmarkController {
-  record Section(String title, String detail, int depth, Runnable open) {}
+public final class BookmarkController {
+  public record Section(String title, String detail, int depth, Runnable open) {}
 
-  final MainActivity app;
-  int captureEpoch;
-  ReadingBookmark pendingSource;
-  Dialog dialog;
-  String cachedDocument = "";
-  long cachedRevision = -1;
-  ReaderSession cachedSession;
-  List<ReadingBookmark> cachedMarks = List.of();
+  public final MainActivity app;
+  public int captureEpoch;
+  public ReadingBookmark pendingSource;
+  public Dialog dialog;
+  public String cachedDocument = "";
+  public long cachedRevision = -1;
+  public ReaderSession cachedSession;
+  public List<ReadingBookmark> cachedMarks = List.of();
 
-  BookmarkController(MainActivity app) {
+  public BookmarkController(MainActivity app) {
     this.app = app;
   }
 
-  String modeKey(DocRef ref) {
+  public String modeKey(DocRef ref) {
     return "bookmark_navigation_" + SiteServer.treeHost(ref.id());
   }
 
-  boolean mode() {
+  public boolean mode() {
     return app.current != null && app.prefs.getBoolean(modeKey(app.current), false);
   }
 
-  void mode(boolean enabled) {
+  public void mode(boolean enabled) {
     if (app.current == null) return;
     app.prefs.edit().putBoolean(modeKey(app.current), enabled).apply();
     changed();
   }
 
-  List<ReadingBookmark> list() {
+  public List<ReadingBookmark> list() {
     return app.current == null ? List.of() : list(app.current);
   }
 
-  List<ReadingBookmark> list(DocRef ref) {
+  public List<ReadingBookmark> list(DocRef ref) {
     if (ref.id().equals(cachedDocument)
         && cachedRevision == app.store.places.revision
         && cachedSession == app.readerSession) return cachedMarks;
@@ -62,18 +67,18 @@ final class BookmarkController {
     return cachedMarks;
   }
 
-  int sequence(DocRef ref) {
+  public int sequence(DocRef ref) {
     if (app.readerSession instanceof BookReaderSession reader)
       return reader.book.chapters.indexOf(ref.chmPath);
     return ref.pdfPage;
   }
 
-  String type() {
+  public String type() {
     return app.standalone || app.sourceOpen ? "code" : BookmarkStore.kind(app.current);
   }
 
   // Capture the first visible source line or paragraph, not the chapter's last saved position.
-  static final String CAPTURE =
+  public static final String CAPTURE =
       "(function(){var p=JSON.parse("
           + ReaderPosition.CAPTURE
           + ");var "
@@ -83,7 +88,7 @@ final class BookmarkController {
           + "if(a[j].getBoundingClientRect().bottom>12){e=a[j];break}}p.line=n;p.text=e?e.textContent.trim().slice(0,120):document.title;return"
           + " JSON.stringify(p)})()";
 
-  void capture(Consumer<ReadingBookmark> completed) {
+  public void capture(Consumer<ReadingBookmark> completed) {
     if (app.current == null || !app.ready) return;
     app.savePosition();
     DocRef ref = app.current.copy();
@@ -154,7 +159,7 @@ final class BookmarkController {
         });
   }
 
-  String detail(DocRef ref, String kind, int line) {
+  public String detail(DocRef ref, String kind, int line) {
     if (kind.equals("page")) return app.getString(R.string.reading_screen, ref.pdfPage + 1);
     if (line > 0) return app.getString(R.string.bookmark_line, line);
     if (kind.equals("media")) return ref.name;
@@ -165,7 +170,7 @@ final class BookmarkController {
     return chapter + " · " + Math.round(ref.bookProgress * 100) + "%";
   }
 
-  void add(Runnable finished) {
+  public void add(Runnable finished) {
     capture(
         position -> {
           String title = position.title().isBlank() ? position.detail() : position.title();
@@ -183,7 +188,7 @@ final class BookmarkController {
         });
   }
 
-  void remove(ReadingBookmark mark, Runnable finished) {
+  public void remove(ReadingBookmark mark, Runnable finished) {
     app.confirm(
         app.s(R.string.remove_bookmark),
         mark.title(),
@@ -195,19 +200,19 @@ final class BookmarkController {
         });
   }
 
-  void changed() {
+  public void changed() {
     if (app.readerSession != null) app.readerSession.bookmarksChanged();
     app.updateHeader();
     if (app.sourceOpen || app.standalone) app.sourceLayout();
   }
 
-  ReadingBookmark current(
+  public ReadingBookmark current(
       List<ReadingBookmark> marks, DocRef ref, String type, boolean source, int line) {
     for (var mark : marks) if (mark.matches(ref, type, source, line)) return mark;
     return null;
   }
 
-  ReadingBookmark next(List<ReadingBookmark> marks, ReadingBookmark position, int direction) {
+  public ReadingBookmark next(List<ReadingBookmark> marks, ReadingBookmark position, int direction) {
     ReadingBookmark exact =
         current(marks, position.ref(), position.kind(), position.source(), position.line());
     if (exact != null) {
@@ -223,7 +228,7 @@ final class BookmarkController {
     return null;
   }
 
-  int comparePosition(ReadingBookmark a, ReadingBookmark b) {
+  public int comparePosition(ReadingBookmark a, ReadingBookmark b) {
     if (app.readerSession instanceof BookReaderSession reader) {
       int x = reader.book.chapters.indexOf(a.ref().chmPath);
       int y = reader.book.chapters.indexOf(b.ref().chmPath);
@@ -244,7 +249,7 @@ final class BookmarkController {
     return BookmarkStore.compare(a, sameId);
   }
 
-  boolean canStep(int direction) {
+  public boolean canStep(int direction) {
     if (!mode() || app.current == null) return false;
     DocRef ref = app.current.copy();
     if (app.ready && app.readerSession != null && !app.standalone)
@@ -257,7 +262,7 @@ final class BookmarkController {
         != null;
   }
 
-  boolean step(int direction) {
+  public boolean step(int direction) {
     if (!mode()) return false;
     capture(
         position -> {
@@ -267,13 +272,13 @@ final class BookmarkController {
     return true;
   }
 
-  void open(ReadingBookmark mark) {
+  public void open(ReadingBookmark mark) {
     if (app.current != null && app.ready && app.screen.equals("home"))
       capture(position -> restore(mark));
     else restore(mark);
   }
 
-  void restore(ReadingBookmark mark) {
+  public void restore(ReadingBookmark mark) {
     app.savePosition();
     DocRef ref = mark.ref().copy();
     app.prefs.edit().putBoolean(modeKey(ref), true).apply();
@@ -307,7 +312,7 @@ final class BookmarkController {
     app.open(ref, true, false, true);
   }
 
-  void sourceReady(WebView view) {
+  public void sourceReady(WebView view) {
     ReadingBookmark mark = pendingSource;
     if (mark == null || app.current == null || !mark.ref().id().equals(app.current.id())) return;
     if (!mark.ref().chmPath.equals(app.current.chmPath)) {
@@ -326,7 +331,7 @@ final class BookmarkController {
     pendingSource = null;
   }
 
-  static String lineScript(int line) {
+  public static String lineScript(int line) {
     if (line < 1) throw new IllegalArgumentException("line");
     return "(function(){var e=document.querySelectorAll('.line,.md-line')["
         + (line - 1)
@@ -335,7 +340,7 @@ final class BookmarkController {
         + " true})()";
   }
 
-  void decorate(TextView button) {
+  public void decorate(TextView button) {
     boolean bookmarks = mode();
     String tag = bookmarks ? "navigation-bookmarks" : "navigation-chapters";
     if (!tag.equals(button.getTag())) {
@@ -348,7 +353,7 @@ final class BookmarkController {
         app.s(bookmarks ? R.string.bookmarks : R.string.chm_chapters) + " · " + button.getText());
   }
 
-  String label(String normal) {
+  public String label(String normal) {
     if (!mode()) return normal;
     List<ReadingBookmark> marks = list();
     ReadingBookmark mark = current(marks, app.current, type(), app.sourceOpen || app.standalone, 0);
@@ -358,14 +363,14 @@ final class BookmarkController {
             : " " + (marks.indexOf(mark) + 1) + " / " + marks.size() + " · " + mark.title());
   }
 
-  void dismissDialog() {
+  public void dismissDialog() {
     if (dialog != null) {
       dialog.dismiss();
       dialog = null;
     }
   }
 
-  void show(boolean selected) {
+  public void show(boolean selected) {
     if (app.current == null || !app.ready) return;
     if (app.readerSession != null) {
       new BookmarkNavigationDialog(
