@@ -1,7 +1,7 @@
 package app.reader404.reader;
 
-import app.reader404.BookmarkStore;
-import app.reader404.LibraryStore;
+import app.reader404.library.BookmarkStore;
+import app.reader404.library.LibraryStore;
 import app.reader404.storage.DocRef;
 
 import static org.junit.Assert.*;

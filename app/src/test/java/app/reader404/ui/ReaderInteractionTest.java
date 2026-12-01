@@ -1,12 +1,12 @@
 package app.reader404.ui;
 
 import app.reader404.BookReaderSession;
-import app.reader404.BookmarkStore;
 import app.reader404.CodeLayout;
 import app.reader404.Glyph;
 import app.reader404.MainActivity;
 import app.reader404.R;
 import app.reader404.formats.EbookTest;
+import app.reader404.library.BookmarkStore;
 import app.reader404.reader.ReadingSwipe;
 import app.reader404.storage.DocRef;
 

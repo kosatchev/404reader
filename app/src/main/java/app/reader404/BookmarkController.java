@@ -1,6 +1,7 @@
 package app.reader404;
 
 import app.reader404.formats.SiteServer;
+import app.reader404.library.BookmarkStore;
 import app.reader404.library.ReadingBookmark;
 import app.reader404.reader.ReaderPosition;
 import app.reader404.storage.DocRef;

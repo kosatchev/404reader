@@ -1,6 +1,5 @@
 package app.reader404.ui;
 
-import app.reader404.BookmarkStore;
 import app.reader404.DirectoryAdapter;
 import app.reader404.MainActivity;
 import app.reader404.R;
@@ -8,6 +7,7 @@ import app.reader404.SourceViewClient;
 import app.reader404.WebReaderSession;
 import app.reader404.formats.SiteServer;
 import app.reader404.formats.TextCodec;
+import app.reader404.library.BookmarkStore;
 import app.reader404.reader.AppPalette;
 import app.reader404.reader.DocumentKind;
 import app.reader404.storage.DirectoryIndex;

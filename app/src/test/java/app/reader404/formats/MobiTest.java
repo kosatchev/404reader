@@ -249,4 +249,15 @@ public class MobiTest {
       assertEquals("closed", expected.getMessage());
     }
   }
+  @Test
+  public void generatedChaptersPreserveContentsGroupsThatHaveNoLink() throws Exception {
+    EbookBook b = open("reader");
+    b.contents.add(0, new BookContent.Topic("Part I", null, 0));
+    new KindleChapters(b).prepare();
+    assertEquals("Part I", b.contents.get(0).title());
+    assertNull(b.contents.get(0).target());
+    assertTrue(b.plainText(b.home).length() > 0);
+    assertTrue(b.contents.stream().skip(1).anyMatch(topic -> topic.target() != null));
+  }
+
 }

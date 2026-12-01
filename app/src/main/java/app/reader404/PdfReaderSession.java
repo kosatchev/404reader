@@ -6,6 +6,7 @@ import app.reader404.formats.OcrProfile;
 import app.reader404.formats.PdfEngine;
 import app.reader404.formats.PdfMargins;
 import app.reader404.formats.PdfReadMode;
+import app.reader404.library.LibraryStore;
 import app.reader404.library.ReadingBookmark;
 import app.reader404.reader.AppPalette;
 import app.reader404.reader.DocumentKind;

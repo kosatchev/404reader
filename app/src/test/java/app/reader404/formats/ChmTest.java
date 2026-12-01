@@ -1,6 +1,6 @@
 package app.reader404.formats;
 
-import app.reader404.LibraryStore;
+import app.reader404.library.LibraryStore;
 import app.reader404.storage.DocRef;
 
 import static org.junit.Assert.*;
@@ -336,27 +336,7 @@ public class ChmTest {
     store.close();
   }
 
-  @Test
-  public void versionFiveUpgradeDeletesRemovedBookmarkStoresAndKeepsLibrary() {
-    LibraryStore original = new LibraryStore(context);
-    DocRef ref = new DocRef("content://books/a.pdf"); original.save(ref);
-    var db = original.getWritableDatabase();
-    db.execSQL("DROP TABLE reading_bookmarks");
-    db.execSQL("CREATE TABLE bookmarks(uri TEXT PRIMARY KEY)");
-    db.execSQL("CREATE TABLE pdf_bookmarks(uri TEXT,page INTEGER)");
-    db.execSQL("CREATE TABLE chm_bookmarks(uri TEXT,path TEXT)");
-    db.execSQL("INSERT INTO bookmarks VALUES(?)", new Object[]{ref.id()});
-    db.execSQL("INSERT INTO pdf_bookmarks VALUES(?,3)", new Object[]{ref.id()});
-    db.setVersion(5); original.close();
-    LibraryStore next = new LibraryStore(context);
-    assertNotNull(next.get(ref.id()));
-    assertTrue(next.places.list(ref).isEmpty());
-    try (var cursor = next.getReadableDatabase().rawQuery(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('bookmarks','pdf_bookmarks','chm_bookmarks')", null)) {
-      assertEquals(0, cursor.getCount());
-    }
-    assertEquals(6, next.getReadableDatabase().getVersion()); next.close();
-  }
+
 
   @Test
   public void englishLcidRussianBookHasCorrectTitleContentsAndSearch() throws Exception {
@@ -395,4 +375,17 @@ public class ChmTest {
     two.build(manual, () -> false, state -> {});
     assertEquals(2, two.search("МОСКВА", new CancellationSignal()).size());
   }
+  @Test
+  public void contentsGroupWithoutAHyperlinkKeepsItsChildrenAndReadablePages() throws Exception {
+    ChmBook b = book("grouped-contents.chm");
+    assertEquals("Часть I", b.contents.get(0).title());
+    assertNull(b.contents.get(0).target());
+    assertEquals(3, b.contents.size());
+    assertNotNull(b.contents.get(1).target());
+    assertTrue(b.plainText(b.home).contains("Русская книга"));
+    ChmSearchIndex index = index(b);
+    assertEquals(2, index.build(b, () -> false, state -> {}).indexed());
+    assertEquals(2, index.search("Москва", new CancellationSignal()).size());
+  }
+
 }

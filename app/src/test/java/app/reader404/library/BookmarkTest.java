@@ -2,7 +2,6 @@ package app.reader404.library;
 
 import app.reader404.BookmarkController;
 import app.reader404.CodeLayout;
-import app.reader404.LibraryStore;
 import app.reader404.formats.CodeRenderer;
 import app.reader404.storage.DocRef;
 
@@ -22,7 +21,7 @@ public class BookmarkTest {
   @Before
   public void setup() {
     var context = RuntimeEnvironment.getApplication();
-    context.deleteDatabase("library.db");
+    context.deleteDatabase(LibraryStore.DATABASE);
     store = new LibraryStore(context);
   }
 

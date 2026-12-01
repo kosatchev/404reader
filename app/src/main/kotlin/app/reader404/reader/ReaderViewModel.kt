@@ -1,0 +1,193 @@
+package app.reader404.reader
+
+import app.reader404.GalleryVideo
+import app.reader404.formats.OcrPdfEngine
+import app.reader404.formats.SiteServer
+import app.reader404.library.CoverRepository
+import app.reader404.library.DocumentSnapshot
+import app.reader404.library.LibraryDocument
+import app.reader404.library.LibraryRepository
+import app.reader404.library.LibraryStore
+import app.reader404.library.ListScrollMemory
+import app.reader404.library.WindowedList
+import app.reader404.library.WindowedSource
+import app.reader404.storage.CacheMaintenance
+import app.reader404.storage.DocRef
+import app.reader404.storage.FileTasks
+import app.reader404.storage.FileWorkflow
+import app.reader404.storage.FolderBrowser
+import app.reader404.storage.FolderGrant
+import app.reader404.storage.StorageAccess
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.*
+
+/** Application-context dependencies and serializable reading state, with no Activity or View. */
+internal class ReaderViewModel(application: Application, private val saved: SavedStateHandle) :
+    AndroidViewModel(application) {
+    val cacheReady = CacheMaintenance.start(application)
+    val store = LibraryStore(application)
+    val library = LibraryRepository(store)
+    val navigation = DocumentRoute { library.locations.attach(DocumentSnapshot.capture(it)) }
+    val playback = android.util.LruCache<String, GalleryVideo.State>(64)
+    val covers = CoverRepository(application)
+    val bookmarkBrowser = BookmarkBrowser(viewModelScope, library, saved)
+    val folders = FolderBrowser(viewModelScope, application, library, saved, cacheReady)
+    val bookmarkNavigation = BookmarkNavigation(viewModelScope, library)
+    val files = FileTasks(viewModelScope, library)
+    val fileWorkflow = FileWorkflow(viewModelScope, application, library, saved, cacheReady, files)
+    val historyScroll = ListScrollMemory(saved, "history")
+    val historyDocuments =
+        WindowedList(
+            viewModelScope,
+            object : WindowedSource<LibraryDocument> {
+                override suspend fun count(query: String) = library.count(true, query)
+
+                override suspend fun window(query: String, start: Int, limit: Int) =
+                    library.window(true, query, start, limit)
+            },
+        )
+    private val resourceJobs = java.util.concurrent.ConcurrentHashMap.newKeySet<Job>()
+    var reading: ReadingDocument? = null
+        private set
+
+    private fun trackResource(job: Job) {
+        resourceJobs.add(job)
+        job.invokeOnCompletion { resourceJobs.remove(job) }
+    }
+
+    fun clearReading() {
+        val previous = reading ?: return
+        reading = null
+        previous.close()
+        trackResource(
+            viewModelScope.launch(NonCancellable + Dispatchers.IO) {
+                try {
+                    previous.awaitClosed()
+                } catch (failure: Throwable) {
+                    android.util.Log.e("404reader", "Closing document resources failed", failure)
+                }
+            }
+        )
+    }
+
+    fun install(opened: OpenedDocument): ReadingDocument.Lease {
+        val prepared = opened.prepared
+        clearReading()
+        val next =
+            ReadingDocument(
+                prepared,
+                viewModelScope,
+                opened.location,
+                bookSearch = prepared.chm?.let { BookSearch(getApplication(), it) },
+            )
+        reading = next
+        return next.attach()
+    }
+
+    fun releaseUi(lease: ReadingDocument.Lease, fence: Deferred<Unit>?) {
+        trackResource(
+            viewModelScope.launch(NonCancellable + Dispatchers.IO) {
+                try {
+                    fence?.await()
+                } finally {
+                    lease.close()
+                }
+            }
+        )
+    }
+
+    val storage = StorageAccess(application)
+    val folderGrant = FolderGrant(storage, library)
+    val server = SiteServer(storage)
+    val source = SourceLoading(viewModelScope, SourceRenderer(storage))
+    var pdfFactory = DocumentLoader.PdfFactory { file, password ->
+        OcrPdfEngine.open(application, file, password)
+    }
+    val opening =
+        DocumentOpening(
+            viewModelScope,
+            { request, token ->
+                DocumentLoader(application, storage, store, pdfFactory)
+                    .prepare(request.document.restore(), token, request.password)
+            },
+            beforePrepare = { cacheReady.await() },
+            locations = library.locations,
+        )
+
+    init {
+        viewModelScope.launch {
+            files.changes.collect {
+                val previous = document() ?: return@collect
+                val canonical = reading?.canonical(previous) ?: previous
+                if (canonical.restore().id() != previous.restore().id()) {
+                    saved["document"] = canonical.json
+                    val prefs =
+                        getApplication<Application>()
+                            .getSharedPreferences(
+                                "preferences",
+                                android.content.Context.MODE_PRIVATE,
+                            )
+                    if (prefs.getString("last", "") == previous.restore().id())
+                        prefs.edit().putString("last", canonical.restore().id()).apply()
+                }
+            }
+        }
+    }
+
+    fun remember(ref: DocRef) {
+        reading?.select(DocumentSnapshot.capture(ref), library.locations)
+        val snapshot =
+            reading?.canonical(DocumentSnapshot.capture(ref)) ?: DocumentSnapshot.capture(ref)
+        saved["document"] = snapshot.json
+        reading?.remember(snapshot)
+    }
+
+    fun persist(ref: DocRef, visit: Boolean = false) {
+        remember(ref)
+        val snapshot = DocumentSnapshot.capture(ref)
+        val command = library.persist(snapshot, visit, reading?.location(snapshot))
+        viewModelScope.launch {
+            try {
+                command.await()
+            } catch (failure: Exception) {
+                android.util.Log.e("404reader", "Saving reading progress failed", failure)
+            }
+        }
+    }
+
+    fun document(): DocumentSnapshot? = saved.get<String>("document")?.let(::DocumentSnapshot)
+
+    override fun onCleared() {
+        folderGrant.close()
+        opening.close()
+        source.close()
+        clearReading()
+        historyDocuments.close()
+        bookmarkBrowser.close()
+        folders.close()
+        bookmarkNavigation.close()
+        files.close()
+        fileWorkflow.close()
+        playback.evictAll()
+        covers.clear()
+        viewModelScope.launch(NonCancellable) {
+            opening.awaitClosed()
+            source.awaitClosed()
+            historyDocuments.awaitClosed()
+            bookmarkBrowser.awaitClosed()
+            folders.awaitClosed()
+            bookmarkNavigation.awaitClosed()
+            files.awaitClosed()
+            fileWorkflow.awaitClosed()
+            ArrayList(resourceJobs).joinAll()
+            navigation.close()
+            folderGrant.awaitClosed()
+            library.close()
+            library.awaitClosed()
+        }
+    }
+}

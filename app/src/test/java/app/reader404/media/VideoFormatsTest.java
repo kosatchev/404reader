@@ -1,7 +1,7 @@
 package app.reader404.media;
 
 import app.reader404.GalleryVideo;
-import app.reader404.LibraryStore;
+import app.reader404.library.LibraryStore;
 import app.reader404.reader.DocumentKind;
 import app.reader404.reader.DocumentLoader;
 import app.reader404.storage.DocRef;

@@ -1,7 +1,5 @@
 package app.reader404.ui;
 
-import app.reader404.DocumentRoute;
-import app.reader404.LibraryStore;
 import app.reader404.MainActivity;
 import app.reader404.PdfReaderSession;
 import app.reader404.R;
@@ -9,6 +7,8 @@ import app.reader404.WebReaderSession;
 import app.reader404.formats.PdfEngine;
 import app.reader404.formats.PdfPageLayout;
 import app.reader404.formats.PdfReadMode;
+import app.reader404.library.LibraryStore;
+import app.reader404.reader.DocumentRoute;
 import app.reader404.storage.DocRef;
 
 import static org.junit.Assert.*;

@@ -1,5 +1,6 @@
 package app.reader404;
 
+import app.reader404.library.LibraryStore;
 import app.reader404.storage.DirectoryIndex;
 import app.reader404.storage.DocRef;
 import app.reader404.storage.FileOperations;

@@ -11,6 +11,8 @@ import app.reader404.formats.PdfEngine;
 import app.reader404.formats.PdfMargins;
 import app.reader404.formats.PdfReadMode;
 import app.reader404.formats.PdfiumEngine;
+import app.reader404.library.BookmarkStore;
+import app.reader404.library.LibraryStore;
 import app.reader404.media.ImageCodec;
 import app.reader404.media.ImageSettings;
 import app.reader404.reader.DocumentKind;

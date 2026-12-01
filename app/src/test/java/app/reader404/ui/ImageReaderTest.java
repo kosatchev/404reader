@@ -1,6 +1,5 @@
 package app.reader404.ui;
 
-import app.reader404.BookmarkStore;
 import app.reader404.GalleryCanvas;
 import app.reader404.ImageReaderSession;
 import app.reader404.MainActivity;
@@ -8,6 +7,7 @@ import app.reader404.PageZoom;
 import app.reader404.R;
 import app.reader404.formats.PdfMargins;
 import app.reader404.formats.PdfReadMode;
+import app.reader404.library.BookmarkStore;
 import app.reader404.media.ImageCodec;
 import app.reader404.media.ImageSettings;
 import app.reader404.storage.DirectoryIndex;

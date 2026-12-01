@@ -1,7 +1,7 @@
 package app.reader404.storage;
 
-import app.reader404.LibraryStore;
 import app.reader404.formats.EbookBook;
+import app.reader404.library.LibraryStore;
 import app.reader404.media.ImageCodec;
 import app.reader404.media.ImageSettings;
 
