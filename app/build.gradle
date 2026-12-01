@@ -1,8 +1,15 @@
-plugins { id 'com.android.application' }
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.plugin.compose' }
+def releaseSigning = new Properties()
+def signingInputs = rootProject.file('.signing/signing.properties')
+if (signingInputs.exists()) signingInputs.withInputStream { releaseSigning.load(it) }
+['storePassword', 'keyPassword', 'keyAlias'].each { name ->
+    def value = providers.environmentVariable('READER_SIGNING_' + name.toUpperCase(Locale.ROOT)).orNull
+    if (value != null) releaseSigning.setProperty(name, value)
+}
 android {
-    buildFeatures { resValues = true }
+    buildFeatures { resValues = true; compose = true }
     namespace = 'app.reader404'
-    compileSdk 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     buildToolsVersion '36.0.0'
     ndkVersion = '28.2.13676358'
     defaultConfig {
@@ -12,19 +19,20 @@ android {
         versionCode 25
         versionName '0.18.0'
         resValue 'string', 'app_version', versionName + ' (' + versionCode + ')'
+        resValue 'string', 'app_display_name', '404reader'
         testInstrumentationRunner 'app.reader404.AcceptanceRunner'
     }
     sourceSets { main { jniLibs.srcDirs += [layout.buildDirectory.dir('generated/mobi/jniLibs'), layout.buildDirectory.dir('generated/djvu/jniLibs'), layout.buildDirectory.dir('generated/images/jniLibs')]; java.srcDirs += ['../third_party/jchmlib/src', '../third_party/rtfparserkit/src', '../third_party/junrar/src'] }; debug { assets.srcDirs += ['../testdata'] } }
     signingConfigs {
         local {
             storeFile rootProject.file('.signing/404reader.p12')
-            storePassword System.getenv('READER_SIGNING_STOREPASSWORD')
-            keyAlias 'reader404'
-            keyPassword System.getenv('READER_SIGNING_KEYPASSWORD')
+            storePassword releaseSigning.getProperty('storePassword')
+            keyAlias releaseSigning.getProperty('keyAlias')
+            keyPassword releaseSigning.getProperty('keyPassword')
         }
     }
     buildTypes {
-        debug { signingConfig = signingConfigs.local; if (providers.gradleProperty('isolatedDeviceTest').getOrElse('false').toBoolean()) applicationIdSuffix '.qa' }
+        debug { if (releaseSigning.getProperty('storePassword')) signingConfig = signingConfigs.local; if (providers.gradleProperty('isolatedDeviceTest').getOrElse('false').toBoolean()) { applicationIdSuffix '.qa'; resValue 'string', 'app_display_name', '404reader QA' } }
         release { signingConfig = signingConfigs.local; minifyEnabled false }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
@@ -35,13 +43,28 @@ android {
         excludes += ['META-INF/versions/**']
     } }
 }
-dependencies { implementation 'org.slf4j:slf4j-api:2.0.17'; implementation('org.apache.poi:poi-scratchpad:5.5.1') { exclude group: 'org.apache.commons', module: 'commons-math3' }; implementation 'androidx.media3:media3-exoplayer:1.11.1'; implementation 'androidx.vectordrawable:vectordrawable-animated:1.2.0'; implementation('io.github.awxkee:avif-coder:3.0.2') {
+dependencies {
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.compose.ui:ui:1.13.0'
+    implementation 'androidx.compose.foundation:foundation:1.13.0'
+    implementation 'androidx.compose.material3:material3:1.5.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.11.1'
+    testImplementation 'androidx.compose.ui:ui-test-junit4:1.13.0'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest:1.13.0'
+    implementation 'org.slf4j:slf4j-api:2.0.17'; implementation('org.apache.poi:poi-scratchpad:5.5.1') { exclude group: 'org.apache.commons', module: 'commons-math3' }; implementation 'androidx.media3:media3-exoplayer:1.11.1'; implementation 'androidx.vectordrawable:vectordrawable-animated:1.2.0'; implementation('io.github.awxkee:avif-coder:3.0.2') {
     // Exercise the same native codec binary in debug/device checks and the release APK.
     attributes { attribute(com.android.build.api.attributes.BuildTypeAttr.ATTRIBUTE,
         objects.named(com.android.build.api.attributes.BuildTypeAttr, 'release')) }
 }; implementation 'com.caverock:androidsvg-aar:1.4'; implementation 'com.github.penfeizhou.android.animation:gif:3.0.5'; implementation 'com.github.penfeizhou.android.animation:awebp:3.0.5'; implementation 'com.github.penfeizhou.android.animation:apng:3.0.5'; implementation 'org.jsoup:jsoup:1.24.1'; implementation 'org.commonmark:commonmark:0.32.0'; implementation 'org.commonmark:commonmark-ext-footnotes:0.32.0'; implementation 'org.commonmark:commonmark-ext-gfm-tables:0.32.0'; implementation 'org.commonmark:commonmark-ext-gfm-strikethrough:0.32.0'; implementation 'org.commonmark:commonmark-ext-task-list-items:0.32.0'; implementation 'org.commonmark:commonmark-ext-autolink:0.32.0'; implementation 'io.legere:pdfiumandroid:2.0.3'; implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'; implementation 'cz.adaptech.tesseract4android:tesseract4android:4.9.0'; testImplementation 'junit:junit:4.13.2'; testImplementation 'org.robolectric:robolectric:4.16.1' }
 
-tasks.withType(Test).configureEach { maxHeapSize = '512m'; maxParallelForks = 1 }
+tasks.withType(Test).configureEach {
+    maxHeapSize = '512m'
+    jvmArgs '-XX:+UseSerialGC', '-XX:ActiveProcessorCount=2'
+    maxParallelForks = 1
+    // Robolectric/Compose also allocate native memory; bound classloader retention in long runs.
+    forkEvery = providers.gradleProperty('testForkEvery').getOrElse('1').toLong()
+}
 
 // Included in release receipts so native/runtime dependencies remain reviewable.
 tasks.register('writeRuntimeDependencies') {
@@ -81,7 +104,9 @@ tasks.named('preBuild').configure { dependsOn imagesNative }
 // Compatibility probe runs the real Word adapter with desktop-only Java packages blocked.
 tasks.withType(Test).configureEach {
     doFirst {
-        systemProperty 'reader404.appClasses', tasks.named('compileDebugJavaWithJavac').get().destinationDirectory.get().asFile.absolutePath
+        def appRuntimeJar = tasks.named('bundleDebugClassesToRuntimeJar').get().outputs.files.files.find { it.name.endsWith('.jar') }
+        if (appRuntimeJar == null || !appRuntimeJar.isFile()) throw new GradleException('Application runtime JAR is required for isolation checks')
+        systemProperty 'reader404.appClasses', appRuntimeJar.absolutePath
         systemProperty 'reader404.wordClasspath', configurations.debugRuntimeClasspath.files
             .findAll { it.name.endsWith('.jar') }.collect { it.absolutePath }.join(File.pathSeparator)
     }
