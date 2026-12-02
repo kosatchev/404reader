@@ -1,0 +1,207 @@
+package app.reader404.ui
+
+import app.reader404.R
+import app.reader404.reader.AppPalette
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+internal data class ChromeState(
+    val palette: AppPalette = AppPalette.forMode(false),
+    val screen: String = "home",
+    val title: String = "404reader",
+    val showUp: Boolean = false,
+    val upLabel: Int = R.string.back,
+    val ready: Boolean = false,
+    val fullscreen: Boolean = false,
+    val previous: Boolean = false,
+    val next: Boolean = false,
+    val filterAvailable: Boolean = false,
+    val filterOpen: Boolean = false,
+    val filterKey: String = "",
+    val filterQuery: String = "",
+    val focusRequest: Int = 0,
+)
+
+internal class ChromeActions(
+    val up: () -> Unit,
+    val fullscreen: () -> Unit,
+    val previous: () -> Unit,
+    val next: () -> Unit,
+    val filter: () -> Unit,
+    val filterChange: (String) -> Unit,
+    val menu: () -> Unit,
+    val destination: (String) -> Unit,
+)
+
+@Composable
+internal fun ChromeHeader(
+    state: ChromeState,
+    actions: ChromeActions,
+    menu: @Composable () -> Unit = {},
+) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (state.showUp) ChromeButton("back", state.upLabel, "up-folder", actions.up)
+            if (state.filterOpen)
+                key(state.filterKey) {
+                    FilterInput(
+                        state.filterQuery,
+                        state.focusRequest,
+                        actions.filterChange,
+                        Modifier.weight(1f),
+                    )
+                }
+            else
+                Text(
+                    state.title,
+                    Modifier.weight(1f).padding(horizontal = 8.dp).testTag("screen-title"),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            if (state.screen == "home") {
+                ChromeButton(
+                    if (state.fullscreen) "fullscreen-exit" else "fullscreen",
+                    if (state.fullscreen) R.string.exit_fullscreen else R.string.fullscreen,
+                    "document-fullscreen",
+                    actions.fullscreen,
+                    state.ready,
+                )
+                ChromeButton(
+                    "back",
+                    R.string.document_back,
+                    "document-back",
+                    actions.previous,
+                    state.previous,
+                )
+                ChromeButton(
+                    "forward",
+                    R.string.document_forward,
+                    "document-forward",
+                    actions.next,
+                    state.next,
+                )
+            }
+            if (state.filterAvailable)
+                ChromeButton(
+                    if (state.filterOpen) "close" else "search",
+                    if (!state.filterOpen) R.string.filter_current_list
+                    else if (state.filterQuery.isEmpty()) R.string.close_list_filter
+                    else R.string.clear_filter,
+                    "list-filter-action",
+                    actions.filter,
+                )
+            Box {
+                ChromeButton("more", R.string.menu, "document-menu", actions.menu)
+                menu()
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterInput(query: String, request: Int, change: (String) -> Unit, modifier: Modifier) {
+    val focus = remember { FocusRequester() }
+    val manager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val label = stringResource(R.string.filter_current_list)
+    LaunchedEffect(request) {
+        focus.requestFocus()
+        keyboard?.show()
+    }
+    BasicTextField(
+        value = query,
+        onValueChange = change,
+        modifier =
+            modifier
+                .heightIn(min = 48.dp)
+                .focusRequester(focus)
+                .testTag("list-filter-input")
+                .semantics { contentDescription = label },
+        textStyle =
+            MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false),
+        keyboardActions =
+            KeyboardActions(
+                onDone = {
+                    manager.clearFocus()
+                    keyboard?.hide()
+                }
+            ),
+        decorationBox = { field ->
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty())
+                    Text(
+                        label,
+                        modifier = Modifier.clearAndSetSemantics {},
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                field()
+            }
+        },
+    )
+}
+
+@Composable
+private fun ChromeButton(
+    kind: String,
+    label: Int,
+    tag: String,
+    action: () -> Unit,
+    enabled: Boolean = true,
+) {
+    IconButton(onClick = action, enabled = enabled, modifier = Modifier.testTag(tag)) {
+        ReaderGlyph(kind, stringResource(label))
+    }
+}
+
+@Composable
+internal fun ChromeNavigation(state: ChromeState, actions: ChromeActions) {
+    val destinations =
+        listOf(
+            Triple("home", "file", R.string.home),
+            Triple("folders", "folder", R.string.folders),
+            Triple("bookmarks", "bookmark", R.string.bookmarks),
+            Triple("history", "history", R.string.history),
+        )
+    NavigationBar(
+        Modifier.height(72.dp).testTag("main-navigation"),
+        windowInsets = WindowInsets(0),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        for ((screen, icon, name) in destinations) NavigationBarItem(
+            selected = state.screen == screen,
+            onClick = { actions.destination(screen) },
+            icon = { ReaderGlyph(icon, stringResource(name)) },
+            label = null,
+            modifier = Modifier.testTag("destination-$screen"),
+        )
+    }
+}

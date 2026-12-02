@@ -349,4 +349,5 @@
     <string name="filter_current_list">Поиск в списке</string>
     <string name="close_list_filter">Закрыть поиск в списке</string>
     <string name="no_list_results">Совпадений нет</string>
+    <string name="list_error">Не удалось загрузить список. Повторите попытку.</string>
 </resources>
