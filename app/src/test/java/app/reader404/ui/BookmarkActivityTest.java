@@ -4,7 +4,6 @@ import app.reader404.BookReaderSession;
 import app.reader404.MainActivity;
 import app.reader404.PdfReaderSession;
 import app.reader404.R;
-import app.reader404.SourceViewClient;
 import app.reader404.formats.EbookTest;
 import app.reader404.library.ReadingBookmark;
 

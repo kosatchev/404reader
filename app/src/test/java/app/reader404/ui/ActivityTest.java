@@ -3,7 +3,6 @@ package app.reader404.ui;
 import app.reader404.DirectoryAdapter;
 import app.reader404.MainActivity;
 import app.reader404.R;
-import app.reader404.SourceViewClient;
 import app.reader404.WebReaderSession;
 import app.reader404.formats.SiteServer;
 import app.reader404.formats.TextCodec;

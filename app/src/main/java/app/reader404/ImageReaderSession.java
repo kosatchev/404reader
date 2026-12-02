@@ -8,10 +8,12 @@ import app.reader404.media.ImageCodec;
 import app.reader404.media.ImageSettings;
 import app.reader404.media.VideoCodec;
 import app.reader404.media.VideoKinds;
+import app.reader404.reader.PageZoom;
 import app.reader404.reader.TextSearch;
 import app.reader404.storage.DirectoryIndex;
 import app.reader404.storage.DocRef;
 import app.reader404.storage.SafePaths;
+import app.reader404.ui.PageZoomCommands;
 
 import android.app.*;
 import android.graphics.*;
@@ -582,7 +584,7 @@ public final class ImageReaderSession implements ReaderSession {
         .setChecked(canvas.mode == PdfReadMode.CONTINUOUS);
     m.add(0, 3, 2, a.s(R.string.pdf_crop_margins)).setCheckable(true).setChecked(canvas.crop);
     m.add(0, 4, 3, a.s(R.string.pdf_fit));
-    PageZoom.menu(m, a, true, canvas::zoomTo, canvas::thumbnails);
+    PageZoomCommands.menu(m, a, true, canvas::zoomTo, canvas::thumbnails);
     m.add(0, 9, 8, a.s(R.string.add_reading_bookmark));
     m.add(0, 10, 9, a.s(R.string.chm_bookmarks));
     m.add(R.string.pdf_go_page)

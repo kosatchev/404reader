@@ -2,10 +2,10 @@ package app.reader404.ui;
 
 import app.reader404.ImageReaderSession;
 import app.reader404.MainActivity;
-import app.reader404.PageZoom;
 import app.reader404.formats.ComicTest;
 import app.reader404.formats.PdfReadMode;
 import app.reader404.reader.DocumentKind;
+import app.reader404.reader.PageZoom;
 import app.reader404.storage.DocRef;
 
 import static org.junit.Assert.*;

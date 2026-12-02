@@ -15,6 +15,7 @@ import app.reader404.reader.ReadingStyle;
 import app.reader404.reader.ReadingSwipe;
 import app.reader404.reader.TextSearch;
 import app.reader404.storage.DocRef;
+import app.reader404.ui.TextZoomController;
 
 import android.app.*;
 import android.content.*;

@@ -1,6 +1,5 @@
 package app.reader404.formats
 
-import app.reader404.CodeLayout
 import app.reader404.reader.AppPalette
 
 import java.io.IOException
@@ -74,7 +73,7 @@ internal object CodeRenderer {
             .append(";color:")
             .append(AppPalette.css(palette.selectionText))
             .append("}")
-            .append(CodeLayout.CSS)
+            .append(CodeStyles.CSS)
             .append("</style></head><body><pre>")
         // Text stays literal; generated markup cannot execute source content.
         for (line in display.split('\n')) {

@@ -19,6 +19,8 @@ import app.reader404.storage.DirectoryIndex;
 import app.reader404.storage.DocRef;
 import app.reader404.storage.SafePaths;
 import app.reader404.storage.StorageAccess;
+import app.reader404.ui.CodeLayout;
+import app.reader404.ui.SourceViewClient;
 import app.reader404.ui.WrapTransition;
 
 import android.app.*;

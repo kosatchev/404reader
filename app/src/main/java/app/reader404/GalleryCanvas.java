@@ -5,6 +5,7 @@ import app.reader404.formats.PdfReadMode;
 import app.reader404.media.ImageCodec;
 import app.reader404.media.ImageSettings;
 import app.reader404.media.VideoKinds;
+import app.reader404.reader.PageZoom;
 import app.reader404.storage.DirectoryIndex;
 import app.reader404.storage.DocRef;
 import app.reader404.ui.ZoomTransition;

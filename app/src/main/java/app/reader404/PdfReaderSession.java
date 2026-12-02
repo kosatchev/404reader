@@ -12,6 +12,7 @@ import app.reader404.reader.AppPalette;
 import app.reader404.reader.DocumentKind;
 import app.reader404.reader.TextSearch;
 import app.reader404.storage.DocRef;
+import app.reader404.ui.PageZoomCommands;
 
 import android.app.*;
 import android.content.*;
@@ -453,7 +454,7 @@ public final class PdfReaderSession implements ReaderSession, PdfCanvas.Host {
           .setChecked(count == canvas.thumbnailColumns);
     columns.setGroupCheckable(3, true, true);
     menu.add(0, 3, 4, s(R.string.pdf_fit));
-    PageZoom.menu(menu, host.activity(), canvas.rasterUnits, canvas::zoomTo, canvas::thumbnails);
+    PageZoomCommands.menu(menu, host.activity(), canvas.rasterUnits, canvas::zoomTo, canvas::thumbnails);
 
     menu.add(0, 4, 5, s(R.string.add_reading_bookmark));
     menu.add(0, 5, 6, s(R.string.pdf_page_bookmarks));

@@ -2,8 +2,11 @@ package app.reader404;
 
 import app.reader404.formats.BookContent;
 import app.reader404.formats.CodeRenderer;
+import app.reader404.formats.CodeStyles;
 import app.reader404.formats.SiteServer;
 import app.reader404.reader.AppPalette;
+import app.reader404.ui.CodeLayout;
+import app.reader404.ui.SourceViewClient;
 import app.reader404.ui.WrapTransition;
 
 import android.app.*;
@@ -288,7 +291,7 @@ public final class MarkdownAssets {
               : expandedDocument(
                       "<section class='md-code'>" + safe.body().html() + "</section>",
                       ReadingTheme.palette(app))
-                  .replace("</style>", CodeLayout.CSS + "</style>");
+                  .replace("</style>", CodeStyles.CSS + "</style>");
     } else document = expandedDocument(safe.body().html(), ReadingTheme.palette(app));
     document =
         document.replace(

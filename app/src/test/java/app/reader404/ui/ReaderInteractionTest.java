@@ -1,7 +1,6 @@
 package app.reader404.ui;
 
 import app.reader404.BookReaderSession;
-import app.reader404.CodeLayout;
 import app.reader404.Glyph;
 import app.reader404.MainActivity;
 import app.reader404.R;

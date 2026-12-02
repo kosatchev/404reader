@@ -1,0 +1,109 @@
+package app.reader404.reader
+
+import app.reader404.R
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+
+/** Page scale is independent of thumbnail state and rendering surface. */
+internal object PageZoom {
+    const val MIN = .00001f
+    const val MAX = 32f
+    const val CYCLE = "page_zoom_cycle"
+
+    enum class Mode(@JvmField val id: String, @JvmField val label: Int) {
+        FIT("fit", R.string.pdf_fit),
+        WIDTH("width", R.string.zoom_width),
+        HEIGHT("height", R.string.zoom_height),
+        WIDTH_150("width150", R.string.zoom_150),
+        WIDTH_2("width2", R.string.zoom_200),
+        WIDTH_3("width3", R.string.zoom_300),
+        WIDTH_4("width4", R.string.zoom_400),
+        SCREEN("screen", R.string.zoom_screen),
+        PIXELS("pixels", R.string.zoom_pixels),
+        DPI("dpi", R.string.zoom_dpi);
+
+        companion object {
+            @JvmStatic fun from(id: String?): Mode? = entries.firstOrNull { it.id == id }
+        }
+    }
+
+    @JvmRecord
+    data class Metrics(
+        val width: Float,
+        val height: Float,
+        val viewportWidth: Float,
+        val viewportHeight: Float,
+        val density: Float,
+        val screenDpi: Float,
+        val sourceDpi: Float,
+        val raster: Boolean,
+    ) {
+        fun factor(mode: Mode): Float {
+            val w = max(1f, width)
+            val h = max(1f, height)
+            val vw = max(1f, viewportWidth)
+            val vh = max(1f, viewportHeight)
+            val physical = if (screenDpi in 80f..1200f) screenDpi else max(1f, density) * 160
+            val source = if (sourceDpi in 36f..4800f) sourceDpi else 160f
+            val value =
+                when (mode) {
+                    Mode.FIT -> min(1f, vh * w / (vw * h))
+                    Mode.WIDTH -> 1f
+                    Mode.HEIGHT -> vh * w / (vw * h)
+                    Mode.WIDTH_150 -> 1.5f
+                    Mode.WIDTH_2 -> 2f
+                    Mode.WIDTH_3 -> 3f
+                    Mode.WIDTH_4 -> 4f
+                    Mode.SCREEN -> max(.1f, density) * (if (raster) 1f else 96f / 72) * w / vw
+                    Mode.PIXELS -> w / vw
+                    Mode.DPI -> physical / (if (raster) source else 72f) * w / vw
+                }
+            return clamp(value)
+        }
+    }
+
+    @JvmStatic
+    fun clamp(factor: Float): Float = if (factor.isFinite()) factor.coerceIn(MIN, MAX) else 1f
+
+    @JvmStatic
+    fun same(a: Float, b: Float): Boolean = abs(a - b) < .0001f || abs(a - b) <= max(a, b) * .02f
+
+    @JvmStatic
+    fun configured(prefs: SharedPreferences): List<Mode> {
+        val result =
+            prefs
+                .getString(CYCLE, "fit,width,width2")!!
+                .split(',')
+                .mapNotNull(Mode::from)
+                .distinct()
+        return result.ifEmpty { listOf(Mode.FIT, Mode.WIDTH, Mode.WIDTH_2) }
+    }
+
+    @JvmStatic
+    fun distinct(prefs: SharedPreferences, metrics: Metrics): List<Mode> {
+        val result = ArrayList<Mode>()
+        for (mode in configured(prefs)) {
+            if (mode == Mode.PIXELS && !metrics.raster) continue
+            val factor = metrics.factor(mode)
+            if (result.none { same(factor, metrics.factor(it)) }) result.add(mode)
+        }
+        return result.ifEmpty { listOf(Mode.FIT) }
+    }
+
+    @JvmStatic
+    fun next(current: Float, prefs: SharedPreferences, metrics: Metrics): Mode {
+        val modes = distinct(prefs, metrics)
+        for (i in modes.indices) if (same(current, metrics.factor(modes[i])))
+            return modes[(i + 1) % modes.size]
+        return modes.firstOrNull { metrics.factor(it) > current * 1.02f } ?: modes[0]
+    }
+
+
+    @JvmStatic
+    fun preferences(context: Context): SharedPreferences =
+        context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
+}

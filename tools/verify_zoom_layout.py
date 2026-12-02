@@ -11,7 +11,7 @@ def main():
     css=re.findall(r'return\s*((?:"(?:\\.|[^"\\])*"\s*\+?\s*)+);',source)
     adapt=''.join(json.loads(t)for t in re.findall(r'"(?:\\.|[^"\\])*"',css[-1]));fit_css=''.join(json.loads(t)for t in re.findall(r'"(?:\\.|[^"\\])*"',css[1]))
     fit_js=textwrap.dedent(re.search(r'FIT\s*=\s*"""(.*?)"""',source,re.S).group(1))
-    text=(ROOT/'app/src/main/java/app/reader404/TextZoomController.java').read_text()
+    text=(ROOT/'app/src/main/java/app/reader404/ui/TextZoomController.java').read_text()
     reflow,capture,restore=[java_string(text,n)for n in ['REFLOW','CAPTURE','RESTORE']]
     table='<table style="width:1200px;table-layout:fixed"><tbody>'+''.join('<tr><td style="width:600px;height:60px">Путь к звёздам</td><td style="width:600px">'+('ОченьДлинноеСловоБезПробелов'*3)+'</td></tr>'for _ in range(30))+'</tbody></table>'
     prose=''.join('<p data-reader-anchor="p'+str(i)+'">'+('Читаем книгу и сохраняем место при изменении размера текста. '*20)+'</p>'for i in range(30))

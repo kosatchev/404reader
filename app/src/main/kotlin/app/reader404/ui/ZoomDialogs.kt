@@ -1,7 +1,7 @@
 package app.reader404.ui
 
-import app.reader404.PageZoom
 import app.reader404.R
+import app.reader404.reader.PageZoom
 
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable

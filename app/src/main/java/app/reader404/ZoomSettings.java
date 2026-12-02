@@ -1,5 +1,7 @@
 package app.reader404;
 
+import app.reader404.reader.PageZoom;
+
 import android.app.AlertDialog;
 import android.content.*;
 import java.util.*;

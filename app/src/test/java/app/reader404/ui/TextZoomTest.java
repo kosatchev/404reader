@@ -1,9 +1,7 @@
 package app.reader404.ui;
 
-import app.reader404.CodeLayout;
-import app.reader404.PageZoom;
-import app.reader404.TextZoomController;
 import app.reader404.ZoomSettings;
+import app.reader404.reader.PageZoom;
 
 import static org.junit.Assert.*;
 

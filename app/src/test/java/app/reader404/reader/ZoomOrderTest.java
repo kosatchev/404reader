@@ -1,6 +1,5 @@
 package app.reader404.reader;
 
-import app.reader404.PageZoom;
 import app.reader404.R;
 import app.reader404.ZoomSettings;
 

@@ -5,6 +5,7 @@ import app.reader404.formats.PdfMargins;
 import app.reader404.formats.PdfPageLayout;
 import app.reader404.formats.PdfReadMode;
 import app.reader404.reader.AppPalette;
+import app.reader404.reader.PageZoom;
 import app.reader404.storage.DocRef;
 import app.reader404.ui.ZoomTransition;
 
