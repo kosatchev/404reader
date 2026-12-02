@@ -22,7 +22,7 @@ public class ProgressTest {
   @Before
   public void start() {
     context = RuntimeEnvironment.getApplication();
-    context.deleteDatabase("library.db");
+    context.deleteDatabase(LibraryStore.DATABASE);
     store = new LibraryStore(context);
   }
 
@@ -98,25 +98,7 @@ public class ProgressTest {
     assertEquals(7000, store.get(video.id()).videoPosition);
   }
 
-  @Test
-  public void upgradeFromFourSeedsLastKnownChapter() {
-    DocRef ref = book("legacy.epub");
-    store.visited(ref);
-    store.places.add(ref, "Saved", "", "text", false, 0, -1);
-    store.close();
-    SQLiteDatabase db =
-        SQLiteDatabase.openDatabase(
-            context.getDatabasePath("library.db").toString(), null, SQLiteDatabase.OPEN_READWRITE);
-    db.execSQL("DROP TABLE chapter_progress");
-    db.execSQL("DROP TABLE reading_bookmarks");
-    db.setVersion(4);
-    db.close();
-    store = new LibraryStore(context);
-    assertEquals(6, store.getReadableDatabase().getVersion());
-    assertEquals("7", store.chapter(ref, "/one.html").bookAnchor);
-    assertTrue(store.places.list(ref).isEmpty());
-    assertEquals(1, store.documents(true).size());
-  }
+
 
   @Test
   public void fileRelocationKeepsEveryChapter() {

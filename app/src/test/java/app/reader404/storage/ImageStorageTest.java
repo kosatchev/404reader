@@ -88,7 +88,8 @@ public class ImageStorageTest {
                     new StorageAccess.Entry(
                         "page" + i + (i % 2 == 0 ? ".mp4" : ".jpg"),
                         i % 2 == 0 ? "video/mp4" : "image/jpeg",
-                        Uri.parse("file:///synthetic-100k/page" + i + (i % 2 == 0 ? ".mp4" : ".jpg")),
+                        Uri.parse(
+                            "file:///synthetic-100k/page" + i + (i % 2 == 0 ? ".mp4" : ".jpg")),
                         false));
                 scanned.incrementAndGet();
               }

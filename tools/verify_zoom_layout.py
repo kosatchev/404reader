@@ -7,7 +7,7 @@ def java_string(source,name):
     return ''.join(json.loads(t) for t in re.findall(r'"(?:\\.|[^"\\])*"',re.search(r'\b'+name+r'\s*=\s*((?:"(?:\\.|[^"\\])*"\s*\+?\s*)+);',source).group(1)))
 def main():
     p=argparse.ArgumentParser();p.add_argument('--browser',type=Path,required=True);a=p.parse_args()
-    source=(ROOT/'app/src/main/java/app/reader404/ChmLayout.java').read_text()
+    source=(ROOT/'app/src/main/java/app/reader404/formats/ChmLayout.java').read_text()
     css=re.findall(r'return\s*((?:"(?:\\.|[^"\\])*"\s*\+?\s*)+);',source)
     adapt=''.join(json.loads(t)for t in re.findall(r'"(?:\\.|[^"\\])*"',css[-1]));fit_css=''.join(json.loads(t)for t in re.findall(r'"(?:\\.|[^"\\])*"',css[1]))
     fit_js=textwrap.dedent(re.search(r'FIT\s*=\s*"""(.*?)"""',source,re.S).group(1))

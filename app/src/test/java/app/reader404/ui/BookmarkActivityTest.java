@@ -1,8 +1,6 @@
 package app.reader404.ui;
 
-import app.reader404.BookReaderSession;
 import app.reader404.MainActivity;
-import app.reader404.PdfReaderSession;
 import app.reader404.R;
 import app.reader404.formats.EbookTest;
 import app.reader404.library.ReadingBookmark;
@@ -28,6 +26,8 @@ import org.robolectric.annotation.Config;
     sdk = 29,
     shadows = {ActivityTest.Workers.class, ChmActivityTest.ScaledWeb.class})
 public class BookmarkActivityTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   public org.robolectric.android.controller.ActivityController<MainActivity> lifecycle;
   public MainActivity app;
   public BookReaderSession reader;
@@ -84,17 +84,19 @@ public class BookmarkActivityTest {
     app.page.scrollTo(0, (int) y);
     app.bookmarks.add(null);
     captured(anchor, progress, "Paragraph " + anchor);
+    await(
+        () ->
+            app.store.places.list(app.current).stream()
+                .anyMatch(m -> m.ref().bookAnchor.equals(anchor)));
     return app.store.places.list(app.current).stream()
         .filter(m -> m.ref().bookAnchor.equals(anchor))
         .findFirst()
         .orElseThrow();
   }
 
-  public ListView items() {
-    return app.bookmarks
-        .dialog
-        .findViewById(android.R.id.content)
-        .findViewWithTag("navigation-items");
+  public int items() throws Exception {
+    await(() -> app.bookmarks.dialog != null && !app.bookmarks.dialog.getData().getLoading());
+    return app.bookmarks.dialog.getData().getCount();
   }
 
   @Test
@@ -104,29 +106,25 @@ public class BookmarkActivityTest {
     assertEquals(2, app.store.places.count(app.current));
     assertEquals("3", app.store.places.list(app.current).get(0).ref().bookAnchor);
     assertEquals(140, app.store.places.list(app.current).get(0).ref().y, 0);
-    app.menu(app.header);
-    var menu = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().getMenu();
-    assertFalse(menu.findItem(2).isCheckable());
-    assertEquals(app.s(R.string.add_reading_bookmark), menu.findItem(2).getTitle());
+    var entry = ReaderToolEntry.find(app.tools(), 2);
+    assertNull(entry.getChecked());
+    assertEquals(app.s(R.string.add_reading_bookmark), entry.getTitle());
   }
 
   @Test
   public void chaptersDialogHasTwoTabsAndSelectionChangesTheNavigationMode() throws Exception {
     save("3", 140, .1);
-    reader.chapter.performClick();
-    var root = app.bookmarks.dialog.findViewById(android.R.id.content);
-    Button chapters = root.findViewWithTag("navigation-chapters-tab");
-    Button marks = root.findViewWithTag("navigation-bookmarks-tab");
+    app.bookmarks.show(app.bookmarks.mode());
+    var dialog = app.bookmarks.dialog;
     assertFalse(app.bookmarks.mode());
-    assertFalse(items().getAdapter().isEmpty());
-    marks.performClick();
+    assertFalse(dialog.getSections().isEmpty());
+    dialog.select(true);
     assertTrue(app.bookmarks.mode());
-    assertEquals(1, items().getAdapter().getCount());
-    assertEquals("navigation-bookmarks", reader.chapter.getTag());
-    assertNotNull(reader.chapter.getCompoundDrawablesRelative()[0]);
-    chapters.performClick();
+    assertEquals(1, items());
+    assertTrue(reader.getFooter().getBookmarks());
+    dialog.select(false);
     assertFalse(app.bookmarks.mode());
-    assertEquals("navigation-chapters", reader.chapter.getTag());
+    assertFalse(reader.getFooter().getBookmarks());
   }
 
   @Test
@@ -136,8 +134,12 @@ public class BookmarkActivityTest {
     app.bookmarks.mode(true);
     app.bookmarks.restore(first);
     finish();
-    reader.next.performClick();
+    Shadows.shadowOf(Looper.getMainLooper())
+        .idleFor(100, java.util.concurrent.TimeUnit.MILLISECONDS);
+    await(() -> reader.getFooter().getNext());
+    reader.turn(1);
     captured("3", .1, "First");
+    await(() -> app.current.bookAnchor.equals("19"));
     assertEquals(second.ref().chmPath, app.current.chmPath);
     assertEquals("19", app.current.bookAnchor);
     finish();
@@ -154,6 +156,7 @@ public class BookmarkActivityTest {
     reader.swipes.touch(up);
     up.recycle();
     captured("19", .8, "Second");
+    await(() -> app.current.bookAnchor.equals("3"));
     assertEquals("3", app.current.bookAnchor);
     assertEquals(first.ref().chmPath, app.current.chmPath);
   }
@@ -165,12 +168,16 @@ public class BookmarkActivityTest {
     app.page.scrollTo(0, 1900);
     app.savePosition();
     app.showScreen("bookmarks");
-    ListView books = app.body.findViewWithTag("bookmark-books");
-    assertEquals(1, books.getAdapter().getCount());
-    books.performItemClick(null, 0, 0);
-    ListView places = app.body.findViewWithTag("bookmark-places");
-    assertEquals(1, places.getAdapter().getCount());
-    places.performItemClick(null, 0, 0);
+    await(
+        () ->
+            !app.bookmarkLibrary.getGroupData().getLoading()
+                && app.bookmarkLibrary.getGroupData().getCount() == 1);
+    app.bookmarkLibrary.openDocument(app.bookmarkLibrary.getGroupData().row(0));
+    await(
+        () ->
+            !app.bookmarkLibrary.getPlaceData().getLoading()
+                && app.bookmarkLibrary.getPlaceData().getCount() == 1);
+    app.bookmarkLibrary.openPlace(app.bookmarkLibrary.getPlaceData().row(0));
     finish();
     assertEquals("home", app.screen);
     assertEquals(mark.ref().bookAnchor, app.current.bookAnchor);
@@ -181,21 +188,28 @@ public class BookmarkActivityTest {
   public void backFromAStoredBookFolderReturnsToTheBookmarkRoot() throws Exception {
     save("3", 140, .1);
     app.showScreen("bookmarks");
-    ((ListView) app.body.findViewWithTag("bookmark-books")).performItemClick(null, 0, 0);
-    assertFalse(app.bookmarkLibrary.document.isEmpty());
-    app.onBackPressed();
+    await(
+        () ->
+            !app.bookmarkLibrary.getGroupData().getLoading()
+                && app.bookmarkLibrary.getGroupData().getCount() == 1);
+    app.bookmarkLibrary.openDocument(app.bookmarkLibrary.getGroupData().row(0));
+    assertFalse(app.bookmarkLibrary.getDocument().isEmpty());
+    app.getOnBackPressedDispatcher().onBackPressed();
     assertEquals("bookmarks", app.screen);
-    assertEquals("", app.bookmarkLibrary.document);
-    assertNotNull(app.body.findViewWithTag("bookmark-books"));
+    assertEquals("", app.bookmarkLibrary.getDocument());
+    await(
+        () ->
+            !app.bookmarkLibrary.getGroupData().getLoading()
+                && app.bookmarkLibrary.getGroupData().getCount() == 1);
   }
 
   @Test
-  public void emptyBookmarkTabStaysUsableAndDoesNotTurnPages() {
+  public void emptyBookmarkTabStaysUsableAndDoesNotTurnPages() throws Exception {
     app.bookmarks.show(true);
     assertTrue(app.bookmarks.mode());
-    assertEquals(0, items().getAdapter().getCount());
-    assertFalse(reader.previous.isEnabled());
-    assertFalse(reader.next.isEnabled());
+    assertEquals(0, items());
+    assertFalse(reader.getFooter().getPrevious());
+    assertFalse(reader.getFooter().getNext());
   }
 
   @Test
@@ -204,8 +218,10 @@ public class BookmarkActivityTest {
     app.store.places.remove(mark.id());
     app.bookmarks.changed();
     app.showScreen("bookmarks");
-    assertEquals(
-        0, ((ListView) app.body.findViewWithTag("bookmark-books")).getAdapter().getCount());
+    await(
+        () ->
+            !app.bookmarkLibrary.getGroupData().getLoading()
+                && app.bookmarkLibrary.getGroupData().getCount() == 0);
     assertNotNull(app.store.get(app.current.id()));
     assertFalse(app.store.documents(true).isEmpty());
   }
@@ -218,20 +234,19 @@ public class BookmarkActivityTest {
     app.openUri(Uri.fromFile(file), "application/pdf");
     await(() -> app.ready && app.readerSession instanceof PdfReaderSession);
     PdfReaderSession pdf = (PdfReaderSession) app.readerSession;
-    pdf.root.measure(
-        View.MeasureSpec.makeMeasureSpec(390, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(844, View.MeasureSpec.EXACTLY));
-    pdf.root.layout(0, 0, 390, 844);
+    pdf.canvas.resize(390, 844);
     app.store.places.addPage(app.current, 0);
     app.store.places.addPage(app.current, 2);
     app.bookmarks.mode(true);
     pdf.turn(1);
+    await(() -> pdf.canvas.currentPage() == 2);
     assertEquals(2, pdf.canvas.currentPage());
     pdf.canvas.turn(-1);
+    await(() -> pdf.canvas.currentPage() == 0);
     assertEquals(0, pdf.canvas.currentPage());
-    pdf.pageButton.performClick();
-    assertEquals(2, items().getAdapter().getCount());
-    assertEquals("navigation-bookmarks", pdf.pageButton.getTag());
+    pdf.navigationDialog(false);
+    assertEquals(2, items());
+    assertTrue(pdf.getFooter().getBookmarks());
   }
 
   @Test
@@ -259,11 +274,12 @@ public class BookmarkActivityTest {
                     .put("line", 11)
                     .put("text", "value")
                     .toString()));
+    await(() -> !app.store.places.list(app.current).isEmpty());
     ReadingBookmark mark = app.store.places.list(app.current).get(0);
     assertTrue(mark.source());
     assertEquals(11, mark.line());
     app.bookmarks.show(true);
-    assertEquals(1, items().getAdapter().getCount());
+    assertEquals(1, items());
     app.bookmarks.dialog.dismiss();
     app.bookmarks.restore(mark);
     assertSame(code, app.code);
@@ -296,6 +312,7 @@ public class BookmarkActivityTest {
         .getLastEvaluatedJavascriptCallback()
         .onReceiveValue(
             JSONObject.quote(new JSONObject().put("line", 5).put("text", "Markup").toString()));
+    await(() -> !app.store.places.list(app.current).isEmpty());
     ReadingBookmark mark = app.store.places.list(app.current).get(0);
     app.closeSource();
     File other = new File(app.getFilesDir(), "reader.fb2");

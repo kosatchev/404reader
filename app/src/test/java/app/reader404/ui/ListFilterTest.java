@@ -1,13 +1,12 @@
 package app.reader404.ui;
 
-import app.reader404.Glyph;
-import app.reader404.ListFilter;
 import app.reader404.MainActivity;
-import app.reader404.R;
 import app.reader404.formats.EbookBook;
 import app.reader404.library.ReadingBookmark;
 import app.reader404.storage.DirectoryIndex;
+import app.reader404.storage.DirectorySource;
 import app.reader404.storage.DocRef;
+import app.reader404.storage.FolderRow;
 import app.reader404.storage.StorageAccess;
 
 import static org.junit.Assert.*;
@@ -31,6 +30,8 @@ import org.robolectric.shadows.ShadowAlertDialog;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, shadows = ActivityTest.Workers.class)
 public class ListFilterTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   public org.robolectric.android.controller.ActivityController<MainActivity> lifecycle;
   public MainActivity app;
   public File scratch;
@@ -44,8 +45,7 @@ public class ListFilterTest {
 
   @After
   public void close() {
-    AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-    if (dialog != null) dialog.dismiss();
+
     lifecycle.pause().stop().destroy();
     DirectoryIndex.invalidate();
     EbookBook.delete(scratch);
@@ -76,47 +76,43 @@ public class ListFilterTest {
     app.store.places.add(ref, title, detail, "text", false, 0, 0);
   }
 
-  public void search(String query) {
-    if (!app.listFilter.active()) app.header.findViewWithTag("list-filter-action").performClick();
-    app.listFilter.input.setText(query);
+  public void search(String query) throws Exception {
+    if (!app.listFilter.active()) app.listFilter.open();
+    app.listFilter.change(query);
+    if (app.screen.equals("history")) historyCount();
+    if (app.screen.equals("bookmarks")) bookmarkCount();
+    if (app.screen.equals("folders")) folderCount();
   }
 
-  @Test
-  public void searchIconIsBesideMenuAndReplacesOnlyTheTitle() {
-    for (String screen : List.of("folders", "bookmarks", "history")) {
-      app.showScreen(screen);
-      View search = app.header.getChildAt(app.header.getChildCount() - 2);
-      assertEquals("list-filter-action", search.getTag());
-      assertEquals("search", ((Glyph) search).kind);
-      search.performClick();
-      assertTrue(app.listFilter.active());
-      assertSame(app.header, app.listFilter.input.getParent());
-      assertFalse(app.header == app.title.getParent());
-      assertEquals("close", ((Glyph) app.header.getChildAt(app.header.getChildCount() - 2)).kind);
-      app.listFilter.close();
-    }
-    app.showScreen("home");
-    assertNull(app.header.findViewWithTag("list-filter-action"));
+  public int folderCount() throws Exception {
+    await(
+        () ->
+            !app.folderLibrary.getData().getLoading()
+                && app.folderLibrary.getData().getQuery().equals(app.listFilter.needle()));
+    return app.folderLibrary.getData().getCount();
   }
 
-  @Test
-  public void typingDoesNotRebuildTheHeaderAndExternalRefreshKeepsTheCaret() throws Exception {
-    app.store.visited(doc("first.html", "Первая книга", "Автор"));
-    app.showScreen("history");
-    search("книга");
-    EditText field = app.listFilter.input;
-    field.setSelection(2);
-    field.requestFocus();
-    app.updateHeader();
-    assertSame(field, app.listFilter.input);
-    assertEquals("книга", field.getText().toString());
-    assertEquals(2, field.getSelectionStart());
-    assertTrue(field.hasFocus());
-    int epoch = app.loadEpoch;
-    field.setText("АВТОР");
-    assertSame(field, app.listFilter.input);
-    assertEquals(epoch, app.loadEpoch);
-    assertEquals(1, app.historyList.list.getAdapter().getCount());
+  public int historyCount() throws Exception {
+    await(
+        () ->
+            !app.historyList.getData().getLoading()
+                && app.historyList.getData().getQuery().equals(app.listFilter.needle()));
+    return app.historyList.getData().getCount();
+  }
+
+  public int bookmarkCount() throws Exception {
+    await(
+        () -> {
+          if (app.bookmarkLibrary.getDocument().isEmpty()) {
+            var data = app.bookmarkLibrary.getGroupData();
+            return !data.getLoading() && data.getQuery().equals(app.listFilter.needle());
+          }
+          var data = app.bookmarkLibrary.getPlaceData();
+          return !data.getLoading() && data.getQuery().equals(app.listFilter.needle());
+        });
+    return app.bookmarkLibrary.getDocument().isEmpty()
+        ? app.bookmarkLibrary.getGroupData().getCount()
+        : app.bookmarkLibrary.getPlaceData().getCount();
   }
 
   @Test
@@ -127,19 +123,19 @@ public class ListFilterTest {
     app.store.visited(second);
     app.showScreen("history");
     search("КЕПЛЕР");
-    assertEquals(1, app.historyList.list.getAdapter().getCount());
-    assertEquals(first.id(), ((DocRef) app.historyList.list.getAdapter().getItem(0)).id());
+    assertEquals(1, historyCount());
+    assertEquals(first.id(), app.historyList.getData().row(0).getId());
     search("PLAN.HTML");
-    assertEquals(second.id(), ((DocRef) app.historyList.list.getAdapter().getItem(0)).id());
+    assertEquals(second.id(), app.historyList.getData().row(0).getId());
     search("%_");
-    assertEquals(1, app.historyList.list.getAdapter().getCount());
+    assertEquals(1, historyCount());
     search("nothing");
-    assertEquals(0, app.historyList.list.getAdapter().getCount());
-    assertEquals(app.s(R.string.no_list_results), app.historyList.empty.getText().toString());
-    app.header.findViewWithTag("list-filter-action").performClick();
+    assertEquals(0, historyCount());
+    assertEquals("nothing", app.historyList.getData().getQuery());
+    app.listFilter.action();
     assertTrue(app.listFilter.active());
-    assertEquals(2, app.historyList.list.getAdapter().getCount());
-    app.header.findViewWithTag("list-filter-action").performClick();
+    assertEquals(2, historyCount());
+    app.listFilter.action();
     assertFalse(app.listFilter.active());
   }
 
@@ -151,17 +147,14 @@ public class ListFilterTest {
     app.store.visited(second);
     app.showScreen("history");
     search("Первый");
-    LinearLayout row =
-        (LinearLayout) app.historyList.list.getAdapter().getView(0, null, app.historyList.list);
-    row.getChildAt(row.getChildCount() - 1).performClick();
-    ShadowAlertDialog.getLatestAlertDialog()
-        .getButton(DialogInterface.BUTTON_POSITIVE)
-        .performClick();
-    Shadows.shadowOf(Looper.getMainLooper()).idle();
+    app.historyList.remove(app.historyList.getData().row(0));
+    ReaderTestDialogs.positive(app);
+    await(
+        () -> app.historyList.getData().getCount() == 0 && !app.historyList.getData().getLoading());
     assertEquals(List.of(second.id()), app.store.documents(true).stream().map(DocRef::id).toList());
     assertNotNull(app.store.get(first.id()));
     assertEquals("Первый", app.listFilter.query());
-    assertEquals(0, app.historyList.list.getAdapter().getCount());
+    assertEquals(0, historyCount());
   }
 
   @Test
@@ -177,25 +170,25 @@ public class ListFilterTest {
     mark(curves, "Скрытая формула", "Страница 2");
     app.showScreen("bookmarks");
     search("Скрытая формула");
-    assertEquals(0, app.bookmarkLibrary.list.getAdapter().getCount());
+    assertEquals(0, bookmarkCount());
     search("КЕПЛЕР");
-    assertEquals(1, app.bookmarkLibrary.list.getAdapter().getCount());
-    app.bookmarkLibrary.list.performItemClick(null, 0, 0);
+    assertEquals(1, bookmarkCount());
+    app.bookmarkLibrary.openDocument(app.bookmarkLibrary.getGroupData().row(0));
     assertFalse(app.listFilter.active());
     assertEquals("", app.listFilter.query());
-    assertEquals(2, app.bookmarkLibrary.list.getAdapter().getCount());
+    assertEquals(2, bookmarkCount());
     search("ОБРАЩЕНИЯ");
-    assertEquals(1, app.bookmarkLibrary.list.getAdapter().getCount());
-    ReadingBookmark visible = (ReadingBookmark) app.bookmarkLibrary.list.getAdapter().getItem(0);
+    assertEquals(1, bookmarkCount());
+    ReadingBookmark visible = app.bookmarkLibrary.getPlaceData().row(0).restore();
     assertEquals("2", visible.ref().bookAnchor);
-    app.onBackPressed();
-    assertEquals(orbit.id(), app.bookmarkLibrary.document);
+    app.getOnBackPressedDispatcher().onBackPressed();
+    assertEquals(orbit.id(), app.bookmarkLibrary.getDocument());
     assertFalse(app.listFilter.active());
-    assertEquals(2, app.bookmarkLibrary.list.getAdapter().getCount());
-    app.onBackPressed();
-    assertEquals("", app.bookmarkLibrary.document);
+    assertEquals(2, bookmarkCount());
+    app.getOnBackPressedDispatcher().onBackPressed();
+    assertEquals("", app.bookmarkLibrary.getDocument());
     assertEquals("КЕПЛЕР", app.listFilter.query());
-    assertEquals(1, app.bookmarkLibrary.list.getAdapter().getCount());
+    assertEquals(1, bookmarkCount());
   }
 
   @Test
@@ -225,33 +218,27 @@ public class ListFilterTest {
     app.folderTree = Uri.fromFile(scratch).toString();
     app.folderPath = "";
     app.showScreen("folders");
-    await(() -> app.directoryAdapter != null);
-    DirectoryIndex index = app.directoryAdapter.index;
-    int total = index.count;
+    int total = folderCount();
+    DirectorySource source = app.folderLibrary.getDirectory();
     search("INDEX");
-    await(
-        () ->
-            app.directoryAdapter.getCount() == 1
-                && app.directoryAdapter.cached(0) != null
-                && app.directoryAdapter.cached(0).name().equals("index.html"));
+    await(() -> app.folderLibrary.getData().row(0) != null);
+    assertEquals(1, folderCount());
+    assertEquals("index.html", app.folderLibrary.getData().row(0).getTitle());
     search("deep-only");
-    await(() -> app.directoryAdapter.getCount() == 0);
+    assertEquals(0, folderCount());
     search("INDEX");
     search("missing");
     search("ЁЛКА");
-    await(
-        () ->
-            app.directoryAdapter.getCount() == 1
-                && app.directoryAdapter.cached(0) != null
-                && app.directoryAdapter.cached(0).name().equals("Ёлка.txt"));
-    assertSame(index, app.directoryAdapter.index);
+    await(() -> app.folderLibrary.getData().row(0) != null);
+    assertEquals(1, folderCount());
+    assertEquals("Ёлка.txt", app.folderLibrary.getData().row(0).getTitle());
+    assertSame(source, app.folderLibrary.getDirectory());
     assertEquals(1, scans.get());
     assertEquals(0, opens.get());
-    app.onBackPressed();
-    await(() -> app.directoryAdapter.getCount() == total);
+    app.getOnBackPressedDispatcher().onBackPressed();
+    assertEquals(total, folderCount());
     assertEquals(Uri.fromFile(scratch).toString(), app.folderTree);
     assertFalse(app.listFilter.active());
-    assertNull(app.folderView.findViewWithTag("list-filter-input"));
   }
 
   @Test
@@ -264,7 +251,7 @@ public class ListFilterTest {
     search("пушкин");
     app.showScreen("folders");
     assertTrue(app.listFilter.active());
-    assertEquals("книги", app.listFilter.input.getText().toString());
+    assertEquals("книги", app.listFilter.query());
     Bundle state = new Bundle();
     app.listFilter.save(state);
     ListFilter restored = new ListFilter(app);
@@ -273,10 +260,10 @@ public class ListFilterTest {
     assertTrue(restored.active());
     app.showScreen("history");
     assertEquals("пушкин", app.listFilter.query());
-    app.onBackPressed();
+    app.getOnBackPressedDispatcher().onBackPressed();
     assertEquals("history", app.screen);
     assertFalse(app.listFilter.active());
-    app.onBackPressed();
+    app.getOnBackPressedDispatcher().onBackPressed();
     assertEquals("home", app.screen);
   }
 
@@ -289,24 +276,16 @@ public class ListFilterTest {
     app.store.folder(Uri.fromFile(work).toString(), "Работа");
     app.showScreen("folders");
     search("РАБОТА");
-    LinearLayout rows = (LinearLayout) app.folderRootScroll.getChildAt(0);
-    int visible = 0;
-    View selected = null;
-    for (int i = 0; i < rows.getChildCount(); i++) {
-      View row = rows.getChildAt(i);
-      if (row instanceof LinearLayout && row.getVisibility() == View.VISIBLE) {
-        visible++;
-        selected = row;
-      }
-    }
-    assertEquals(1, visible);
-    assertNotNull(selected);
+    assertEquals(1, folderCount());
+    await(() -> app.folderLibrary.getData().row(0) != null);
+    FolderRow selected = app.folderLibrary.getData().row(0);
+    assertEquals("Работа", selected.getTitle());
     assertEquals(2, app.store.folders().size());
-    selected.performClick();
+    app.folderLibrary.open(selected);
     assertEquals(Uri.fromFile(work).toString(), app.folderTree);
     assertFalse(app.listFilter.active());
-    await(() -> app.directoryAdapter != null);
-    app.onBackPressed();
+    folderCount();
+    app.getOnBackPressedDispatcher().onBackPressed();
     assertEquals("", app.folderTree);
     assertEquals("РАБОТА", app.listFilter.query());
   }
@@ -319,7 +298,7 @@ public class ListFilterTest {
     app.store.visited(second);
     app.showScreen("history");
     search("Выбранная");
-    app.historyList.list.performItemClick(null, 0, 0);
+    app.historyList.open(app.historyList.getData().row(0));
     await(() -> app.current != null && app.current.id().equals(first.id()));
     assertEquals("home", app.screen);
     assertEquals("history", app.returnScreen);

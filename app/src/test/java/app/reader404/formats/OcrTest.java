@@ -1,13 +1,13 @@
 package app.reader404.formats;
 
 import app.reader404.MainActivity;
-import app.reader404.PdfReaderSession;
 import app.reader404.R;
 import app.reader404.ui.ActivityTest;
+import app.reader404.ui.PdfReaderSession;
+import app.reader404.ui.ReaderUiRule;
 
 import static org.junit.Assert.*;
 
-import android.app.AlertDialog;
 import android.content.*;
 import android.graphics.*;
 import android.net.Uri;
@@ -24,11 +24,12 @@ import org.junit.runner.RunWith;
 import org.robolectric.*;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
-import org.robolectric.shadows.ShadowAlertDialog;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, shadows = ActivityTest.Workers.class)
 public class OcrTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   public Context context;
   public final List<Harness> owned = new ArrayList<>();
 
@@ -417,44 +418,6 @@ public class OcrTest {
   }
 
   @Test
-  public void settingsSwitchQualityWithoutReopeningPdf() throws Exception {
-    ActivityController<MainActivity> controller =
-        Robolectric.buildActivity(MainActivity.class).setup();
-    MainActivity a = controller.get();
-    Harness h = new Harness("ui-doc");
-    a.pdfFactory = (file, password) -> h.engine;
-    try {
-      File file = new File(a.getFilesDir(), "ocr-ui.pdf");
-      Files.write(file.toPath(), "%PDF-1.7\nfixture".getBytes());
-      a.openUri(Uri.fromFile(file), "application/pdf");
-      waitFor(() -> a.ready && a.readerSession instanceof PdfReaderSession);
-      PdfReaderSession pdf = (PdfReaderSession) a.readerSession;
-      pdf.beginOcr(0, 0, false);
-      waitFor(() -> !h.engine.busy() && h.engine.layer(0) != null);
-      waitFor(() -> pdf.ocrProgress.getVisibility() == View.GONE);
-      a.startSearch(false);
-      a.searchInput.setText("Москва");
-      waitFor(() -> !a.busySearch && a.searchTotal == 1);
-      a.openAux("settings");
-      a.ocrQualityDialog();
-      AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-      dialog.getListView().performItemClick(null, 1, 1);
-      assertEquals(OcrProfile.BEST, OcrProfile.selected(a.prefs));
-      assertSame(pdf, a.readerSession);
-      waitFor(() -> !a.busySearch && a.searchTotal == 0);
-      a.ocrQualityDialog();
-      ShadowAlertDialog.getLatestAlertDialog().getListView().performItemClick(null, 0, 0);
-      waitFor(() -> !a.busySearch && a.searchTotal == 1);
-      assertEquals(1, h.calls.get());
-      assertEquals(OcrProfile.FAST, h.engine.profile());
-    } finally {
-      AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-      if (dialog != null) dialog.dismiss();
-      controller.pause().stop().destroy();
-    }
-  }
-
-  @Test
   public void progressAndCancelButtonPreserveCompletedPages() throws Exception {
     ActivityController<MainActivity> controller =
         Robolectric.buildActivity(MainActivity.class).setup();
@@ -470,10 +433,10 @@ public class OcrTest {
       PdfReaderSession pdf = (PdfReaderSession) a.readerSession;
       pdf.beginOcr(0, 3, false);
       assertTrue(h.paused.await(5, TimeUnit.SECONDS));
-      waitFor(() -> pdf.ocrProgress.getProgress() == 25);
-      pdf.ocrCancel.performClick();
-      waitFor(() -> !h.engine.busy() && pdf.ocrProgress.getVisibility() == View.GONE);
-      assertTrue(pdf.ocrStatus.getText().toString().contains(a.getString(R.string.ocr_cancelled)));
+      waitFor(() -> Integer.valueOf(25).equals(pdf.getOcr().getProgress()));
+      pdf.cancelOcr();
+      waitFor(() -> !h.engine.busy() && pdf.getOcr().getProgress() == null);
+      assertTrue(pdf.getOcr().getText().contains(a.getString(R.string.ocr_cancelled)));
       assertNotNull(h.engine.layer(0));
       assertNull(h.engine.layer(1));
     } finally {

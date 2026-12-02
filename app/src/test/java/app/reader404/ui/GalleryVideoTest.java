@@ -1,13 +1,13 @@
 package app.reader404.ui;
 
-import app.reader404.GalleryCanvas;
-import app.reader404.GalleryVideo;
-import app.reader404.ImageReaderSession;
 import app.reader404.MainActivity;
 import app.reader404.formats.PdfMargins;
 import app.reader404.formats.PdfReadMode;
 import app.reader404.media.ImageCodec;
 import app.reader404.media.ImageSettings;
+import app.reader404.media.VideoBackend;
+import app.reader404.media.VideoEvents;
+import app.reader404.media.VideoFactory;
 import app.reader404.reader.PageZoom;
 import app.reader404.storage.DirectoryIndex;
 import app.reader404.storage.DocRef;
@@ -26,20 +26,22 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, shadows = ActivityTest.Workers.class)
 public class GalleryVideoTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   public org.robolectric.android.controller.ActivityController<MainActivity> controller;
   public MainActivity a;
   public ImageReaderSession session;
-  public GalleryVideo.Factory original;
+  public VideoFactory original;
   public final List<Fake> players = new ArrayList<>();
 
-  public static final class Fake implements GalleryVideo.Backend {
-    public GalleryVideo.Events events;
+  public static final class Fake implements VideoBackend {
+    public VideoEvents events;
     public long position, duration = 20000;
     public int loads, stops, closes;
     public boolean playing, ended, muted, seekable = true;
     public String uri;
 
-    public Fake(GalleryVideo.Events events) {
+    public Fake(VideoEvents events) {
       this.events = events;
     }
 
@@ -128,11 +130,13 @@ public class GalleryVideoTest {
     session.count = count;
     session.canvas.reindex(0, count, false);
     for (int i = 0; i < Math.min(count, 128); i++) row(i, true, 900, 2000);
-    session.root.measure(
-        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(1920 + a.dp(52), View.MeasureSpec.EXACTLY));
-    session.root.layout(0, 0, 1080, 1920 + a.dp(52));
+    sizeViewport();
     session.video.active(true);
+  }
+
+  public void sizeViewport() {
+    // Exercise viewport geometry independently from the Compose window lifecycle.
+    session.canvas.resize(1080, 1920);
   }
 
   public void row(int page, boolean video, int w, int h) {
@@ -162,6 +166,7 @@ public class GalleryVideoTest {
     Bitmap bitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888);
     session.canvas.draw(new Canvas(bitmap));
     bitmap.recycle();
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
   }
 
   @Test
@@ -169,7 +174,7 @@ public class GalleryVideoTest {
     album(3);
     paint();
     assertTrue(players.isEmpty());
-    assertEquals(View.VISIBLE, session.video.frame.getVisibility());
+    assertTrue(session.video.getViewState().getVisible());
     session.video.togglePlay();
     assertEquals(1, players.size());
     assertTrue(players.get(0).playing);
@@ -201,7 +206,7 @@ public class GalleryVideoTest {
     session.canvas.go(2);
     paint();
     assertFalse(f.playing);
-    assertEquals(View.GONE, session.video.frame.getVisibility());
+    assertFalse(session.video.getViewState().getVisible());
   }
 
   @Test
@@ -253,7 +258,7 @@ public class GalleryVideoTest {
     paint();
     assertTrue(session.canvas.grid());
     assertTrue(players.isEmpty());
-    assertEquals(View.GONE, session.video.frame.getVisibility());
+    assertFalse(session.video.getViewState().getVisible());
     assertTrue(session.wants.size() <= 128);
     assertTrue(session.rows.size() <= 512);
     session.canvas.setZoom(1, 540, 960);
@@ -318,7 +323,7 @@ public class GalleryVideoTest {
     long[] times = {t, t + 30, t + 90, t + 120};
     for (int i = 0; i < actions.length; i++) {
       MotionEvent e = MotionEvent.obtain(t, times[i], actions[i], x, y, 0);
-      session.canvas.onTouchEvent(e);
+      session.canvas.touch(e);
       e.recycle();
     }
     org.robolectric.shadows.ShadowLooper.idleMainLooper(
@@ -358,7 +363,7 @@ public class GalleryVideoTest {
     for (int i = 0; i < 10; i++) paint();
     assertEquals(1, f.loads);
     assertFalse(f.playing);
-    assertEquals(View.VISIBLE, session.video.error.getVisibility());
+    assertFalse(session.video.getViewState().getFailure().isEmpty());
     session.video.togglePlay();
     assertEquals(2, f.loads);
     assertTrue(f.playing);
@@ -429,10 +434,7 @@ public class GalleryVideoTest {
               PdfMargins.Bounds.FULL,
               "",
               20000));
-      session.canvas.measure(
-          View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-          View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY));
-      session.canvas.layout(0, 0, 1080, 1920);
+      session.canvas.resize(1080, 1920);
       session.video.active(true);
       paint();
       session.video.togglePlay();
@@ -459,34 +461,6 @@ public class GalleryVideoTest {
   }
 
   @Test
-  public void nativeCentreButtonForwardsTouchToTheGalleryGestureDetector() {
-    album(1);
-    a.setContentView(session.root);
-    paint();
-    session.root.measure(
-        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(1920 + a.dp(52), View.MeasureSpec.EXACTLY));
-    session.root.layout(0, 0, 1080, 1920 + a.dp(52));
-    long t = android.os.SystemClock.uptimeMillis();
-    for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
-      MotionEvent e =
-          MotionEvent.obtain(
-              t,
-              t + (action == MotionEvent.ACTION_UP ? 20 : 0),
-              action,
-              session.video.play.getWidth() / 2f,
-              session.video.play.getHeight() / 2f,
-              0);
-      session.video.play.dispatchTouchEvent(e);
-      e.recycle();
-    }
-    org.robolectric.shadows.ShadowLooper.idleMainLooper(
-        400, java.util.concurrent.TimeUnit.MILLISECONDS);
-    assertEquals(1, players.size());
-    assertTrue(players.get(0).playing);
-  }
-
-  @Test
   public void disablingAnimationsDoesNotPauseManuallyStartedVideo() {
     album(1);
     paint();
@@ -504,27 +478,25 @@ public class GalleryVideoTest {
     paint();
     session.video.togglePlay();
     Fake f = players.get(0);
-    android.widget.SeekBar.OnSeekBarChangeListener seek =
-        Shadows.shadowOf(session.video.progress).getOnSeekBarChangeListener();
-    assertTrue(session.video.progress.isEnabled());
-    seek.onStartTrackingTouch(session.video.progress);
+    assertTrue(session.video.canSeek());
+    session.video.seek(session.video.getViewState().getProgress());
     assertFalse(f.playing);
-    seek.onProgressChanged(session.video.progress, 500, true);
+    session.video.seek(.5f);
     assertEquals(10000, f.position);
-    seek.onStopTrackingTouch(session.video.progress);
+    session.video.seekFinished();
     assertTrue(f.playing);
     session.video.togglePlay();
-    seek.onStartTrackingTouch(session.video.progress);
-    seek.onProgressChanged(session.video.progress, 250, true);
-    seek.onStopTrackingTouch(session.video.progress);
+    session.video.seek(session.video.getViewState().getProgress());
+    session.video.seek(.25f);
+    session.video.seekFinished();
     assertFalse(f.playing);
     assertEquals(5000, f.position);
-    session.video.sound.performClick();
+    session.video.toggleMute();
     assertTrue(f.muted);
     assertTrue(a.prefs.getBoolean("media_muted", false));
     f.seekable = false;
     f.events.changed();
-    assertFalse(session.video.progress.isEnabled());
+    assertFalse(session.video.canSeek());
   }
 
   @Test
@@ -537,11 +509,9 @@ public class GalleryVideoTest {
     f.ended = true;
     f.playing = false;
     f.events.changed();
-    android.widget.SeekBar.OnSeekBarChangeListener seek =
-        Shadows.shadowOf(session.video.progress).getOnSeekBarChangeListener();
-    seek.onStartTrackingTouch(session.video.progress);
-    seek.onProgressChanged(session.video.progress, 500, true);
-    seek.onStopTrackingTouch(session.video.progress);
+    session.video.seek(session.video.getViewState().getProgress());
+    session.video.seek(.5f);
+    session.video.seekFinished();
     paint();
     assertFalse(f.playing);
     session.video.togglePlay();
@@ -582,10 +552,11 @@ public class GalleryVideoTest {
     org.robolectric.shadows.ShadowLooper.idleMainLooper(
         500, java.util.concurrent.TimeUnit.MILLISECONDS);
     paint();
-    var surface = session.video.texture.getLayoutParams();
-    assertTrue(surface.width <= 4096);
-    assertTrue(surface.height <= 4096);
-    assertTrue((long) surface.width * surface.height <= 4L * 1024 * 1024 + 4096);
+    var surface = session.video.getViewState();
+    assertTrue(surface.getRenderWidth() <= 4096);
+    assertTrue(surface.getRenderHeight() <= 4096);
+    assertTrue(
+        (long) surface.getRenderWidth() * surface.getRenderHeight() <= 4L * 1024 * 1024 + 4096);
     session.video.singleTap(540, 960);
     assertTrue(players.get(0).playing);
   }

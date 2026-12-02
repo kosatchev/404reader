@@ -1,0 +1,112 @@
+package app.reader404.ui
+
+import app.reader404.MainActivity
+import app.reader404.R
+import app.reader404.library.DocumentSnapshot
+import app.reader404.reader.ReaderViewModel
+import app.reader404.storage.DirectoryIndex
+import app.reader404.storage.DocRef
+
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import java.io.Closeable
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+
+/** UI bindings only. Commands, leases and progress belong to ReaderViewModel. */
+internal class FileActions(private val app: MainActivity) : Closeable {
+    private var observer: Job? = null
+    val busy
+        get() = app.libraryState.files.busy
+
+    fun attach() {
+        close()
+        observer =
+            app.lifecycleScope.launch {
+                app.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    var task = 0L
+                    var finished = 0L
+                    val applied = HashSet<String>()
+                    app.libraryState.files.changes.collect { state ->
+                        if (task != state.id) {
+                            task = state.id
+                            applied.clear()
+                        }
+                        for ((old, next) in state.relocated) if (applied.add(old))
+                            relocated(old, next.restore())
+                        if (state.id != 0L && !state.running && finished != state.id) {
+                            finished = state.id
+                            refresh()
+                        }
+                    }
+                }
+            }
+    }
+
+    @androidx.compose.runtime.Composable
+    fun Content() {
+        FileDialogs(app.libraryState.fileWorkflow, app.libraryState.files, app.storage) {
+            app.navigation.entries
+                .mapTo(HashSet()) { it.id() }
+                .apply { app.current?.let { add(it.id()) } }
+        }
+    }
+
+    fun folderMenu() {
+        if (busy) {
+            app.toast(R.string.file_busy)
+            return
+        }
+        val page = app.libraryState.folders.current ?: return
+        if (page.directory != null) app.libraryState.fileWorkflow.menu(page)
+    }
+
+    fun documentMenu() {
+        if (busy) {
+            app.toast(R.string.file_busy)
+            return
+        }
+        app.savePosition()
+        app.current?.let { app.libraryState.fileWorkflow.menu(DocumentSnapshot.capture(it)) }
+    }
+
+    private fun relocated(old: String, next: DocRef) {
+        val id = DocRef(old).id()
+        for (entry in app.navigation.entries) if (entry.id() == id) {
+            entry.uri = next.uri
+            entry.tree = next.tree
+            entry.path = next.path
+            entry.name = next.name
+        }
+        if (app.prefs.getString("last", "") == id)
+            app.prefs.edit().putString("last", next.id()).apply()
+        if (app.current?.id() == id) {
+            val images = app.readerSession as? ImageReaderSession
+            if (images != null) images.fileRelocated(old, next)
+            else
+                app.current?.apply {
+                    uri = next.uri
+                    tree = next.tree
+                    path = next.path
+                    name = next.name
+                    app.updateHeader()
+                }
+            if (images == null) app.current?.let { app.open(it.copy(), false, false, true) }
+            app.current?.let { app.libraryState.remember(it) }
+            app.prefs.edit().putString("last", next.id()).apply()
+        }
+    }
+
+    private fun refresh() {
+        app.storage.invalidate()
+        DirectoryIndex.invalidate()
+        app.invalidateFolders()
+        (app.readerSession as? ImageReaderSession)?.refresh()
+        if (app.screen == "folders") app.showScreen("folders")
+    }
+
+    override fun close() {
+        observer?.cancel()
+    }
+}

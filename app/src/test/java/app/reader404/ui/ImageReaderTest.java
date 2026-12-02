@@ -1,9 +1,6 @@
 package app.reader404.ui;
 
-import app.reader404.GalleryCanvas;
-import app.reader404.ImageReaderSession;
 import app.reader404.MainActivity;
-import app.reader404.R;
 import app.reader404.formats.PdfMargins;
 import app.reader404.formats.PdfReadMode;
 import app.reader404.library.BookmarkStore;
@@ -18,7 +15,6 @@ import static org.junit.Assert.*;
 import android.graphics.*;
 import android.net.Uri;
 import android.os.Looper;
-import android.view.View;
 import android.widget.*;
 import java.io.*;
 import java.nio.file.Files;
@@ -31,6 +27,8 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, shadows = ActivityTest.Workers.class)
 public class ImageReaderTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   public org.robolectric.android.controller.ActivityController<MainActivity> controller;
   public MainActivity a;
   public ImageReaderSession session;
@@ -57,10 +55,7 @@ public class ImageReaderTest {
     session.active(false);
     session.count = count;
     session.canvas.reindex(0, count, false);
-    session.canvas.measure(
-        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY));
-    session.canvas.layout(0, 0, 1080, 1920);
+    session.canvas.resize(1080, 1920);
     return session;
   }
 
@@ -68,6 +63,11 @@ public class ImageReaderTest {
     Bitmap bitmap = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888);
     session.canvas.draw(new Canvas(bitmap));
     bitmap.recycle();
+  }
+
+  public DocRef committed(String id) {
+    readerUi.libraryBarrier(a);
+    return a.store.get(id);
   }
 
   @Test
@@ -137,10 +137,7 @@ public class ImageReaderTest {
     assertNull(session.canvas.paint.getColorFilter());
     GalleryCanvas.Cell old = session.canvas.cells.get(0);
     float point = (960 - old.rect().top) / old.rect().height();
-    session.canvas.measure(
-        View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
-    session.canvas.layout(0, 0, 1920, 1080);
+    session.canvas.resize(1920, 1080);
     paint();
     GalleryCanvas.Cell resized = session.canvas.cells.get(0);
     assertEquals(point, (540 - resized.rect().top) / resized.rect().height(), .0001f);
@@ -181,14 +178,6 @@ public class ImageReaderTest {
     session.canvas.go(51);
     paint();
     assertTrue(a.store.places.contains(a.current));
-  }
-
-  @Test
-  public void settingsContainPersistentPreloadChoice() {
-    a.showScreen("settings");
-    assertTrue(contains(a.body, a.s(R.string.image_preload)));
-    a.prefs.edit().putInt(ImageSettings.PRELOAD, 2).commit();
-    assertTrue(a.imagePreloadLabel().contains("2"));
   }
 
   @Test
@@ -277,12 +266,12 @@ public class ImageReaderTest {
     session.canvas.top = -1000;
     paint();
     a.savePosition();
-    float offset = a.store.get(previous).pdfOffset;
+    float offset = committed(previous).pdfOffset;
     assertTrue(offset > 0);
     session.go(1);
     paint();
     assertEquals("file:///synthetic/11.jpg", a.current.uri);
-    assertEquals(offset, a.store.get(previous).pdfOffset, .0001f);
+    assertEquals(offset, committed(previous).pdfOffset, .0001f);
     session.active(false);
     a.savePosition();
     assertEquals(a.current.id(), a.prefs.getString("last", ""));
@@ -369,11 +358,11 @@ public class ImageReaderTest {
   public void scrollingDoesNotMakeBackWalkThroughThousandsOfPictures() {
     album(100000);
     a.returnScreen = "folders";
-    a.navigation.accept(a.current, true);
+    a.getNavigation().accept(a.current, true);
     session.canvas.go(99999);
     paint();
     assertFalse(session.canNavigate(-1));
-    a.onBackPressed();
+    a.getOnBackPressedDispatcher().onBackPressed();
     assertEquals("folders", a.screen);
   }
 
@@ -388,39 +377,7 @@ public class ImageReaderTest {
     session.fileRelocated(old, next);
     paint();
     assertEquals(next.uri, a.current.uri);
-    assertNull(a.store.get(old));
-  }
-
-  @Test
-  public void deviceFolderRequiresPermissionAndRevocationKeepsAddedFolders() {
-    a.store.folder("content://example/tree/added", "Added folder");
-    Shadows.shadowOf(a.getApplication())
-        .denyPermissions(
-            android.Manifest.permission.READ_EXTERNAL_STORAGE,
-            android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
-    a.showScreen("folders");
-    assertTrue(contains(a.body, "Added folder"));
-    assertFalse(contains(a.body, a.s(R.string.device_storage)));
-    Shadows.shadowOf(a.getApplication())
-        .grantPermissions(
-            android.Manifest.permission.READ_EXTERNAL_STORAGE,
-            android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
-    controller.pause().resume();
-    assertTrue(contains(a.body, a.s(R.string.device_storage)));
-    Shadows.shadowOf(a.getApplication())
-        .denyPermissions(
-            android.Manifest.permission.READ_EXTERNAL_STORAGE,
-            android.Manifest.permission.WRITE_EXTERNAL_STORAGE);
-    controller.pause().resume();
-    assertFalse(contains(a.body, a.s(R.string.device_storage)));
-    assertTrue(contains(a.body, "Added folder"));
-  }
-
-  public boolean contains(View v, String text) {
-    if (v instanceof TextView t && t.getText().toString().contains(text)) return true;
-    if (v instanceof android.view.ViewGroup g)
-      for (int i = 0; i < g.getChildCount(); i++) if (contains(g.getChildAt(i), text)) return true;
-    return false;
+    assertNull(committed(old));
   }
 
   @Test

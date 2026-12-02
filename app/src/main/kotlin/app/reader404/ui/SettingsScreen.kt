@@ -1,9 +1,11 @@
 package app.reader404.ui
 
+import app.reader404.MainActivity
 import app.reader404.R
-import app.reader404.ReadingTheme
 import app.reader404.formats.OcrProfile
 import app.reader404.media.ImageSettings
+import app.reader404.reader.ReadingTheme
+import app.reader404.storage.DeviceStorage
 
 import android.content.SharedPreferences
 import androidx.compose.foundation.clickable
@@ -306,3 +308,56 @@ private fun SettingSwitch(toggle: SettingToggle, changed: (Boolean) -> Unit) {
     }
 }
 
+internal object SettingsUi {
+    @Composable
+    fun Content(app: MainActivity) {
+
+        var revision by remember { mutableIntStateOf(0) }
+        DisposableEffect(app.prefs) {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+                revision++
+            }
+            app.prefs.registerOnSharedPreferenceChangeListener(listener)
+            onDispose { app.prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }
+        val state =
+            remember(revision) {
+                SettingsSnapshot.read(app.prefs, DeviceStorage.granted(app))
+            }
+        SettingsContent(
+            state,
+            app.aboutText(),
+            onTheme = { theme ->
+                if (theme != app.prefs.getInt("theme", 0)) {
+                    app.savePosition()
+                    app.prefs.edit().putInt("theme", theme).apply()
+                    app.applyTheme()
+                }
+            },
+            onPreload = {
+                app.prefs.edit().putInt(ImageSettings.PRELOAD, it).apply()
+            },
+            onToggle = { toggle, enabled ->
+                app.setBooleanPreference(toggle.key, enabled, toggle.reload)
+            },
+            onAction = { action ->
+                when (action) {
+                    SettingsAction.PAGE_ZOOM -> ZoomSettingsUi.pages(app)
+                    SettingsAction.TEXT_ZOOM -> ZoomSettingsUi.text(app)
+                    SettingsAction.READING_THEME -> ReadingThemeUi.choose(app)
+                    SettingsAction.DEVICE_ACCESS -> DeviceStorageUi.request(app)
+                    SettingsAction.OCR_QUALITY -> app.ocrQualityDialog()
+                    SettingsAction.CLEAR_OCR ->
+                        app.confirm(
+                            app.s(R.string.ocr_clear),
+                            app.s(R.string.ocr_clear_question),
+                            R.string.clear,
+                            app::clearOcrCache,
+                        )
+                    SettingsAction.CLEAR_PROGRESS -> app.confirmResetProgress(true)
+                    SettingsAction.LICENSES -> app.showLicenses()
+                }
+            },
+        )
+    }
+}

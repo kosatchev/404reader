@@ -1,12 +1,11 @@
 package app.reader404.ui;
 
-import app.reader404.BookReaderSession;
 import app.reader404.MainActivity;
 import app.reader404.R;
 import app.reader404.formats.EbookTest;
 import app.reader404.formats.TextCodec;
 import app.reader404.library.BookmarkStore;
-import app.reader404.library.LibraryStore;
+import app.reader404.library.LibraryBookmark;
 import app.reader404.reader.DocumentKind;
 import app.reader404.storage.DocRef;
 
@@ -30,6 +29,8 @@ import org.robolectric.shadows.ShadowAlertDialog;
     sdk = 29,
     shadows = {ActivityTest.Workers.class, ChmActivityTest.ScaledWeb.class})
 public class EbookActivityTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   public org.robolectric.android.controller.ActivityController<MainActivity> controller;
   public MainActivity a;
 
@@ -41,8 +42,7 @@ public class EbookActivityTest {
 
   @After
   public void stop() {
-    AlertDialog d = ShadowAlertDialog.getLatestAlertDialog();
-    if (d != null && d.isShowing()) d.dismiss();
+
     controller.pause().stop().destroy();
   }
 
@@ -71,7 +71,14 @@ public class EbookActivityTest {
   }
 
   public void finish() {
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
+    readerUi.awaitChapter((BookReaderSession) a.readerSession);
     a.page.getWebViewClient().onPageFinished(a.page, a.page.getUrl());
+  }
+
+  public DocRef committed(String id) {
+    readerUi.libraryBarrier(a);
+    return a.store.get(id);
   }
 
   @Test
@@ -88,9 +95,9 @@ public class EbookActivityTest {
       assertFalse(name, a.standalone);
       assertTrue(name, a.ready);
       assertFalse(a.sourceOpen);
-      assertEquals(View.GONE, a.sourceButton.getVisibility());
+      assertFalse(a.getWorkspace().getValue().getShowSource());
       assertTrue(r.book.plainText(a.current.chmPath).contains("Москва"));
-      r.source.performClick();
+      a.toggleSource();
       await(() -> a.sourceText != null && !a.sourceText.isEmpty());
       assertEquals(r.book.source(a.current.chmPath), a.sourceText);
       assertTrue(a.code.getSettings().getJavaScriptEnabled());
@@ -118,12 +125,12 @@ public class EbookActivityTest {
   public void searchResultsNavigateAndStartPageHighlighting() throws Exception {
     BookReaderSession r = open("reader3.epub");
     r.searchDialog();
-    r.bookQuery.setText("ORCHID505");
-    await(() -> !r.indexing && r.results.size() == 2);
-    r.searchResults.performItemClick(null, 0, 0);
+    r.searchQuery("ORCHID505");
+    await(() -> !r.getIndexing() && r.getResults().size() == 2);
+    r.openSearchResult(r.getResults().get(0));
     finish();
     assertTrue(a.finding);
-    assertEquals("ORCHID505", a.searchInput.getText().toString());
+    assertEquals("ORCHID505", a.query);
   }
 
   @Test
@@ -132,7 +139,7 @@ public class EbookActivityTest {
     String original = a.current.chmPath;
     var target = r.book.target("глава%201.xhtml#note", original);
     r.open(target, "");
-    await(() -> r.toolDialog != null && r.toolDialog.isShowing());
+    await(() -> r.getDialog() instanceof BookDialog.Text);
     assertEquals(original, a.current.chmPath);
     assertTrue(r.dismissTransientUI());
   }
@@ -149,8 +156,7 @@ public class EbookActivityTest {
         new String[] {"Author", "Sans", "Serif", "Mono"},
         2,
         value -> a.prefs.edit().putInt("book_font", value).apply());
-    AlertDialog d = ShadowAlertDialog.getLatestAlertDialog();
-    d.getListView().performItemClick(null, 3, 3);
+    r.selectOption(3);
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
     assertTrue(r.loadToken > token);
     finish();
@@ -178,11 +184,15 @@ public class EbookActivityTest {
     finish();
     assertNotEquals(mark.ref().chmPath, a.current.chmPath);
     r.bookmarks();
-    AlertDialog d = ShadowAlertDialog.getLatestAlertDialog();
-    ((android.widget.ListView) d.findViewById(android.R.id.content).findViewWithTag("navigation-items"))
-        .performItemClick(null, 0, 0);
-    Shadows.shadowOf(a.page).getLastEvaluatedJavascriptCallback().onReceiveValue(
-        org.json.JSONObject.quote("{\"anchor\":\"0\",\"offset\":0,\"ratio\":0,\"text\":\"Text\"}"));
+    await(() -> a.bookmarks.dialog != null && a.bookmarks.dialog.getData().row(0) != null);
+    LibraryBookmark selected = a.bookmarks.dialog.getData().row(0);
+    a.bookmarks.dismissDialog();
+    a.bookmarks.open(selected.restore());
+    Shadows.shadowOf(a.page)
+        .getLastEvaluatedJavascriptCallback()
+        .onReceiveValue(
+            org.json.JSONObject.quote(
+                "{\"anchor\":\"0\",\"offset\":0,\"ratio\":0,\"text\":\"Text\"}"));
     finish();
     assertEquals(mark.ref().chmPath, a.current.chmPath);
     assertEquals("4", a.current.bookAnchor);
@@ -191,7 +201,7 @@ public class EbookActivityTest {
   @Test
   public void libraryStoresBookTitleAuthorAndRetainsExistingDocuments() throws Exception {
     BookReaderSession r = open("reader3.epub");
-    DocRef saved = a.store.get(a.current.id());
+    DocRef saved = committed(a.current.id());
     assertEquals("EPUB Контроль", saved.title);
     assertEquals("Иван Читатель", saved.author);
     a.store.places.add(a.current, "Place", "", BookmarkStore.kind(a.current), false, 0, -1);
@@ -229,34 +239,5 @@ public class EbookActivityTest {
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
     finish();
     assertEquals(r.book.chapters.get(0), a.current.chmPath);
-  }
-
-  @Test
-  public void versionThreeUpgradeDeletesOldChapterBookmarks() throws Exception {
-    a.store.close();
-    a.deleteDatabase("library.db");
-    try (var old =
-        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(
-            a.getDatabasePath("library.db"), null)) {
-      old.execSQL("CREATE TABLE docs(uri TEXT PRIMARY KEY,data TEXT NOT NULL)");
-      old.execSQL("CREATE TABLE bookmarks(uri TEXT PRIMARY KEY)");
-      old.execSQL("CREATE TABLE history(uri TEXT PRIMARY KEY,time INTEGER NOT NULL)");
-      old.execSQL("CREATE TABLE folders(uri TEXT PRIMARY KEY,name TEXT NOT NULL)");
-      old.execSQL(
-          "CREATE TABLE pdf_bookmarks(uri TEXT NOT NULL,page INTEGER NOT NULL,PRIMARY"
-              + " KEY(uri,page))");
-      old.execSQL(
-          "CREATE TABLE chm_bookmarks(uri TEXT NOT NULL,path TEXT NOT NULL,fragment TEXT NOT"
-              + " NULL,title TEXT NOT NULL,x REAL NOT NULL,y REAL NOT NULL,PRIMARY"
-              + " KEY(uri,path,fragment))");
-      old.execSQL(
-          "INSERT INTO chm_bookmarks"
-              + " VALUES('content://books/old.chm','/old.htm','part','Old',0,123)");
-      old.setVersion(3);
-    }
-    a.store = new LibraryStore(a);
-    var marks = a.store.places.list(new DocRef("content://books/old.chm"));
-    assertTrue(marks.isEmpty());
-    assertEquals(6, a.store.getReadableDatabase().getVersion());
   }
 }

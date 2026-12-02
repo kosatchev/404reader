@@ -1,6 +1,5 @@
 package app.reader404.storage
 
-import app.reader404.DeviceStorage
 import app.reader404.R
 import app.reader404.library.DocumentSnapshot
 import app.reader404.library.LibraryRepository

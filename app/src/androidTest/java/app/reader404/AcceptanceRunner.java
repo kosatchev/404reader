@@ -3,6 +3,9 @@ package app.reader404;
 import app.reader404.formats.BookContent;
 import app.reader404.formats.ChmBook;
 import app.reader404.formats.DjvuEngine;
+import app.reader404.formats.EbookBook;
+import app.reader404.formats.MarkdownAssets;
+import app.reader404.formats.MobiConverter;
 import app.reader404.formats.OcrCache;
 import app.reader404.formats.OcrModels;
 import app.reader404.formats.OcrPdfEngine;
@@ -11,15 +14,33 @@ import app.reader404.formats.PdfEngine;
 import app.reader404.formats.PdfMargins;
 import app.reader404.formats.PdfReadMode;
 import app.reader404.formats.PdfiumEngine;
+import app.reader404.formats.TextCodec;
 import app.reader404.library.BookmarkStore;
 import app.reader404.library.LibraryStore;
 import app.reader404.media.ImageCodec;
 import app.reader404.media.ImageSettings;
 import app.reader404.reader.DocumentKind;
 import app.reader404.reader.DocumentLoader;
-import app.reader404.storage.DirectoryIndex;
+import app.reader404.reader.PageZoom;
+import app.reader404.reader.ReadingTheme;
 import app.reader404.storage.DocRef;
+import app.reader404.storage.FolderRowKind;
+import app.reader404.storage.ListMatching;
 import app.reader404.storage.StorageAccess;
+import app.reader404.ui.BookDialog;
+import app.reader404.ui.BookReaderSession;
+import app.reader404.ui.ChmLayoutUi;
+import app.reader404.ui.ComicAcceptance;
+import app.reader404.ui.GalleryVideo;
+import app.reader404.ui.ImageReaderSession;
+import app.reader404.ui.LifecycleAcceptance;
+import app.reader404.ui.MarkdownInspectorDialog;
+import app.reader404.ui.PdfReaderSession;
+import app.reader404.ui.ReaderDisplay;
+import app.reader404.ui.ReaderSession;
+import app.reader404.ui.ReaderToolEntry;
+import app.reader404.ui.WebReaderSession;
+import app.reader404.ui.WorkspaceAcceptance;
 
 import android.app.*;
 import android.content.*;
@@ -62,6 +83,17 @@ public final class AcceptanceRunner extends Instrumentation {
     start();
   }
 
+  @Override
+  public void finish(int resultCode, Bundle results) {
+    if (a != null) {
+      Runnable clear =
+          () -> a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+      if (Looper.myLooper() == Looper.getMainLooper()) clear.run();
+      else runOnMainSync(clear);
+    }
+    super.finish(resultCode, results);
+  }
+
   public void ui(Runnable r) {
     AtomicReference<Throwable> error = new AtomicReference<>();
     runOnMainSync(
@@ -88,6 +120,12 @@ public final class AcceptanceRunner extends Instrumentation {
     throw new AssertionError("Timed out waiting for UI");
   }
 
+  public String textState(java.util.function.Supplier<String> value) {
+    AtomicReference<String> result = new AtomicReference<>();
+    ui(() -> result.set(value.get()));
+    return result.get();
+  }
+
   public boolean state(java.util.function.BooleanSupplier c) {
     AtomicBoolean b = new AtomicBoolean();
     ui(() -> b.set(c.getAsBoolean()));
@@ -105,16 +143,25 @@ public final class AcceptanceRunner extends Instrumentation {
   }
 
   public String js(String expression) throws Exception {
+    return js(() -> a.page, expression);
+  }
+
+  public String js(WebView web, String expression) throws Exception {
+    return js(() -> web, expression);
+  }
+
+  public String js(java.util.function.Supplier<WebView> web, String expression) throws Exception {
     CountDownLatch latch = new CountDownLatch(1);
     AtomicReference<String> value = new AtomicReference<>();
     ui(
         () ->
-            a.page.evaluateJavascript(
-                expression,
-                v -> {
-                  value.set(v);
-                  latch.countDown();
-                }));
+            web.get()
+                .evaluateJavascript(
+                    expression,
+                    v -> {
+                      value.set(v);
+                      latch.countDown();
+                    }));
     check(latch.await(30, TimeUnit.SECONDS), "JS callback");
     return value.get();
   }
@@ -151,9 +198,9 @@ public final class AcceptanceRunner extends Instrumentation {
     ui(
         () -> {
           a.startSearch(code);
-          a.searchInput.setText(query);
+          a.changeSearch(query);
         });
-    until(() -> state(() -> !a.busySearch && a.searchCount.getText().length() > 0));
+    until(() -> state(() -> !a.busySearch && a.searchCounter().length() > 0));
   }
 
   public void dismissDialog() throws Exception {
@@ -179,8 +226,8 @@ public final class AcceptanceRunner extends Instrumentation {
     return null;
   }
 
-  public void imageTests() throws Exception {
-    File directory = new File(a.getFilesDir(), "fixtures/images");
+  public void imageCodecTests(Context context, StorageAccess storage) throws Exception {
+    File directory = new File(context.getFilesDir(), "fixtures/images");
     String[] fixtures = {
       "1.png",
       "2.jpg",
@@ -209,7 +256,7 @@ public final class AcceptanceRunner extends Instrumentation {
           "Image codec " + filename,
           () -> {
             File file = new File(directory, filename);
-            ImageCodec codec = new ImageCodec(a, a.storage);
+            ImageCodec codec = new ImageCodec(context, storage);
             ImageCodec.Metadata metadata = codec.inspect(Uri.fromFile(file), filename);
             ImageCodec.Raster raster =
                 codec.decode(Uri.fromFile(file), metadata, new RectF(0, 0, 1, 1), 200000);
@@ -221,6 +268,34 @@ public final class AcceptanceRunner extends Instrumentation {
                 "bounded output");
             raster.bitmap().recycle();
           });
+    step(
+        "SVG UTF-16 with explicit size and no viewBox decodes and paints",
+        () -> {
+          File file = File.createTempFile("qa-size-only-", ".svg", context.getCacheDir());
+          Bitmap bitmap = null;
+          try {
+            String xml =
+                "<?xml version='1.0' encoding='UTF-16'?><svg xmlns='http://www.w3.org/2000/svg'"
+                    + " width='28' height='32'><rect width='28' height='32' fill='white'/><circle"
+                    + " cx='14' cy='16' r='8' fill='#4079af'/><text>Привет</text></svg>";
+            try (var output = new FileOutputStream(file)) {
+              output.write(xml.getBytes(StandardCharsets.UTF_16));
+            }
+            ImageCodec codec = new ImageCodec(context, storage);
+            var meta = codec.inspect(Uri.fromFile(file), file.getName());
+            check(meta.width() == 28 && meta.height() == 32, "explicit dimensions");
+            bitmap = codec.decode(Uri.fromFile(file), meta, new RectF(0, 0, 1, 1), 4096).bitmap();
+            check(bitmap.getPixel(14, 16) == Color.rgb(64, 121, 175), "visible SVG pixels");
+          } finally {
+            if (bitmap != null) bitmap.recycle();
+            file.delete();
+          }
+        });
+  }
+
+  public void imageTests() throws Exception {
+    imageCodecTests(a, a.storage);
+    File directory = new File(a.getFilesDir(), "fixtures/images");
     step(
         "Opening an image automatically creates a naturally sorted album",
         () -> {
@@ -238,7 +313,7 @@ public final class AcceptanceRunner extends Instrumentation {
           check(images.index.image(2).name().equals("11.bmp"), "11 after 2");
           ui(
               () -> {
-                check(a.sourceButton.getVisibility() == View.GONE, "source hidden");
+                check(!a.getWorkspace().getValue().getShowSource(), "source hidden");
                 images.canvas.setMode(PdfReadMode.PAGED);
                 images.go(1);
               });
@@ -290,6 +365,51 @@ public final class AcceptanceRunner extends Instrumentation {
         });
   }
 
+  public void nativeEngineTests() throws Exception {
+    Context context = getTargetContext();
+    imageCodecTests(context, new StorageAccess(context));
+    step(
+        "Real isolated DjVu service: pages, outline, text and pixels",
+        () -> {
+          File file = new File(context.getFilesDir(), "fixtures/djvu/reader.djvu");
+          try (PdfEngine engine = new DjvuEngine(context, file)) {
+            check(engine.sizes().size() == 3 && engine.outline().size() == 3, "DjVu metadata");
+            check(!engine.search(0, "DJVU707", () -> false).isEmpty(), "DjVu text search");
+            Bitmap pixel = engine.render(1, 512, 768, 50, 80, 1, 1);
+            try {
+              int color = pixel.getPixel(0, 0);
+              check(Color.red(color) > 150 && Color.blue(color) < 100, "DjVu pixel channels");
+            } finally {
+              pixel.recycle();
+            }
+          }
+        });
+    for (String name : new String[] {"reader.mobi", "palmdoc.mobi", "huff.mobi", "font.azw3"}) {
+      step(
+          "Real isolated Kindle conversion " + name,
+          () -> {
+            File input = File.createTempFile("native-test-kindle-", ".book", context.getCacheDir());
+            try {
+              try (InputStream source = context.getAssets().open("kindle/" + name);
+                  OutputStream target = new FileOutputStream(input)) {
+                byte[] buffer = new byte[16384];
+                int count;
+                while ((count = source.read(buffer)) != -1) target.write(buffer, 0, count);
+              }
+              String fingerprint = OcrModels.hash(input, () -> false);
+              check(
+                  fingerprint.equals(MobiConverter.convert(context, input)), "source fingerprint");
+              try (java.util.zip.ZipFile epub = new java.util.zip.ZipFile(input)) {
+                check(epub.getEntry("META-INF/container.xml") != null, "EPUB container");
+                check(epub.size() > 2, "converted resources");
+              }
+            } finally {
+              input.delete();
+            }
+          });
+    }
+  }
+
   @Override
   public void onStart() {
     Bundle result = new Bundle();
@@ -307,6 +427,16 @@ public final class AcceptanceRunner extends Instrumentation {
               startActivitySync(
                   new Intent(getTargetContext(), MainActivity.class)
                       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+      ui(() -> a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+      if ("native".equals(suite)) {
+        pdfOpenTests();
+        nativeEngineTests();
+        report.append("Completed " + passed + " native engine scenarios on the device.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       android.content.pm.PackageInfo web = WebView.getCurrentWebViewPackage();
       report.append(
           "Android "
@@ -316,8 +446,97 @@ public final class AcceptanceRunner extends Instrumentation {
               + "; WebView "
               + (web == null ? "unknown" : web.versionName)
               + "\n");
+      if ("workspace".equals(suite)) {
+        WorkspaceAcceptance.run(this);
+        report.append("Completed " + passed + " Compose workspace scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("lifecycle".equals(suite)) {
+        LifecycleAcceptance.run(this);
+        report.append("Completed " + passed + " lifecycle scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("comics".equals(suite)) {
+        ComicAcceptance.run(this);
+        report.append("Completed " + passed + " comic scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("images".equals(suite)) {
         imageTests();
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("chm-layout".equals(suite)) {
+        chmOpen("manual-cp1251-english.chm");
+        chmLayoutTests();
+        report.append("Completed " + passed + " CHM layout scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("markdown".equals(suite)) {
+        markdownTests();
+        report.append("Completed " + passed + " Markdown scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("office".equals(suite)) {
+        officeTests();
+        report.append("Completed " + passed + " Office scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("reader-compose".equals(suite)) {
+        readerComposeTests();
+        report.append("Completed " + passed + " Compose reader scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("folders".equals(suite)) {
+        folderComposeTests();
+        report.append("Completed " + passed + " Compose folder/file scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("chrome".equals(suite)) {
+        chromeTests();
+        report.append("Completed " + passed + " Compose chrome scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("fullscreen".equals(suite)) {
+        fullscreenTests();
+        report.append("Completed " + passed + " fullscreen scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("pdf".equals(suite)) {
+        pdfTests();
+        report.append("Completed " + passed + " PDF scenarios.\n");
         result.putString("stream", report.toString());
         writeReport();
         finish(Activity.RESULT_OK, result);
@@ -361,7 +580,7 @@ public final class AcceptanceRunner extends Instrumentation {
           () ->
               ui(
                   () -> {
-                    check(a.bottom.getChildCount() == 4, "four tabs");
+                    check(a.getWorkspace().getValue().getShowChrome(), "navigation visible");
                     check(!a.prefs.getBoolean("network", false), "network disabled");
                     check(!a.prefs.getBoolean("autohide", false), "autohide disabled");
                     check(a.current == null, "empty welcome");
@@ -418,16 +637,14 @@ public final class AcceptanceRunner extends Instrumentation {
           () -> {
             ui(
                 () -> {
-                  a.searchInput.setText("Needle");
-                  a.searchInput.setText("no-such-phrase");
+                  a.changeSearch("Needle");
+                  a.changeSearch("no-such-phrase");
                 });
             until(
                 () ->
                     state(
                         () ->
-                            !a.busySearch
-                                && a.searchCount.getText().length() > 0
-                                && a.searchTotal == 0));
+                            !a.busySearch && a.searchCounter().length() > 0 && a.searchTotal == 0));
             ui(() -> a.closeSearch());
           });
       step(
@@ -467,7 +684,7 @@ public final class AcceptanceRunner extends Instrumentation {
             ui(
                 () -> {
                   check(a.expanded && a.sourceOpen, "retained inspector");
-                  a.onBackPressed();
+                  a.getOnBackPressedDispatcher().onBackPressed();
                   check(!a.sourceOpen && !a.finding && !a.panelsHidden, "ordinary view");
                   a.setRequestedOrientation(
                       android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
@@ -502,22 +719,45 @@ public final class AcceptanceRunner extends Instrumentation {
                 () -> {
                   a.folderTree = tree;
                   a.folderPath = "";
-                  a.folderView = null;
+                  a.invalidateFolders();
                   a.showScreen("folders");
                 });
-            until(() -> state(() -> a.directoryAdapter != null));
-            DirectoryIndex listing = a.directoryAdapter.index;
-            check(listing.window(0, 1, false, "", null).get(0).directory(), "directories first");
-            check(listing.filteredCount("unknown.bin") == 1, "all regular files can be managed");
+            until(
+                () ->
+                    state(
+                        () ->
+                            !a.folderLibrary.getData().getLoading()
+                                && a.folderLibrary.getData().row(0) != null));
+            check(
+                state(() -> a.folderLibrary.getData().row(0).getKind() == FolderRowKind.DIRECTORY),
+                "directories first");
             ui(
                 () -> {
                   a.listFilter.open();
-                  a.listFilter.input.setText("INDEX");
+                  a.listFilter.change("unknown.bin");
                 });
-            until(() -> state(() -> a.folderList.getAdapter().getCount() == 1));
+            until(
+                () ->
+                    state(
+                        () ->
+                            !a.folderLibrary.getData().getLoading()
+                                && a.folderLibrary.getData().getQuery().equals("unknown.bin")
+                                && a.folderLibrary.getData().getCount() == 1));
             ui(
                 () -> {
-                  a.onBackPressed();
+                  a.listFilter.open();
+                  a.listFilter.change("INDEX");
+                });
+            until(
+                () ->
+                    state(
+                        () ->
+                            !a.folderLibrary.getData().getLoading()
+                                && a.folderLibrary.getData().getQuery().equals("INDEX")
+                                && a.folderLibrary.getData().getCount() == 1));
+            ui(
+                () -> {
+                  a.getOnBackPressedDispatcher().onBackPressed();
                   check(a.listFilter.query().isEmpty(), "Back clears filter");
                   a.showScreen("home");
                 });
@@ -529,7 +769,8 @@ public final class AcceptanceRunner extends Instrumentation {
             ui(
                 () -> {
                   a.showScreen("bookmarks");
-                  a.onActivityResult(MainActivity.FILE_PICK, Activity.RESULT_CANCELED, null);
+                  a.pickedFile(
+                      new androidx.activity.result.ActivityResult(Activity.RESULT_CANCELED, null));
                   check(a.screen.equals("bookmarks") && a.current.id().equals(id), "cancel");
                   a.showScreen("home");
                 });
@@ -540,7 +781,7 @@ public final class AcceptanceRunner extends Instrumentation {
             ui(
                 () -> {
                   a.openAux("settings");
-                  findSwitch(a.body, a.s(R.string.javascript)).setChecked(false);
+                  a.setBooleanPreference("javascript", false, true);
                   a.leaveAux();
                 });
             until(
@@ -693,16 +934,16 @@ public final class AcceptanceRunner extends Instrumentation {
                   a.store.remove("folders", tree);
                   a.open(r, true, true, false);
                 });
-            until(() -> state(() -> a.ready && a.hint.getVisibility() == View.VISIBLE));
+            until(() -> state(() -> a.ready && a.getHintVisible()));
             ui(
                 () -> {
                   a.attachFolder = true;
-                  a.onActivityResult(
-                      MainActivity.TREE_PICK,
-                      Activity.RESULT_OK,
-                      new Intent()
-                          .setData(Uri.parse(tree))
-                          .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                  a.pickedTree(
+                      new androidx.activity.result.ActivityResult(
+                          Activity.RESULT_OK,
+                          new Intent()
+                              .setData(Uri.parse(tree))
+                              .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)));
                 });
             until(() -> state(() -> a.ready && a.current.tree.equals(tree)));
             jsTrue("document.getElementById('local-image').naturalWidth===1");
@@ -815,7 +1056,12 @@ public final class AcceptanceRunner extends Instrumentation {
                 () -> {
                   if (!a.sourceOpen) a.toggleSource();
                 });
-            until(() -> state(() -> hasText(a.sourceHost, a.s(R.string.source_limit))));
+            until(
+                () ->
+                    state(
+                        () ->
+                            a.getSourceFailure() != null
+                                && a.getSourceFailure().getMessage() == R.string.source_limit));
             ui(
                 () -> {
                   check(a.ready && a.page != null && !a.sourceReady, "page remains readable");
@@ -858,9 +1104,31 @@ public final class AcceptanceRunner extends Instrumentation {
   }
 
   public void chmOpen(String name) throws Exception {
+    chmOpen(name, false);
+  }
+
+  public void chmOpen(String name, boolean resume) throws Exception {
     Uri uri = DocumentsContract.buildDocumentUri(fixtureAuthority, "root/chm/" + name);
-    ui(() -> a.openUri(uri, "application/vnd.ms-htmlhelp"));
-    until(() -> state(() -> a.ready && a.readerSession instanceof ChmReaderSession));
+    AtomicReference<ReaderSession> previous = new AtomicReference<>();
+    ui(
+        () -> {
+          previous.set(a.readerSession);
+          if (resume) a.openUri(uri, "application/vnd.ms-htmlhelp");
+          else {
+            DocRef ref = new DocRef(uri.toString());
+            ref.name = name;
+            ref.mime = "application/vnd.ms-htmlhelp";
+            a.open(ref, true, true, false);
+          }
+        });
+    until(
+        () ->
+            state(
+                () ->
+                    a.ready
+                        && a.readerSession != previous.get()
+                        && a.readerSession instanceof BookReaderSession
+                        && a.current.name.equals(name)));
   }
 
   public void chmTests() throws Exception {
@@ -873,6 +1141,7 @@ public final class AcceptanceRunner extends Instrumentation {
                       .edit()
                       .putBoolean("javascript", true)
                       .putBoolean("network", false)
+                      .putBoolean(ReadingTheme.key("chm"), false)
                       .apply());
           chmOpen("manual-cp1251.chm");
           jsTrue(
@@ -885,7 +1154,7 @@ public final class AcceptanceRunner extends Instrumentation {
         () -> {
           ui(
               () -> {
-                ChmReaderSession r = (ChmReaderSession) a.readerSession;
+                BookReaderSession r = (BookReaderSession) a.readerSession;
                 check(
                     r.book.contents.size() == 2 && r.book.index.size() == 1,
                     "contents and keyword index");
@@ -914,9 +1183,10 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(
               () -> {
                 a.savePosition();
+                a.store.places.clear(a.current);
                 a.store.places.add(a.current, "Chapter", "", "text", false, 0, -1);
               });
-          chmOpen("manual-cp1251.chm");
+          chmOpen("manual-cp1251.chm", true);
           ui(
               () -> {
                 check(a.current.chmPath.endsWith("Глава два.htm"), "chapter restored");
@@ -928,18 +1198,21 @@ public final class AcceptanceRunner extends Instrumentation {
         () -> {
           ui(
               () -> {
-                ChmReaderSession r = (ChmReaderSession) a.readerSession;
+                BookReaderSession r = (BookReaderSession) a.readerSession;
                 r.searchDialog();
-                r.bookQuery.setText("МОСКВА");
+                r.searchQuery("МОСКВА");
               });
           until(
               () ->
                   state(
                       () -> {
-                        ChmReaderSession r = (ChmReaderSession) a.readerSession;
-                        return !r.indexing && r.results.size() == 2;
+                        BookReaderSession r = (BookReaderSession) a.readerSession;
+                        return !r.getIndexing() && r.getResults().size() == 2;
                       }));
-          ui(() -> ((ChmReaderSession) a.readerSession).searchResults.performItemClick(null, 0, 0));
+          ui(
+              () ->
+                  ((BookReaderSession) a.readerSession)
+                      .openSearchResult(((BookReaderSession) a.readerSession).getResults().get(0)));
           until(() -> state(() -> a.ready && a.finding && a.searchTotal > 0));
           ui(() -> a.closeSearch());
         });
@@ -950,41 +1223,49 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(
               () ->
                   check(
-                      ((ChmReaderSession) a.readerSession).book.contents.size() == 2,
-                      "fallback chapters"));
+                      ((BookReaderSession) a.readerSession).book.contents.size() == 2,
+                      "generated chapters"));
           chmOpen("putty-0.83.chm");
           jsTrue("document.body.innerText.includes('PuTTY')");
         });
     step(
-        "CHM mobile reflow, native zoom and separate code button",
+        "CHM mobile reflow, text zoom and separate code button",
         () -> {
           chmOpen("manual-cp1251.chm");
           jsTrue(
               "document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1");
-          AtomicReference<Float> initial = new AtomicReference<>();
+          AtomicInteger initial = new AtomicInteger();
+          AtomicReference<Float> nativeScale = new AtomicReference<>();
           ui(
               () -> {
-                ChmReaderSession r = (ChmReaderSession) a.readerSession;
+                BookReaderSession r = (BookReaderSession) a.readerSession;
                 check(!r.view.getSettings().getUseWideViewPort(), "mobile viewport");
                 check(
-                    r.view.getSettings().supportZoom()
-                        && r.view.getSettings().getBuiltInZoomControls(),
-                    "gesture zoom enabled");
+                    !r.view.getSettings().supportZoom()
+                        && !r.view.getSettings().getBuiltInZoomControls(),
+                    "text zoom owns gestures");
                 check(
-                    a.sourceButton.getVisibility() == View.GONE,
+                    !a.getWorkspace().getValue().getShowSource(),
                     "floating code button hidden for CHM");
-                android.graphics.Rect code = new android.graphics.Rect(),
-                    chapter = new android.graphics.Rect();
-                r.source.getGlobalVisibleRect(code);
-                r.chapter.getGlobalVisibleRect(chapter);
-                check(
-                    !android.graphics.Rect.intersects(code, chapter),
-                    "chapter selector and code button do not overlap");
-                initial.set(a.page.getScale());
-                a.page.zoomBy(1.25f);
+                initial.set(a.page.getSettings().getTextZoom());
+                nativeScale.set(a.page.getScale());
+                r.textZoom.animateTo(initial.get() + 25);
               });
-          until(() -> state(() -> a.page.getScale() > initial.get()));
-          ui(() -> ((ChmReaderSession) a.readerSession).source.performClick());
+          until(() -> accessibleBounds(a.s(R.string.show_source)) != null);
+          android.graphics.Rect codeBounds = accessibleBounds(a.s(R.string.show_source));
+          android.graphics.Rect chapterBounds =
+              accessibleBounds(
+                  textState(() -> ((BookReaderSession) a.readerSession).getFooter().getTitle()));
+          check(
+              chapterBounds != null && !android.graphics.Rect.intersects(codeBounds, chapterBounds),
+              "Compose chapter and source do not overlap");
+          until(() -> state(() -> a.page.getSettings().getTextZoom() > initial.get()));
+          ui(
+              () ->
+                  check(
+                      Math.abs(a.page.getScale() - nativeScale.get()) < .001f,
+                      "native page scale stays unchanged"));
+          ui(() -> a.toggleSource());
           source();
           ui(
               () -> {
@@ -999,7 +1280,7 @@ public final class AcceptanceRunner extends Instrumentation {
           jsTrue("document.body.innerText.includes('Москва, ёжик')");
           ui(
               () -> {
-                ChmReaderSession r = (ChmReaderSession) a.readerSession;
+                BookReaderSession r = (BookReaderSession) a.readerSession;
                 check(r.book.title.equals("Контрольная книга 404"), "title encoding");
                 check(r.book.contents.get(0).title().equals("Начало"), "contents encoding");
                 check(r.book.index.get(0).title().equals("Москва"), "index encoding");
@@ -1008,24 +1289,70 @@ public final class AcceptanceRunner extends Instrumentation {
     step(
         "CHM manual encoding survives reload and has its own search cache",
         () -> {
-          ui(() -> ((ChmReaderSession) a.readerSession).encoding());
-          ui(
+          // A selected radio option intentionally has no Android accessibility click action.
+          // Establish a different current value through the UI, so repeated runs test a change.
+          if (state(
               () ->
-                  ((AlertDialog) ((ChmReaderSession) a.readerSession).toolDialog)
-                      .getListView()
-                      .performItemClick(null, 1, 1));
+                  ((BookReaderSession) a.readerSession)
+                      .book.forcedEncoding.equals("windows-1251"))) {
+            BookReaderSession beforeReset = (BookReaderSession) a.readerSession;
+            ui(beforeReset::encoding);
+            until(() -> clickAccessibleDescription(a.s(R.string.chm_encoding_auto)));
+            until(
+                () ->
+                    state(
+                        () ->
+                            a.ready
+                                && a.readerSession != beforeReset
+                                && ((BookReaderSession) a.readerSession)
+                                    .book.forcedEncoding.isEmpty()));
+          }
+          AtomicReference<BookReaderSession> previous = new AtomicReference<>();
+          ui(
+              () -> {
+                previous.set((BookReaderSession) a.readerSession);
+                previous.get().encoding();
+              });
+          report.append(
+              "Encoding model: "
+                  + textState(
+                      () -> {
+                        BookReaderSession reader = (BookReaderSession) a.readerSession;
+                        return "screen="
+                            + a.screen
+                            + ", source="
+                            + a.sourceOpen
+                            + ", expanded="
+                            + a.expanded
+                            + ", ready="
+                            + a.ready
+                            + ", active="
+                            + reader.active()
+                            + ", workspaceSame="
+                            + (a.getWorkspace().getValue().getSession() == reader)
+                            + ", dialog="
+                            + reader.getDialog();
+                      })
+                  + "\n");
+          try {
+            until(() -> clickAccessibleDescription("Windows-1251"));
+          } catch (AssertionError failure) {
+            report.append("Encoding nodes: " + qaVisibleLabels() + "\n");
+            throw failure;
+          }
           until(
               () ->
                   state(
                       () ->
                           a.ready
-                              && a.readerSession instanceof ChmReaderSession
-                              && ((ChmReaderSession) a.readerSession)
+                              && a.readerSession != previous.get()
+                              && a.readerSession instanceof BookReaderSession
+                              && ((BookReaderSession) a.readerSession)
                                   .book.forcedEncoding.equals("windows-1251")));
           jsTrue("document.body.innerText.includes('Москва, ёжик')");
           ui(
               () -> {
-                ChmReaderSession r = (ChmReaderSession) a.readerSession;
+                BookReaderSession r = (BookReaderSession) a.readerSession;
                 check(
                     r.book.searchIdentity().endsWith(":windows-1251"), "search encoding identity");
               });
@@ -1033,28 +1360,1040 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(
               () ->
                   check(
-                      ((ChmReaderSession) a.readerSession)
+                      ((BookReaderSession) a.readerSession)
                           .book.forcedEncoding.equals("windows-1251"),
                       "encoding preference retained"));
+        });
+    chmLayoutTests();
+  }
+
+  public void chmLayoutTests() throws Exception {
+    step(
+        "CHM layout picker uses Compose and restores the chosen reading mode",
+        () -> {
+          BookReaderSession reader = (BookReaderSession) a.readerSession;
+          ui(() -> ChmLayoutUi.choose(reader));
+          until(() -> clickAccessibleDescription(a.s(R.string.chm_layout_fit)));
+          until(() -> state(() -> a.ready && ChmLayoutUi.mode(a, reader.book).equals("fit")));
+          jsTrue("!!document.getElementById('readerFixedLayout')");
+          ui(() -> ChmLayoutUi.choose(reader));
+          until(() -> clickAccessibleDescription(a.s(R.string.chm_layout_original)));
+          until(() -> state(() -> a.ready && ChmLayoutUi.mode(a, reader.book).equals("original")));
+          ui(() -> ChmLayoutUi.choose(reader));
+          until(() -> clickAccessibleDescription(a.s(R.string.chm_layout_adapt)));
+          until(() -> state(() -> a.ready && ChmLayoutUi.mode(a, reader.book).equals("adapt")));
         });
   }
 
   public void bookOpen(String name) throws Exception {
+    bookOpen("books", name);
+  }
+
+  public void bookOpen(String group, String name) throws Exception {
     DocRef ref =
         new DocRef(
-            DocumentsContract.buildDocumentUri(fixtureAuthority, "root/books/" + name).toString());
-    ref.tree = "content://" + fixtureAuthority + "/tree/root%2Fbooks";
+            DocumentsContract.buildDocumentUri(fixtureAuthority, "root/" + group + "/" + name)
+                .toString());
+    ref.tree = "content://" + fixtureAuthority + "/tree/" + Uri.encode("root/" + group);
     ref.path = name;
     ref.name = name;
     ref.mime = DocumentKind.mime(name);
-    ui(() -> a.open(ref, true, true, false));
+    AtomicReference<ReaderSession> previous = new AtomicReference<>();
+    ui(
+        () -> {
+          previous.set(a.readerSession);
+          a.open(ref, true, true, false);
+        });
     until(
         () ->
             state(
                 () ->
                     a.ready
+                        && a.readerSession != previous.get()
                         && a.readerSession instanceof BookReaderSession
                         && a.current.name.equals(name)));
+  }
+
+  public void resumeBook(String name) throws Exception {
+    AtomicReference<ReaderSession> previous = new AtomicReference<>();
+    ui(
+        () -> {
+          previous.set(a.readerSession);
+          a.folderTree = "content://" + fixtureAuthority + "/tree/root%2Fbooks";
+          a.folderPath = "";
+          a.showScreen("folders");
+          a.listFilter.open();
+          a.listFilter.change(name.toUpperCase(java.util.Locale.ROOT));
+        });
+    until(
+        () ->
+            state(
+                () ->
+                    !a.folderLibrary.getData().getLoading()
+                        && a.folderLibrary.getData().row(0) != null));
+    until(() -> clickAccessibleDescription(name));
+    until(
+        () ->
+            state(
+                () ->
+                    a.ready
+                        && a.readerSession != previous.get()
+                        && a.readerSession instanceof BookReaderSession
+                        && a.current.name.equals(name)));
+  }
+
+  public void officeTests() throws Exception {
+    for (String[] sample :
+        new String[][] {
+          {"word", "reader.docx", "ORCHIDWORD101"},
+          {"office", "reader.rtf", "RTF101"},
+          {"office", "reader.odt", "ODT101"},
+          {"office", "reader.fodt", "ODT101"}
+        }) {
+      step(
+          "Office reflow, table and embedded picture: " + sample[1],
+          () -> {
+            bookOpen(sample[0], sample[1]);
+            jsTrue(
+                "document.body.innerText.includes('"
+                    + sample[2]
+                    + "') && !!document.querySelector('table') &&"
+                    + " Array.from(document.images).some(i=>i.naturalWidth>0)");
+            ui(
+                () -> {
+                  BookReaderSession reader = (BookReaderSession) a.readerSession;
+                  check(
+                      reader.isFormattedDocument() && reader.book.contents.size() >= 2,
+                      "formatted document and headings");
+                  check(!((EbookBook) reader.book).noteTargets.isEmpty(), "notes retained");
+                });
+          });
+    }
+    step(
+        "Binary Word document and its table render on Android",
+        () -> {
+          bookOpen("word", "simple-table.doc");
+          jsTrue("document.body.innerText.trim().length>0 && !!document.querySelector('table')");
+        });
+    step(
+        "RTF cross-chapter link navigates in the real WebView and Back returns",
+        () -> {
+          bookOpen("office", "reader.rtf");
+          String origin = textState(() -> a.current.chmPath);
+          jsTrue(
+              "(()=>{var"
+                  + " link=Array.from(document.querySelectorAll('a[href]')).find(a=>a.textContent.includes('Ко"
+                  + " второй главе'));if(!link)return false;link.click();return true})()");
+          until(() -> state(() -> a.ready && !origin.equals(a.current.chmPath)));
+          jsTrue("document.body.innerText.includes('RTF202')");
+          ui(() -> a.moveInDocument(-1));
+          until(() -> state(() -> a.ready && origin.equals(a.current.chmPath)));
+          jsTrue("document.body.innerText.includes('RTF101')");
+        });
+    step(
+        "Formatted source opens while the same reader session is kept",
+        () -> {
+          BookReaderSession reader = (BookReaderSession) a.readerSession;
+          ui(() -> a.toggleSource());
+          until(() -> state(() -> a.sourceReady && a.code != null));
+          ui(
+              () -> {
+                check(a.sourceText.contains("<html"), "adapted markup source");
+                a.closeSource();
+                check(a.readerSession == reader && a.ready, "session survives source inspection");
+              });
+        });
+  }
+
+  public String qaVisibleLabels() {
+    var root = getUiAutomation().getRootInActiveWindow();
+    if (root == null) return "no active QA window";
+    check(
+        getTargetContext().getPackageName().contentEquals(root.getPackageName()),
+        "QA owns diagnostic labels");
+    var queue = new java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>();
+    var result = new StringBuilder();
+    queue.add(root);
+    try {
+      int visited = 0;
+      while (!queue.isEmpty() && visited++ < 256) {
+        var node = queue.removeFirst();
+        try {
+          if (node.getText() != null || node.getContentDescription() != null) {
+            result
+                .append("[text=")
+                .append(node.getText())
+                .append(", label=")
+                .append(node.getContentDescription())
+                .append(", enabled=")
+                .append(node.isEnabled())
+                .append(", visible=")
+                .append(node.isVisibleToUser())
+                .append(", actions=")
+                .append(node.getActionList())
+                .append("]");
+          }
+          for (int i = 0; i < node.getChildCount(); i++) {
+            var child = node.getChild(i);
+            if (child != null) queue.addLast(child);
+          }
+        } finally {
+          node.recycle();
+        }
+      }
+      return result.toString();
+    } finally {
+      while (!queue.isEmpty()) queue.removeFirst().recycle();
+    }
+  }
+
+  public boolean clickAccessibleDescription(String description) {
+    return accessibleAction(
+        description, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null);
+  }
+
+  public boolean setAccessibleText(String description, String text) {
+    Bundle args = new Bundle();
+    args.putCharSequence(
+        android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+        text);
+    return accessibleAction(
+        description, android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+  }
+
+  public boolean accessibleAction(String description, int requestedAction, Bundle args) {
+    android.view.accessibility.AccessibilityNodeInfo root =
+        getUiAutomation().getRootInActiveWindow();
+    if (root == null) return false;
+    java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo> queue =
+        new java.util.ArrayDeque<>();
+    queue.add(root);
+    try {
+      check(
+          root.getPackageName() != null
+              && getTargetContext().getPackageName().contentEquals(root.getPackageName()),
+          "QA window owns the accessibility action");
+      int visited = 0;
+      while (!queue.isEmpty() && visited++ < 512) {
+        android.view.accessibility.AccessibilityNodeInfo node = queue.removeFirst();
+        try {
+          boolean matches =
+              node.getContentDescription() != null
+                      && description.contentEquals(node.getContentDescription())
+                  || node.getText() != null && description.contentEquals(node.getText());
+          if (matches) {
+            // Compose exposes some labels as text children of the actionable radio row.
+            android.view.accessibility.AccessibilityNodeInfo target =
+                android.view.accessibility.AccessibilityNodeInfo.obtain(node);
+            try {
+              for (int depth = 0; target != null && depth < 8; depth++) {
+                if (!getTargetContext().getPackageName().contentEquals(target.getPackageName()))
+                  break;
+                boolean click =
+                    target.getActionList().stream()
+                        .anyMatch(action -> action.getId() == requestedAction);
+                if (target.isEnabled() && click && target.performAction(requestedAction, args))
+                  return true;
+                android.view.accessibility.AccessibilityNodeInfo parent = target.getParent();
+                target.recycle();
+                target = parent;
+              }
+            } finally {
+              if (target != null) target.recycle();
+            }
+          }
+          for (int i = 0; i < node.getChildCount(); i++) {
+            android.view.accessibility.AccessibilityNodeInfo child = node.getChild(i);
+            if (child != null) queue.addLast(child);
+          }
+        } finally {
+          node.recycle();
+        }
+      }
+      return false;
+    } finally {
+      while (!queue.isEmpty()) queue.removeFirst().recycle();
+    }
+  }
+
+  public android.graphics.Rect accessibleBounds(String description) {
+    var root = getUiAutomation().getRootInActiveWindow();
+    if (root == null) return null;
+    var queue = new java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>();
+    queue.add(root);
+    try {
+      check(
+          root.getPackageName() != null
+              && getTargetContext().getPackageName().contentEquals(root.getPackageName()),
+          "QA window owns the bounds check");
+      int visited = 0;
+      while (!queue.isEmpty() && visited++ < 512) {
+        var node = queue.removeFirst();
+        try {
+          if (node.isVisibleToUser()
+              && (node.getContentDescription() != null
+                      && description.contentEquals(node.getContentDescription())
+                  || node.getText() != null && description.contentEquals(node.getText()))) {
+            var bounds = new android.graphics.Rect();
+            node.getBoundsInScreen(bounds);
+            return bounds;
+          }
+          for (int i = 0; i < node.getChildCount(); i++) {
+            var child = node.getChild(i);
+            if (child != null) queue.addLast(child);
+          }
+        } finally {
+          node.recycle();
+        }
+      }
+      return null;
+    } finally {
+      while (!queue.isEmpty()) queue.removeFirst().recycle();
+    }
+  }
+
+  public String rangeDiagnostics() {
+    var root = getUiAutomation().getRootInActiveWindow();
+    if (root == null) return "no active window";
+    check(
+        getTargetContext().getPackageName().contentEquals(root.getPackageName()),
+        "QA owns range diagnostics");
+    var queue = new java.util.ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>();
+    queue.add(root);
+    StringBuilder result = new StringBuilder();
+    try {
+      for (int seen = 0; !queue.isEmpty() && seen < 512; seen++) {
+        var node = queue.removeFirst();
+        try {
+          boolean named =
+              a.s(R.string.video_progress)
+                  .contentEquals(
+                      node.getContentDescription() == null ? "" : node.getContentDescription());
+          if (named || node.getRangeInfo() != null) {
+            var bounds = new android.graphics.Rect();
+            node.getBoundsInScreen(bounds);
+            result
+                .append("[description=")
+                .append(node.getContentDescription())
+                .append(", enabled=")
+                .append(node.isEnabled())
+                .append(", visible=")
+                .append(node.isVisibleToUser())
+                .append(", bounds=")
+                .append(bounds)
+                .append(", range=")
+                .append(node.getRangeInfo() == null ? "none" : node.getRangeInfo().getCurrent())
+                .append(", actions=")
+                .append(node.getActionList())
+                .append("]");
+          }
+          for (int i = 0; i < node.getChildCount(); i++) {
+            var child = node.getChild(i);
+            if (child != null) queue.addLast(child);
+          }
+        } finally {
+          node.recycle();
+        }
+      }
+      return result.toString();
+    } finally {
+      while (!queue.isEmpty()) queue.removeFirst().recycle();
+    }
+  }
+
+  public void readerComposeTests() throws Exception {
+    bookOpen("reader.fb2");
+    AtomicReference<String> capturedTitle = new AtomicReference<>();
+    step(
+        "Compose current-book tabs capture a real paragraph on Android WebView",
+        () -> {
+          ui(() -> a.bookmarks.show(false));
+          until(() -> clickAccessibleDescription(a.s(R.string.bookmarks)));
+          until(
+              () ->
+                  state(
+                      () ->
+                          a.bookmarks.dialog != null
+                              && !a.bookmarks.dialog.getData().getLoading()));
+          int generation =
+              Integer.parseInt(
+                  textState(() -> Integer.toString(a.bookmarks.dialog.getData().getGeneration())));
+          until(() -> clickAccessibleDescription(a.s(R.string.add_reading_bookmark)));
+          until(
+              () ->
+                  state(
+                      () -> {
+                        if (a.bookmarks.dialog == null) return false;
+                        var rows = a.bookmarks.dialog.getData();
+                        if (rows.getLoading()
+                            || rows.getGeneration() <= generation
+                            || !a.bookmarks.mode()) return false;
+                        for (int i = 0; i < Math.min(64, rows.getCount()); i++) {
+                          var mark = rows.row(i);
+                          if (mark == null || mark.getSource()) continue;
+                          var position = mark.getDocument().restore();
+                          if (!position.bookAnchor.isEmpty()
+                              && position.bookAnchor.equals(a.current.bookAnchor)
+                              && position.chmPath.equals(a.current.chmPath)) {
+                            capturedTitle.set(mark.getTitle());
+                            return true;
+                          }
+                        }
+                        return false;
+                      }));
+          until(() -> clickAccessibleDescription(a.s(R.string.close)));
+          until(() -> state(() -> a.bookmarks.dialog == null));
+        });
+    step(
+        "Compose bookmark row restores the saved paragraph",
+        () -> {
+          ui(() -> a.bookmarks.show(true));
+          until(
+              () ->
+                  state(
+                      () ->
+                          a.bookmarks.dialog != null
+                              && !a.bookmarks.dialog.getData().getLoading()
+                              && a.bookmarks.dialog.getData().row(0) != null));
+          until(() -> clickAccessibleDescription(capturedTitle.get()));
+          until(() -> state(() -> a.ready && a.bookmarks.dialog == null));
+          check(
+              state(() -> a.bookmarks.mode() && !a.current.bookAnchor.isEmpty()),
+              "saved paragraph and bookmark mode remain selected");
+        });
+    File clip = new File(a.getFilesDir(), "fixtures/video/2.mp4");
+    check(clip.isFile(), "private local video fixture exists");
+    step(
+        "Compose video controls drive one real Media3 decoder and show a frame",
+        () -> {
+          ui(
+              () -> {
+                a.prefs
+                    .edit()
+                    .putBoolean(ImageSettings.AUTO_VIDEO, false)
+                    .putBoolean("media_muted", true)
+                    .apply();
+                a.openUri(Uri.fromFile(clip), "video/mp4");
+              });
+          until(
+              () ->
+                  state(
+                      () ->
+                          a.ready
+                              && a.readerSession instanceof ImageReaderSession
+                              && ((ImageReaderSession) a.readerSession)
+                                  .video
+                                  .getViewState()
+                                  .getVisible()));
+          until(() -> clickAccessibleDescription(a.s(R.string.video_play)));
+          until(() -> clickAccessibleDescription(a.s(R.string.video_pause)));
+          until(
+              () ->
+                  state(
+                      () -> ((ImageReaderSession) a.readerSession).video.texture.getAlpha() > .9f));
+          check(
+              state(
+                  () ->
+                      !((ImageReaderSession) a.readerSession).video.commandedPlay
+                          && ((ImageReaderSession) a.readerSession)
+                              .video
+                              .getViewState()
+                              .getFailure()
+                              .isEmpty()),
+              "paused first frame");
+        });
+    step(
+        "Video texture forwards a double tap outside its controls to gallery zoom",
+        () -> {
+          ImageReaderSession reader = (ImageReaderSession) a.readerSession;
+          ui(() -> reader.canvas.zoomTo(PageZoom.Mode.FIT));
+          until(() -> state(() -> !reader.canvas.zoomTransition.running()));
+          AtomicReference<PageZoom.Mode> expected = new AtomicReference<>();
+          ui(
+              () -> {
+                expected.set(
+                    PageZoom.next(
+                        reader.canvas.zoom,
+                        a.prefs,
+                        reader.canvas.metrics(reader.canvas.currentPage())));
+                View window = a.getWindow().getDecorView();
+                float x = window.getWidth() * .25f, y = window.getHeight() * .35f;
+                long start = android.os.SystemClock.uptimeMillis();
+                int[] actions = {
+                  MotionEvent.ACTION_DOWN,
+                  MotionEvent.ACTION_UP,
+                  MotionEvent.ACTION_DOWN,
+                  MotionEvent.ACTION_UP
+                };
+                int[] delays = {0, 30, 90, 120};
+                for (int i = 0; i < actions.length; i++) {
+                  MotionEvent event =
+                      MotionEvent.obtain(start, start + delays[i], actions[i], x, y, 0);
+                  try {
+                    check(window.dispatchTouchEvent(event), "Video window accepts touch");
+                  } finally {
+                    event.recycle();
+                  }
+                }
+              });
+          until(
+              () ->
+                  state(
+                      () ->
+                          !reader.canvas.zoomTransition.running()
+                              && expected.get().id.equals(reader.canvas.zoomMode)));
+          ui(() -> reader.canvas.zoomTo(PageZoom.Mode.FIT));
+          until(() -> state(() -> !reader.canvas.zoomTransition.running()));
+        });
+    step(
+        "Compose video slider seeks and zoom keeps its GPU texture bounded",
+        () -> {
+          float initialProgress =
+              Float.parseFloat(
+                  textState(
+                      () ->
+                          Float.toString(
+                              ((ImageReaderSession) a.readerSession)
+                                  .video
+                                  .getViewState()
+                                  .getProgress())));
+          float targetProgress = initialProgress >= .5f ? .25f : .75f;
+          report.append("Video seek: " + initialProgress + " -> " + targetProgress + "\n");
+          report.append(
+              "Video seek state: "
+                  + textState(
+                      () -> {
+                        var state = ((ImageReaderSession) a.readerSession).video.getViewState();
+                        return "visible="
+                            + state.getVisible()
+                            + ", controls="
+                            + state.getControls()
+                            + ", seekable="
+                            + state.getSeekable()
+                            + ", frame="
+                            + state.getVisibleBounds();
+                      })
+                  + ", slider="
+                  + accessibleBounds(a.s(R.string.video_progress))
+                  + "\n");
+          report.append("Video range nodes: " + rangeDiagnostics() + "\n");
+          Bundle diagnostic = new Bundle();
+          diagnostic.putString("stream", report.toString());
+          sendStatus(0, diagnostic);
+
+          Bundle args = new Bundle();
+          args.putFloat(
+              android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE,
+              targetProgress);
+          until(
+              () ->
+                  accessibleAction(
+                      a.s(R.string.video_progress),
+                      android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+                          .ACTION_SET_PROGRESS
+                          .getId(),
+                      args));
+          until(
+              () ->
+                  state(
+                      () -> {
+                        float progress =
+                            ((ImageReaderSession) a.readerSession)
+                                .video
+                                .getViewState()
+                                .getProgress();
+                        return Math.abs(progress - targetProgress) < .15f;
+                      }));
+          ui(() -> ((ImageReaderSession) a.readerSession).canvas.zoomTo(PageZoom.Mode.WIDTH_4));
+          until(() -> state(() -> ((ImageReaderSession) a.readerSession).canvas.zoom > 3));
+          check(
+              state(
+                  () -> {
+                    GalleryVideo video = ((ImageReaderSession) a.readerSession).video;
+                    return video.texture.getMeasuredWidth() <= 4096
+                        && video.texture.getMeasuredHeight() <= 4096
+                        && (long) video.texture.getMeasuredWidth()
+                                * video.texture.getMeasuredHeight()
+                            <= 4L * 1024 * 1024 + 4096;
+                  }),
+              "bounded native texture");
+          ui(() -> ((ImageReaderSession) a.readerSession).canvas.go(1));
+          until(
+              () ->
+                  state(
+                      () ->
+                          !((ImageReaderSession) a.readerSession)
+                                  .video.uri.equals(Uri.fromFile(clip).toString())
+                              && !((ImageReaderSession) a.readerSession).video.commandedPlay));
+        });
+    step(
+        "Compose gallery footer changes reading mode without replacing the video session",
+        () -> {
+          ImageReaderSession reader = (ImageReaderSession) a.readerSession;
+          until(() -> clickAccessibleDescription(a.s(R.string.image_tools)));
+          until(() -> clickAccessibleDescription(a.s(R.string.pdf_mode_paged)));
+          until(() -> state(() -> reader.canvas.mode == PdfReadMode.PAGED));
+          check(state(() -> a.readerSession == reader), "same gallery session");
+        });
+    step(
+        "Compose PDF menu validates and opens a page on the real renderer",
+        () -> {
+          File fixture = pdfFixture("reader.pdf");
+          ui(() -> a.openUri(Uri.fromFile(fixture), "application/pdf"));
+          until(() -> state(() -> a.ready && a.readerSession instanceof PdfReaderSession));
+          PdfReaderSession reader = (PdfReaderSession) a.readerSession;
+          boolean crop = state(() -> reader.canvas.cropEnabled);
+          until(() -> clickAccessibleDescription(a.s(R.string.pdf_tools)));
+          until(() -> clickAccessibleDescription(a.s(R.string.pdf_crop_margins)));
+          until(() -> state(() -> reader.canvas.cropEnabled != crop));
+          until(() -> clickAccessibleDescription(a.s(R.string.pdf_tools)));
+          until(() -> clickAccessibleDescription(a.s(R.string.pdf_go_page)));
+          until(() -> setAccessibleText(a.s(R.string.pdf_go_page), "2"));
+          until(() -> clickAccessibleDescription(a.s(R.string.pdf_go)));
+          until(() -> state(() -> reader.canvas.currentPage() == 1));
+          check(state(() -> a.readerSession == reader), "same PDF renderer");
+        });
+  }
+
+  public void folderComposeTests() throws Exception {
+    StorageAccess original = a.storage;
+    AtomicInteger scans = new AtomicInteger(), opens = new AtomicInteger();
+    String huge = "file:///qa-large-" + SystemClock.uptimeMillis();
+    step(
+        "Fifty thousand images use one scan and a bounded Compose window",
+        () -> {
+          ui(
+              () -> {
+                a.storage =
+                    new StorageAccess(getTargetContext()) {
+                      @Override
+                      public void stream(
+                          String tree, String path, CancellationSignal cancel, Visitor visitor)
+                          throws IOException {
+                        scans.incrementAndGet();
+                        for (int i = 49999; i >= 0; i--) {
+                          cancel.throwIfCanceled();
+                          visitor.entry(
+                              new StorageAccess.Entry(
+                                  "Page " + i + ".jpg",
+                                  "image/jpeg",
+                                  Uri.parse(tree + "/page" + i + ".jpg"),
+                                  false));
+                        }
+                      }
+
+                      @Override
+                      public InputStream open(Uri uri) throws IOException {
+                        opens.incrementAndGet();
+                        throw new IOException("Directory listing must not decode media");
+                      }
+                    };
+                a.folderTree = huge;
+                a.folderPath = "";
+                a.invalidateFolders();
+                a.showScreen("folders");
+              });
+          until(
+              () ->
+                  state(
+                      () ->
+                          !a.folderLibrary.getData().getLoading()
+                              && a.folderLibrary.getData().getCount() == 50000
+                              && a.folderLibrary.getData().row(0) != null));
+          check(
+              state(() -> a.folderLibrary.getData().row(0).getTitle().equals("Page 0.jpg")),
+              "natural order");
+          check(
+              state(
+                  () ->
+                      a.folderLibrary.getData().getWindows().values().stream()
+                              .mapToInt(java.util.List::size)
+                              .sum()
+                          <= 256),
+              "bounded resident rows");
+          check(scans.get() == 1 && opens.get() == 0, "one metadata scan and no image decoding");
+        });
+    step(
+        "Compose folder filter edits and clears without enumerating the directory again",
+        () -> {
+          until(() -> clickAccessibleDescription(a.s(R.string.filter_current_list)));
+          until(() -> setAccessibleText(a.s(R.string.filter_current_list), "Page 49999.jpg"));
+          until(
+              () ->
+                  state(
+                      () ->
+                          !a.folderLibrary.getData().getLoading()
+                              && a.folderLibrary.getData().getQuery().equals("Page 49999.jpg")
+                              && a.folderLibrary.getData().getCount() == 1
+                              && a.folderLibrary.getData().row(0) != null));
+          check(
+              state(() -> a.folderLibrary.getData().row(0).getTitle().equals("Page 49999.jpg")),
+              "correct row");
+          until(() -> clickAccessibleDescription(a.s(R.string.clear_filter)));
+          until(
+              () ->
+                  state(
+                      () ->
+                          !a.folderLibrary.getData().getLoading()
+                              && a.folderLibrary.getData().getQuery().isEmpty()
+                              && a.folderLibrary.getData().getCount() == 50000));
+          until(() -> clickAccessibleDescription(a.s(R.string.close_list_filter)));
+          check(scans.get() == 1 && opens.get() == 0, "filter reuses disk snapshot");
+        });
+    ui(() -> a.storage = original);
+    File scratch =
+        new File(getTargetContext().getFilesDir(), "qa-files-" + SystemClock.uptimeMillis());
+    File source = new File(scratch, "source"), target = new File(scratch, "target");
+    String destinationLabel = "QA destination " + scratch.getName();
+    check(source.mkdirs() && target.mkdir(), "private QA directories");
+    String science = "Light takes about eight minutes to travel from the Sun to Earth.\n";
+    File example = new File(source, "Light travel.txt");
+    try (FileOutputStream output = new FileOutputStream(example)) {
+      output.write(science.getBytes(StandardCharsets.UTF_8));
+    }
+    step(
+        "Compose selection, collision policy and folder picker copy verified bytes",
+        () -> {
+          ui(
+              () -> {
+                a.store.folder(Uri.fromFile(target).toString(), destinationLabel);
+                a.folderTree = Uri.fromFile(source).toString();
+                a.folderPath = "";
+                a.invalidateFolders();
+                a.showScreen("folders");
+              });
+          until(
+              () ->
+                  state(
+                      () ->
+                          !a.folderLibrary.getData().getLoading()
+                              && a.folderLibrary.getData().row(0) != null));
+          until(
+              () ->
+                  accessibleAction(
+                      "Light travel.txt",
+                      android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK,
+                      null));
+          until(() -> clickAccessibleDescription(a.s(R.string.file_copy)));
+          until(() -> clickAccessibleDescription(a.s(R.string.file_keep_both)));
+          until(() -> clickAccessibleDescription(destinationLabel));
+          until(() -> clickAccessibleDescription(a.s(R.string.file_choose_folder)));
+          until(
+              () ->
+                  state(
+                      () ->
+                          a.getLibraryState().getFiles().getChanges().getValue().getId() != 0
+                              && !a.getLibraryState().getFiles().getBusy()));
+          check(
+              state(
+                  () ->
+                      a.getLibraryState().getFiles().getChanges().getValue().getFailure() == null
+                          && a.getLibraryState().getFiles().getChanges().getValue().getCompleted()
+                              == 1),
+              "copy success");
+          ByteArrayOutputStream copied = new ByteArrayOutputStream();
+          try (InputStream input = new FileInputStream(new File(target, example.getName()))) {
+            byte[] buffer = new byte[1024];
+            for (int n; (n = input.read(buffer)) >= 0; ) copied.write(buffer, 0, n);
+          }
+          check(
+              science.equals(copied.toString("UTF-8")) && example.isFile(),
+              "copied bytes and intact source");
+          until(() -> clickAccessibleDescription(a.s(android.R.string.ok)));
+        });
+  }
+
+  public void chromeTests() throws Exception {
+    bookOpen("reader.fb2");
+    step(
+        "Compose icon destinations navigate through real accessibility actions",
+        () -> {
+          int[] labels = {R.string.folders, R.string.bookmarks, R.string.history, R.string.home};
+          String[] screens = {"folders", "bookmarks", "history", "home"};
+          for (int i = 0; i < labels.length; i++) {
+            String screen = screens[i];
+            String label = a.s(labels[i]);
+            until(() -> clickAccessibleDescription(label));
+            until(() -> state(() -> a.screen.equals(screen)));
+          }
+        });
+    step(
+        "Compose title filter edits and clears the actual history",
+        () -> {
+          AtomicReference<java.util.List<String>> expected = new AtomicReference<>();
+          ui(
+              () -> {
+                expected.set(
+                    a.store.documents(true).stream()
+                        .filter(
+                            ref ->
+                                ListMatching.matches(
+                                    "reader.fb2",
+                                    ref.label(),
+                                    ref.author,
+                                    ref.name,
+                                    ref.path,
+                                    ref.uri))
+                        .map(DocRef::id)
+                        .collect(java.util.stream.Collectors.toList()));
+                a.showScreen("history");
+              });
+          check(!expected.get().isEmpty(), "history fixture has a matching book");
+          until(() -> clickAccessibleDescription(a.s(R.string.filter_current_list)));
+          until(() -> setAccessibleText(a.s(R.string.filter_current_list), "reader.fb2"));
+          until(
+              () ->
+                  state(
+                      () ->
+                          a.listFilter.query().equals("reader.fb2")
+                              && !a.historyList.getData().getLoading()
+                              && a.historyList.getData().getCount() == expected.get().size()
+                              && java.util.stream.IntStream.range(0, expected.get().size())
+                                  .mapToObj(i -> a.historyList.getData().row(i).getId())
+                                  .collect(java.util.stream.Collectors.toList())
+                                  .equals(expected.get())));
+          until(() -> clickAccessibleDescription(a.s(R.string.clear_filter)));
+          try {
+            until(() -> state(() -> a.listFilter.query().isEmpty() && a.listFilter.active()));
+          } catch (AssertionError failure) {
+            throw new AssertionError(
+                "Filter after clear: query="
+                    + textState(() -> a.listFilter.query())
+                    + "; open="
+                    + state(() -> a.listFilter.active()),
+                failure);
+          }
+          until(() -> clickAccessibleDescription(a.s(R.string.close_list_filter)));
+          until(() -> state(() -> !a.listFilter.active()));
+        });
+    step(
+        "Compose document arrows stay within the current book",
+        () -> {
+          bookOpen("reader.fb2");
+          String original = textState(() -> a.current.chmPath);
+          ui(
+              () -> {
+                a.bookmarks.mode(false);
+                ((BookReaderSession) a.readerSession).step(1);
+              });
+          until(() -> state(() -> a.ready && a.canMoveInDocument(-1)));
+          until(() -> clickAccessibleDescription(a.s(R.string.document_back)));
+          until(() -> state(() -> a.ready && a.current.chmPath.equals(original)));
+          check(!state(() -> a.canMoveInDocument(-1)), "back stops at the book route start");
+          until(() -> clickAccessibleDescription(a.s(R.string.document_forward)));
+          until(() -> state(() -> a.ready && !a.canMoveInDocument(1)));
+        });
+    step(
+        "Compose header enters fullscreen and its exit control returns to the document",
+        () -> {
+          String identity = textState(() -> a.current.id());
+          until(() -> clickAccessibleDescription(a.s(R.string.fullscreen)));
+          until(() -> state(() -> a.display.active()));
+          ui(
+              () -> {
+                a.prefs.edit().putBoolean(ReaderDisplay.EXIT_FAB, true).apply();
+                a.display.refresh();
+              });
+          until(() -> clickAccessibleDescription(a.s(R.string.exit_fullscreen)));
+          until(
+              () -> state(() -> !a.display.active() && a.ready && a.current.id().equals(identity)));
+        });
+  }
+
+  public void fullscreenTests() throws Exception {
+    bookOpen("reader.fb2");
+    String id = textState(() -> a.current.id());
+    step(
+        "Compose fullscreen exit button is accessible and keeps the document",
+        () -> {
+          ui(
+              () -> {
+                a.prefs.edit().putBoolean(ReaderDisplay.EXIT_FAB, true).apply();
+                a.display.set(true);
+              });
+          until(() -> clickAccessibleDescription(a.s(R.string.exit_fullscreen)));
+          until(() -> state(() -> !a.display.active()));
+          ui(() -> check(id.equals(a.current.id()), "same open document"));
+        });
+    step(
+        "Fullscreen chapter hint and exit-button preference keep their state",
+        () -> {
+          ui(
+              () -> {
+                a.display.set(true);
+                a.display.hint("QA chapter hint");
+                check(a.display.overlayState().getCaptionVisible(), "position hint shown");
+                a.prefs.edit().putBoolean(ReaderDisplay.EXIT_FAB, false).apply();
+                a.display.refresh();
+                check(!a.display.overlayState().getShowExit(), "exit button disabled");
+              });
+          until(() -> state(() -> !a.display.overlayState().getCaptionVisible()));
+          ui(
+              () -> {
+                a.getOnBackPressedDispatcher().onBackPressed();
+                check(
+                    !a.display.active() && id.equals(a.current.id()),
+                    "Back exits without changing the document");
+                a.prefs.edit().putBoolean(ReaderDisplay.EXIT_FAB, true).apply();
+              });
+        });
+  }
+
+  public void markdownTests() throws Exception {
+    bookOpen("markdown-extended.md");
+    jsTrue("typeof ReaderMd!=='undefined'");
+    js("ReaderMd.renderAll().then(function(){window.qaMdReady=true});true");
+    jsTrue("window.qaMdReady===true");
+    final String chapter = textState(() -> a.current.chmPath);
+    final String pageUrl = textState(() -> a.page.getUrl());
+    for (String kind : new String[] {"table", "code", "math", "mermaid"}) {
+      step(
+          "Markdown " + kind + " expanded Compose viewer, source and clipboard",
+          () -> {
+            js(
+                "document.querySelector('.md-block[data-md-kind=\""
+                    + kind
+                    + "\"] [data-md-action=open]').click();true");
+            until(
+                () ->
+                    state(
+                        () ->
+                            ((BookReaderSession) a.readerSession).inspector
+                                    instanceof MarkdownInspectorDialog
+                                && ((BookReaderSession) a.readerSession).inspector.isShowing()));
+            AtomicReference<MarkdownInspectorDialog> holder = new AtomicReference<>();
+            ui(
+                () ->
+                    holder.set(
+                        (MarkdownInspectorDialog) ((BookReaderSession) a.readerSession).inspector));
+            MarkdownInspectorDialog inspector = holder.get();
+            WebView rendered = inspector.getRendered(), source = inspector.getSource();
+            String selector =
+                kind.equals("table")
+                    ? "table td"
+                    : kind.equals("code")
+                        ? ".hljs-keyword"
+                        : kind.equals("math") ? ".katex" : "svg";
+            until(
+                () ->
+                    state(
+                        () ->
+                            rendered.getProgress() == 100
+                                && MarkdownAssets.EXPANDED_URL.equals(rendered.getUrl())));
+            AtomicReference<String> document = new AtomicReference<>();
+            ui(
+                () -> {
+                  var request =
+                      new android.webkit.WebResourceRequest() {
+                        public Uri getUrl() {
+                          return Uri.parse(MarkdownAssets.EXPANDED_URL);
+                        }
+
+                        public boolean isForMainFrame() {
+                          return true;
+                        }
+
+                        public boolean isRedirect() {
+                          return false;
+                        }
+
+                        public boolean hasGesture() {
+                          return true;
+                        }
+
+                        public String getMethod() {
+                          return "GET";
+                        }
+
+                        public java.util.Map<String, String> getRequestHeaders() {
+                          return java.util.Map.of();
+                        }
+                      };
+                  var response =
+                      rendered.getWebViewClient().shouldInterceptRequest(rendered, request);
+                  try (var input = response.getData()) {
+                    check(response.getStatusCode() == 200, "expanded document served");
+                    document.set(
+                        new String(TextCodec.read(input, 2 * 1024 * 1024), StandardCharsets.UTF_8));
+                  } catch (IOException error) {
+                    throw new AssertionError(error);
+                  }
+                });
+            check(
+                !org.jsoup.Jsoup.parse(document.get()).select(selector).isEmpty(),
+                "rendered block markup");
+            CountDownLatch painted = new CountDownLatch(1);
+            ui(
+                () ->
+                    rendered.postVisualStateCallback(
+                        1,
+                        new WebView.VisualStateCallback() {
+                          public void onComplete(long id) {
+                            painted.countDown();
+                          }
+                        }));
+            check(painted.await(30, TimeUnit.SECONDS), "real WebView painted expanded block");
+            if (kind.equals("table") || kind.equals("code")) {
+              CountDownLatch found = new CountDownLatch(1);
+              AtomicInteger matches = new AtomicInteger();
+              ui(
+                  () -> {
+                    rendered.setFindListener(
+                        (active, count, done) -> {
+                          if (done) {
+                            matches.set(count);
+                            found.countDown();
+                          }
+                        });
+                    rendered.findAllAsync(kind.equals("table") ? "Масса" : "kinetic_energy");
+                  });
+              check(
+                  found.await(30, TimeUnit.SECONDS) && matches.get() > 0,
+                  "text found in real expanded document");
+              ui(
+                  () -> {
+                    rendered.setFindListener(null);
+                    rendered.clearMatches();
+                  });
+            }
+            check(
+                MarkdownAssets.EXPANDED_URL.equals(textState(rendered::getUrl)),
+                "in-memory viewer URL");
+            until(() -> clickAccessibleDescription(a.s(R.string.md_source)));
+            until(() -> state(inspector::getShowingSource));
+            check(
+                "true".equals(js(source, "document.querySelector('.line')!==null")),
+                "source line numbers");
+            until(() -> clickAccessibleDescription(a.s(R.string.copy)));
+            ui(
+                () -> {
+                  var clipboard =
+                      (android.content.ClipboardManager)
+                          a.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                  check(
+                      clipboard.getPrimaryClip() != null
+                          && clipboard.getPrimaryClip().getItemAt(0).getText().length() > 0,
+                      "copied source");
+                  check(
+                      rendered == inspector.getRendered() && source == inspector.getSource(),
+                      "stable WebViews");
+                });
+            until(() -> clickAccessibleDescription(a.s(R.string.close)));
+            until(() -> state(() -> !inspector.isShowing()));
+            ui(
+                () ->
+                    check(
+                        chapter.equals(a.current.chmPath) && pageUrl.equals(a.page.getUrl()),
+                        "reading chapter preserved"));
+          });
+    }
+    step(
+        "Markdown rendering cache remains bounded",
+        () -> {
+          jsTrue(
+              "(function(){var s=ReaderMd.stats();return"
+                  + " s.cacheBytes<=4194304&&s.cacheEntries<=32&&s.live<=48})()");
+        });
   }
 
   public void bookTests() throws Exception {
@@ -1091,8 +2430,13 @@ public final class AcceptanceRunner extends Instrumentation {
                 BookReaderSession r = (BookReaderSession) a.readerSession;
                 r.open(new ChmBook.Target("/note-1.html", "note1"), "");
               });
-          until(() -> state(() -> ((BookReaderSession) a.readerSession).toolDialog != null));
-          ui(() -> ((BookReaderSession) a.readerSession).toolDialog.dismiss());
+          until(
+              () ->
+                  state(
+                      () ->
+                          ((BookReaderSession) a.readerSession).getDialog()
+                              instanceof BookDialog.Text));
+          until(() -> clickAccessibleDescription(a.s(R.string.close)));
         });
     step(
         "Markdown tables, tasks, safe HTML and granted-folder images",
@@ -1139,11 +2483,7 @@ public final class AcceptanceRunner extends Instrumentation {
                           new String[] {"Author", "Sans", "Serif", "Mono"},
                           2,
                           value -> a.prefs.edit().putInt("book_font", value).apply()));
-          ui(
-              () ->
-                  ((AlertDialog) ((BookReaderSession) a.readerSession).toolDialog)
-                      .getListView()
-                      .performItemClick(null, 3, 3));
+          until(() -> clickAccessibleDescription("Mono"));
           until(() -> state(() -> a.ready && a.prefs.getInt("book_font", 0) == 3));
           jsTrue("getComputedStyle(document.querySelector('p')).fontFamily.includes('monospace')");
           ui(() -> check(!a.current.bookAnchor.isEmpty(), "paragraph position kept"));
@@ -1156,18 +2496,19 @@ public final class AcceptanceRunner extends Instrumentation {
               () -> {
                 BookReaderSession r = (BookReaderSession) a.readerSession;
                 r.searchDialog();
-                r.bookQuery.setText("ORCHID505");
+                r.searchQuery("ORCHID505");
               });
           until(
               () ->
                   state(
                       () -> {
                         BookReaderSession r = (BookReaderSession) a.readerSession;
-                        return !r.indexing && r.results.size() == 2;
+                        return !r.getIndexing() && r.getResults().size() == 2;
                       }));
           ui(
               () ->
-                  ((BookReaderSession) a.readerSession).searchResults.performItemClick(null, 0, 0));
+                  ((BookReaderSession) a.readerSession)
+                      .openSearchResult(((BookReaderSession) a.readerSession).getResults().get(0)));
           until(() -> state(() -> a.ready && a.finding && a.searchTotal > 0));
           ui(() -> a.closeSearch());
         });
@@ -1180,9 +2521,10 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(
               () -> {
                 a.savePosition();
+                a.store.places.clear(a.current);
                 a.store.places.add(a.current, "Chapter 2", "", "text", false, 0, -1);
               });
-          bookOpen("reader.fb2");
+          resumeBook("reader.fb2");
           ui(
               () -> {
                 check(a.current.chmPath.endsWith("00002.html"), "last chapter");
@@ -1313,19 +2655,19 @@ public final class AcceptanceRunner extends Instrumentation {
               () -> {
                 BookReaderSession r = (BookReaderSession) a.readerSession;
                 r.searchDialog();
-                r.bookQuery.setText("KINDLE606");
+                r.searchQuery("KINDLE606");
               });
           until(
               () ->
                   state(
                       () -> {
                         BookReaderSession r = (BookReaderSession) a.readerSession;
-                        return !r.indexing && r.results.size() == 2;
+                        return !r.getIndexing() && r.getResults().size() == 2;
                       }));
           ui(
               () -> {
                 BookReaderSession r = (BookReaderSession) a.readerSession;
-                r.searchResults.performItemClick(null, 1, 1);
+                r.openSearchResult(r.getResults().get(1));
               });
           until(() -> state(() -> a.ready));
           ui(
@@ -1423,7 +2765,7 @@ public final class AcceptanceRunner extends Instrumentation {
           } finally {
             pixel.recycle();
           }
-          ui(() -> check(a.sourceButton.getVisibility() == View.GONE, "source hidden"));
+          ui(() -> check(!a.getWorkspace().getValue().getShowSource(), "source hidden"));
         });
     step(
         "DjVu text-layer search integrates with page highlighting",
@@ -1431,7 +2773,7 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(
               () -> {
                 a.startSearch(false);
-                a.searchInput.setText("DJVU707");
+                a.changeSearch("DJVU707");
               });
           until(
               () ->
@@ -1443,7 +2785,7 @@ public final class AcceptanceRunner extends Instrumentation {
               () -> {
                 PdfReaderSession reader = (PdfReaderSession) a.readerSession;
                 check(!reader.canvas.highlights.isEmpty(), "highlight rectangles");
-                check(a.searchCount.getText().toString().contains("2"), "two page matches");
+                check(a.searchCounter().toString().contains("2"), "two page matches");
                 a.closeSearch();
               });
         });
@@ -1479,15 +2821,15 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(
               () -> {
                 PdfReaderSession reader = (PdfReaderSession) a.readerSession;
-                android.widget.PopupMenu menu = reader.tools(reader.next);
-                check(menu.getMenu().findItem(8) == null, "no unsupported OCR command");
-                menu.getMenu().performIdentifierAction(13, 0);
-                menu = reader.tools(reader.next);
-                menu.getMenu().performIdentifierAction(104, 0);
-                menu = reader.tools(reader.next);
-                menu.getMenu().performIdentifierAction(21, 0);
-                menu = reader.tools(reader.next);
-                menu.getMenu().performIdentifierAction(7, 0);
+                var menu = reader.tools();
+                check(ReaderToolEntry.find(menu, 8) == null, "no unsupported OCR command");
+                check(ReaderToolEntry.find(menu, 13).activate(), "tool 13");
+                menu = reader.tools();
+                check(ReaderToolEntry.find(menu, 104).activate(), "tool 104");
+                menu = reader.tools();
+                check(ReaderToolEntry.find(menu, 21).activate(), "tool 21");
+                menu = reader.tools();
+                check(ReaderToolEntry.find(menu, 7).activate(), "tool 7");
                 check(
                     reader.canvas.cropEnabled
                         && reader.canvas.thumbnailColumns == 4
@@ -1704,7 +3046,56 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(() -> a.openUri(Uri.fromFile(normal), "application/pdf"));
           until(() -> state(() -> a.ready && a.readerSession instanceof PdfReaderSession));
           until(() -> state(() -> ((PdfReaderSession) a.readerSession).canvas.tiles.size() > 0));
-          ui(() -> check(a.sourceButton.getVisibility() == View.GONE, "binary source is hidden"));
+          ui(() -> check(!a.getWorkspace().getValue().getShowSource(), "binary source is hidden"));
+        });
+    step(
+        "PDF window dispatch reaches Compose through the fullscreen overlay",
+        () -> {
+          PdfReaderSession reader = (PdfReaderSession) a.readerSession;
+          ui(() -> a.display.set(true));
+          ui(() -> reader.canvas.zoomTo(PageZoom.Mode.FIT));
+          until(() -> state(() -> !reader.canvas.zoomTransition.running()));
+          AtomicReference<PageZoom.Mode> expected = new AtomicReference<>();
+          ui(
+              () -> {
+                expected.set(
+                    PageZoom.next(
+                        reader.canvas.zoom,
+                        a.prefs,
+                        reader.canvas.metrics(reader.canvas.currentPage())));
+                View surface = a.getRoot();
+                View window = a.getWindow().getDecorView();
+                int[] at = new int[2], rootAt = new int[2];
+                surface.getLocationOnScreen(at);
+                window.getLocationOnScreen(rootAt);
+                float x = at[0] - rootAt[0] + surface.getWidth() / 2f;
+                float y = at[1] - rootAt[1] + surface.getHeight() / 2f;
+                long start = android.os.SystemClock.uptimeMillis();
+                int[] actions = {
+                  MotionEvent.ACTION_DOWN,
+                  MotionEvent.ACTION_UP,
+                  MotionEvent.ACTION_DOWN,
+                  MotionEvent.ACTION_UP
+                };
+                int[] delays = {0, 30, 90, 120};
+                for (int i = 0; i < actions.length; i++) {
+                  MotionEvent event =
+                      MotionEvent.obtain(start, start + delays[i], actions[i], x, y, 0);
+                  try {
+                    check(window.dispatchTouchEvent(event), "Window dispatch accepts touch");
+                  } finally {
+                    event.recycle();
+                  }
+                }
+              });
+          until(
+              () ->
+                  state(
+                      () ->
+                          !reader.canvas.zoomTransition.running()
+                              && expected.get().id.equals(reader.canvas.zoomMode)));
+          until(() -> state(() -> reader.canvas.tiles.size() > 0));
+          ui(() -> a.display.set(false));
         });
     step(
         "PDF app search, navigation and page bookmarks",
@@ -1851,8 +3242,8 @@ public final class AcceptanceRunner extends Instrumentation {
                   state(
                       () ->
                           !((OcrPdfEngine) ((PdfReaderSession) a.readerSession).engine).busy()
-                              && ((PdfReaderSession) a.readerSession).ocrProgress.getVisibility()
-                                  == View.GONE));
+                              && ((PdfReaderSession) a.readerSession).getOcr().getProgress()
+                                  == null));
           until(() -> state(() -> !a.busySearch && a.searchTotal == 2));
         });
     step(
@@ -1919,7 +3310,7 @@ public final class AcceptanceRunner extends Instrumentation {
       ui(
           () -> {
             a.openAux("settings");
-            findSwitch(a.body, a.s(R.string.network)).setChecked(true);
+            a.setBooleanPreference("network", true, true);
             a.leaveAux();
           });
       until(() -> state(() -> a.ready && a.page != null));
@@ -1927,7 +3318,7 @@ public final class AcceptanceRunner extends Instrumentation {
       ui(
           () -> {
             a.openAux("settings");
-            findSwitch(a.body, a.s(R.string.network)).setChecked(false);
+            a.setBooleanPreference("network", false, true);
             a.leaveAux();
           });
       until(() -> state(() -> a.ready && a.page != null));

@@ -1,7 +1,8 @@
 package app.reader404.reader;
 
-import app.reader404.ReadingTheme;
+import app.reader404.formats.ChmLayout;
 import app.reader404.formats.ThemeArchive;
+import app.reader404.ui.TextZoomController;
 
 import static org.junit.Assert.*;
 
@@ -170,6 +171,14 @@ public class ReadingThemeTest {
   public void exportActualThemePagesAndDynamicScriptForChromium() throws Exception {
     Path out = Path.of("../.cache/theme-research");
     Files.createDirectories(out);
+    var contracts = new org.json.JSONObject();
+    contracts.put("adaptCss", ChmLayout.css("adapt"));
+    contracts.put("fitCss", ChmLayout.css("fit"));
+    contracts.put("fitJs", ChmLayout.FIT);
+    contracts.put("reflow", TextZoomController.REFLOW);
+    contracts.put("capture", TextZoomController.CAPTURE);
+    contracts.put("restore", TextZoomController.RESTORE);
+    Files.writeString(out.resolve("web-contracts.json"), contracts.toString(2));
     prefs.edit().putInt("book_font", 1).commit();
     var colors = new org.json.JSONObject();
     for (var theme : ReadingTheme.values()) {

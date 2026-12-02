@@ -1,6 +1,5 @@
 package app.reader404.reader;
 
-import app.reader404.ZoomSettings;
 import app.reader404.storage.DocRef;
 
 import static org.junit.Assert.*;

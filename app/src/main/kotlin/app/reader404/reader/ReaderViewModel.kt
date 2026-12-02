@@ -1,6 +1,5 @@
 package app.reader404.reader
 
-import app.reader404.GalleryVideo
 import app.reader404.formats.OcrPdfEngine
 import app.reader404.formats.SiteServer
 import app.reader404.library.CoverRepository
@@ -11,6 +10,7 @@ import app.reader404.library.LibraryStore
 import app.reader404.library.ListScrollMemory
 import app.reader404.library.WindowedList
 import app.reader404.library.WindowedSource
+import app.reader404.media.PlaybackState
 import app.reader404.storage.CacheMaintenance
 import app.reader404.storage.DocRef
 import app.reader404.storage.FileTasks
@@ -32,7 +32,7 @@ internal class ReaderViewModel(application: Application, private val saved: Save
     val store = LibraryStore(application)
     val library = LibraryRepository(store)
     val navigation = DocumentRoute { library.locations.attach(DocumentSnapshot.capture(it)) }
-    val playback = android.util.LruCache<String, GalleryVideo.State>(64)
+    val playback = android.util.LruCache<String, PlaybackState>(64)
     val covers = CoverRepository(application)
     val bookmarkBrowser = BookmarkBrowser(viewModelScope, library, saved)
     val folders = FolderBrowser(viewModelScope, application, library, saved, cacheReady)

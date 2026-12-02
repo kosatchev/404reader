@@ -11,10 +11,6 @@ import org.json.JSONException
 /** Navigation owns live location references, independently of renderer and file path. */
 internal class DocumentRoute(private val identity: (DocRef) -> DocumentLocations.Lease) :
     Closeable {
-    constructor() : this(DocumentLocations().let { locations ->
-        { ref: DocRef -> locations.attach(DocumentSnapshot.capture(ref)) }
-    })
-
     private data class Entry(var ref: DocRef, val location: DocumentLocations.Lease)
 
     private val values = ArrayList<Entry>()

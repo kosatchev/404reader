@@ -1,8 +1,6 @@
 package app.reader404.ui;
 
-import app.reader404.BookReaderSession;
 import app.reader404.MainActivity;
-import app.reader404.ReaderSession;
 import app.reader404.formats.MobiConverter;
 import app.reader404.formats.MobiTest;
 import app.reader404.formats.OcrModels;
@@ -28,6 +26,8 @@ import org.robolectric.shadows.ShadowAlertDialog;
     sdk = 29,
     shadows = {ActivityTest.Workers.class, ChmActivityTest.ScaledWeb.class})
 public class MobiActivityTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   public MainActivity a;
   public org.robolectric.android.controller.ActivityController<MainActivity> controller;
   public MobiConverter.Factory old;
@@ -61,8 +61,7 @@ public class MobiActivityTest {
   @After
   public void stop() {
     DocumentLoader.kindleFactory = old;
-    AlertDialog d = ShadowAlertDialog.getLatestAlertDialog();
-    if (d != null && d.isShowing()) d.dismiss();
+
     controller.pause().stop().destroy();
   }
 
@@ -125,7 +124,7 @@ public class MobiActivityTest {
     r.open(target, "");
     finish();
     assertEquals(r.book.chapters.get(1), a.current.chmPath);
-    r.source.performClick();
+    a.toggleSource();
     await(() -> a.sourceText != null && a.sourceText.contains("Second KINDLE606"));
     assertEquals(
         200,
@@ -142,12 +141,12 @@ public class MobiActivityTest {
   public void bookSearchFindsBothLegacyParts() throws Exception {
     BookReaderSession r = open("reader", "reader.mobi");
     r.searchDialog();
-    r.bookQuery.setText("KINDLE606");
-    await(() -> !r.indexing && r.results.size() == 2);
-    r.searchResults.performItemClick(null, 1, 1);
+    r.searchQuery("KINDLE606");
+    await(() -> !r.getIndexing() && r.getResults().size() == 2);
+    r.openSearchResult(r.getResults().get(1));
     finish();
     assertTrue(a.finding);
-    assertEquals("KINDLE606", a.searchInput.getText().toString());
+    assertEquals("KINDLE606", a.query);
   }
 
   @Test

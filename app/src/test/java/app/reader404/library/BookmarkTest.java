@@ -1,8 +1,8 @@
 package app.reader404.library;
 
-import app.reader404.BookmarkController;
 import app.reader404.formats.CodeRenderer;
 import app.reader404.storage.DocRef;
+import app.reader404.ui.BookmarkController;
 import app.reader404.ui.CodeLayout;
 
 import static org.junit.Assert.*;

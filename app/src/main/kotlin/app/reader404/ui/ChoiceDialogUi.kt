@@ -21,6 +21,29 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import java.util.function.IntConsumer
 
+internal object ReaderChoices {
+    @JvmStatic
+    fun show(
+        context: Context,
+        title: Int,
+        labels: Array<String>,
+        selected: Int,
+        onChoice: IntConsumer,
+    ) {
+        ReaderDialogHost.show(context) { dismiss ->
+            ReaderChoiceDialog(
+                context.getString(title),
+                labels.toList(),
+                selected,
+                onChoice = {
+                    dismiss()
+                    onChoice.accept(it)
+                },
+                onDismiss = dismiss,
+            )
+        }
+    }
+}
 
 @Composable
 internal fun ReaderChoiceDialog(

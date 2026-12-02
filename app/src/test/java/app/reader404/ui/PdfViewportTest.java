@@ -1,6 +1,5 @@
 package app.reader404.ui;
 
-import app.reader404.PdfCanvas;
 import app.reader404.formats.PdfEngine;
 import app.reader404.formats.PdfMargins;
 import app.reader404.formats.PdfPageLayout;
@@ -75,12 +74,22 @@ public class PdfViewportTest {
             3,
             false,
             PdfReadMode.CONTINUOUS);
-    view.layout(0, 0, 360, 640);
+    view.resize(360, 640);
   }
 
   @After
   public void stop() {
     view.close();
+  }
+
+  @Test
+  public void findingNearThePageHeadKeepsTheFoundPageActiveAtEachViewportHeight() {
+    for (int height : new int[] {240, 480, 640, 900}) {
+      view.resize(360, height);
+      view.highlight(2, List.of(new RectF(.1f, .01f, .4f, .04f)));
+      assertEquals("height=" + height, 2, view.currentPage());
+      assertEquals(2, view.highlightPage);
+    }
   }
 
   public Bitmap image(int w, int h, int color) {
@@ -121,7 +130,7 @@ public class PdfViewportTest {
         Color.BLUE,
         frame()
             .getPixel(
-                Math.round(view.pageLeft(0) + 10), Math.round(view.layout.top[0] - view.sy + 10)));
+                Math.round(view.pageLeft(0) + 10), Math.round(view.getLayout().top[0] - view.sy + 10)));
   }
 
   @Test
@@ -213,7 +222,7 @@ public class PdfViewportTest {
             0,
             android.view.InputDevice.SOURCE_TOUCHSCREEN,
             0);
-    view.onTouchEvent(event);
+    view.touch(event);
     event.recycle();
   }
 
@@ -227,16 +236,16 @@ public class PdfViewportTest {
     view.columns(4);
     view.setZoom(.01f, 180, 240);
     assertTrue(view.overview());
-    assertEquals(4, view.layout.columns);
-    int first = view.layout.pageAt(view.sy), page = first + 2;
-    float x = view.pageLeft(page) + view.layout.width / 2;
-    float y = view.layout.top[page] - view.sy + view.layout.height[page] / 3;
+    assertEquals(4, view.getLayout().columns);
+    int first = view.getLayout().pageAt(view.sy), page = first + 2;
+    float x = view.pageLeft(page) + view.getLayout().width / 2;
+    float y = view.getLayout().top[page] - view.sy + view.getLayout().height[page] / 3;
     view.openThumbnail(x, y);
     assertEquals(page, host.opened);
     finishZoom();
     assertEquals(page, view.currentPage());
     assertEquals(view.metrics(page).factor(PageZoom.Mode.FIT), view.zoom, .0001);
-    assertEquals(1, view.layout.columns);
+    assertEquals(1, view.getLayout().columns);
   }
 
   @Test
@@ -254,7 +263,7 @@ public class PdfViewportTest {
   public void changingColumnsAtMinimumRefillsTheRowAndPersistsPosition() {
     view.setZoom(view.minZoom(), 180, 240);
     view.columns(6);
-    assertEquals(6, view.layout.columns);
+    assertEquals(6, view.getLayout().columns);
     assertEquals(1f / 6, view.zoom, .00001f);
     view.go(14, 0);
     DocRef saved = new DocRef("file:///test.pdf");
@@ -262,7 +271,7 @@ public class PdfViewportTest {
     assertEquals(14, saved.pdfPage);
     view.position(saved);
     assertEquals(14, view.currentPage());
-    assertEquals(6, view.layout.columns);
+    assertEquals(6, view.getLayout().columns);
   }
 
   @Test
@@ -271,19 +280,19 @@ public class PdfViewportTest {
     view.go(8, 0);
     frame();
     assertEquals(Collections.singleton(8), view.wantedPages);
-    assertTrue(view.layout.paged);
+    assertTrue(view.getLayout().paged);
     view.turn(1);
     assertEquals(9, host.opened);
     assertEquals(9, view.currentPage());
     view.setZoom(view.minZoom(), 180, 240);
     frame();
-    assertFalse(view.layout.paged);
+    assertFalse(view.getLayout().paged);
     assertTrue(view.wantedPages.size() > 1);
-    int page = view.layout.pageAt(view.sy) + 1;
+    int page = view.getLayout().pageAt(view.sy) + 1;
     view.openThumbnail(
-        view.pageLeft(page) + view.layout.width / 2,
-        view.layout.top[page] - view.sy + view.layout.height[page] / 2);
-    assertTrue(view.layout.paged);
+        view.pageLeft(page) + view.getLayout().width / 2,
+        view.getLayout().top[page] - view.sy + view.getLayout().height[page] / 2);
+    assertTrue(view.getLayout().paged);
     assertEquals(page, view.currentPage());
   }
 
@@ -292,13 +301,13 @@ public class PdfViewportTest {
     view.crop(true);
     view.cropReady(0, new PdfMargins.Bounds(.1f, .15f, .9f, .85f));
     view.cropReady(1, new PdfMargins.Bounds(.2f, .1f, .8f, .9f));
-    assertEquals(view.layout.height[0], view.layout.top[1], .001f);
-    assertNotEquals(view.layout.crops[0], view.layout.crops[1]);
+    assertEquals(view.getLayout().height[0], view.getLayout().top[1], .001f);
+    assertNotEquals(view.getLayout().crops[0], view.getLayout().crops[1]);
     view.mode(PdfReadMode.PAGED);
-    assertTrue(view.layout.paged);
+    assertTrue(view.getLayout().paged);
     assertTrue(view.cropEnabled);
     view.crop(false);
-    assertEquals(PdfMargins.Bounds.FULL, view.layout.crops[0]);
+    assertEquals(PdfMargins.Bounds.FULL, view.getLayout().crops[0]);
   }
 
   @Test
@@ -422,8 +431,8 @@ public class PdfViewportTest {
     view.fit();
     finishZoom();
     assertFalse(view.overview());
-    assertEquals(1, view.layout.columns);
-    assertTrue(view.layout.height[0] <= view.getHeight());
+    assertEquals(1, view.getLayout().columns);
+    assertTrue(view.getLayout().height[0] <= view.getHeight());
     DocRef saved = new DocRef("file:///test.pdf");
     view.save(saved);
     assertEquals("fit", saved.pageZoomMode);
@@ -432,11 +441,11 @@ public class PdfViewportTest {
     assertTrue(view.overview());
     view.position(saved);
     assertFalse(view.overview());
-    view.layout(0, 0, 640, 360);
+    view.resize(640, 360);
     view.position(saved);
     assertEquals(view.metrics(0).factor(PageZoom.Mode.FIT), view.zoom, .0001);
-    assertEquals(1, view.layout.columns);
-    assertTrue(view.layout.height[0] <= 360);
+    assertEquals(1, view.getLayout().columns);
+    assertTrue(view.getLayout().height[0] <= 360);
   }
 
   @Test
@@ -458,7 +467,7 @@ public class PdfViewportTest {
     org.robolectric.shadows.ShadowLooper.idleMainLooper(
         50, java.util.concurrent.TimeUnit.MILLISECONDS);
     MotionEvent e = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 180, 320, 0);
-    view.onTouchEvent(e);
+    view.touch(e);
     e.recycle();
     float stopped = view.zoom;
     finishZoom();
@@ -476,7 +485,7 @@ public class PdfViewportTest {
     int[] actions = {0, 1, 0, 1};
     for (int i = 0; i < 4; i++) {
       MotionEvent e = MotionEvent.obtain(now, now + i * 40, actions[i], 180, 320, 0);
-      view.onTouchEvent(e);
+      view.touch(e);
       e.recycle();
     }
   }

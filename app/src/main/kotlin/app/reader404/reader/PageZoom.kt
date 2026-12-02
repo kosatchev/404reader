@@ -102,7 +102,6 @@ internal object PageZoom {
         return modes.firstOrNull { metrics.factor(it) > current * 1.02f } ?: modes[0]
     }
 
-
     @JvmStatic
     fun preferences(context: Context): SharedPreferences =
         context.getSharedPreferences("preferences", Context.MODE_PRIVATE)

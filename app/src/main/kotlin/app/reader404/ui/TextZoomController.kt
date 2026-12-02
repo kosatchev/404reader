@@ -1,7 +1,7 @@
 package app.reader404.ui
 
-import app.reader404.ZoomSettings
 import app.reader404.reader.PageZoom
+import app.reader404.reader.ZoomSettings
 
 import android.os.SystemClock
 import android.view.GestureDetector

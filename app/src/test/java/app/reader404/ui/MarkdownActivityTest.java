@@ -1,11 +1,9 @@
 package app.reader404.ui;
 
-import app.reader404.BookReaderSession;
 import app.reader404.MainActivity;
-import app.reader404.MarkdownAssets;
-import app.reader404.R;
 import app.reader404.formats.BookContent;
 import app.reader404.formats.EbookBook;
+import app.reader404.formats.MarkdownAssets;
 
 import static org.junit.Assert.*;
 
@@ -26,6 +24,8 @@ import org.robolectric.annotation.Config;
     sdk = 29,
     shadows = {ActivityTest.Workers.class, ReaderInteractionTest.Prompt.class})
 public class MarkdownActivityTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   public org.robolectric.android.controller.ActivityController<MainActivity> controller;
   public MainActivity a;
   public BookReaderSession reader;
@@ -89,27 +89,27 @@ public class MarkdownActivityTest {
   }
 
   @Test
-  public void nativeExpandedViewHasPinchZoomSourceCopyAndIndependentPosition() {
+  public void expandedViewHasPinchZoomSourceCopyAndIndependentPosition() {
     String chapter = a.current.chmPath;
     float y = a.current.y;
-    MarkdownAssets.viewer(
+    MarkdownInspector.viewer(
         reader,
         "a\tb\n1\t2",
         "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table><script>evil()</script>");
-    Dialog d = reader.toolDialog;
+    Dialog d = reader.inspector;
     assertTrue(d.isShowing());
-    LinearLayout root =
-        (LinearLayout)
-            ((android.view.ViewGroup) d.findViewById(android.R.id.content)).getChildAt(0);
-    WebView web = (WebView) root.getChildAt(1);
+    MarkdownInspectorDialog inspector = (MarkdownInspectorDialog) d;
+    WebView web = inspector.getRendered();
     assertFalse(web.getSettings().getJavaScriptEnabled());
     assertTrue(web.getSettings().supportZoom());
     assertFalse(web.getSettings().getAllowFileAccess());
     assertTrue(web.getSettings().getBlockNetworkLoads());
-    LinearLayout bar = (LinearLayout) root.getChildAt(0);
-    bar.getChildAt(1).performClick();
-    assertEquals(View.VISIBLE, root.getChildAt(2).getVisibility());
-    bar.getChildAt(2).performClick();
+    WebView source = inspector.getSource();
+    inspector.toggleSource();
+    assertTrue(inspector.getShowingSource());
+    assertSame(web, inspector.getRendered());
+    assertSame(source, inspector.getSource());
+    inspector.copySource();
     assertEquals(
         "a\tb\n1\t2",
         ((android.content.ClipboardManager)
@@ -129,7 +129,7 @@ public class MarkdownActivityTest {
         org.jsoup.Jsoup.parse(b.html(b.chapters.get(1))).selectFirst("[data-footnotes] li[id]");
     String before = a.current.chmPath;
     reader.open(new BookContent.Target(b.chapters.get(1), note.id()), "");
-    await(() -> reader.toolDialog != null && reader.toolDialog.isShowing());
+    await(() -> reader.getDialog() instanceof BookDialog.Text);
     assertEquals(before, a.current.chmPath);
   }
 
@@ -152,7 +152,7 @@ public class MarkdownActivityTest {
     var result =
         org.robolectric.util.ReflectionHelpers.callConstructor(android.webkit.JsPromptResult.class);
     assertTrue(
-        MarkdownAssets.prompt(
+        MarkdownInspector.prompt(
             reader,
             reader.view.getUrl(),
             "reader404-md-v1",
@@ -160,21 +160,18 @@ public class MarkdownActivityTest {
             result));
     reader.loadToken++;
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-    assertNull(reader.toolDialog);
+    assertNull(reader.inspector);
   }
 
   @Test
   public void expandedCodeKeepsLanguageHighlightingAndSourceLineNumbers() {
-    MarkdownAssets.viewer(
+    MarkdownInspector.viewer(
         reader,
         "return value",
         "<pre><code class='hljs md-lines'><span class='md-line' data-line='1'><span"
             + " class='hljs-keyword'>return</span> value</span></code></pre>",
         "code");
-    LinearLayout root =
-        (LinearLayout)
-            ((ViewGroup) reader.toolDialog.findViewById(android.R.id.content)).getChildAt(0);
-    WebView web = (WebView) root.getChildAt(1);
+    WebView web = ((MarkdownInspectorDialog) reader.inspector).getRendered();
     String document = expandedHtml(web);
     assertTrue(document.contains("hljs-keyword"));
     assertTrue(document.contains("md-line"));
@@ -212,11 +209,8 @@ public class MarkdownActivityTest {
               .onJsPrompt(reader.view, url, "reader404-md-v1", payload, result));
       Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
       assertEquals(url, reader.view.getUrl());
-      assertNotNull(reader.toolDialog);
-      LinearLayout root =
-          (LinearLayout)
-              ((ViewGroup) reader.toolDialog.findViewById(android.R.id.content)).getChildAt(0);
-      WebView web = (WebView) root.getChildAt(1);
+      assertNotNull(reader.inspector);
+      WebView web = ((MarkdownInspectorDialog) reader.inspector).getRendered();
       assertEquals(MarkdownAssets.EXPANDED_URL, web.getUrl());
       assertTrue(expandedHtml(web).contains("script-src 'none'"));
       assertEquals(
@@ -245,14 +239,14 @@ public class MarkdownActivityTest {
           org.robolectric.util.ReflectionHelpers.callConstructor(
               android.webkit.JsPromptResult.class);
       assertTrue(
-          MarkdownAssets.prompt(
+          MarkdownInspector.prompt(
               reader,
               url,
               "reader404-md-v1",
               "{\"action\":\"open\",\"id\":\"0\",\"html\":\"<table></table>\"}",
               result));
       Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-      assertNull(reader.toolDialog);
+      assertNull(reader.inspector);
     }
   }
 }

@@ -1,6 +1,5 @@
 package app.reader404.media;
 
-import app.reader404.GalleryVideo;
 import app.reader404.library.LibraryStore;
 import app.reader404.reader.DocumentKind;
 import app.reader404.reader.DocumentLoader;
@@ -132,8 +131,8 @@ public class VideoFormatsTest {
     android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication();
     org.robolectric.Shadows.shadowOf((android.app.Application) c).denyPermissions(
         android.Manifest.permission.ACCESS_NETWORK_STATE, android.Manifest.permission.WAKE_LOCK);
-    GalleryVideo.Backend backend = new GalleryVideo.ExoBackend(new android.view.TextureView(c),
-        new GalleryVideo.Events() {
+    VideoBackend backend = new Media3Backend(new android.view.TextureView(c),
+        new VideoEvents() {
           public void changed() {}
           public void firstFrame() {}
           public void size(int width, int height) {}

@@ -1,6 +1,5 @@
 package app.reader404.storage
 
-import app.reader404.DeviceStorage
 import app.reader404.library.LibraryStore
 
 import android.content.Context

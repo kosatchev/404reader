@@ -1,6 +1,5 @@
 package app.reader404.formats
 
-import app.reader404.MarkdownAssets
 import app.reader404.reader.DocumentKind
 import app.reader404.reader.DocumentLoader
 import app.reader404.storage.DocRef

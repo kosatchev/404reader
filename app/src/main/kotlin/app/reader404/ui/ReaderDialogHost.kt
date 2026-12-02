@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import app.reader404.MainActivity
+
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.runtime.*
@@ -28,3 +30,12 @@ internal class ReaderDialogs {
     }
 }
 
+internal object ReaderDialogHost {
+    fun show(context: Context, content: @Composable (dismiss: () -> Unit) -> Unit): Closeable {
+        var owner = context
+        while (owner is ContextWrapper && owner !is MainActivity) owner = owner.baseContext
+        return (owner as? MainActivity ?: error("Reader dialogs require the reader Activity"))
+            .dialogs
+            .show(content)
+    }
+}

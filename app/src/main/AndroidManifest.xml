@@ -3,10 +3,10 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
-    <!-- Foreground-only local video uses View.keepScreenOn, no wake lock or network observer permissions. -->
+    <!-- Foreground-only local video uses the Activity window KEEP_SCREEN_ON flag, no wake lock or network observer permissions. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove"/>
     <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove"/>
-    <application android:requestLegacyExternalStorage="true" android:label="404reader" android:icon="@mipmap/ic_launcher"
+    <application android:requestLegacyExternalStorage="true" android:label="@string/app_display_name" android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme"
         android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="true" android:supportsRtl="true">
         <service android:name=".DjvuDecodeService" android:exported="false"
@@ -14,7 +14,6 @@
         <service android:name=".MobiDecodeService" android:exported="false"
             android:isolatedProcess="true" android:process=":kindle"/>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/>

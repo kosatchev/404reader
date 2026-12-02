@@ -1,0 +1,125 @@
+package app.reader404.ui
+
+import app.reader404.MainActivity
+import app.reader404.R
+import app.reader404.formats.OcrTest
+import app.reader404.formats.PdfEngine
+import app.reader404.formats.PdfReadMode
+import app.reader404.reader.DocumentLoader
+
+import android.net.Uri
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "en", shadows = [ActivityTest.Workers::class])
+internal class PdfControlsComposeTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private val app
+        get() = compose.activity
+
+    private fun await(condition: () -> Boolean) {
+        compose.waitUntil(15000) {
+            var result = false
+            compose.runOnIdle { result = condition() }
+            result
+        }
+    }
+
+    private fun open(engine: PdfEngine = PdfReaderTest.FakePdf()): PdfReaderSession {
+        compose.runOnIdle {
+            app.pdfFactory = DocumentLoader.PdfFactory { _, _ -> engine }
+            val file = File(app.filesDir, "controls.pdf").apply { writeText("%PDF-1.7 fixture") }
+            app.openUri(Uri.fromFile(file), "application/pdf")
+        }
+        await { app.ready && app.readerSession is PdfReaderSession }
+        return app.readerSession as PdfReaderSession
+    }
+
+    @Test
+    fun pageEntryKeepsInvalidInputOpenAndNavigatesOnlyWithinTheDocument() {
+        val pdf = open()
+        compose.onNodeWithTag("reader-previous").assertIsNotEnabled()
+        compose.runOnIdle { pdf.pageDialog() }
+        compose.onNodeWithTag("reader-page-number").performTextReplacement("999")
+        compose.onNodeWithTag("reader-page-go").performClick()
+        compose.onNodeWithText(app.getString(R.string.pdf_page_range, 4)).assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0, pdf.canvas.currentPage()) }
+        compose.onNodeWithTag("reader-page-number").performTextReplacement("3")
+        compose.onNodeWithTag("reader-page-go").performClick()
+        await { pdf.canvas.currentPage() == 2 }
+        compose.onNodeWithTag("reader-page-number").assertDoesNotExist()
+        compose.onNodeWithTag("reader-previous").assertIsEnabled().performClick()
+        await { pdf.canvas.currentPage() == 1 }
+    }
+
+    @Test
+    fun menuChangesCropColumnsAndReadingModeAndFullscreenRemovesTheFooter() {
+        val pdf = open()
+        compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:13").performClick()
+        compose.runOnIdle {
+            assertTrue(pdf.canvas.cropEnabled)
+            assertTrue(app.prefs.getBoolean("pdf_crop_margins", false))
+        }
+        compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:12").performClick()
+        compose.onNodeWithTag("reader-tool:104").performClick()
+        compose.runOnIdle { assertEquals(4, pdf.canvas.thumbnailColumns) }
+        compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:11").performClick()
+        compose.onNodeWithTag("reader-tool:21").performClick()
+        compose.runOnIdle {
+            assertEquals(PdfReadMode.PAGED, pdf.canvas.readMode)
+            app.display.set(true)
+        }
+        compose.onNodeWithTag("reader-tools").assertDoesNotExist()
+        compose.runOnIdle { app.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("reader-tools").assertIsDisplayed()
+    }
+
+    @Test
+    fun pageTextIsSelectableAndCopyUsesTheCompleteOriginalText() {
+        val pdf = open()
+        compose.runOnIdle { pdf.textDialog(0) }
+        compose.onNodeWithTag("reader-page-text").assertIsDisplayed()
+        compose.onNodeWithText("Поиск needle first").assertIsDisplayed()
+        compose.onNodeWithTag("reader-copy-text").performClick()
+        compose.runOnIdle {
+            val clipboard =
+                app.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                    as android.content.ClipboardManager
+            assertEquals("Поиск needle first", clipboard.primaryClip!!.getItemAt(0).text.toString())
+        }
+    }
+
+    @Test
+    fun ocrDialogAndCancelButtonKeepTheCompletedPageAndShowTheSummary() {
+        val fixture = OcrTest().apply { context = RuntimeEnvironment.getApplication() }
+        val harness = fixture.Harness("compose-cancel-${System.nanoTime()}").apply { pauseCall = 2 }
+        val pdf = open(harness.engine)
+        compose.runOnIdle { pdf.startOcr(true) }
+        compose.onNodeWithTag("ocr-skip").assertIsOn().performClick().assertIsOff()
+        compose.onNodeWithTag("ocr-start").performClick()
+        await { harness.paused.count == 0L && pdf.ocr.progress == 25 }
+        compose.onNodeWithTag("ocr-cancel").assertIsEnabled().performClick()
+        await { !harness.engine.busy() && pdf.ocr.progress == null }
+        compose
+            .onNodeWithTag("ocr-status")
+            .assertTextContains(app.getString(R.string.ocr_cancelled), substring = true)
+        compose.runOnIdle {
+            assertNotNull(harness.engine.layer(0))
+            assertNull(harness.engine.layer(1))
+        }
+        compose.onNodeWithTag("ocr-cancel").performClick()
+        compose.onNodeWithTag("ocr-status").assertDoesNotExist()
+    }
+}

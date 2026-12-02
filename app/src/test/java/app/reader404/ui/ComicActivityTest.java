@@ -1,6 +1,5 @@
 package app.reader404.ui;
 
-import app.reader404.ImageReaderSession;
 import app.reader404.MainActivity;
 import app.reader404.formats.ComicTest;
 import app.reader404.formats.PdfReadMode;
@@ -20,6 +19,8 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, shadows = ActivityTest.Workers.class)
 public class ComicActivityTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   public org.robolectric.android.controller.ActivityController<MainActivity> controller;
   public MainActivity a;
 
@@ -53,7 +54,7 @@ public class ComicActivityTest {
     assertEquals(3, reader.count);
     assertNull(reader.index);
     assertEquals(0, reader.comic.extractedPages);
-    reader.canvas.layout(0, 0, 390, 844);
+    reader.canvas.resize(390, 844);
     reader.canvas.setMode(PdfReadMode.PAGED);
     reader.canvas.go(2);
     reader.focus(2);
@@ -80,7 +81,7 @@ public class ComicActivityTest {
     reader.active(false);
     assertNotNull(reader.comic.rar);
     assertNull(reader.comic.zip);
-    reader.canvas.layout(0, 0, 390, 844);
+    reader.canvas.resize(390, 844);
     reader.canvas.zoomTo(PageZoom.Mode.FIT);
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS);
     assertFalse(reader.canvas.grid());

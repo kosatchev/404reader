@@ -1,0 +1,2173 @@
+package app.reader404
+
+import app.reader404.formats.OcrCache
+import app.reader404.formats.OcrPdfEngine
+import app.reader404.formats.OcrProfile
+import app.reader404.formats.SiteServer
+import app.reader404.formats.TextCodec
+import app.reader404.library.DocumentSnapshot
+import app.reader404.library.LibraryStore
+import app.reader404.media.ImageSettings
+import app.reader404.reader.AppPalette
+import app.reader404.reader.DocumentLoader
+import app.reader404.reader.FindController
+import app.reader404.reader.OpenRequest
+import app.reader404.reader.OpeningState
+import app.reader404.reader.ReaderAppearance
+import app.reader404.reader.ReaderViewModel
+import app.reader404.reader.ReadingDocument
+import app.reader404.reader.ReadingStyle
+import app.reader404.reader.ReadingTheme
+import app.reader404.reader.SourceLoadState
+import app.reader404.reader.SourceRequest
+import app.reader404.reader.TextSearch
+import app.reader404.storage.DeviceStorage
+import app.reader404.storage.DirectoryIndex
+import app.reader404.storage.DocRef
+import app.reader404.storage.FolderGrantResult
+import app.reader404.storage.FolderLocation
+import app.reader404.storage.SafePaths
+import app.reader404.storage.StorageAccess
+import app.reader404.ui.BookReaderSession
+import app.reader404.ui.BookmarkController
+import app.reader404.ui.BookmarkLibrary
+import app.reader404.ui.ChromeActions
+import app.reader404.ui.ChromeState
+import app.reader404.ui.CodeLayout
+import app.reader404.ui.FileActions
+import app.reader404.ui.FolderLibrary
+import app.reader404.ui.HistoryList
+import app.reader404.ui.ImageReaderSession
+import app.reader404.ui.ListFilter
+import app.reader404.ui.MarkdownInspector
+import app.reader404.ui.PdfReaderSession
+import app.reader404.ui.ReaderApp
+import app.reader404.ui.ReaderChoices
+import app.reader404.ui.ReaderDialogs
+import app.reader404.ui.ReaderDisplay
+import app.reader404.ui.ReaderModal
+import app.reader404.ui.ReaderSession
+import app.reader404.ui.ReaderTheme
+import app.reader404.ui.ReaderToolEntry
+import app.reader404.ui.ReaderWorkspaceState
+import app.reader404.ui.ReadingThemeUi
+import app.reader404.ui.SourceViewClient
+import app.reader404.ui.WebReaderSession
+import app.reader404.ui.WrapTransition
+
+import android.content.*
+import android.content.ClipboardManager
+import android.graphics.Color
+import android.net.Uri
+import android.net.http.SslError
+import android.os.*
+import android.view.*
+import android.webkit.*
+import android.webkit.CookieManager
+import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.*
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import java.io.*
+import java.net.*
+import java.nio.charset.StandardCharsets
+import java.util.*
+import java.util.concurrent.*
+import java.util.function.*
+import kotlinx.coroutines.launch
+import org.json.*
+
+internal class MainActivity : androidx.activity.ComponentActivity() {
+    private val chrome = mutableStateOf(ChromeState())
+    private val chromeActions =
+        ChromeActions(
+            up = {
+                when {
+                    screen == "settings" || screen == "help" -> leaveAux()
+                    screen == "bookmarks" -> bookmarkLibrary.up()
+                    else -> upFolder()
+                }
+            },
+            fullscreen = { display.set(!display.full) },
+            previous = { moveInDocument(-1) },
+            next = { moveInDocument(1) },
+            filter = { listFilter.action() },
+            filterChange = { listFilter.change(it) },
+            menu = { menuExpanded = true },
+            destination = { target ->
+                if (screen != target) {
+                    if (screen == "settings") applySettings()
+                    showScreen(target)
+                }
+            },
+        )
+    val dialogs = ReaderDialogs()
+    var prompt by mutableStateOf<ReaderModal?>(null)
+        private set
+
+    var menuExpanded by mutableStateOf(false)
+
+    fun dismissPrompt() {
+        prompt = null
+    }
+
+    private val filePicker =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult(), ::pickedFile)
+    private val treePicker =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult(), ::pickedTree)
+    private val storagePermissions =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            deviceAccess = DeviceStorage.granted(this)
+            invalidateFolders()
+            if (screen == "folders" || screen == "settings") showScreen(screen)
+        }
+
+    fun askStoragePermissions() {
+        storagePermissions.launch(
+            arrayOf(
+                android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+            )
+        )
+    }
+
+    private val readerState: ReaderViewModel by viewModels()
+    val libraryState: ReaderViewModel
+        get() = readerState
+
+    @JvmField val main: Handler = Handler(Looper.getMainLooper())
+    @JvmField val io: ExecutorService = Executors.newFixedThreadPool(3)
+    internal lateinit var prefs: SharedPreferences
+    internal lateinit var store: LibraryStore
+    internal lateinit var storage: StorageAccess
+    internal lateinit var loader: DocumentLoader
+    @JvmField
+    var pdfFactory: DocumentLoader.PdfFactory =
+        DocumentLoader.PdfFactory { file: File, password: String? ->
+            OcrPdfEngine.open(this, file, password)
+        }
+    @JvmField var readerSession: ReaderSession? = null
+    private var readingLease: ReadingDocument.Lease? = null
+    internal lateinit var server: SiteServer
+    lateinit var root: ComposeView
+    var loading by mutableStateOf(false)
+    var hintVisible by mutableStateOf(false)
+    var sourceFailure by mutableStateOf<SourceFailure?>(null)
+        private set
+
+    val workspace = mutableStateOf(ReaderWorkspaceState())
+    var screenGeneration by mutableIntStateOf(0)
+        private set
+
+    var searchFocusRequest by mutableIntStateOf(0)
+        private set
+
+    var keyboardDismissRequest by mutableIntStateOf(0)
+        private set
+
+    data class SourceFailure(
+        val message: Int,
+        val primary: Boolean,
+        val visit: Boolean,
+        val restoring: Boolean,
+    )
+
+    @JvmField var page: WebView? = null
+    @JvmField var code: WebView? = null
+    @JvmField var current: DocRef? = null
+    @JvmField var dark: Boolean = false
+    @JvmField var ready: Boolean = false
+    @JvmField var standalone: Boolean = false
+    @JvmField var archive: Boolean = false
+    @JvmField var sourceOpen: Boolean = false
+    @JvmField var expanded: Boolean = false
+    @JvmField var panelsHidden: Boolean = false
+    @JvmField var searchCode: Boolean = false
+    @JvmField var sourceReady: Boolean = false
+    @JvmField var hintDismissed: Boolean = false
+    @JvmField var settingsReload: Boolean = false
+    @JvmField var bg: Int = 0
+    @JvmField var fg: Int = 0
+    @JvmField var muted: Int = 0
+    @JvmField var surface: Int = 0
+    @JvmField var accent: Int = 0
+    @JvmField var line: Int = 0
+    internal lateinit var palette: AppPalette
+    @JvmField val display: ReaderDisplay = ReaderDisplay(this)
+    @JvmField val bookmarks: BookmarkController = BookmarkController(this)
+    @JvmField val bookmarkLibrary: BookmarkLibrary = BookmarkLibrary(this)
+    @JvmField val listFilter: ListFilter = ListFilter(this)
+    @JvmField val historyList: HistoryList = HistoryList(this)
+    @JvmField val folderLibrary: FolderLibrary = FolderLibrary(this)
+    @JvmField var screen: String = "home"
+    @JvmField var returnScreen: String = ""
+    @JvmField var sourceText: String = ""
+    @JvmField var query: String = ""
+    @JvmField var folderTree: String = ""
+    @JvmField var folderPath: String = ""
+    @JvmField var pendingRemote: String = ""
+    @JvmField var sourceHtml: String = ""
+    val navigation
+        get() = readerState.navigation
+
+    @JvmField var loadEpoch: Int = 0
+    private var openingToken: Int = 0
+    private var positionLookup: kotlinx.coroutines.Job? = null
+    private var lookupGeneration = 0
+    @JvmField var sourceEpoch: Int = 0
+
+    private data class SourceBinding(
+        val token: Int,
+        val epoch: Int,
+        val documentEpoch: Int,
+        val primary: Boolean,
+        val visit: Boolean,
+        val restoring: Boolean,
+    )
+
+    private var sourceBinding: SourceBinding? = null
+    private var appliedSourceEpoch = -1
+    @JvmField var finder: TextSearch? = null
+    @JvmField var finding: Boolean = false
+    @JvmField var busySearch: Boolean = false
+    @JvmField var searchCurrent: Int = 0
+    @JvmField var searchTotal: Int = 0
+    internal lateinit var fileActions: FileActions
+    @JvmField var deviceAccess: Boolean = false
+    @JvmField var resumed: Boolean = false
+    @JvmField var attachFolder: Boolean = false
+    @JvmField var touchY: Float = 0f
+    @JvmField var touchSingle: Boolean = false
+    @JvmField
+    val persist: Runnable = Runnable {
+        savePosition()
+        if (bookmarks.mode() && (standalone || sourceOpen)) bookmarks.sourceMoved()
+    }
+    @JvmField
+    val searchRun: Runnable = Runnable {
+        if (finder != null) finder!!.query(query)
+    }
+
+    public override fun onCreate(state: Bundle?) {
+        prefs = getSharedPreferences("preferences", Context.MODE_PRIVATE)
+        dark = isDark()
+        setTheme(if (dark) R.style.AppThemeDark else R.style.AppTheme)
+        super.onCreate(state)
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : androidx.activity.OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    isEnabled = false
+                    try {
+                        if (!handleBack()) onBackPressedDispatcher.onBackPressed()
+                    } finally {
+                        isEnabled = true
+                    }
+                }
+            },
+        )
+        store = readerState.store
+        storage = readerState.storage
+        val applicationContext = applicationContext
+        pdfFactory = DocumentLoader.PdfFactory { file, password ->
+            OcrPdfEngine.open(applicationContext, file, password)
+        }
+        fileActions = FileActions(this)
+        deviceAccess = DeviceStorage.granted(this)
+        loader =
+            DocumentLoader(
+                applicationContext,
+                storage,
+                store,
+                pdfFactory,
+            )
+        server = readerState.server
+        server.network = prefs.getBoolean("network", false)
+        server.missingLocal = Runnable {
+            main.post(
+                Runnable {
+                    if (
+                        !isDestroyed() &&
+                            current != null &&
+                            current!!.tree.isEmpty() &&
+                            !hintDismissed &&
+                            !archive &&
+                            !standalone
+                    )
+                        hintVisible = true
+                }
+            )
+        }
+        ServiceWorkerController.getInstance()
+            .getServiceWorkerWebSettings()
+            .setBlockNetworkLoads(!server.network)
+        ServiceWorkerController.getInstance()
+            .getServiceWorkerWebSettings()
+            .setAllowFileAccess(false)
+        ServiceWorkerController.getInstance()
+            .getServiceWorkerWebSettings()
+            .setAllowContentAccess(false)
+        val router = server
+        ServiceWorkerController.getInstance()
+            .setServiceWorkerClient(
+                object : ServiceWorkerClient() {
+                    override fun shouldInterceptRequest(
+                        r: WebResourceRequest
+                    ): WebResourceResponse? {
+                        return router.intercept(r.getUrl())
+                    }
+                }
+            )
+        build()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                readerState.opening.changes.collect { event -> receiveOpening(event) }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                readerState.source.changes.collect(::receiveSource)
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                readerState.folderGrant.changes.collect { result ->
+                    result?.let(::receiveFolderGrant)
+                }
+            }
+        }
+        if (state != null) {
+            sourceOpen = state.getBoolean("source")
+            expanded = state.getBoolean("expanded")
+            panelsHidden = state.getBoolean("hidden")
+            attachFolder = state.getBoolean("attachFolder")
+            pendingRemote = state.getString("pendingRemote", "")
+            settingsReload = state.getBoolean("settingsReload")
+            auxiliary.addAll(state.getStringArrayList("auxiliary").orEmpty())
+            display.full = state.getBoolean("fullscreen")
+            query = state.getString("query", "")
+            finding = state.getBoolean("finding")
+            searchCode = state.getBoolean("searchCode")
+            bookmarkLibrary.document = state.getString("bookmarkBook", "")
+            folderTree = state.getString("tree", "")
+            folderPath = state.getString("path", "")
+            listFilter.restore(state)
+            returnScreen = state.getString("return", "")
+            if (navigation.entries.isEmpty()) navigation.restore(state)
+        }
+        if (state != null) showScreen(state.getString("screen", "home"))
+        if (state != null && restoreReading()) return
+        if (readerState.opening.changes.value !is OpeningState.Idle) return
+        val incoming = intent.data
+        if (incoming != null && state == null) handleIntent(intent)
+        else {
+            val snapshot = if (state != null) readerState.document() else null
+            if (snapshot != null) open(snapshot.restore(), false, false, true)
+            else {
+                val last = prefs.getString("last", "").orEmpty()
+                if (last.isNotEmpty())
+                    lifecycleScope.launch {
+                        readerState.library.document(last)?.let {
+                            open(it.restore(), state == null, false, true)
+                        }
+                    }
+            }
+        }
+    }
+
+    fun isDark(): Boolean = ReaderAppearance.dark(this, prefs)
+
+    fun s(id: Int): String {
+        return getString(id)
+    }
+
+    fun aboutText(): String {
+        return (getApplicationInfo().loadLabel(getPackageManager()).toString() +
+            " " +
+            s(R.string.app_version) +
+            "\n" +
+            s(R.string.about_body))
+    }
+
+    fun dp(n: Float): Int {
+        return Math.round(n * getResources().getDisplayMetrics().density)
+    }
+
+    fun build() {
+        palette = AppPalette.forMode(dark)
+        bg = palette.background
+        fg = palette.foreground
+        muted = palette.muted
+        surface = palette.surface
+        accent = palette.accent
+        line = palette.outline
+        enableEdgeToEdge()
+        if (!::root.isInitialized) {
+            root =
+                ComposeView(this).apply {
+                    setViewCompositionStrategy(
+                        ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed
+                    )
+                    setContent {
+                        val state = chrome.value
+                        ReaderTheme(state.palette) {
+                            ReaderApp(this@MainActivity, state, chromeActions)
+                        }
+                    }
+                }
+            setContentView(root)
+        }
+        showScreen("home")
+        fileActions.attach()
+        bookmarks.attach()
+        display.systemBars()
+    }
+
+    fun keepReadingScreenOn(keep: Boolean) {
+        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if ((window.attributes.flags and flag != 0) == keep) return
+        if (keep) window.addFlags(flag) else window.clearFlags(flag)
+    }
+
+    fun dismissKeyboard() {
+        keyboardDismissRequest++
+    }
+
+    fun welcome() {
+        sourceLayout()
+    }
+
+    fun updateHeader() {
+        val aux = screen == "settings" || screen == "help"
+        val bookmarkFolder = screen == "bookmarks" && bookmarkLibrary.document.isNotEmpty()
+        val label =
+            when (screen) {
+                "home" -> current?.label() ?: "404reader"
+                "folders" -> s(R.string.folders)
+                "bookmarks" -> bookmarkLibrary.title()
+                "history" -> s(R.string.history)
+                "settings" -> s(R.string.settings)
+                else -> s(R.string.help)
+            }
+        chrome.value =
+            ChromeState(
+                palette = palette,
+                screen = screen,
+                title = label,
+                showUp = aux || bookmarkFolder || screen == "folders" && folderTree.isNotEmpty(),
+                upLabel = if (aux) R.string.back else R.string.up_folder,
+                ready = current != null && ready,
+                fullscreen = display.active(),
+                previous = canMoveInDocument(-1),
+                next = canMoveInDocument(1),
+                filterAvailable = listFilter.available(),
+                filterOpen = listFilter.active(),
+                filterKey = listFilter.key(),
+                filterQuery = listFilter.query(),
+                focusRequest = listFilter.focusRequest,
+            )
+        sourceLayout()
+        display.refresh()
+    }
+
+    fun showScreen(target: String) {
+        savePosition()
+        if (screen.equals("bookmarks")) bookmarkLibrary.save()
+        if (screen.equals("history")) historyList.save()
+        if (screen == "folders") folderLibrary.save()
+        if (!target.equals("home")) {
+            dismissKeyboard()
+        }
+        listFilter.leave()
+        screen = target
+        if (readerSession is ImageReaderSession)
+            (readerSession as ImageReaderSession).active(target.equals("home"))
+        when (target) {
+            "folders" -> showFolders()
+            "bookmarks" -> bookmarkLibrary.show()
+            "history" -> historyList.show()
+        }
+        screenGeneration++
+        updateHeader()
+    }
+
+    fun tools(): List<ReaderToolEntry> = buildList {
+        fun entry(
+            id: Int,
+            label: Int,
+            enabled: Boolean = true,
+            checked: Boolean? = null,
+            action: () -> Unit,
+        ) {
+            add(ReaderToolEntry(id, s(label), enabled, checked, action = action))
+        }
+        if (screen == "home") {
+            if (readerSession !is ImageReaderSession)
+                entry(1, R.string.search, ready) { startSearch(standalone) }
+            entry(2, R.string.add_reading_bookmark, ready) { bookmarks.add(null) }
+            entry(15, R.string.bookmark_navigation, ready) { bookmarks.show(bookmarks.mode()) }
+            if (!standalone && (readerSession?.sourceAvailable() != false))
+                entry(
+                    3,
+                    if (sourceOpen) R.string.close_source else R.string.show_source,
+                    ready,
+                    action = ::toggleSource,
+                )
+            entry(
+                4,
+                if (display.active()) R.string.exit_fullscreen else R.string.fullscreen,
+                ready,
+            ) {
+                display.set(!display.full)
+            }
+            entry(12, R.string.open_file, action = ::pickFile)
+            entry(13, R.string.reset_document_progress, ready) { confirmResetProgress(false) }
+            entry(
+                14,
+                R.string.fullscreen_exit_button,
+                checked = prefs.getBoolean(ReaderDisplay.EXIT_FAB, true),
+            ) {
+                prefs
+                    .edit()
+                    .putBoolean(
+                        ReaderDisplay.EXIT_FAB,
+                        !prefs.getBoolean(ReaderDisplay.EXIT_FAB, true),
+                    )
+                    .apply()
+                display.refresh()
+            }
+            if (
+                ready &&
+                    (readerSession is BookReaderSession ||
+                        readerSession is WebReaderSession && !standalone)
+            ) {
+                entry(10, R.string.reading_theme) { ReadingThemeUi.choose(this@MainActivity) }
+                val group =
+                    (readerSession as? BookReaderSession)?.let { ReadingTheme.group(it.book) }
+                        ?: "html"
+                if (group.isNotEmpty())
+                    entry(
+                        11,
+                        R.string.reading_override,
+                        checked = ReadingTheme.override(prefs, group),
+                    ) {
+                        prefs
+                            .edit()
+                            .putBoolean(
+                                ReadingTheme.key(group),
+                                !ReadingTheme.override(prefs, group),
+                            )
+                            .apply()
+                        ReadingThemeUi.refresh(this@MainActivity)
+                    }
+            }
+            if (ready && current?.uri?.startsWith("http") == false)
+                entry(9, R.string.file_actions) { fileActions.documentMenu() }
+        }
+        if (screen == "folders" && folderTree.isNotEmpty() && folderTree != DeviceStorage.ROOT)
+            entry(8, R.string.file_actions) { fileActions.folderMenu() }
+        if (screen == "history")
+            entry(5, R.string.clear_history) {
+                confirm(s(R.string.clear_history), s(R.string.history_question), R.string.clear) {
+                    lifecycleScope.launch {
+                        readerState.library.clearHistory()
+                        showScreen("history")
+                    }
+                }
+            }
+        entry(6, R.string.help) { openAux("help") }
+        if (screen != "settings") entry(7, R.string.settings) { openAux("settings") }
+    }
+
+    fun toast(id: Int) {
+        Toast.makeText(this, s(id), Toast.LENGTH_SHORT).show()
+    }
+
+    fun confirm(title: String, message: String, positive: Int, action: Runnable) {
+        prompt =
+            ReaderModal.Message(
+                title,
+                message,
+                ReaderModal.Action(positive) { action.run() },
+                ReaderModal.Action(R.string.cancel),
+            )
+    }
+
+    fun message(title: Int, body: Int) {
+        prompt = ReaderModal.Message(s(title), s(body), ReaderModal.Action(R.string.close))
+    }
+
+    fun pickFile() {
+        filePicker.launch(
+            Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .setType("*/*")
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .addFlags(
+                    (Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                )
+        )
+    }
+
+    fun pickTree(attach: Boolean) {
+        attachFolder = attach
+        val i =
+            Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(
+                    (Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                )
+        treePicker.launch(i)
+    }
+
+    fun pickedFile(result: ActivityResult) {
+        val data = result.data ?: return
+        if (result.resultCode != android.app.Activity.RESULT_OK) return
+        val uri = data.data ?: return
+        persistGrant(data)
+        if (screen != "home") returnScreen = screen
+        openUri(uri, data.type)
+    }
+
+    fun pickedTree(result: ActivityResult) {
+        val data = result.data ?: return
+        if (result.resultCode != android.app.Activity.RESULT_OK) return
+        val uri = data.data ?: return
+        persistGrant(data)
+        val snapshot = current?.takeIf { attachFolder }?.let(DocumentSnapshot::capture)
+        readerState.folderGrant.accept(
+            uri.toString(),
+            snapshot,
+            snapshot?.let { readerState.reading?.location(it) },
+        )
+    }
+
+    private fun receiveFolderGrant(result: FolderGrantResult) {
+        val snapshot = readerState.folderGrant.canonical(result)
+        readerState.folderGrant.acknowledge(result.token)
+        if (result.failure != null) {
+            message(R.string.open_error, R.string.file_access_error)
+            return
+        }
+        storage.invalidate()
+        invalidateFolders()
+        val document = snapshot?.restore()
+        val activeId = current?.let {
+            readerState.reading?.canonical(DocumentSnapshot.capture(it))?.restore()?.id() ?: it.id()
+        }
+        if (document != null && activeId == document.id()) {
+            if (result.path == null) {
+                prompt =
+                    ReaderModal.Message(
+                        "",
+                        s(R.string.wrong_folder),
+                        ReaderModal.Action(R.string.open_folder) { pickTree(true) },
+                        ReaderModal.Action(R.string.cancel),
+                    )
+            } else {
+                document.tree = result.uri
+                document.path = result.path
+                hintDismissed = false
+                open(document, false, false, false)
+            }
+        } else {
+            folderTree = ""
+            folderPath = ""
+            showScreen("folders")
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    fun persistGrant(intent: Intent) {
+        val uri = intent.getData()
+        if (uri == null || !"content".equals(uri.getScheme())) return
+        var grants: Int = 0
+        if ((intent.getFlags() and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0)
+            grants = grants or Intent.FLAG_GRANT_READ_URI_PERMISSION
+        if ((intent.getFlags() and Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0)
+            grants = grants or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        if (grants == 0) return
+        try {
+            getContentResolver().takePersistableUriPermission(uri, grants)
+        } catch (ignored: SecurityException) {}
+    }
+
+    fun handleIntent(intent: Intent) {
+        var uri = intent.getData()
+        if (uri == null) return
+        uri = uri.normalizeScheme()
+        val scheme = uri.getScheme()
+        if (!mutableListOf<String>("content", "file", "http", "https").contains(scheme)) {
+            message(R.string.open_error, R.string.unsupported)
+            return
+        }
+        persistGrant(intent)
+        openUri(uri, intent.getType())
+    }
+
+    fun openUri(uri: Uri, mime: String?) {
+        val normalized = uri.normalizeScheme()
+        val id = normalized.buildUpon().fragment(null).build().toString()
+        lookupPosition(DocRef(id)) { restored ->
+            restored.uri = id
+            restored.tree = ""
+            restored.path = ""
+            if (normalized.fragment != null || restored.chmPath.isEmpty())
+                restored.fragment = normalized.fragment.orEmpty()
+            if (mime != null) restored.mime = mime
+            open(restored, true, true, false)
+        }
+    }
+
+    private fun lookupPosition(ref: DocRef, accepted: (DocRef) -> Unit) {
+        positionLookup?.cancel()
+        val generation = ++lookupGeneration
+        val snapshot = DocumentSnapshot.capture(ref)
+        positionLookup = lifecycleScope.launch {
+            val stored = readerState.library.document(ref.id())?.restore()
+            if (generation != lookupGeneration || isDestroyed) return@launch
+            val next = snapshot.restore()
+            if (stored != null) next.copyProgress(stored)
+            accepted(next)
+        }
+    }
+
+    @JvmOverloads
+    fun open(
+        ref: DocRef,
+        append: Boolean,
+        visit: Boolean,
+        restoring: Boolean,
+        password: String? = null,
+    ) {
+        ++lookupGeneration
+        positionLookup?.cancel()
+        val requested = Uri.parse(ref.uri)
+        if (
+            ("http".equals(requested.getScheme()) || "https".equals(requested.getScheme())) &&
+                !prefs.getBoolean("network", false)
+        ) {
+            pendingRemote = ref.uri
+            prompt =
+                ReaderModal.Message(
+                    "",
+                    s(R.string.network_off),
+                    ReaderModal.Action(R.string.settings) { openAux("settings") },
+                    ReaderModal.Action(R.string.back) { pendingRemote = "" },
+                )
+            return
+        }
+        savePosition()
+        if (!restoring) showScreen("home")
+        loading = true
+        readerState.pdfFactory = pdfFactory
+        openingToken =
+            readerState.opening.open(
+                OpenRequest(DocumentSnapshot.capture(ref), append, visit, restoring, password)
+            )
+    }
+
+    private fun receiveOpening(event: OpeningState) {
+        when (event) {
+            is OpeningState.Available -> {
+                val result = readerState.opening.claim(event.token) ?: return
+                openingToken = event.token
+                ++loadEpoch
+                val lease = readerState.install(result)
+                try {
+                    acceptDocument(event, result.prepared, lease)
+                } catch (failure: Exception) {
+                    closeReader()
+                    readerState.clearReading()
+                    loading = false
+                    openFailure(failure, Runnable { retryOpening(event.request) })
+                }
+            }
+            is OpeningState.Loading -> {
+                openingToken = event.token
+                loading = true
+            }
+            is OpeningState.Failed -> {
+                readerState.opening.acknowledge(event.token)
+                openingToken = event.token
+                loading = false
+                if (event.request.restoring) prefs.edit().remove("last").apply()
+                val ref = event.request.document.restore()
+                if (event.failure.message == "pdf_password")
+                    passwordDialog(
+                        ref,
+                        event.request.append,
+                        event.request.visit,
+                        event.request.restoring,
+                        event.request.password != null,
+                    )
+                else openFailure(event.failure, Runnable { retryOpening(event.request) })
+            }
+            OpeningState.Idle -> Unit
+        }
+    }
+
+    private fun retryOpening(request: OpenRequest) {
+        open(request.document.restore(), request.append, request.visit, false)
+    }
+
+    private fun restoreReading(): Boolean {
+        val document = readerState.reading ?: return false
+        val lease = document.attach()
+        if (
+            lease.ref.id() != document.prepared.ref.id() &&
+                (document.prepared.chm != null ||
+                    document.prepared.pdf == null && !document.prepared.image)
+        ) {
+            val canonical = lease.ref.copy()
+            lease.close()
+            open(canonical, false, false, true)
+            return true
+        }
+        ++loadEpoch
+        val request = OpenRequest(DocumentSnapshot.capture(lease.ref), false, false, true)
+        try {
+            acceptDocument(OpeningState.Available(openingToken, request), document.prepared, lease)
+        } catch (failure: Exception) {
+            closeReader()
+            readerState.clearReading()
+            openFailure(failure, Runnable { retryOpening(request) })
+        }
+        return true
+    }
+
+    private fun acceptDocument(
+        event: OpeningState.Available,
+        result: DocumentLoader.Prepared,
+        lease: ReadingDocument.Lease,
+    ) {
+        if (finding) detachFinder()
+        ++sourceEpoch
+        sourceBinding = null
+        closeReader()
+        readingLease = lease
+        val ref = lease.ref
+        val wasStandalone: Boolean = standalone
+        current = ref
+        if (wasStandalone && !result.text && !(finding && searchCode)) {
+            sourceOpen = false
+            expanded = false
+        }
+        standalone = result.text
+        archive = result.archive
+        ready = false
+        sourceReady = false
+        sourceText = ""
+        sourceHtml = ""
+        sourceFailure = null
+        navigation.accept(ref, event.request.append, lease.location)
+        hintDismissed = false
+        hintVisible = result.dependencies
+        if (code != null) {
+            code!!.destroy()
+            code = null
+        }
+        if (result.image) {
+            readerState.source.cancel()
+            sourceOpen = false
+            expanded = false
+            standalone = false
+            sourceReady = false
+            val images: ImageReaderSession = ImageReaderSession(this, ref, result.comic)
+            readerSession = images
+            if (finding) closeSearch()
+            ready = true
+            commit(event.request.visit)
+            loading = false
+            sourceLayout()
+        } else if (result.pdf != null) {
+            readerState.source.cancel()
+            sourceOpen = false
+            expanded = false
+            standalone = false
+            sourceReady = false
+            val pdf: PdfReaderSession =
+                PdfReaderSession(
+                    PdfReaderSession.Host(
+                        this,
+                        palette,
+                        readerState.library,
+                        ref,
+                        Runnable {
+                            if (!isDestroyed()) {
+                                updateHeader()
+                                main.removeCallbacks(persist)
+                                main.postDelayed(persist, 500)
+                            }
+                        },
+                        Consumer { url: String? -> this.pdfLink(url) },
+                        lease.ocr,
+                        lease.route,
+                        lease.location,
+                    ),
+                    result.pdf,
+                )
+            readerSession = pdf
+            ready = true
+            commit(event.request.visit)
+            loading = false
+            sourceLayout()
+            if (finding) {
+                searchCode = false
+                attachFinder()
+            }
+        } else if (result.chm != null) {
+            sourceOpen =
+                (event.request.restoring && sourceOpen) ||
+                    bookmarks.pendingSource?.ref?.id() == current?.id()
+            if (!event.request.restoring || !sourceOpen) expanded = sourceOpen
+            if (!sourceOpen) readerState.source.cancel()
+            standalone = false
+            sourceReady = false
+            val chm: BookReaderSession =
+                BookReaderSession(
+                    this,
+                    result.chm,
+                    event.request.visit,
+                    lease.route,
+                    requireNotNull(lease.bookSearch),
+                )
+            readerSession = chm
+            page = chm.view
+            chm.start()
+        } else if (standalone) {
+            if (page != null) {
+                page!!.destroy()
+                page = null
+            }
+            sourceOpen = true
+            expanded = true
+            sourceLayout()
+            loadSource(true, event.request.visit, event.request.restoring)
+        } else {
+            createPage(loadEpoch, event.request.visit, event.request.restoring, result.cache)
+            sourceLayout()
+            if (sourceOpen) loadSource(false, false, false)
+        }
+        updateHeader()
+    }
+
+    fun closeReader() {
+        bookmarks.dismissDialog()
+        ready = false
+        val previous = readerSession
+        val lease = readingLease
+        readingLease = null
+        readerSession = null
+        try {
+            if (previous != null) {
+                previous.close()
+                page = null
+            } else if (page != null) {
+                page?.stopLoading()
+                page?.destroy()
+                page = null
+            }
+        } finally {
+            if (lease != null) readerState.releaseUi(lease, previous?.released)
+        }
+    }
+
+    fun passwordDialog(
+        ref: DocRef,
+        append: Boolean,
+        visit: Boolean,
+        restoring: Boolean,
+        wrong: Boolean,
+    ) {
+        prompt =
+            ReaderModal.Password(
+                s(R.string.pdf_password),
+                s(if (wrong) R.string.pdf_password_wrong else R.string.pdf_password_prompt),
+            ) { password ->
+                open(ref, append, visit, restoring, password)
+            }
+    }
+
+    fun pdfLink(url: String?) {
+        val uri = Uri.parse(url)
+        val scheme = uri.getScheme()
+        if (!mutableListOf<String>("http", "https", "mailto", "tel").contains(scheme)) {
+            toast(R.string.unsupported)
+            return
+        }
+        if (
+            ("http".equals(scheme) || "https".equals(scheme)) && !prefs.getBoolean("network", false)
+        ) {
+            toast(R.string.network_off)
+            return
+        }
+        prompt =
+            ReaderModal.Message(
+                "",
+                url.orEmpty(),
+                ReaderModal.Action(R.string.pdf_open_link) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    } catch (_: ActivityNotFoundException) {
+                        toast(R.string.no_handler)
+                    }
+                },
+                ReaderModal.Action(R.string.cancel),
+            )
+    }
+
+    fun openFailure(e: Exception, retry: Runnable) {
+        val reason = e.message
+
+        android.util.Log.e("404reader", "Document opening failed", e)
+        var error: Int = R.string.open_error
+        if (e is SecurityException) error = R.string.access_error
+        else if (e is FileNotFoundException) error = R.string.not_found
+        else if ("unsupported".equals(reason)) error = R.string.unsupported
+        else if ("archive".equals(reason)) error = R.string.archive_error
+        else if ("archive_limit".equals(reason)) error = R.string.archive_limit
+        else if ("djvu_limit".equals(reason)) error = R.string.djvu_limit
+        else if ("djvu_indirect".equals(reason)) error = R.string.djvu_indirect
+        else if ("djvu_engine".equals(reason)) error = R.string.djvu_engine
+        else if ("djvu_timeout".equals(reason)) error = R.string.djvu_timeout
+        else if ("djvu_invalid".equals(reason)) error = R.string.djvu_invalid
+        else if ("comic_limit".equals(reason)) error = R.string.comic_limit
+        else if ("comic_password".equals(reason)) error = R.string.comic_password
+        else if ("comic_empty".equals(reason)) error = R.string.comic_empty
+        else if ("comic_volumes".equals(reason)) error = R.string.comic_volumes
+        else if ("comic_unsupported".equals(reason) || "comic_invalid".equals(reason))
+            error = R.string.comic_invalid
+        else if ("document_password".equals(reason)) error = R.string.document_password
+        else if ("document_limit".equals(reason)) error = R.string.document_limit
+        else if ("document_unsupported".equals(reason)) error = R.string.document_unsupported
+        else if ("document_invalid".equals(reason)) error = R.string.document_invalid
+        else if ("word_password".equals(reason)) error = R.string.word_password
+        else if ("word_limit".equals(reason)) error = R.string.word_limit
+        else if ("word_engine".equals(reason)) error = R.string.word_engine
+        else if ("word_unsupported".equals(reason)) error = R.string.word_unsupported
+        else if ("word_invalid".equals(reason)) error = R.string.word_invalid
+        else if ("pdf_limit".equals(reason)) error = R.string.pdf_limit
+        else if ("pdf_pages_limit".equals(reason)) error = R.string.pdf_pages_limit
+        else if ("pdf_invalid".equals(reason)) error = R.string.pdf_invalid
+        else if ("pdf_engine".equals(reason)) error = R.string.pdf_engine_error
+        else if (reason != null && reason.startsWith("book_"))
+            error =
+                if (reason.equals("book_engine")) R.string.book_engine
+                else if (reason.equals("book_timeout")) R.string.book_timeout
+                else if (reason.equals("book_drm")) R.string.book_drm
+                else if (reason.equals("book_fixed_layout")) R.string.book_fixed_layout
+                else if (reason.equals("book_multiple")) R.string.book_multiple
+                else if (reason.equals("book_limit")) R.string.book_limit else R.string.book_invalid
+        else if ("chm_invalid".equals(reason)) error = R.string.chm_invalid
+        else if ("chm_limit".equals(reason)) error = R.string.chm_limit
+        else if ("chm_no_pages".equals(reason)) error = R.string.chm_no_pages
+        else if ("encoding".equals(reason)) error = R.string.encoding_error
+        else if ("limit".equals(reason)) error = R.string.source_limit
+        val pdfError: Boolean =
+            reason != null &&
+                (reason.startsWith("pdf_") ||
+                    reason.startsWith("chm_") ||
+                    reason.startsWith("book_") ||
+                    reason.startsWith("djvu_") ||
+                    reason.startsWith("word_"))
+        prompt =
+            ReaderModal.Message(
+                s(R.string.open_error),
+                s(error),
+                ReaderModal.Action(if (pdfError) R.string.error_details else R.string.open_file) {
+                    if (pdfError) openErrorDetails(e) else pickFile()
+                },
+                ReaderModal.Action(R.string.cancel),
+                ReaderModal.Action(R.string.retry) { retry.run() },
+            )
+    }
+
+    fun openErrorDetails(e: Exception) {
+        val stack: StringWriter = StringWriter()
+        e.printStackTrace(PrintWriter(stack))
+        val details: String =
+            (aboutText().split("\n".toRegex()).dropLastWhile { it.isEmpty() }.toTypedArray()[0] +
+                "\nAndroid " +
+                Build.VERSION.RELEASE +
+                " (API " +
+                Build.VERSION.SDK_INT +
+                ")" +
+                "\n" +
+                Build.MANUFACTURER +
+                " " +
+                Build.MODEL +
+                "\nABI " +
+                Build.SUPPORTED_ABIS.contentToString() +
+                "\n\n" +
+                stack)
+        prompt =
+            ReaderModal.Text(
+                s(R.string.error_details),
+                details,
+                copyText = {
+                    (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                        .setPrimaryClip(ClipData.newPlainText(s(R.string.error_details), details))
+                },
+                dismissOnCopy = true,
+            )
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    @Suppress("deprecation")
+    fun configure(view: WebView, inspector: Boolean) {
+        val w = view.getSettings()
+        w.setBlockNetworkLoads(inspector || !prefs.getBoolean("network", false))
+        w.setJavaScriptEnabled(!inspector && prefs.getBoolean("javascript", true))
+        w.setDomStorageEnabled(!inspector)
+        w.setAllowContentAccess(false)
+        w.setAllowFileAccess(!inspector && archive)
+        w.setAllowFileAccessFromFileURLs(false)
+        w.setAllowUniversalAccessFromFileURLs(false)
+        w.setJavaScriptCanOpenWindowsAutomatically(false)
+        w.setSupportMultipleWindows(false)
+        w.setGeolocationEnabled(false)
+        w.setMediaPlaybackRequiresUserGesture(true)
+        w.setMixedContentMode(
+            if (prefs.getBoolean("network", false)) WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            else WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        )
+        w.setCacheMode(WebSettings.LOAD_NO_CACHE)
+        w.setSupportZoom(false)
+        w.setBuiltInZoomControls(false)
+        w.setDisplayZoomControls(false)
+        // Reflow normal pages at the available width instead of shrinking a desktop viewport.
+        w.setUseWideViewPort(false)
+        w.setLoadWithOverviewMode(false)
+        w.setLayoutAlgorithm(
+            if (inspector) WebSettings.LayoutAlgorithm.NORMAL
+            else WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
+        )
+        w.setSafeBrowsingEnabled(true)
+        if (Build.VERSION.SDK_INT >= 33) w.setAlgorithmicDarkeningAllowed(false)
+        else if (Build.VERSION.SDK_INT >= 29) w.setForceDark(WebSettings.FORCE_DARK_OFF)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
+        view.setBackgroundColor(bg)
+        view.setDownloadListener(
+            DownloadListener {
+                url: String,
+                userAgent: String,
+                disposition: String,
+                mime: String,
+                length: Long ->
+                toast(R.string.no_downloads)
+            }
+        )
+        view.setWebChromeClient(
+            object : WebChromeClient() {
+                override fun onPermissionRequest(r: PermissionRequest) {
+                    r.deny()
+                }
+
+                override fun onJsPrompt(
+                    web: WebView,
+                    url: String,
+                    message: String,
+                    defaultValue: String,
+                    result: JsPromptResult,
+                ): Boolean {
+                    if (
+                        readerSession is BookReaderSession &&
+                            (readerSession as BookReaderSession).view === web &&
+                            MarkdownInspector.prompt(
+                                (readerSession as BookReaderSession),
+                                url,
+                                message,
+                                defaultValue,
+                                result,
+                            )
+                    )
+                        return true
+                    return false
+                }
+
+                override fun onGeolocationPermissionsShowPrompt(
+                    o: String,
+                    c: GeolocationPermissions.Callback,
+                ) {
+                    c.invoke(o, false, false)
+                }
+            }
+        )
+        view.setOnScrollChangeListener(
+            View.OnScrollChangeListener { v: View, x: Int, y: Int, oldX: Int, oldY: Int ->
+                main.removeCallbacks(persist)
+                main.postDelayed(persist, 700)
+            }
+        )
+        if (inspector) CodeLayout.attach(view)
+        else
+            view.setOnTouchListener(
+                View.OnTouchListener { v: View, event: MotionEvent ->
+                    if (
+                        readerSession is WebReaderSession &&
+                            (readerSession as WebReaderSession).owns(v) &&
+                            ((readerSession as WebReaderSession).textZoom.touch(event) ||
+                                (readerSession as WebReaderSession).swipes.touch(event))
+                    )
+                        return@OnTouchListener true
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                        touchY = event.getY()
+                        touchSingle = true
+                    } else if (event.getPointerCount() > 1) touchSingle = false
+                    else if (
+                        event.getActionMasked() == MotionEvent.ACTION_UP &&
+                            touchSingle &&
+                            prefs.getBoolean("autohide", false) &&
+                            !sourceOpen &&
+                            !finding
+                    ) {
+                        val delta: Float = event.getY() - touchY
+                        if (delta < -dp(70f)) hidePanels(true)
+                        else if (delta > dp(70f)) hidePanels(false)
+                    }
+                    false
+                }
+            )
+    }
+
+    fun createPage(epoch: Int, visit: Boolean, restoring: Boolean, archiveCache: File?) {
+        page = WebView(this)
+        val viewing = requireNotNull(page)
+        readerSession = WebReaderSession(viewing)
+        configure(viewing, false)
+        server.network = prefs.getBoolean("network", false)
+        server.readingStyle =
+            if (ReadingTheme.override(prefs, "html"))
+                ReadingStyle(prefs, ReadingThemeUi.palette(this), false)
+            else null
+        viewing.setBackgroundColor(server.readingStyle?.palette?.background ?: Color.WHITE)
+        server.archiveFile = if (archiveCache == null) "" else archiveCache.getAbsolutePath()
+        val failed = booleanArrayOf(false)
+        val committed = booleanArrayOf(false)
+        viewing.setWebViewClient(
+            object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    v: WebView,
+                    r: WebResourceRequest,
+                ): WebResourceResponse? {
+                    return server.intercept(r.getUrl())
+                }
+
+                override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                    val u = r.getUrl()
+                    if (!r.isForMainFrame())
+                        return !server.internal(u) && !prefs.getBoolean("network", false)
+                    val scheme = u.getScheme()
+                    if (server.internal(u)) {
+                        if (
+                            sameDocument(
+                                u,
+                                Uri.parse(if (v.getUrl() == null) "" else v.getUrl()),
+                            )
+                        )
+                            return false
+                        followLocal(u)
+                        return true
+                    }
+                    if ("http".equals(scheme) || "https".equals(scheme)) {
+                        if (!prefs.getBoolean("network", false)) {
+                            main.post(Runnable { openUri(u, "text/html") })
+                            return true
+                        }
+                        if (r.hasGesture()) {
+                            main.post(Runnable { openUri(u, "text/html") })
+                            return true
+                        }
+                        return false
+                    }
+                    if ("file".equals(scheme) || "content".equals(scheme)) {
+                        if (r.hasGesture())
+                            main.post(
+                                Runnable { message(R.string.open_error, R.string.outside_root) }
+                            )
+                        return true
+                    }
+                    if (
+                        !r.hasGesture() ||
+                            mutableListOf<String>("javascript", "data", "blob", "intent")
+                                .contains(scheme)
+                    )
+                        return true
+                    main.post(
+                        Runnable {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, u))
+                            } catch (e: ActivityNotFoundException) {
+                                toast(R.string.no_handler)
+                            }
+                        }
+                    )
+                    return true
+                }
+
+                override fun onReceivedError(
+                    v: WebView,
+                    r: WebResourceRequest,
+                    e: WebResourceError,
+                ) {
+                    if (r.isForMainFrame() && epoch == loadEpoch) {
+                        failed[0] = true
+                        loadPageError(
+                            if (archive) R.string.archive_error
+                            else if (e.getErrorCode() == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE)
+                                R.string.ssl_error
+                            else R.string.network_error
+                        )
+                    }
+                }
+
+                override fun onReceivedHttpError(
+                    v: WebView,
+                    r: WebResourceRequest,
+                    e: WebResourceResponse?,
+                ) {
+                    if (r.isForMainFrame() && epoch == loadEpoch) {
+                        failed[0] = true
+                        loadPageError(
+                            if (archive) R.string.archive_error else R.string.network_error
+                        )
+                    }
+                }
+
+                override fun onReceivedSslError(v: WebView, h: SslErrorHandler, e: SslError) {
+                    h.cancel()
+                    val top = v.getUrl()
+                    if (
+                        epoch == loadEpoch &&
+                            top != null &&
+                            e.getUrl() != null &&
+                            sameDocument(
+                                Uri.parse(e.getUrl()),
+                                Uri.parse(top),
+                            )
+                    ) {
+                        failed[0] = true
+                        loadPageError(R.string.ssl_error)
+                    }
+                }
+
+                override fun doUpdateVisitedHistory(v: WebView, url: String, reload: Boolean) {
+                    if (epoch == loadEpoch && viewing === page) updateHeader()
+                }
+
+                override fun onPageFinished(v: WebView, url: String?) {
+                    if (
+                        readerSession is WebReaderSession &&
+                            (readerSession as WebReaderSession).owns(v)
+                    ) {
+                        (readerSession as WebReaderSession).textZoom.ready()
+                        (readerSession as WebReaderSession).applyReadingStyle()
+                    }
+                    if (epoch != loadEpoch || viewing !== page || failed[0]) return
+                    if (!committed[0]) {
+                        committed[0] = true
+                        ready = true
+                        val webTitle = v.getTitle()
+                        if (
+                            webTitle != null &&
+                                !webTitle.isEmpty() &&
+                                !webTitle.startsWith("http") &&
+                                !webTitle.startsWith("file:")
+                        )
+                            current!!.title = webTitle
+                        if (current!!.uri.startsWith("http") && !server.internal(Uri.parse(url)))
+                            current!!.uri =
+                                Uri.parse(url).buildUpon().fragment(null).build().toString()
+                        commit(visit)
+                        restoreScroll(v, current!!.x, current!!.y)
+                        updateHeader()
+                        sourceLayout()
+                        loading = false
+                    }
+                    if (finding && !searchCode) attachFinder()
+                }
+            }
+        )
+        val url =
+            if (archiveCache == null) server.url(requireNotNull(current))
+            else Uri.fromFile(archiveCache).toString()
+        viewing.loadUrl(url)
+    }
+
+    fun followLocal(uri: Uri) {
+        val epoch = loadEpoch
+        savePosition()
+        lifecycleScope.launch {
+            try {
+                val ref =
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        server.reference(uri)
+                    }
+                if (epoch == loadEpoch)
+                    lookupPosition(ref) { if (epoch == loadEpoch) open(it, true, true, false) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (epoch == loadEpoch) message(R.string.open_error, R.string.outside_root)
+            }
+        }
+    }
+
+    fun commit(visit: Boolean) {
+        val document = current ?: return
+        readerState.persist(document, visit)
+        prefs.edit().putString("last", document.id()).apply()
+        navigation.update(document)
+    }
+
+    fun loadPageError(reason: Int) {
+        ready = false
+        loading = false
+        prompt =
+            ReaderModal.Message(
+                s(R.string.open_error),
+                s(reason),
+                ReaderModal.Action(R.string.retry) {
+                    current?.let { open(it.copy(), false, true, false) }
+                },
+                ReaderModal.Action(R.string.back),
+            )
+        sourceLayout()
+    }
+
+    fun canMoveInDocument(delta: Int): Boolean {
+        return ready &&
+            screen.equals("home") &&
+            readerSession != null &&
+            (readerSession as ReaderSession).canNavigate(delta)
+    }
+
+    fun moveInDocument(delta: Int) {
+        if (canMoveInDocument(delta)) readerSession?.navigate(delta)
+    }
+
+    fun moveDocumentHistory(delta: Int) {
+        val index: Int = navigation.index + delta
+        if (index < 0 || index >= navigation.entries.size) return
+        savePosition()
+        val r = navigation.entries[index].copy()
+        lookupPosition(r) { restored ->
+            val epoch = openingToken
+            open(restored, false, true, false)
+            if (openingToken != epoch) {
+                navigation.index = index
+                updateHeader()
+            }
+        }
+    }
+
+    fun restoreScroll(view: WebView, x: Float, y: Float) {
+        // Restore after the first layout, once per load. Anchors have priority over saved offsets.
+        if (current != null && !current!!.fragment.isEmpty()) return
+        main.postDelayed(
+            Runnable {
+                if (view === page || view === code) {
+                    val scale: Float = view.getScale()
+                    view.scrollTo(Math.round(x * scale), Math.round(y * scale))
+                }
+            },
+            160,
+        )
+    }
+
+    fun savePosition() {
+        val document = current ?: return
+        if (!ready) return
+        if (readerSession != null && !standalone)
+            (readerSession as ReaderSession).savePosition(document)
+        if (code != null && sourceReady) {
+            val scale: Float = code!!.getScale()
+            if (scale > 0) document.codeY = code!!.getScrollY() / scale
+        }
+        readerState.persist(document)
+        navigation.update(document)
+    }
+
+    fun toggleSource() {
+        if (
+            !ready ||
+                standalone ||
+                readerSession != null && !(readerSession as ReaderSession).sourceAvailable()
+        )
+            return
+        if (sourceOpen) closeSource()
+        else {
+            sourceOpen = true
+            expanded = false
+            sourceLayout()
+            loadSource(false, false, false)
+        }
+    }
+
+    fun closeSource() {
+        if (standalone) return
+        savePosition()
+        sourceOpen = false
+        expanded = false
+        ++sourceEpoch
+        sourceBinding = null
+        readerState.source.cancel()
+        if (finding && searchCode) closeSearch()
+        if (code != null) {
+            code!!.destroy()
+            code = null
+        }
+        sourceReady = false
+        sourceText = ""
+        sourceHtml = ""
+        sourceLayout()
+    }
+
+    fun sourceLayout() {
+        val raster = readerSession is PdfReaderSession || readerSession is ImageReaderSession
+        val visible = !raster && (standalone || sourceOpen)
+        workspace.value =
+            ReaderWorkspaceState(
+                session = readerSession,
+                source = code,
+                sourceVisible = visible,
+                expanded = expanded,
+                standalone = standalone,
+                sourceReady = sourceReady,
+                sourceCaption =
+                    bookmarks.label(s(if (archive) R.string.archive_source else R.string.source)),
+                bookmarkMode = bookmarks.mode(),
+                showSource =
+                    ready &&
+                        !raster &&
+                        readerSession !is BookReaderSession &&
+                        !visible &&
+                        !panelsHidden &&
+                        !display.active(),
+                showControls = panelsHidden && !display.active(),
+                showChrome = !((panelsHidden || display.active()) && screen == "home"),
+                searchVisible = finding && !display.active(),
+                searchTarget =
+                    if (searchCode) R.string.search_code
+                    else if (readerSession is PdfReaderSession) R.string.pdf_search_document
+                    else R.string.search_page,
+                query = query,
+                counter = searchCounter(),
+                counterDescription =
+                    if (query.isNotEmpty() && !busySearch && searchTotal == 0)
+                        s(R.string.no_matches)
+                    else searchCounter(),
+            )
+        display.refresh()
+    }
+
+    fun expandSource() {
+        savePosition()
+        expanded = !expanded
+        sourceLayout()
+    }
+
+    fun searchCounter(): String =
+        if (query.isEmpty()) ""
+        else if (busySearch) s(R.string.wait)
+        else getString(R.string.matches, searchCurrent, searchTotal)
+
+    fun loadSource(primary: Boolean, visit: Boolean, restoring: Boolean) {
+        val ref = current ?: return
+        if (!sourceOpen) return
+        val epoch = ++sourceEpoch
+        sourceReady = false
+        sourceFailure = null
+
+        val token =
+            readerState.source.select(
+                SourceRequest(
+                    DocumentSnapshot.capture(ref),
+                    palette,
+                    archive,
+                    prefs.getBoolean("network", false),
+                ),
+                readerState.reading,
+            )
+        sourceBinding = SourceBinding(token, epoch, loadEpoch, primary, visit, restoring)
+        receiveSource(readerState.source.changes.value)
+    }
+
+    private fun sourceAttached(binding: SourceBinding): Boolean =
+        binding.epoch == sourceEpoch &&
+            binding.documentEpoch == loadEpoch &&
+            sourceOpen &&
+            !isDestroyed
+
+    private fun receiveSource(state: SourceLoadState) {
+        val binding = sourceBinding ?: return
+        if (!sourceAttached(binding) || appliedSourceEpoch == binding.epoch) return
+        when (state) {
+            is SourceLoadState.Available -> {
+                if (state.token != binding.token) return
+                appliedSourceEpoch = binding.epoch
+                val payload = state.payload
+                sourceText = payload.text
+                sourceHtml = payload.html
+                sourceReady = false
+                code?.destroy()
+                val sourceView = WebView(this)
+                code = sourceView
+                configure(sourceView, true)
+                sourceView.webViewClient =
+                    SourceViewClient(
+                        payload.rendered,
+                        Runnable {
+                            if (!sourceAttached(binding) || sourceView !== code) return@Runnable
+                            sourceReady = true
+                            if (binding.primary) {
+                                ready = true
+                                commit(binding.visit)
+                                loading = false
+                            }
+                            restoreScroll(sourceView, 0f, current!!.codeY)
+                            main.postDelayed(
+                                {
+                                    if (sourceView === code && sourceAttached(binding))
+                                        bookmarks.sourceReady(sourceView)
+                                },
+                                200,
+                            )
+                            sourceLayout()
+                            if (finding && searchCode) attachFinder()
+                        },
+                        Runnable {
+                            if (sourceAttached(binding) && sourceView === code)
+                                showSourceError(
+                                    R.string.source_error,
+                                    binding.primary,
+                                    binding.visit,
+                                    binding.restoring,
+                                )
+                        },
+                    )
+                sourceLayout()
+                sourceView.loadUrl(SourceViewClient.DOCUMENT_URL)
+                if (payload.plain) toast(R.string.plain_source)
+            }
+            is SourceLoadState.Failed -> {
+                if (state.token != binding.token) return
+                appliedSourceEpoch = binding.epoch
+                showSourceError(state.message, binding.primary, binding.visit, binding.restoring)
+            }
+            else -> Unit
+        }
+    }
+
+    fun showSourceError(message: Int, primary: Boolean, visit: Boolean, restoring: Boolean) {
+        ++sourceEpoch
+        sourceReady = false
+        code?.stopLoading()
+        code?.destroy()
+        code = null
+        sourceFailure = SourceFailure(message, primary, visit, restoring)
+        if (primary) {
+            loading = false
+            if (restoring) prefs.edit().remove("last").apply()
+        }
+        sourceLayout()
+    }
+
+    fun copySource() {
+        if (!sourceReady) return
+        try {
+            check(sourceText.toByteArray(StandardCharsets.UTF_8).size <= 512 * 1024)
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(
+                ClipData.newPlainText(current!!.name, sourceText)
+            )
+            toast(R.string.copied)
+        } catch (e: Exception) {
+            message(R.string.copy, R.string.copy_failed)
+        }
+    }
+
+    fun startSearch(inCode: Boolean) {
+        if (inCode && !sourceReady || !inCode && !ready) return
+        detachFinder()
+        searchCode = inCode
+        finding = true
+        query = ""
+        sourceLayout()
+        attachFinder()
+        searchFocusRequest++
+    }
+
+    fun attachFinder() {
+        detachFinder()
+        if (!finding) return
+        val result: TextSearch.Result =
+            TextSearch.Result { current: Int, total: Int, busy: Boolean ->
+                searchCurrent = current
+                searchTotal = total
+                busySearch = busy
+                updateCounter()
+            }
+        if (searchCode) {
+            if (code == null || !sourceReady) return
+            finder = FindController(requireNotNull(code), result)
+        } else {
+            if (readerSession == null) return
+            finder = (readerSession as ReaderSession).find(result)
+        }
+        finder!!.query(query)
+    }
+
+    fun detachFinder() {
+        main.removeCallbacks(searchRun)
+        if (finder != null) {
+            finder!!.close()
+            finder = null
+        }
+    }
+
+    fun changeSearch(value: String) {
+        query = value
+        main.removeCallbacks(searchRun)
+        if (finder != null) {
+            busySearch = query.isNotEmpty()
+            finder?.query(query)
+        }
+        updateCounter()
+    }
+
+    fun updateCounter() {
+        sourceLayout()
+    }
+
+    fun closeSearch() {
+        finding = false
+        query = ""
+        detachFinder()
+        dismissKeyboard()
+        sourceLayout()
+    }
+
+    fun hidePanels(hidden: Boolean) {
+        panelsHidden = hidden
+        updateHeader()
+        sourceLayout()
+    }
+
+    fun showFolders() {
+        if (folderTree == DeviceStorage.ROOT && !DeviceStorage.granted(this)) folderTree = ""
+        folderLibrary.show()
+    }
+
+    fun invalidateFolders() = readerState.folders.invalidate()
+
+    fun openEntry(entry: StorageAccess.Entry) {
+        if (entry.directory) {
+            folderPath = if (folderPath.isEmpty()) entry.name else folderPath + "/" + entry.name
+            showScreen("folders")
+        } else {
+            val location = FolderLocation(folderTree, folderPath)
+            val page = readerState.folders.current
+            lifecycleScope.launch {
+                val ref =
+                    readerState.library.document(entry.uri.toString())?.restore()
+                        ?: DocRef(entry.uri.toString())
+                if (
+                    screen != "folders" ||
+                        readerState.folders.current !== page ||
+                        folderTree != location.tree ||
+                        folderPath != location.path
+                )
+                    return@launch
+                ref.name = entry.name
+                ref.mime = entry.mime
+                ref.tree = location.tree
+                ref.path =
+                    if (location.path.isEmpty()) entry.name else location.path + "/" + entry.name
+                returnScreen = "folders"
+                open(ref, true, true, false)
+            }
+        }
+    }
+
+    fun upFolder() {
+        if (folderPath.isEmpty())
+            folderTree =
+                if (folderTree.startsWith("file:") && DeviceStorage.granted(this))
+                    DeviceStorage.ROOT
+                else ""
+        else folderPath = SafePaths.parent(folderPath)
+        showScreen("folders")
+    }
+
+    val auxiliary: ArrayDeque<String> = ArrayDeque<String>()
+
+    fun openAux(target: String) {
+        savePosition()
+        auxiliary.addLast(screen)
+        showScreen(target)
+    }
+
+    fun leaveAux() {
+        if (screen.equals("settings")) applySettings()
+        val target = if (auxiliary.isEmpty()) "home" else auxiliary.removeLast()
+        showScreen(target)
+    }
+
+    fun imagePreloadLabel(): String? {
+        val n: Int = ImageSettings.preload(prefs)
+        return if (n == 0) s(R.string.image_preload_none)
+        else getString(R.string.image_preload_screens, n)
+    }
+
+    fun ocrQualityDialog() {
+        val profiles = OcrProfile.entries.toTypedArray()
+        ReaderChoices.show(
+            this,
+            R.string.ocr_quality,
+            arrayOf<String>(s(R.string.ocr_fast), s(R.string.ocr_best)),
+            OcrProfile.selected(prefs).ordinal,
+            IntConsumer { index: Int ->
+                val selected = profiles[index]
+                prefs.edit().putString("ocr_profile", selected.id).apply()
+                if (readerSession is PdfReaderSession)
+                    (readerSession as PdfReaderSession).ocrProfileChanged(selected)
+            },
+        )
+    }
+
+    fun clearOcrCache() {
+        if (readerSession is PdfReaderSession) (readerSession as PdfReaderSession).cancelOcr()
+        val app = getApplicationContext()
+        io.execute(
+            Runnable {
+                try {
+                    OcrCache.clear(app)
+                    main.post(
+                        Runnable {
+                            if (isDestroyed()) return@Runnable
+                            if (readerSession is PdfReaderSession)
+                                (readerSession as PdfReaderSession).refreshOcr()
+                            toast(R.string.ocr_cleared)
+                        }
+                    )
+                } catch (e: RuntimeException) {
+                    main.post(
+                        Runnable {
+                            if (!isDestroyed()) toast(R.string.ocr_error)
+                        }
+                    )
+                }
+            }
+        )
+    }
+
+    fun showLicenses() {
+        val assets = applicationContext.assets
+        lifecycleScope.launch {
+            try {
+                val notice =
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        listOf(
+                                "PDF",
+                                "OCR",
+                                "CHM",
+                                "EBOOKS",
+                                "MOBI",
+                                "DJVU",
+                                "IMAGES",
+                                "VIDEO",
+                                "WORD",
+                                "OFFICE",
+                                "COMICS",
+                                "MARKDOWN",
+                            )
+                            .joinToString("\n\n") { name ->
+                                String(
+                                    TextCodec.read(
+                                        assets.open("NOTICE_$name.txt"),
+                                        2 * 1024 * 1024,
+                                    ),
+                                    StandardCharsets.UTF_8,
+                                )
+                            }
+                    }
+                prompt =
+                    ReaderModal.Text(
+                        s(R.string.pdf_licenses),
+                        notice,
+                        copyText = {
+                            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                                .setPrimaryClip(
+                                    ClipData.newPlainText(s(R.string.pdf_licenses), notice)
+                                )
+                        },
+                    )
+            } catch (_: IOException) {
+                toast(R.string.open_error)
+            }
+        }
+    }
+
+    fun setBooleanPreference(key: String, on: Boolean, reload: Boolean) {
+        savePosition()
+        prefs.edit().putBoolean(key, on).apply()
+        if (reload) {
+            settingsReload = true
+            server.network = prefs.getBoolean("network", false)
+            ServiceWorkerController.getInstance()
+                .getServiceWorkerWebSettings()
+                .setBlockNetworkLoads(!server.network)
+            ++loadEpoch
+            ++sourceEpoch
+            openingToken = readerState.opening.cancel()
+            sourceBinding = null
+            readerState.source.cancel()
+            detachFinder()
+            closeReader()
+        }
+    }
+
+    fun applySettings() {
+        if (!pendingRemote.isEmpty() && prefs.getBoolean("network", false)) {
+            val remote = pendingRemote
+            pendingRemote = ""
+            settingsReload = false
+            openUri(Uri.parse(remote), "text/html")
+            return
+        }
+        pendingRemote = ""
+        if (settingsReload && current != null) {
+            settingsReload = false
+            open(current!!.copy(), false, false, false)
+        }
+    }
+
+    fun applyTheme() {
+        savePosition()
+        dark = isDark()
+        setTheme(if (dark) R.style.AppThemeDark else R.style.AppTheme)
+        detachFinder()
+        closeReader()
+        if (code != null) {
+            code!!.destroy()
+            code = null
+        }
+        invalidateFolders()
+        ready = false
+        val ref = if (current == null) null else current!!.copy()
+        val destination = screen
+        build()
+        if (ref != null && !restoreReading()) open(ref, false, false, false)
+        showScreen(destination)
+        settingsReload = false
+    }
+
+    override fun onWindowFocusChanged(focused: Boolean) {
+        super.onWindowFocusChanged(focused)
+        if (focused) display.systemBars()
+    }
+
+    fun confirmResetProgress(all: Boolean) {
+        confirm(
+            s(if (all) R.string.reset_all_progress else R.string.reset_document_progress),
+            s(
+                if (all) R.string.reset_all_progress_question
+                else R.string.reset_document_progress_question
+            ),
+            R.string.clear,
+            Runnable { resetProgress(all) },
+        )
+    }
+
+    fun resetProgress(all: Boolean) {
+        savePosition()
+        val resetCurrent: Boolean = current != null && (!all || current!!.readingDocument())
+        if (resetCurrent) {
+            main.removeCallbacks(persist)
+            closeReader()
+            if (code != null) {
+                WrapTransition.cancel(requireNotNull(code))
+                code!!.destroy()
+                code = null
+            }
+            sourceReady = false
+            current!!.clearProgress()
+        }
+        for (entry in navigation.entries) if (
+            if (all) entry.readingDocument()
+            else current != null && entry.id().equals(current!!.id())
+        )
+            entry.clearProgress()
+        val document = current?.copy()
+        val epoch = loadEpoch
+        if (resetCurrent) ready = false
+        lifecycleScope.launch {
+            readerState.library.clearProgress(if (all) null else document?.id())
+            if (resetCurrent && epoch == loadEpoch && document != null) {
+                readerState.persist(document)
+                navigation.update(document)
+                if (screen == "settings") settingsReload = true
+                else open(document, false, false, true)
+            }
+            toast(R.string.progress_reset)
+        }
+    }
+
+    private fun handleBack(): Boolean {
+        if (prompt != null) {
+            dismissPrompt()
+            return true
+        }
+        if (menuExpanded) {
+            menuExpanded = false
+            return true
+        }
+        if (dialogs.dismissLast()) return true
+        if (screen.equals("settings") || screen.equals("help")) {
+            leaveAux()
+            return true
+        }
+        if (listFilter.back()) return true
+        if (screen.equals("folders") && !folderTree.isEmpty()) {
+            upFolder()
+            return true
+        }
+        if (screen.equals("bookmarks") && !bookmarkLibrary.document.isEmpty()) {
+            bookmarkLibrary.up()
+            return true
+        }
+        if (!screen.equals("home")) {
+            returnScreen = ""
+            showScreen("home")
+            return true
+        }
+        if (readerSession != null && (readerSession as ReaderSession).dismissTransientUI())
+            return true
+        if (display.active()) {
+            display.set(false)
+            return true
+        }
+        if (readerState.opening.changes.value !is OpeningState.Idle) {
+            openingToken = readerState.opening.cancel()
+            loading = false
+            return true
+        }
+        if (finding || (!standalone && sourceOpen) || panelsHidden) {
+            closeSearch()
+            if (!standalone) closeSource()
+            hidePanels(false)
+            return true
+        }
+        if (canMoveInDocument(-1)) {
+            moveInDocument(-1)
+            return true
+        }
+        if (navigation.canMove(-1)) {
+            moveDocumentHistory(-1)
+            return true
+        }
+        if (!returnScreen.isEmpty()) {
+            val previous = returnScreen
+            returnScreen = ""
+            showScreen(previous)
+            return true
+        }
+        return false
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        savePosition()
+        out.putString("current", if (current == null) "" else current!!.id())
+        out.putString("screen", screen)
+        out.putBoolean("attachFolder", attachFolder)
+        out.putString("pendingRemote", pendingRemote)
+        out.putBoolean("settingsReload", settingsReload)
+        out.putStringArrayList("auxiliary", ArrayList(auxiliary))
+        if (screen == "folders") folderLibrary.save()
+        if (screen == "history") historyList.save()
+        if (screen == "bookmarks") bookmarkLibrary.save()
+        out.putBoolean("source", sourceOpen)
+        out.putBoolean("expanded", expanded)
+        out.putBoolean("hidden", panelsHidden)
+        out.putBoolean("fullscreen", display.full)
+        out.putBoolean("finding", finding)
+        out.putBoolean("searchCode", searchCode)
+        out.putString("query", query)
+        out.putString("bookmarkBook", bookmarkLibrary.document)
+        out.putString("tree", folderTree)
+        out.putString("path", folderPath)
+        listFilter.save(out)
+        out.putString("return", returnScreen)
+        navigation.save(out)
+        super.onSaveInstanceState(out)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        val grant: Boolean = DeviceStorage.granted(this)
+        if (grant != deviceAccess) {
+            deviceAccess = grant
+            storage.invalidate()
+            DirectoryIndex.invalidate()
+            invalidateFolders()
+            if (
+                !grant && (folderTree.startsWith("file:") || folderTree.equals(DeviceStorage.ROOT))
+            ) {
+                folderTree = ""
+                folderPath = ""
+            }
+            if (screen.equals("folders") || screen.equals("settings")) showScreen(screen)
+        }
+        if (readerSession is ImageReaderSession)
+            (readerSession as ImageReaderSession).active(screen.equals("home"))
+    }
+
+    override fun onPause() {
+        resumed = false
+        if (readerSession is ImageReaderSession) (readerSession as ImageReaderSession).active(false)
+        super.onPause()
+    }
+
+    override fun onStop() {
+        savePosition()
+        if (readerSession is ImageReaderSession) (readerSession as ImageReaderSession).active(false)
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        ++loadEpoch
+        ++sourceEpoch
+        main.removeCallbacksAndMessages(null)
+        sourceBinding = null
+        server.missingLocal = null
+        if (fileActions != null) fileActions.close()
+        io.shutdownNow()
+        closeReader()
+        if (code != null) code!!.destroy()
+        super.onDestroy()
+    }
+
+    companion object {
+        @JvmStatic
+        fun sameDocument(a: Uri, b: Uri): Boolean {
+            return a.buildUpon().fragment(null).build().equals(b.buildUpon().fragment(null).build())
+        }
+    }
+}

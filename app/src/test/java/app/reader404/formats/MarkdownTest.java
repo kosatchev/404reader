@@ -1,6 +1,5 @@
 package app.reader404.formats;
 
-import app.reader404.MarkdownAssets;
 import app.reader404.reader.AppPalette;
 import app.reader404.reader.BookStyle;
 import app.reader404.reader.PageZoom;

@@ -1,8 +1,8 @@
 package app.reader404.ui
 
 import app.reader404.R
-import app.reader404.ReadingTheme
 import app.reader404.reader.AppPalette
+import app.reader404.reader.ReadingTheme
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*

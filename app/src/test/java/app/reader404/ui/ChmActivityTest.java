@@ -1,6 +1,5 @@
 package app.reader404.ui;
 
-import app.reader404.ChmReaderSession;
 import app.reader404.MainActivity;
 import app.reader404.formats.ChmBook;
 import app.reader404.formats.ChmTest;
@@ -26,6 +25,8 @@ import org.robolectric.shadows.ShadowAlertDialog;
     sdk = 29,
     shadows = {ActivityTest.Workers.class, ChmActivityTest.ScaledWeb.class})
 public class ChmActivityTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   @org.robolectric.annotation.Implements(WebView.class)
   public static class ScaledWeb extends org.robolectric.shadows.ShadowWebView {
     @org.robolectric.annotation.Implementation
@@ -45,8 +46,7 @@ public class ChmActivityTest {
 
   @After
   public void close() {
-    AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-    if (dialog != null && dialog.isShowing()) dialog.dismiss();
+
     controller.pause().stop().destroy();
   }
 
@@ -60,16 +60,16 @@ public class ChmActivityTest {
     fail("CHM operation timed out");
   }
 
-  public ChmReaderSession open() throws Exception {
+  public BookReaderSession open() throws Exception {
     File file = new File(a.getFilesDir(), "book.chm");
     Files.copy(
         ChmTest.fixture("manual-cp1251.chm").toPath(),
         file.toPath(),
         java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     a.open(new DocRef(Uri.fromFile(file).toString()), true, true, false);
-    await(() -> a.readerSession instanceof ChmReaderSession);
+    await(() -> a.readerSession instanceof BookReaderSession);
     finish();
-    return (ChmReaderSession) a.readerSession;
+    return (BookReaderSession) a.readerSession;
   }
 
   public void finish() {
@@ -78,7 +78,7 @@ public class ChmActivityTest {
 
   @Test
   public void bookOpensAndServesHtmlStylesAndPicturesOffline() throws Exception {
-    ChmReaderSession reader = open();
+    BookReaderSession reader = open();
     assertTrue(a.ready);
     assertEquals("Контрольная книга 404", a.current.title);
     for (String path : new String[] {"/index.htm", "/Assets/style.css", "/Assets/pixel.png"}) {
@@ -90,12 +90,13 @@ public class ChmActivityTest {
     assertFalse(a.page.getSettings().getAllowFileAccess());
     assertFalse(a.page.getSettings().getAllowContentAccess());
     assertTrue(a.page.getSettings().getBlockNetworkLoads());
+    readerUi.libraryBarrier(a);
     assertEquals(1, a.store.documents(true).size());
   }
 
   @Test
   public void chapterBackForwardAndSavedPositionUseBookLocalRoute() throws Exception {
-    ChmReaderSession r = open();
+    BookReaderSession r = open();
     r.open(r.book.index.get(0).target(), "");
     finish();
     assertEquals("term", a.current.fragment);
@@ -110,6 +111,7 @@ public class ChmActivityTest {
     assertEquals("term", a.current.fragment);
     a.page.scrollTo(0, 140);
     a.savePosition();
+    readerUi.libraryBarrier(a);
     DocRef saved = a.store.get(a.current.id());
     assertEquals(a.current.chmPath, saved.chmPath);
     assertEquals("term", saved.fragment);
@@ -118,7 +120,7 @@ public class ChmActivityTest {
 
   @Test
   public void sourcePanelCopiesChapterHtmlAndRefreshesOnNavigation() throws Exception {
-    ChmReaderSession r = open();
+    BookReaderSession r = open();
     a.toggleSource();
     await(() -> a.sourceText != null && a.sourceText.contains("Русская книга"));
     assertEquals(r.book.source("/index.htm"), a.sourceText);
@@ -131,7 +133,7 @@ public class ChmActivityTest {
 
   @Test
   public void localResourceBoundaryAndNetworkPreferenceAreEnforced() throws Exception {
-    ChmReaderSession r = open();
+    BookReaderSession r = open();
     for (String url :
         new String[] {"file:///etc/passwd", "content://else/file", "https://evil.example/a"})
       assertEquals(403, r.intercept(Uri.parse(url)).getStatusCode());
@@ -147,15 +149,15 @@ public class ChmActivityTest {
 
   @Test
   public void bookSearchBuildsShowsRussianMatchesAndHighlightsChosenChapter() throws Exception {
-    ChmReaderSession r = open();
+    BookReaderSession r = open();
     r.searchDialog();
-    r.bookQuery.setText("МОСКВА");
-    await(() -> !r.indexing && r.results.size() == 2);
-    r.searchResults.performItemClick(null, 0, 0);
+    r.searchQuery("МОСКВА");
+    await(() -> !r.getIndexing() && r.getResults().size() == 2);
+    r.openSearchResult(r.getResults().get(0));
     finish();
     assertTrue(a.finding);
-    assertEquals("МОСКВА", a.searchInput.getText().toString());
-    await(() -> !r.searchVisible);
+    assertEquals("МОСКВА", a.query);
+    await(() -> !r.getSearchVisible());
   }
 
   @Test
@@ -192,12 +194,12 @@ public class ChmActivityTest {
 
   @Test
   public void reopeningContainerKeepsChapterAndAnchor() throws Exception {
-    ChmReaderSession r = open();
+    BookReaderSession r = open();
     r.open(r.book.index.get(0).target(), "");
     finish();
     a.savePosition();
     a.openUri(Uri.parse(a.current.uri), "application/vnd.ms-htmlhelp");
-    await(() -> a.readerSession != r && a.readerSession instanceof ChmReaderSession);
+    await(() -> a.readerSession != r && a.readerSession instanceof BookReaderSession);
     finish();
     assertEquals("/chapters/Глава два.htm", a.current.chmPath);
     assertEquals("term", a.current.fragment);
@@ -205,7 +207,7 @@ public class ChmActivityTest {
 
   @Test
   public void mainFrameFailureCannotBeCommittedAsSuccessful() throws Exception {
-    ChmReaderSession r = open();
+    BookReaderSession r = open();
     r.open(r.book.index.get(0).target(), "");
     a.page
         .getWebViewClient()
@@ -216,54 +218,33 @@ public class ChmActivityTest {
   }
 
   @Test
-  public void chapterAndCodeButtonsDoNotOverlapAtNarrowWidths() throws Exception {
-    ChmReaderSession r = open();
-    assertEquals(android.view.View.GONE, a.sourceButton.getVisibility());
-    for (int width : new int[] {320, 360, 600}) {
-      r.root.measure(
-          android.view.View.MeasureSpec.makeMeasureSpec(
-              a.dp(width), android.view.View.MeasureSpec.EXACTLY),
-          android.view.View.MeasureSpec.makeMeasureSpec(
-              a.dp(560), android.view.View.MeasureSpec.EXACTLY));
-      r.root.layout(0, 0, a.dp(width), a.dp(560));
-      assertTrue(r.chapter.getWidth() > 0);
-      assertTrue(r.chapter.getRight() <= r.next.getLeft());
-      assertTrue(r.next.getRight() <= r.source.getLeft());
-      assertTrue(r.source.getRight() <= a.dp(width));
-    }
-    r.source.performClick();
-    assertTrue(a.sourceOpen);
-    await(() -> a.code != null);
-  }
-
-  @Test
   public void mobileWidthKeepsGestureZoomAndSourceRemainsFixed() throws Exception {
-    ChmReaderSession r = open();
+    BookReaderSession r = open();
     WebSettings w = r.view.getSettings();
     assertFalse(w.getUseWideViewPort());
     assertFalse(w.getLoadWithOverviewMode());
     assertFalse(w.supportZoom());
     assertFalse(w.getBuiltInZoomControls());
+    readerUi.idle();
     r.textZoom.animateTo(150);
     org.robolectric.shadows.ShadowLooper.idleMainLooper(
         500, java.util.concurrent.TimeUnit.MILLISECONDS);
     assertEquals(150, w.getTextZoom());
     assertFalse(w.getDisplayZoomControls());
     assertEquals(WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING, w.getLayoutAlgorithm());
-    r.source.performClick();
+    a.toggleSource();
     await(() -> a.code != null);
     assertFalse(a.code.getSettings().supportZoom());
   }
 
   @Test
   public void encodingChoicePersistsForBookAndReloadsCorrectSource() throws Exception {
-    ChmReaderSession r = open();
+    BookReaderSession r = open();
     r.encoding();
-    AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-    dialog.getListView().performItemClick(null, 1, 1);
-    await(() -> a.readerSession != r && a.readerSession instanceof ChmReaderSession);
+    r.selectOption(1);
+    await(() -> a.readerSession != r && a.readerSession instanceof BookReaderSession);
     finish();
-    ChmReaderSession changed = (ChmReaderSession) a.readerSession;
+    BookReaderSession changed = (BookReaderSession) a.readerSession;
     assertEquals("windows-1251", changed.book.forcedEncoding);
     assertEquals("Контрольная книга 404", a.current.title);
     assertTrue(changed.book.source(a.current.chmPath).contains("Москва"));

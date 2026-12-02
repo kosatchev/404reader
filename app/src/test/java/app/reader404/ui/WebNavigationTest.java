@@ -1,7 +1,5 @@
 package app.reader404.ui;
 
-import app.reader404.WebReaderSession;
-
 import static org.junit.Assert.*;
 
 import android.webkit.WebView;

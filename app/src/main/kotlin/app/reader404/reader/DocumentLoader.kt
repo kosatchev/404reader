@@ -1,6 +1,5 @@
 package app.reader404.reader
 
-import app.reader404.ReadingTheme
 import app.reader404.formats.BookContent
 import app.reader404.formats.ChmBook
 import app.reader404.formats.ComicArchive

@@ -1,0 +1,1140 @@
+package app.reader404.ui
+
+import app.reader404.MainActivity
+import app.reader404.R
+import app.reader404.formats.BookContent
+import app.reader404.formats.ChmSearchIndex
+import app.reader404.formats.ChmTextCodec
+import app.reader404.formats.EbookBook
+import app.reader404.formats.MarkdownAssets
+import app.reader404.formats.OfficeDocument
+import app.reader404.formats.SiteServer
+import app.reader404.library.DocumentSnapshot
+import app.reader404.library.ReadingBookmark
+import app.reader404.reader.BookSearch
+import app.reader404.reader.BookSearchState
+import app.reader404.reader.BookStyle
+import app.reader404.reader.DocumentKind
+import app.reader404.reader.DocumentRoute
+import app.reader404.reader.FindController
+import app.reader404.reader.ReaderPosition
+import app.reader404.reader.ReadingStyle
+import app.reader404.reader.ReadingSwipe
+import app.reader404.reader.ReadingTheme
+import app.reader404.reader.TextSearch
+import app.reader404.reader.ZoomSettings
+import app.reader404.storage.DocRef
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import kotlin.math.*
+import kotlinx.coroutines.*
+
+internal class BookReaderSession(
+    app: MainActivity,
+    book: BookContent,
+    visit: Boolean,
+    private val route: DocumentRoute,
+    val searchModel: BookSearch,
+) : ReaderSession {
+    @JvmField val app: MainActivity
+    @JvmField val book: BookContent
+    private val document: DocRef
+        get() = requireNotNull(app.current)
+
+    @JvmField val view: android.webkit.WebView
+    var footer by mutableStateOf(ReaderFooterState())
+        private set
+
+    private var menuExpanded by mutableStateOf(false)
+    private var localDialog by mutableStateOf<BookDialog?>(null)
+    val dialog: BookDialog?
+        get() = if (searchModel.changes.value.visible) BookDialog.Search else localDialog
+
+    @JvmField var inspector: MarkdownInspectorDialog? = null
+    private val positionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var chapterLookup: Job? = null
+    private var chapterGeneration = 0
+    @JvmField var chapterPending = false
+    private val contentWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val navigation
+        get() = route.entries
+
+    @JvmField val visit: Boolean
+    private val releaseSignal = kotlinx.coroutines.CompletableDeferred<Unit>()
+    override val released: kotlinx.coroutines.Deferred<Unit>
+        get() = releaseSignal
+
+    @Volatile @JvmField var closed: Boolean = false
+    var navIndex: Int
+        get() = route.index
+        private set(value) {
+            route.index = value
+        }
+
+    @JvmField var loadToken: Int = 0
+    @JvmField var first: Boolean = true
+    @JvmField var restorePosition: Boolean = false
+    @JvmField var pageFailed: Boolean = false
+    @JvmField var pendingFind: String = ""
+    val indexing
+        get() = searchModel.changes.value.indexing
+
+    val indexState
+        get() = searchModel.changes.value.index
+
+    val results
+        get() = searchModel.changes.value.results
+
+    val queryText
+        get() = searchModel.changes.value.query
+
+    val searchVisible
+        get() = searchModel.changes.value.visible
+
+    val searchStatus: String
+        get() = searchStatus(searchModel.changes.value)
+
+    fun searchStatus(work: BookSearchState): String {
+        var status =
+            app.getString(R.string.chm_index_progress, work.index.indexed, work.index.total)
+        if (work.index.limited) status += " · " + s(R.string.chm_index_limit)
+        else if (work.index.failed > 0)
+            status += " · " + app.getString(R.string.chm_index_failed, work.index.failed)
+        else if (!work.indexing && !work.index.complete)
+            status += " · " + s(R.string.chm_index_stopped)
+        if (!work.indexing && work.query.isNotEmpty())
+            status += "\n" + app.getString(R.string.chm_results, work.results.size)
+        if (work.error) status += "\n" + s(R.string.chm_search_error)
+        return status
+    }
+
+    @JvmField var gestureX: Float = 0f
+    @JvmField var gestureY: Float = 0f
+    @JvmField var gestureTime: Long = 0
+    @JvmField var gestureMultiple: Boolean = false
+    @JvmField var gesturePaging: Boolean = false
+    @JvmField val captureRun: java.lang.Runnable = Runnable { this.capturePosition() }
+
+    @JvmField val textZoom: TextZoomController
+    @JvmField val swipes: ReadingSwipe
+
+    init {
+        this.app = app
+        this.book = book
+        this.visit = visit
+        view = android.webkit.WebView(app)
+        app.configure(view, false)
+        view.setBackgroundColor(app.palette.background)
+        // Source scripts remain governed by CSP; trusted positioning/layout scripts need
+        // JavaScript.
+        view.getSettings().setJavaScriptEnabled(true)
+        configureReadingStyle()
+        textZoom =
+            TextZoomController(
+                view,
+                !book.format.equals("chm"),
+                {
+                    if (book.format.equals("chm")) ChmLayoutUi.apply(view, ChmLayoutUi.mode(app, book))
+                },
+            )
+        textZoom.codeAware = book.format.equals("md")
+        view.setWebViewClient(Client())
+        footer =
+            footer.copy(
+                sourceLabel =
+                    if (isFormattedDocument()) R.string.word_markup else R.string.show_source,
+                toolsLabel = if (book.format == "chm") R.string.chm_tools else R.string.book_tools,
+            )
+
+        view.setOnScrollChangeListener(
+            android.view.View.OnScrollChangeListener {
+                v: android.view.View,
+                x: Int,
+                y: Int,
+                oldX: Int,
+                oldY: Int ->
+                app.main.removeCallbacks(app.persist)
+                app.main.postDelayed(app.persist, 700)
+                app.main.removeCallbacks(captureRun)
+                app.main.postDelayed(captureRun, 160)
+                updateBar()
+            }
+        )
+        swipes =
+            ReadingSwipe(
+                view,
+                java.util.function.IntConsumer { direction: Int -> this.turn(direction) },
+            )
+        view.setOnTouchListener(
+            android.view.View.OnTouchListener {
+                v: android.view.View,
+                event: android.view.MotionEvent ->
+                if (textZoom.touch(event) || swipes.touch(event)) return@OnTouchListener true
+                val action = event.getActionMasked()
+                if (action == android.view.MotionEvent.ACTION_DOWN) {
+                    gestureX = event.getX()
+                    gestureY = event.getY()
+                    gestureTime = event.getEventTime()
+                    gestureMultiple = false
+                    gesturePaging = false
+                }
+                if (
+                    event.getPointerCount() > 1 ||
+                        action == android.view.MotionEvent.ACTION_POINTER_DOWN
+                )
+                    gestureMultiple = true
+                val dx = event.getX() - gestureX
+                val dy = event.getY() - gestureY
+                val paged =
+                    app.prefs.getBoolean("book_paged", false) &&
+                        !gestureMultiple &&
+                        view.getScale() <= app.getResources().getDisplayMetrics().density * 1.1f
+                if (
+                    action == android.view.MotionEvent.ACTION_MOVE &&
+                        paged &&
+                        event.getEventTime() - gestureTime < 350 &&
+                        abs(dy) > dp(24f) &&
+                        abs(dy) > abs(dx) * 1.4f
+                ) {
+                    if (!gesturePaging) {
+                        val cancel = android.view.MotionEvent.obtain(event)
+                        cancel.setAction(android.view.MotionEvent.ACTION_CANCEL)
+                        view.onTouchEvent(cancel)
+                        cancel.recycle()
+                    }
+                    gesturePaging = true
+                }
+                if (action == android.view.MotionEvent.ACTION_UP) {
+                    if (gesturePaging) {
+                        val delta = if (abs(dx) > abs(dy)) dx else dy
+                        if (abs(delta) > dp(50f)) turn(if (delta < 0) 1 else -1)
+                        gesturePaging = false
+                        return@OnTouchListener true
+                    }
+                    if (
+                        !gestureMultiple &&
+                            !app.display.active() &&
+                            app.prefs.getBoolean("autohide", false) &&
+                            !app.sourceOpen &&
+                            !app.finding
+                    ) {
+                        if (dy < -dp(70f)) app.hidePanels(true)
+                        else if (dy > dp(70f)) app.hidePanels(false)
+                    }
+                }
+                gesturePaging
+            }
+        )
+        route.update(document)
+        updateBar()
+    }
+
+    fun active(): Boolean {
+        return !closed && app.readerSession === this
+    }
+
+    fun dp(value: Float): Int {
+        return java.lang.Math.round(value * app.getResources().getDisplayMetrics().density)
+    }
+
+    fun s(id: Int): String {
+        return app.getString(id)
+    }
+
+    fun start() {
+        load(document.copy(), false, true, "")
+    }
+
+    fun updateBar() {
+        val at = book.chapters.indexOf(document.chmPath)
+        val paged = app.prefs.getBoolean("book_paged", false)
+        val bookmarkMode = app.bookmarks.mode()
+        footer =
+            footer.copy(
+                bookmarks = bookmarkMode,
+                title =
+                    app.bookmarks.label(
+                        (if (at >= 0) "${at + 1} / ${book.chapters.size}  ·  " else "") +
+                            book.label(document.chmPath) +
+                            (if (book.format == "chm") "" else "  ·  ${progress()}%")
+                    ),
+                previousLabel =
+                    if (bookmarkMode) R.string.bookmark_previous
+                    else if (paged) R.string.pdf_previous_page else R.string.chm_previous,
+                nextLabel =
+                    if (bookmarkMode) R.string.bookmark_next
+                    else if (paged) R.string.pdf_next_page else R.string.chm_next,
+                previous =
+                    if (bookmarkMode) app.bookmarks.canStep(-1)
+                    else at > 0 || paged && view.canScrollVertically(-1),
+                next =
+                    if (bookmarkMode) app.bookmarks.canStep(1)
+                    else
+                        at >= 0 && at < book.chapters.size - 1 ||
+                            paged && view.canScrollVertically(1),
+            )
+        app.display.hint(positionLabel())
+    }
+
+    @androidx.compose.runtime.Composable
+    override fun Content() {
+
+        Column(Modifier.fillMaxSize()) {
+            ReaderWebView(view, Modifier.fillMaxWidth().weight(1f))
+            ReaderFooter(
+                footer,
+                ReaderFooterActions(
+                    { turn(-1) },
+                    { turn(1) },
+                    { app.bookmarks.show(app.bookmarks.mode()) },
+                    { app.toggleSource() },
+                    { menuExpanded = true },
+                ),
+            ) {
+                ReaderToolsMenu(tools(), menuExpanded, { menuExpanded = false })
+            }
+        }
+        BookDialogs(this@BookReaderSession)
+    }
+
+    override fun fullscreen(on: Boolean) {
+        footer = footer.copy(visible = !on)
+        if (on) menuExpanded = false
+    }
+
+    override fun positionLabel(): String {
+        if (app.bookmarks.mode()) return footer.title
+        val label = book.label(document.chmPath)
+        if (app.prefs.getBoolean("book_paged", false))
+            return (app.getString(
+                R.string.reading_screen,
+                1 + max(0, view.getScrollY()) / max(1, view.getHeight() - dp(24f)),
+            ) + " · " + label)
+        val at = book.chapters.indexOf(document.chmPath)
+        return (if (at >= 0) (at + 1).toString() + " / " + book.chapters.size + " · " else "") +
+            label
+    }
+
+    fun progress(): Int {
+        val at = max(0, book.chapters.indexOf(document.chmPath))
+        val max = max(0f, view.getContentHeight() * view.getScale() - view.getHeight())
+        val ratio = if (max > 0) ReaderPosition.clamp((view.getScrollY() / max).toDouble()) else 0f
+        return java.lang.Math.round(100 * (at + ratio) / max(1, book.chapters.size))
+    }
+
+    fun turn(direction: Int) {
+        if (chapterPending) return
+        if (app.bookmarks.step(direction)) return
+        if (app.prefs.getBoolean("book_paged", false) && view.canScrollVertically(direction)) {
+            view.scrollBy(0, direction * max(1, view.getHeight() - dp(24f)))
+        } else if (
+            app.prefs.getBoolean("book_paged", false) &&
+                direction < 0 &&
+                book.chapters.indexOf(document.chmPath) > 0
+        ) {
+            val path = book.chapters.get(book.chapters.indexOf(document.chmPath) - 1)
+            readChapter(path) { saved ->
+                if (saved != null) withPosition({ load(saved, true, true, "") })
+                else {
+                    val previous = document.copy()
+                    previous.chmPath = path
+                    previous.fragment = ""
+                    previous.bookAnchor = ""
+                    previous.bookProgress = 1f
+                    previous.codeY = 0f
+                    previous.y = 0f
+                    previous.x = 0f
+                    previous.bookOffset = 0f
+                    load(previous, true, true, "")
+                }
+            }
+        } else step(direction)
+    }
+
+    fun capturePosition() {
+        if (!active() || !app.ready) return
+        val token = loadToken
+        val path = document.chmPath
+        view.evaluateJavascript(
+            ReaderPosition.CAPTURE,
+            android.webkit.ValueCallback { result: String ->
+                if (
+                    active() &&
+                        token == loadToken &&
+                        path.equals(document.chmPath) &&
+                        ReaderPosition.apply(result, document)
+                ) {
+                    navigation.set(navIndex, document.copy())
+                    app.libraryState.persist(document)
+                }
+            },
+        )
+    }
+
+    fun withPosition(change: java.lang.Runnable) {
+        app.savePosition()
+        val done = java.util.concurrent.atomic.AtomicBoolean()
+        val token = loadToken
+        view.evaluateJavascript(
+            ReaderPosition.CAPTURE,
+            android.webkit.ValueCallback { result: String ->
+                if (active() && token == loadToken && done.compareAndSet(false, true)) {
+                    ReaderPosition.apply(result, document)
+                    change.run()
+                }
+            },
+        )
+        app.main.postDelayed(
+            {
+                if (active() && token == loadToken && done.compareAndSet(false, true)) change.run()
+            },
+            250,
+        )
+    }
+
+    fun configureReadingStyle() {
+        val pagePalette = ReadingThemeUi.palette(app)
+        val group = ReadingTheme.group(book)
+        val override = ReadingTheme.override(app.prefs, group)
+        book.readerCss =
+            if (book.format.equals("chm")) ChmLayoutUi.readerCss(app, book)
+            else if (override) BookStyle.css(app.prefs, app.palette, true) else ""
+        book.readerStyle =
+            if (override && !group.isEmpty())
+                ReadingStyle(
+                    app.prefs,
+                    pagePalette,
+                    !book.format.equals("chm"),
+                    !book.format.equals("chm") || ChmLayoutUi.mode(app, book).equals("adapt"),
+                )
+            else null
+        if (book.format.equals("md")) {
+            book.readerCss += MarkdownAssets.css(pagePalette)
+            book.readerLanguage =
+                app.getResources().getConfiguration().getLocales().get(0).getLanguage()
+        }
+        view.setBackgroundColor(
+            if (override) pagePalette.background else android.graphics.Color.WHITE
+        )
+    }
+
+    fun reloadReading() {
+        configureReadingStyle()
+        load(document.copy(), false, true, "")
+    }
+
+    fun step(direction: Int) {
+        if (chapterPending) return
+        val at = book.chapters.indexOf(document.chmPath) + direction
+        if (at >= 0 && at < book.chapters.size)
+            withPosition({ open(BookContent.Target(book.chapters.get(at), ""), "") })
+    }
+
+    fun open(target: BookContent.Target, find: String) {
+        if (book is EbookBook)
+            try {
+                val linked = book.linkedDocument(target)
+                if (linked != null) {
+                    linked.fragment = target.fragment
+                    app.open(linked, true, true, false)
+                    return
+                }
+            } catch (failure: java.io.IOException) {
+                app.toast(R.string.chm_missing)
+                return
+            }
+        if (book.isNote(target)) {
+            contentWorker.execute({
+                try {
+                    val text = book.note(target)
+                    app.main.post({
+                        if (active() && text != null) {
+                            showDialog(BookDialog.Text(s(R.string.book_note), text))
+                        }
+                    })
+                } catch (ignored: java.io.IOException) {}
+            })
+            return
+        }
+
+        if (!active() || book.entry(target.path) == null) {
+            if (active()) app.toast(R.string.chm_missing)
+            return
+        }
+        val ref = document.copy()
+        ref.chmPath = target.path
+        ref.fragment = target.fragment
+        ref.codeY = 0f
+        ref.y = ref.codeY
+        ref.x = ref.y
+        ref.bookAnchor = ""
+        ref.bookProgress = 0f
+        ref.bookOffset = ref.bookProgress
+        if (target.fragment.isEmpty() && find.isEmpty()) {
+            readChapter(target.path) { saved ->
+                if (saved != null) ref.copyProgress(saved)
+                load(ref, true, saved != null, find)
+            }
+        } else load(ref, true, false, find)
+    }
+
+    private fun readChapter(path: String, result: (DocRef?) -> Unit) {
+        val generation = ++chapterGeneration
+        chapterLookup?.cancel()
+        val token = loadToken
+        app.savePosition()
+        val snapshot = DocumentSnapshot.capture(document)
+        chapterPending = true
+        app.ready = false
+        app.loading = true
+        app.updateHeader()
+        app.sourceLayout()
+        chapterLookup = positionScope.launch {
+            try {
+                val saved = app.libraryState.library.chapter(snapshot, path)?.restore()
+                if (active() && token == loadToken && generation == chapterGeneration) result(saved)
+            } finally {
+                if (generation == chapterGeneration) {
+                    chapterPending = false
+                    if (active()) app.updateHeader()
+                }
+            }
+        }
+    }
+
+    fun load(destination: DocRef, append: Boolean, restore: Boolean, find: String) {
+        if (!active()) return
+        ++chapterGeneration
+        chapterLookup?.cancel()
+        chapterPending = false
+        if (!first) app.savePosition()
+        if (append) {
+            navigation.set(navIndex, document.copy())
+            while (navigation.size > navIndex + 1) navigation.removeAt(navigation.size - 1)
+            navigation.add(destination.copy())
+            navIndex = navigation.size - 1
+        }
+        document.chmPath = destination.chmPath
+        document.fragment = destination.fragment
+        document.x = destination.x
+        document.y = destination.y
+        document.codeY = destination.codeY
+        document.bookAnchor = destination.bookAnchor
+        document.bookOffset = destination.bookOffset
+        document.bookProgress = destination.bookProgress
+        restorePosition = restore
+        pageFailed = false
+        pendingFind = find
+        loadToken++
+        app.ready = false
+        app.sourceReady = false
+        app.sourceEpoch++
+        app.loading = true
+        if (app.finding) app.detachFinder()
+        view.stopLoading()
+        view.loadUrl(book.url(BookContent.Target(destination.chmPath, destination.fragment)))
+        if (app.sourceOpen) app.loadSource(false, false, false)
+        updateBar()
+        app.updateHeader()
+        app.sourceLayout()
+    }
+
+    override fun savePosition(ref: DocRef) {
+        val scale = view.getScale()
+        if (scale > 0) {
+            ref.x = view.getScrollX() / scale
+            ref.y = view.getScrollY() / scale
+        }
+        val max = max(0f, view.getContentHeight() * scale - view.getHeight())
+        if (max > 0) ref.bookProgress = ReaderPosition.clamp((view.getScrollY() / max).toDouble())
+        if (ref == document && navIndex < navigation.size) navigation.set(navIndex, ref.copy())
+    }
+
+    override fun find(result: TextSearch.Result): TextSearch {
+        return FindController(view, result)
+    }
+
+    override fun canNavigate(direction: Int): Boolean {
+        return !chapterPending &&
+            navIndex + direction >= 0 &&
+            navIndex + direction < navigation.size
+    }
+
+    override fun navigate(direction: Int) {
+        if (!active() || !canNavigate(direction)) return
+        val target = navIndex + direction
+        val destination = navigation.get(target).copy()
+        load(destination, false, true, "")
+        navIndex = target
+        app.updateHeader()
+    }
+
+    inner class Client : android.webkit.WebViewClient() {
+        override fun shouldInterceptRequest(
+            web: android.webkit.WebView,
+            request: android.webkit.WebResourceRequest,
+        ): android.webkit.WebResourceResponse? {
+            return intercept(request.getUrl())
+        }
+
+        override fun shouldOverrideUrlLoading(
+            web: android.webkit.WebView,
+            request: android.webkit.WebResourceRequest,
+        ): Boolean {
+            if (closed) return true
+            val uri = request.getUrl()
+            try {
+                val target = book.target(uri.toString(), document.chmPath)
+                if (target != null) {
+                    if (!request.isForMainFrame()) return false
+                    open(target, "")
+                    return true
+                }
+            } catch (ignored: java.io.IOException) {
+                app.toast(R.string.chm_missing)
+                return true
+            }
+            if (!request.isForMainFrame()) return !app.prefs.getBoolean("network", false)
+            if (request.hasGesture()) app.pdfLink(uri.toString())
+            return true
+        }
+
+        override fun onPageFinished(web: android.webkit.WebView, url: String) {
+            if (!active() || pageFailed) return
+            try {
+                val loaded = book.target(url, document.chmPath)
+                if (loaded == null || !loaded.path.equals(document.chmPath)) return
+            } catch (ignored: java.io.IOException) {
+                return
+            }
+            textZoom.ready()
+            app.ready = true
+            document.title = book.title
+            val title = web.getTitle()
+            if (title != null && !title.isEmpty() && !title.startsWith("https:"))
+                book.labels.put(BookContent.key(document.chmPath), title)
+            if (first) {
+                app.commit(visit)
+                first = false
+            } else app.commit(false)
+            if (restorePosition && (document.x != 0f || document.y != 0f)) {
+                val x = document.x
+                val y = document.y
+                val token = loadToken
+                app.main.postDelayed(
+                    {
+                        if (active() && token == loadToken)
+                            view.scrollTo(
+                                java.lang.Math.round(x * view.getScale()),
+                                java.lang.Math.round(y * view.getScale()),
+                            )
+                    },
+                    160,
+                )
+            }
+            if (restorePosition && (!document.bookAnchor.isEmpty() || document.bookProgress > 0)) {
+                val token = loadToken
+                val position = document.copy()
+                app.main.postDelayed(
+                    {
+                        if (active() && token == loadToken) {
+                            if (position.bookAnchor.isEmpty()) {
+                                val max =
+                                    max(
+                                        0f,
+                                        view.getContentHeight() * view.getScale() -
+                                            view.getHeight(),
+                                    )
+                                view.scrollTo(0, java.lang.Math.round(max * position.bookProgress))
+                            }
+                            view.evaluateJavascript(ReaderPosition.restore(position), null)
+                        }
+                    },
+                    200,
+                )
+            }
+            restorePosition = false
+            app.loading = false
+            updateBar()
+            app.updateHeader()
+            app.sourceLayout()
+            if (!pendingFind.isEmpty()) {
+                val query = pendingFind
+                pendingFind = ""
+                app.startSearch(false)
+                app.changeSearch(query)
+                app.dismissKeyboard()
+                view.requestFocus()
+            } else if (app.finding && !app.searchCode) app.attachFinder()
+        }
+
+        override fun onReceivedError(
+            web: android.webkit.WebView,
+            request: android.webkit.WebResourceRequest,
+            error: android.webkit.WebResourceError,
+        ) {
+            if (active() && request.isForMainFrame()) {
+                pageFailed = true
+                app.loadPageError(R.string.chm_missing)
+            }
+        }
+
+        override fun onReceivedHttpError(
+            web: android.webkit.WebView,
+            request: android.webkit.WebResourceRequest,
+            response: android.webkit.WebResourceResponse,
+        ) {
+            if (active() && request.isForMainFrame()) {
+                pageFailed = true
+                app.loadPageError(R.string.chm_missing)
+            }
+        }
+    }
+
+    fun intercept(uri: android.net.Uri): android.webkit.WebResourceResponse? {
+        try {
+            if (closed) return SiteServer.denied()
+            if (book.format.equals("md") && MarkdownAssets.owns(uri))
+                return MarkdownAssets.intercept(app, uri)
+            if (!book.host.equals(uri.getHost()) || !"https".equals(uri.getScheme())) {
+                if (mutableListOf<String>("data", "blob").contains(uri.getScheme())) return null
+                if (
+                    mutableListOf<String>("http", "https").contains(uri.getScheme()) &&
+                        app.prefs.getBoolean("network", false)
+                )
+                    return null
+                return SiteServer.denied()
+            }
+            val target = book.target(uri.toString(), "/")
+            if (target == null || book.entry(target.path) == null)
+                return android.webkit.WebResourceResponse(
+                    "text/plain",
+                    "UTF-8",
+                    404,
+                    "Not found",
+                    java.util.Collections.singletonMap<String, String>("Cache-Control", "no-store"),
+                    java.io.ByteArrayInputStream(ByteArray(0)),
+                )
+            var mime = book.mime(target.path)
+            var encoding: String? = null
+            val data: java.io.InputStream
+            if (book.isPage(target.path) && !DocumentKind.extension(target.path).equals("txt")) {
+                mime = "text/html"
+                encoding = "UTF-8"
+                data =
+                    java.io.ByteArrayInputStream(
+                        book
+                            .renderedHtml(target.path)
+                            .toByteArray(java.nio.charset.StandardCharsets.UTF_8)
+                    )
+            } else if (
+                mime.startsWith("text/") ||
+                    mime.contains("xml") ||
+                    mime.contains("javascript") ||
+                    mime.contains("json")
+            ) {
+                encoding = "UTF-8"
+                data =
+                    java.io.ByteArrayInputStream(
+                        book
+                            .decode(book.read(target.path, BookContent.HTML_LIMIT))
+                            .toByteArray(java.nio.charset.StandardCharsets.UTF_8)
+                    )
+            } else data = book.stream(target.path)
+            val headers = java.util.HashMap<String, String>()
+            headers.put("Cache-Control", "no-store")
+            headers.put("X-Content-Type-Options", "nosniff")
+            val remote = if (app.prefs.getBoolean("network", false)) " http: https:" else ""
+            headers.put(
+                "Content-Security-Policy",
+                ("default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'" +
+                    remote +
+                    (if (book.format.equals("md"))
+                        (";script-src 'nonce-" +
+                            book.readerNonce +
+                            "';style-src 'self' 'unsafe-inline' " +
+                            MarkdownAssets.ORIGIN +
+                            remote +
+                            ";font-src 'self' " +
+                            MarkdownAssets.ORIGIN +
+                            ";connect-src 'none'")
+                    else if (
+                        !book.format.equals("chm") || !app.prefs.getBoolean("javascript", true)
+                    )
+                        "; script-src 'none'"
+                    else "") +
+                    "; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'none'"),
+            )
+            return android.webkit.WebResourceResponse(mime, encoding, 200, "OK", headers, data)
+        } catch (failure: java.lang.Exception) {
+            return SiteServer.denied()
+        } catch (failure: java.lang.OutOfMemoryError) {
+            return SiteServer.denied()
+        }
+    }
+
+    fun chapterTopics(): MutableList<BookContent.Topic> {
+        val topics = java.util.ArrayList<BookContent.Topic>()
+        for (path in book.chapters) topics.add(
+            BookContent.Topic(book.label(path), BookContent.Target(path, ""), 0)
+        )
+        return topics
+    }
+
+    fun isFormattedDocument(): Boolean {
+        return isWord() || OfficeDocument.format(book.format)
+    }
+
+    fun isWord(): Boolean {
+        return book.format.equals("doc") || book.format.equals("docx")
+    }
+
+    fun tools(): List<ReaderToolEntry> = buildList {
+        add(ReaderToolEntry(1, s(R.string.chm_contents), action = { app.bookmarks.show(false) }))
+        if (book.format == "chm")
+            add(
+                ReaderToolEntry(
+                    2,
+                    s(R.string.chm_index),
+                    action = {
+                        if (book.index.isEmpty()) app.toast(R.string.chm_no_index)
+                        else topics(R.string.chm_index, book.index)
+                    },
+                )
+            )
+        add(ReaderToolEntry(3, s(R.string.chm_chapters), action = { app.bookmarks.show(false) }))
+        add(ReaderToolEntry(4, s(R.string.chm_search_book), action = ::searchDialog))
+        add(ReaderToolEntry(5, s(R.string.search_page), action = { app.startSearch(false) }))
+        add(
+            ReaderToolEntry(
+                6,
+                s(R.string.add_reading_bookmark),
+                action = { app.bookmarks.add(null) },
+            )
+        )
+        add(ReaderToolEntry(7, s(R.string.chm_bookmarks), action = ::bookmarks))
+        add(ReaderToolEntry(8, s(R.string.chm_text_size), action = ::textSize))
+        add(ReaderToolEntry(9, s(R.string.chm_copy_text), action = ::copyText))
+        add(
+            ReaderToolEntry(
+                10,
+                s(if (isFormattedDocument()) R.string.word_markup else R.string.show_source),
+                action = { app.toggleSource() },
+            )
+        )
+        if (book.format != "epub" && !isFormattedDocument())
+            add(ReaderToolEntry(11, s(R.string.chm_encoding), action = ::encoding))
+        add(ReaderToolEntry(12, s(R.string.book_reading_settings), action = ::readingSettings))
+        add(
+            ReaderToolEntry(
+                R.string.zoom_text_settings,
+                s(R.string.zoom_text_settings),
+                action = { ZoomSettingsUi.text(app) },
+            )
+        )
+        if (book.format == "chm")
+            add(
+                ReaderToolEntry(
+                    R.string.chm_layout,
+                    s(R.string.chm_layout),
+                    action = { ChmLayoutUi.choose(this@BookReaderSession) },
+                )
+            )
+        add(ReaderToolEntry(13, s(R.string.reading_theme), action = { ReadingThemeUi.choose(app) }))
+        val group = ReadingTheme.group(book)
+        if (group.isNotEmpty())
+            add(
+                ReaderToolEntry(
+                    14,
+                    s(R.string.reading_override),
+                    checked = ReadingTheme.override(app.prefs, group),
+                    action = {
+                        app.prefs
+                            .edit()
+                            .putBoolean(
+                                ReadingTheme.key(group),
+                                !ReadingTheme.override(app.prefs, group),
+                            )
+                            .apply()
+                        withPosition(::reloadReading)
+                    },
+                )
+            )
+        addAll(app.display.tools())
+    }
+
+    fun showDialog(value: BookDialog) {
+        dismissDialog()
+        inspector?.dismiss()
+        if (value is BookDialog.Search) searchModel.show() else localDialog = value
+    }
+
+    fun dismissDialog() {
+        if (searchVisible) searchModel.dismiss()
+        localDialog = null
+    }
+
+    fun selectOption(which: Int) {
+        val choice = dialog as? BookDialog.Choices ?: return
+        if (which !in choice.labels.indices) return
+        dismissDialog()
+        choice.select(which)
+    }
+
+    fun topics(title: Int, topics: List<BookContent.Topic>) {
+        showDialog(BookDialog.Topics(s(title), topics.toList()))
+    }
+
+    fun bookmarks() {
+        app.bookmarks.show(true)
+    }
+
+    override fun sections(): MutableList<BookmarkController.Section> {
+        val result = java.util.ArrayList<BookmarkController.Section>()
+        for (topic in book.contents) if (topic.target != null)
+            result.add(
+                BookmarkController.Section(
+                    topic.title,
+                    "",
+                    topic.depth,
+                    { withPosition({ open(topic.target, "") }) },
+                )
+            )
+        return result
+    }
+
+    override fun bookmarksChanged() {
+        updateBar()
+    }
+
+    override fun openBookmark(mark: ReadingBookmark): Boolean {
+        if (!active() || book.entry(mark.ref.chmPath) == null) return false
+        load(mark.ref, true, true, "")
+        return true
+    }
+
+    fun encoding() {
+        val values = ChmTextCodec.OPTIONS
+        val labels =
+            listOf(
+                s(R.string.chm_encoding_auto),
+                "Windows-1251",
+                "UTF-8",
+                "Windows-1252",
+                "KOI8-R",
+                "IBM866",
+            )
+        showDialog(
+            BookDialog.Choices(
+                s(R.string.chm_encoding),
+                labels,
+                values.indexOf(book.forcedEncoding).coerceAtLeast(0),
+            ) { which ->
+                app.savePosition()
+                app.prefs
+                    .edit()
+                    .putString(
+                        (if (book.format == "chm") "chm_encoding_" else "book_encoding_") +
+                            book.fingerprint,
+                        values[which],
+                    )
+                    .apply()
+                app.open(document.copy(), false, false, true)
+            }
+        )
+    }
+
+    fun textSize() {
+        val values =
+            listOf(75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400).filter {
+                it in ZoomSettings.min(app.prefs)..ZoomSettings.max(app.prefs)
+            }
+        showDialog(
+            BookDialog.Choices(
+                s(R.string.chm_text_size),
+                values.map { "$it%" },
+                values.indexOf(view.settings.textZoom),
+            ) {
+                textZoom.animateTo(values[it])
+            }
+        )
+    }
+
+    fun readingSettings() {
+        val labels =
+            listOf(
+                    R.string.chm_text_size,
+                    R.string.book_font,
+                    R.string.book_line_height,
+                    R.string.book_margins,
+                    R.string.book_alignment,
+                    R.string.book_indent,
+                    R.string.book_read_mode,
+                    R.string.reading_theme,
+                )
+                .map(::s)
+        showDialog(
+            BookDialog.Choices(s(R.string.book_reading_settings), labels, null, ::readingOption)
+        )
+    }
+
+    fun readingOption(option: Int) {
+        when (option) {
+            0 -> textSize()
+            1 ->
+                choose(
+                    R.string.book_font,
+                    arrayOf(
+                        s(R.string.book_author_font),
+                        s(R.string.book_sans),
+                        s(R.string.book_serif),
+                        s(R.string.book_mono),
+                    ),
+                    app.prefs.getInt("book_font", if (book.format == "chm") 0 else 2),
+                ) {
+                    app.prefs.edit().putInt("book_font", it).apply()
+                }
+            2 -> {
+                val values = intArrayOf(120, 140, 150, 165, 180, 200, 220)
+                choose(
+                    R.string.book_line_height,
+                    values.map { (it / 100f).toString() }.toTypedArray(),
+                    values.indexOf(
+                        app.prefs.getInt("book_line_height", if (book.format == "chm") 150 else 165)
+                    ),
+                ) {
+                    app.prefs.edit().putInt("book_line_height", values[it]).apply()
+                }
+            }
+            3 -> {
+                val values = intArrayOf(0, 8, 16, 24, 32, 48)
+                choose(
+                    R.string.book_margins,
+                    values.map(Int::toString).toTypedArray(),
+                    values.indexOf(
+                        app.prefs.getInt("book_margin", if (book.format == "chm") 8 else 16)
+                    ),
+                ) {
+                    app.prefs.edit().putInt("book_margin", values[it]).apply()
+                }
+            }
+            4 ->
+                choose(
+                    R.string.book_alignment,
+                    arrayOf(s(R.string.book_align_start), s(R.string.book_align_justify)),
+                    if (app.prefs.getBoolean("book_justify", false)) 1 else 0,
+                ) {
+                    app.prefs.edit().putBoolean("book_justify", it == 1).apply()
+                }
+            5 ->
+                choose(
+                    R.string.book_indent,
+                    arrayOf(s(R.string.book_indent_off), s(R.string.book_indent_on)),
+                    if (app.prefs.getBoolean("book_indent", false)) 1 else 0,
+                ) {
+                    app.prefs.edit().putBoolean("book_indent", it == 1).apply()
+                }
+            6 ->
+                choose(
+                    R.string.book_read_mode,
+                    arrayOf(s(R.string.book_continuous), s(R.string.book_paged)),
+                    if (app.prefs.getBoolean("book_paged", false)) 1 else 0,
+                ) {
+                    app.prefs.edit().putBoolean("book_paged", it == 1).apply()
+                }
+            7 -> ReadingThemeUi.choose(app)
+        }
+    }
+
+    fun choose(
+        title: Int,
+        labels: Array<String>,
+        selected: Int,
+        action: java.util.function.IntConsumer,
+    ) {
+        showDialog(
+            BookDialog.Choices(s(title), labels.toList(), selected.coerceIn(0, labels.size - 1)) {
+                which ->
+                withPosition {
+                    action.accept(which)
+                    reloadReading()
+                }
+            }
+        )
+    }
+
+    fun copyText() {
+        val path = document.chmPath
+        contentWorker.execute({
+            try {
+                val text = book.plainText(path)
+                app.main.post({
+                    if (active()) {
+                        (app.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                                as android.content.ClipboardManager)
+                            .setPrimaryClip(
+                                android.content.ClipData.newPlainText(book.label(path), text)
+                            )
+                        app.toast(R.string.copied)
+                    }
+                })
+            } catch (failure: java.lang.Exception) {
+                app.main.post({
+                    if (active()) app.toast(R.string.copy_failed)
+                })
+            }
+        })
+    }
+
+    fun searchDialog() {
+        showDialog(BookDialog.Search)
+    }
+
+    fun searchQuery(value: String) = searchModel.query(value)
+
+    fun openSearchResult(result: ChmSearchIndex.Result) {
+        if (!searchVisible) return
+        val query = queryText.trim().replace(Regex("\\s+"), " ")
+        dismissDialog()
+        open(BookContent.Target(result.path, ""), query)
+    }
+
+    fun stopIndex() = searchModel.stop()
+
+    fun rebuildIndex() = searchModel.rebuild()
+
+    override fun dismissTransientUI(): Boolean {
+        if (inspector?.isShowing == true) {
+            inspector?.dismiss()
+            return true
+        }
+        if (dialog != null) {
+            dismissDialog()
+            return true
+        }
+        if (menuExpanded) {
+            menuExpanded = false
+            return true
+        }
+        return false
+    }
+
+    override fun close() {
+        positionScope.cancel()
+        if (closed) return
+        closed = true
+        textZoom.close()
+        app.main.removeCallbacks(captureRun)
+        localDialog = null
+        inspector?.dismiss()
+        inspector = null
+        menuExpanded = false
+        view.stopLoading()
+        view.destroy()
+        val signal = releaseSignal
+        contentWorker.execute { signal.complete(Unit) }
+        contentWorker.shutdown()
+    }
+}

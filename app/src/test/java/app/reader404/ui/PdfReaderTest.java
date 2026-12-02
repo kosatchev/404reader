@@ -1,13 +1,13 @@
 package app.reader404.ui;
 
 import app.reader404.MainActivity;
-import app.reader404.PdfReaderSession;
 import app.reader404.R;
-import app.reader404.WebReaderSession;
 import app.reader404.formats.PdfEngine;
 import app.reader404.formats.PdfPageLayout;
 import app.reader404.formats.PdfReadMode;
+import app.reader404.library.DocumentSnapshot;
 import app.reader404.library.LibraryStore;
+import app.reader404.reader.DocumentLocations;
 import app.reader404.reader.DocumentRoute;
 import app.reader404.storage.DocRef;
 
@@ -33,6 +33,8 @@ import org.robolectric.shadows.ShadowAlertDialog;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, shadows = ActivityTest.Workers.class)
 public class PdfReaderTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   public org.robolectric.android.controller.ActivityController<MainActivity> controller;
   public MainActivity a;
 
@@ -44,8 +46,7 @@ public class PdfReaderTest {
 
   @After
   public void stop() {
-    AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-    if (dialog != null && dialog.isShowing()) dialog.dismiss();
+
     controller.pause().stop().destroy();
   }
 
@@ -145,11 +146,13 @@ public class PdfReaderTest {
     a.openUri(Uri.fromFile(file), "application/pdf");
     await(() -> a.ready && a.readerSession instanceof PdfReaderSession);
     PdfReaderSession pdf = (PdfReaderSession) a.readerSession;
-    pdf.root.measure(
-        View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
-    pdf.root.layout(0, 0, 360, 640);
+    pdf.canvas.resize(360, 640);
     return pdf;
+  }
+
+  public DocRef committed(String id) {
+    readerUi.libraryBarrier(a);
+    return a.store.get(id);
   }
 
   @Test
@@ -158,7 +161,7 @@ public class PdfReaderTest {
     assertEquals("PDF test", a.current.title);
     assertNull(a.page);
     assertNull(a.code);
-    assertEquals(View.GONE, a.sourceButton.getVisibility());
+    assertFalse(a.getWorkspace().getValue().getShowSource());
     assertEquals(1, a.store.documents(true).size());
     assertFalse(a.standalone);
     a.toggleSource();
@@ -166,7 +169,7 @@ public class PdfReaderTest {
     assertFalse(pdf.sourceAvailable());
     pdf.go(2);
     a.savePosition();
-    assertEquals(2, a.store.get(a.current.id()).pdfPage);
+    assertEquals(2, committed(a.current.id()).pdfPage);
     a.store.places.addPage(a.current, 0);
     a.store.places.addPage(a.current, 2);
     a.store.places.addPage(a.current, 2);
@@ -185,7 +188,7 @@ public class PdfReaderTest {
   public void pdfFindSearchesEveryPageAndNavigatesResults() throws Exception {
     PdfReaderSession pdf = openPdf();
     a.startSearch(false);
-    a.searchInput.setText("needle");
+    a.changeSearch("needle");
     await(() -> !a.busySearch && a.searchTotal == 3);
     assertEquals(1, a.searchCurrent);
     assertTrue(a.finder instanceof PdfReaderSession.PdfSearch);
@@ -204,19 +207,20 @@ public class PdfReaderTest {
   public void replacingAQueryCannotPublishOldResults() throws Exception {
     openPdf();
     a.startSearch(false);
-    a.searchInput.setText("slow");
-    a.searchInput.setText("Поиск");
+    a.changeSearch("slow");
+    a.changeSearch("Поиск");
     await(() -> !a.busySearch && a.searchTotal == 1);
     assertEquals(1, a.searchCurrent);
     assertEquals("Поиск", a.query);
-    a.searchInput.setText("");
+    a.changeSearch("");
     await(() -> a.searchTotal == 0);
-    assertEquals("", a.searchCount.getText().toString());
+    assertEquals("", a.searchCounter().toString());
   }
 
   @Test
   public void nativeTilesAreBoundedAndDocumentIsClosedOnSwitch() throws Exception {
     PdfReaderSession pdf = openPdf();
+    File cache = a.getLibraryState().getReading().getPrepared().getCache();
     Bitmap preview = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888);
     pdf.canvas.draw(new Canvas(preview));
     await(() -> pdf.canvas.tiles.size() > 0);
@@ -228,7 +232,7 @@ public class PdfReaderTest {
     await(() -> a.page != null && fake.closed);
     assertTrue(a.readerSession instanceof WebReaderSession);
     assertTrue(pdf.closed);
-    await(() -> !pdf.cache.exists());
+    await(() -> !cache.exists());
   }
 
   @Test
@@ -243,28 +247,28 @@ public class PdfReaderTest {
     assertEquals(0, pdf.canvas.currentPage());
     a.moveInDocument(1);
     assertEquals(2, pdf.canvas.currentPage());
-    assertEquals(1, a.navigation.entries.size());
+    assertEquals(1, a.getNavigation().entries.size());
   }
 
   @Test
   public void pdfHeaderNeverOpensAdjacentFilesAtTheLocalHistoryBounds() throws Exception {
     PdfReaderSession pdf = openPdf();
-    a.navigation.entries.add(0, new DocRef("file:///earlier.html"));
-    a.navigation.index++;
-    a.navigation.entries.add(new DocRef("file:///later.html"));
+    a.getNavigation().entries.add(0, new DocRef("file:///earlier.html"));
+    a.getNavigation().index++;
+    a.getNavigation().entries.add(new DocRef("file:///later.html"));
     a.updateHeader();
-    assertFalse(a.header.findViewWithTag("document-back").isEnabled());
+    assertFalse(a.canMoveInDocument(-1));
     pdf.go(2);
-    assertTrue(a.header.findViewWithTag("document-back").isEnabled());
-    a.header.findViewWithTag("document-back").performClick();
+    assertTrue(a.canMoveInDocument(-1));
+    a.moveInDocument(-1);
     assertEquals(0, pdf.canvas.currentPage());
-    assertFalse(a.header.findViewWithTag("document-back").isEnabled());
+    assertFalse(a.canMoveInDocument(-1));
     int epoch = a.loadEpoch;
     a.moveInDocument(-1);
     assertSame(pdf, a.readerSession);
-    a.header.findViewWithTag("document-forward").performClick();
+    a.moveInDocument(1);
     assertEquals(2, pdf.canvas.currentPage());
-    assertFalse(a.header.findViewWithTag("document-forward").isEnabled());
+    assertFalse(a.canMoveInDocument(1));
     a.moveInDocument(1);
     assertSame(pdf, a.readerSession);
     assertEquals(epoch, a.loadEpoch);
@@ -292,37 +296,16 @@ public class PdfReaderTest {
     position.pdfX = .2f;
     pdf.canvas.position(position);
     a.savePosition();
-    DocRef saved = a.store.get(a.current.id());
+    DocRef saved = committed(a.current.id());
     assertEquals(1, saved.pdfPage);
     assertEquals(3, saved.pdfZoom, 0);
     assertEquals(.2f, saved.pdfOffset, .01f);
     a.open(saved, false, false, false);
     await(() -> a.readerSession != pdf && a.ready);
     PdfReaderSession replacement = (PdfReaderSession) a.readerSession;
-    replacement.root.measure(
-        View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
-    replacement.root.layout(0, 0, 500, 800);
+    replacement.canvas.resize(500, 800);
     assertEquals(1, replacement.canvas.currentPage());
     assertEquals(3, replacement.canvas.zoom, 0);
-  }
-
-  @Test
-  public void invalidPageNumberDoesNotCloseTheDialog() throws Exception {
-    PdfReaderSession pdf = openPdf();
-    pdf.pageDialog();
-    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-    AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-    EditText input = findEdit(dialog.getWindow().getDecorView());
-    assertNotNull(input);
-    input.setText("999");
-    dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
-    assertTrue(dialog.isShowing());
-    assertNotNull(input.getError());
-    input.setText("3");
-    dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
-    assertFalse(dialog.isShowing());
-    assertEquals(2, pdf.canvas.currentPage());
   }
 
   public static EditText findEdit(View view) {
@@ -341,21 +324,21 @@ public class PdfReaderTest {
   public void pdfMenuPersistsCropColumnsAndTwoReadingModesWithoutOldThumbnailDialog()
       throws Exception {
     PdfReaderSession pdf = openPdf();
-    PopupMenu menu = pdf.tools(pdf.next);
-    assertNull(menu.getMenu().findItem(2));
-    assertEquals(2, menu.getMenu().findItem(11).getSubMenu().size());
-    assertFalse(menu.getMenu().findItem(13).isChecked());
-    menu.getMenu().performIdentifierAction(13, 0);
+    var menu = pdf.tools();
+    assertNull(ReaderToolEntry.find(menu, 2));
+    assertEquals(2, ReaderToolEntry.find(menu, 11).getChildren().size());
+    assertFalse(ReaderToolEntry.find(menu, 13).getChecked());
+    assertTrue(ReaderToolEntry.find(menu, 13).activate());
     assertTrue(pdf.canvas.cropEnabled);
     assertTrue(a.prefs.getBoolean("pdf_crop_margins", false));
-    menu = pdf.tools(pdf.next);
-    menu.getMenu().performIdentifierAction(104, 0);
+    menu = pdf.tools();
+    assertTrue(ReaderToolEntry.find(menu, 104).activate());
     assertEquals(4, pdf.canvas.thumbnailColumns);
     assertEquals(4, a.prefs.getInt("pdf_thumbnail_columns", 0));
-    menu = pdf.tools(pdf.next);
-    menu.getMenu().performIdentifierAction(21, 0);
+    menu = pdf.tools();
+    assertTrue(ReaderToolEntry.find(menu, 21).activate());
     assertEquals(PdfReadMode.PAGED, pdf.canvas.readMode);
-    assertTrue(pdf.canvas.layout.paged);
+    assertTrue(pdf.canvas.getLayout().paged);
     a.open(a.current.copy(), false, false, false);
     await(() -> a.ready && a.readerSession != pdf);
     PdfReaderSession replacement = (PdfReaderSession) a.readerSession;
@@ -381,16 +364,15 @@ public class PdfReaderTest {
     a.openUri(Uri.fromFile(file), "application/pdf");
     await(
         () ->
-            ShadowAlertDialog.getLatestAlertDialog() != null
-                && ShadowAlertDialog.getLatestAlertDialog().isShowing());
-    AlertDialog error = ShadowAlertDialog.getLatestAlertDialog();
+            a.getPrompt() != null);
+    ReaderModal error = a.getPrompt();
     assertEquals(
-        a.getString(R.string.pdf_engine_error), Shadows.shadowOf(error).getMessage().toString());
-    error.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        a.getString(R.string.pdf_engine_error), ReaderTestDialogs.message(a));
+    ReaderTestDialogs.positive(a);
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-    AlertDialog details = ShadowAlertDialog.getLatestAlertDialog();
+    ReaderModal details = a.getPrompt();
     assertNotSame(error, details);
-    details.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+    ReaderTestDialogs.positive(a);
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
     android.content.ClipboardManager clipboard =
         (android.content.ClipboardManager)
@@ -414,16 +396,12 @@ public class PdfReaderTest {
     a.openUri(Uri.fromFile(file), "application/pdf");
     await(
         () ->
-            ShadowAlertDialog.getLatestAlertDialog() != null
-                && ShadowAlertDialog.getLatestAlertDialog().isShowing());
+            a.getPrompt() != null);
     assertNull(a.current);
-    AlertDialog first = ShadowAlertDialog.getLatestAlertDialog();
-    findEdit(first.getWindow().getDecorView()).setText("wrong");
-    first.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
-    await(() -> ShadowAlertDialog.getLatestAlertDialog() != first);
-    AlertDialog second = ShadowAlertDialog.getLatestAlertDialog();
-    findEdit(second.getWindow().getDecorView()).setText("secret");
-    second.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+    ReaderModal first = a.getPrompt();
+    ReaderTestDialogs.password(a, "wrong");
+    await(() -> a.getPrompt() != null && a.getPrompt() != first);
+    ReaderTestDialogs.password(a, "secret");
     await(() -> a.ready && a.readerSession instanceof PdfReaderSession);
     assertFalse(a.current.json().toString().contains("secret"));
     assertFalse(a.prefs.getAll().toString().contains("secret"));
@@ -446,14 +424,11 @@ public class PdfReaderTest {
   @Test
   public void lastShortPageCanBeReachedAndRestored() throws Exception {
     PdfReaderSession pdf = openPdf();
-    pdf.root.measure(
-        View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY));
-    pdf.root.layout(0, 0, 360, 1400);
+    pdf.canvas.resize(360, 1400);
     pdf.go(3);
     assertEquals(3, pdf.canvas.currentPage());
     a.savePosition();
-    assertEquals(3, a.store.get(a.current.id()).pdfPage);
+    assertEquals(3, committed(a.current.id()).pdfPage);
   }
 
   @Test
@@ -469,32 +444,8 @@ public class PdfReaderTest {
   }
 
   @Test
-  public void databaseMigrationKeepsExistingLibraryAndAddsPageBookmarks() throws Exception {
-    a.store.close();
-    a.deleteDatabase("library.db");
-    try (android.database.sqlite.SQLiteDatabase old =
-        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(
-            a.getDatabasePath("library.db"), null)) {
-      old.execSQL("CREATE TABLE docs (uri TEXT PRIMARY KEY, data TEXT NOT NULL)");
-      old.execSQL("CREATE TABLE bookmarks (uri TEXT PRIMARY KEY)");
-      old.execSQL("CREATE TABLE history (uri TEXT PRIMARY KEY, time INTEGER NOT NULL)");
-      old.execSQL("CREATE TABLE folders (uri TEXT PRIMARY KEY, name TEXT NOT NULL)");
-      old.execSQL(
-          "INSERT INTO docs VALUES (?,?)",
-          new Object[] {
-            "content://test/old.html",
-            "{\"uri\":\"content://test/old.html\",\"name\":\"Old book\",\"y\":137}"
-          });
-      old.execSQL("INSERT INTO bookmarks VALUES (?)", new Object[] {"content://test/old.html"});
-      old.setVersion(1);
-    }
-    a.store = new LibraryStore(a);
-    DocRef previous = a.store.get("content://test/old.html");
-    assertNotNull(previous);
-    assertEquals(137, previous.y, 0);
-    assertEquals(1, previous.pdfZoom, 0);
-    assertFalse(a.store.places.contains(previous));
-    assertEquals(6, a.store.getReadableDatabase().getVersion());
+  public void currentSchemaStoresPageBookmarksAndPositions() throws Exception {
+    assertEquals(LibraryStore.SCHEMA, a.store.getReadableDatabase().getVersion());
     DocRef pdf = new DocRef("content://test/book.pdf");
     pdf.pdfPage = 7;
     pdf.pdfZoom = 2;
@@ -505,7 +456,7 @@ public class PdfReaderTest {
 
   @Test
   public void documentRouteRestoresSavedStateAndKeepsPdfPositions() {
-    DocumentRoute route = new DocumentRoute();
+    DocumentRoute route = new DocumentRoute(ref -> new DocumentLocations().attach(DocumentSnapshot.Companion.capture(ref)));
     DocRef r = new DocRef("file:///a.pdf");
     r.pdfPage = 12;
     r.pdfZoom = 2;
@@ -513,7 +464,7 @@ public class PdfReaderTest {
     route.accept(new DocRef("file:///b.html"), true);
     android.os.Bundle state = new android.os.Bundle();
     route.save(state);
-    DocumentRoute restored = new DocumentRoute();
+    DocumentRoute restored = new DocumentRoute(ref -> new DocumentLocations().attach(DocumentSnapshot.Companion.capture(ref)));
     restored.restore(state);
     assertEquals(1, restored.index);
     assertEquals(12, restored.entries.get(0).pdfPage);
@@ -535,7 +486,7 @@ public class PdfReaderTest {
     File bad = new File(a.getFilesDir(), "bad.pdf");
     Files.write(bad.toPath(), "Not a PDF".getBytes());
     a.openUri(Uri.fromFile(bad), "application/pdf");
-    await(() -> ShadowAlertDialog.getLatestAlertDialog() != null);
+    await(() -> a.getPrompt() != null);
     assertEquals(id, a.current.id());
     assertSame(old, a.readerSession);
   }

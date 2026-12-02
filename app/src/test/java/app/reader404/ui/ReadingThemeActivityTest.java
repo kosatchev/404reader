@@ -1,9 +1,8 @@
 package app.reader404.ui;
 
-import app.reader404.BookReaderSession;
 import app.reader404.MainActivity;
-import app.reader404.ReadingTheme;
 import app.reader404.reader.AppPalette;
+import app.reader404.reader.ReadingTheme;
 import app.reader404.reader.ReadingThemeTest;
 
 import static org.junit.Assert.*;
@@ -21,6 +20,8 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, shadows = ActivityTest.Workers.class)
 public class ReadingThemeActivityTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   public org.robolectric.android.controller.ActivityController<MainActivity> controller;
   public MainActivity app;
 
@@ -67,11 +68,10 @@ public class ReadingThemeActivityTest {
     assertFalse(app.page.getSettings().getJavaScriptEnabled());
     assertEquals(WebSettings.FORCE_DARK_OFF, app.page.getSettings().getForceDark());
     app.page.getWebViewClient().onPageFinished(app.page, app.page.getUrl());
-    app.menu(app.header);
-    var popup = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu();
-    assertTrue(popup.getMenu().findItem(11).isChecked());
+    var entry = ReaderToolEntry.find(app.tools(), 11);
+    assertEquals(Boolean.TRUE, entry.getChecked());
     var old = app.page;
-    assertTrue(popup.getMenu().performIdentifierAction(11, 0));
+    assertTrue(entry.activate());
     await(() -> app.page != null && app.page != old);
     var original = app.server.intercept(Uri.parse(app.page.getUrl()));
     assertArrayEquals(source, original.getData().readAllBytes());
@@ -113,18 +113,18 @@ public class ReadingThemeActivityTest {
     reader.view.getWebViewClient().onPageFinished(reader.view, reader.view.getUrl());
     assertNull(reader.book.readerStyle);
     String original = reader.book.source(app.current.chmPath);
-    var popup = reader.tools(reader.root);
-    assertFalse(popup.getMenu().findItem(14).isChecked());
-    assertTrue(popup.getMenu().performIdentifierAction(14, 0));
+    var popup = reader.tools();
+    assertFalse(ReaderToolEntry.find(popup, 14).getChecked());
+    assertTrue(ReaderToolEntry.find(popup, 14).activate());
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300));
     await(() -> reader.book.readerStyle != null);
     assertTrue(ReadingTheme.override(app.prefs, "chm"));
     assertEquals(original, reader.book.source(app.current.chmPath));
     assertTrue(
         reader.book.renderedHtml(app.current.chmPath).contains("background-image:none!important"));
-    var again = reader.tools(reader.root);
-    assertTrue(again.getMenu().findItem(14).isChecked());
-    assertTrue(again.getMenu().performIdentifierAction(14, 0));
+    var again = reader.tools();
+    assertTrue(ReaderToolEntry.find(again, 14).getChecked());
+    assertTrue(ReaderToolEntry.find(again, 14).activate());
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300));
     await(() -> reader.book.readerStyle == null);
     assertEquals(original, reader.book.source(app.current.chmPath));

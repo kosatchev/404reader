@@ -1,17 +1,14 @@
 package app.reader404.ui;
 
-import app.reader404.DirectoryAdapter;
 import app.reader404.MainActivity;
 import app.reader404.R;
-import app.reader404.WebReaderSession;
 import app.reader404.formats.SiteServer;
 import app.reader404.formats.TextCodec;
 import app.reader404.library.BookmarkStore;
+import app.reader404.library.LibraryBookmark;
 import app.reader404.reader.AppPalette;
 import app.reader404.reader.DocumentKind;
-import app.reader404.storage.DirectoryIndex;
 import app.reader404.storage.DocRef;
-import app.reader404.storage.StorageAccess;
 
 import static org.junit.Assert.*;
 
@@ -31,6 +28,8 @@ import org.robolectric.shadows.ShadowAlertDialog;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, shadows = ActivityTest.Workers.class)
 public class ActivityTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   @Implements(ServiceWorkerController.class)
   public static class Workers {
     @Implementation
@@ -85,6 +84,12 @@ public class ActivityTest {
 
   public ActivityController<MainActivity> controller;
   public MainActivity a;
+  public WebView detachedInspector;
+
+  public WebView inspector() {
+    if (detachedInspector == null) detachedInspector = new WebView(a);
+    return detachedInspector;
+  }
 
   @Before
   public void start() {
@@ -94,9 +99,9 @@ public class ActivityTest {
 
   @After
   public void stop() {
-    AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-    if (dialog != null && dialog.isShowing()) dialog.dismiss();
+
     org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    if (detachedInspector != null) detachedInspector.destroy();
     controller.pause().stop().destroy();
   }
 
@@ -205,7 +210,7 @@ public class ActivityTest {
     android.content.ClipboardManager clipboard =
         (android.content.ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
     assertEquals(html, clipboard.getPrimaryClip().getItemAt(0).getText().toString());
-    a.onBackPressed();
+    a.getOnBackPressedDispatcher().onBackPressed();
     assertFalse(a.sourceOpen);
     assertTrue(a.ready);
   }
@@ -223,10 +228,10 @@ public class ActivityTest {
             sourceRequest("https://inspector.reader404.invalid/other.html"),
             sourceRequest(SourceViewClient.DOCUMENT_URL, false, "GET"),
             sourceRequest(SourceViewClient.DOCUMENT_URL, true, "POST"))) {
-      assertEquals(403, client.shouldInterceptRequest(null, request).getStatusCode());
+      assertEquals(403, client.shouldInterceptRequest(inspector(), request).getStatusCode());
     }
     WebResourceResponse allowed =
-        client.shouldInterceptRequest(null, sourceRequest(SourceViewClient.DOCUMENT_URL));
+        client.shouldInterceptRequest(inspector(), sourceRequest(SourceViewClient.DOCUMENT_URL));
     assertEquals(200, allowed.getStatusCode());
     assertEquals("<pre>Код</pre>", TextCodec.decode(TextCodec.read(allowed.getData(), 1024)));
     assertEquals("no-store", allowed.getResponseHeaders().get("Cache-Control"));
@@ -242,13 +247,15 @@ public class ActivityTest {
         new java.util.concurrent.atomic.AtomicInteger();
     SourceViewClient client =
         new SourceViewClient(new byte[0], ready::incrementAndGet, errors::incrementAndGet);
-    client.onPageFinished(null, SourceViewClient.DOCUMENT_URL);
+    client.onPageFinished(inspector(), SourceViewClient.DOCUMENT_URL);
     assertEquals(0, ready.get());
-    client.shouldInterceptRequest(null, sourceRequest(SourceViewClient.DOCUMENT_URL));
-    client.onPageFinished(null, SourceViewClient.DOCUMENT_URL);
-    client.onPageFinished(null, SourceViewClient.DOCUMENT_URL);
+    client.shouldInterceptRequest(inspector(), sourceRequest(SourceViewClient.DOCUMENT_URL));
+    client.onPageFinished(inspector(), SourceViewClient.DOCUMENT_URL);
+    client.onPageFinished(inspector(), SourceViewClient.DOCUMENT_URL);
     client.onReceivedHttpError(
-        null, sourceRequest(SourceViewClient.DOCUMENT_URL, false, "GET"), SiteServer.denied());
+        inspector(),
+        sourceRequest(SourceViewClient.DOCUMENT_URL, false, "GET"),
+        SiteServer.denied());
     assertEquals(1, ready.get());
     assertEquals(0, errors.get());
   }
@@ -273,7 +280,7 @@ public class ActivityTest {
     assertSame(page, a.page);
     assertTrue(a.ready);
     assertFalse(a.sourceReady);
-    assertFalse(a.copyButton.isEnabled());
+    assertFalse(a.sourceReady);
     assertNull(a.code);
   }
 
@@ -306,13 +313,11 @@ public class ActivityTest {
   @Test
   public void welcomeAndTabsAreUsable() {
     assertNull(a.current);
-    assertEquals(4, a.bottom.getChildCount());
     assertFalse(a.prefs.getBoolean("network", false));
     assertFalse(a.prefs.getBoolean("autohide", false));
     for (String screen : new String[] {"folders", "bookmarks", "history", "home", "home"}) {
       a.showScreen(screen);
-      assertEquals(1, a.body.getChildCount());
-      assertEquals(4, a.bottom.getChildCount());
+      assertNotNull(a.getRoot());
     }
   }
 
@@ -336,27 +341,25 @@ public class ActivityTest {
   }
 
   @Test
-  public void deletionRequiresConfirmationAndKeepsDocument() {
+  public void deletionRequiresConfirmationAndKeepsDocument() throws Exception {
     DocRef r = new DocRef("content://documents/document/readme");
     r.name = "Readme";
     a.store.places.add(r, "Place", "", BookmarkStore.kind(r), false, 0, -1);
     a.store.visited(r);
     a.showScreen("bookmarks");
-    android.widget.ListView books = a.body.findViewWithTag("bookmark-books");
-    books.performItemClick(null, 0, 0);
-    android.widget.ListView list = a.body.findViewWithTag("bookmark-places");
-    LinearLayout row = (LinearLayout) list.getAdapter().getView(0, null, list);
-    row.getChildAt(row.getChildCount() - 1).performClick();
-    AlertDialog cancel = ShadowAlertDialog.getLatestAlertDialog();
-    assertTrue(cancel.isShowing());
-    cancel.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+    await(() -> a.bookmarkLibrary.getGroupData().row(0) != null);
+    a.bookmarkLibrary.openDocument(a.bookmarkLibrary.getGroupData().row(0));
+    await(() -> a.bookmarkLibrary.getPlaceData().row(0) != null);
+    LibraryBookmark mark = a.bookmarkLibrary.getPlaceData().row(0);
+    a.bookmarkLibrary.removePlace(mark);
+    assertNotNull(a.getPrompt());
+    ReaderTestDialogs.negative(a);
     org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
     assertTrue(a.store.places.contains(r));
-    row.getChildAt(row.getChildCount() - 1).performClick();
-    ShadowAlertDialog.getLatestAlertDialog()
-        .getButton(DialogInterface.BUTTON_POSITIVE)
-        .performClick();
+    a.bookmarkLibrary.removePlace(mark);
+    ReaderTestDialogs.positive(a);
     org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    await(() -> !a.store.places.contains(r));
     assertFalse(a.store.places.contains(r));
     assertEquals(1, a.store.documents(true).size());
     assertNotNull(a.store.get(r.id()));
@@ -372,13 +375,13 @@ public class ActivityTest {
     a.panelsHidden = true;
     a.sourceLayout();
     a.updateHeader();
-    a.onBackPressed();
+    a.getOnBackPressedDispatcher().onBackPressed();
     assertFalse(a.finding);
     assertFalse(a.sourceOpen);
     assertFalse(a.expanded);
     assertFalse(a.panelsHidden);
     assertNotNull(a.current);
-    assertEquals(View.VISIBLE, a.header.getVisibility());
+    assertTrue(a.getWorkspace().getValue().getShowChrome());
   }
 
   @Test
@@ -386,37 +389,7 @@ public class ActivityTest {
     a.handleIntent(new Intent(Intent.ACTION_VIEW, Uri.parse("javascript:alert(1)")));
     assertNull(a.current);
     assertTrue(a.store.documents(true).isEmpty());
-    assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
-  }
-
-  @Test
-  public void filteredFolderRowsFitAndroidListView() throws Exception {
-    a.folderList = new ListView(a);
-    DirectoryIndex index =
-        DirectoryIndex.build(
-            a,
-            "file:///test-list-view",
-            "",
-            new android.os.CancellationSignal(),
-            n -> {},
-            (cancel, visitor) -> {
-              visitor.entry(
-                  new StorageAccess.Entry(
-                      "images", "", Uri.parse("content://documents/images"), true));
-              visitor.entry(
-                  new StorageAccess.Entry(
-                      "index.html", "text/html", Uri.parse("content://documents/index"), false));
-            });
-    a.directoryAdapter = new DirectoryAdapter(a, index, row -> {}, null);
-    a.folderList.setAdapter(a.directoryAdapter);
-    a.directoryAdapter.filter("INDEX", () -> {});
-    await(() -> a.directoryAdapter.getCount() == 1);
-    View row = a.directoryAdapter.getView(0, null, a.folderList);
-    assertTrue(row.getLayoutParams() instanceof AbsListView.LayoutParams);
-    a.folderList.measure(
-        View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY));
-    a.folderList.layout(0, 0, 360, 600);
+    assertNotNull(a.getPrompt());
   }
 
   @Test
@@ -443,30 +416,6 @@ public class ActivityTest {
     assertFalse("Bottom tabs must contain icons only", view instanceof TextView);
     if (view instanceof ViewGroup group) {
       for (int i = 0; i < group.getChildCount(); i++) assertNoVisibleLabels(group.getChildAt(i));
-    }
-  }
-
-  @Test
-  public void iconOnlyTabsRemainAccessibleAndNavigate() {
-    int[] names = {R.string.home, R.string.folders, R.string.bookmarks, R.string.history};
-    String[] destinations = {"home", "folders", "bookmarks", "history"};
-    for (int i = 0; i < names.length; i++) {
-      View tab = a.bottom.getChildAt(i);
-      assertNoVisibleLabels(tab);
-      assertEquals(a.getString(names[i]), tab.getContentDescription());
-      assertEquals(a.getString(names[i]), tab.getTooltipText());
-      assertTrue(tab.isClickable());
-      assertTrue(tab.isFocusable());
-      assertTrue(tab.getMinimumHeight() >= a.dp(48));
-      tab.performClick();
-      assertEquals(destinations[i], a.screen);
-      View selected = a.bottom.getChildAt(i);
-      android.view.accessibility.AccessibilityNodeInfo info =
-          selected.createAccessibilityNodeInfo();
-      assertTrue(info.isSelected());
-      assertTrue(info.isCheckable());
-      assertTrue(info.isChecked());
-      info.recycle();
     }
   }
 

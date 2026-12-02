@@ -1,9 +1,7 @@
 package app.reader404.ui;
 
 import app.reader404.MainActivity;
-import app.reader404.PdfReaderSession;
 import app.reader404.R;
-import app.reader404.ReaderSession;
 import app.reader404.formats.DjvuEngine;
 import app.reader404.formats.DjvuTest;
 import app.reader404.formats.PdfReadMode;
@@ -17,7 +15,6 @@ import android.app.AlertDialog;
 import android.graphics.RectF;
 import android.net.Uri;
 import android.view.*;
-import android.widget.PopupMenu;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -30,6 +27,8 @@ import org.robolectric.shadows.ShadowAlertDialog;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29, shadows = ActivityTest.Workers.class)
 public class DjvuActivityTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   public MainActivity a;
   public org.robolectric.android.controller.ActivityController<MainActivity> controller;
   public DocumentLoader.DjvuFactory old;
@@ -50,8 +49,7 @@ public class DjvuActivityTest {
   @After
   public void stop() {
     DocumentLoader.djvuFactory = old;
-    AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
-    if (dialog != null && dialog.isShowing()) dialog.dismiss();
+
     controller.pause().stop().destroy();
   }
 
@@ -77,10 +75,7 @@ public class DjvuActivityTest {
         () ->
             a.ready && a.readerSession instanceof PdfReaderSession && a.readerSession != previous);
     PdfReaderSession r = (PdfReaderSession) a.readerSession;
-    r.root.measure(
-        View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
-    r.root.layout(0, 0, 360, 640);
+    r.canvas.resize(360, 640);
     return r;
   }
 
@@ -90,7 +85,7 @@ public class DjvuActivityTest {
       PdfReaderSession r = open(name);
       assertTrue(r.engine instanceof DjvuEngine);
       assertFalse(r.sourceAvailable());
-      assertEquals(View.GONE, a.sourceButton.getVisibility());
+      assertFalse(a.getWorkspace().getValue().getShowSource());
       assertNull(a.page);
       assertFalse(a.standalone);
       assertEquals("image/vnd.djvu", a.current.mime);
@@ -101,16 +96,16 @@ public class DjvuActivityTest {
   @Test
   public void sharedControlsPersistCropThumbnailColumnsAndReadingMode() throws Exception {
     PdfReaderSession r = open("book.djvu");
-    PopupMenu tools = r.tools(r.next);
-    assertNull(tools.getMenu().findItem(8));
-    assertNull(tools.getMenu().findItem(9));
-    tools.getMenu().performIdentifierAction(13, 0);
+    var tools = r.tools();
+    assertNull(ReaderToolEntry.find(tools, 8));
+    assertNull(ReaderToolEntry.find(tools, 9));
+    assertTrue(ReaderToolEntry.find(tools, 13).activate());
     assertTrue(r.canvas.cropEnabled);
-    tools = r.tools(r.next);
-    tools.getMenu().performIdentifierAction(104, 0);
+    tools = r.tools();
+    assertTrue(ReaderToolEntry.find(tools, 104).activate());
     assertEquals(4, r.canvas.thumbnailColumns);
-    tools = r.tools(r.next);
-    tools.getMenu().performIdentifierAction(21, 0);
+    tools = r.tools();
+    assertTrue(ReaderToolEntry.find(tools, 21).activate());
     assertEquals(PdfReadMode.PAGED, r.canvas.readMode);
   }
 
@@ -118,7 +113,7 @@ public class DjvuActivityTest {
   public void searchUsesTextLayerAndHighlightsRotatedPage() throws Exception {
     PdfReaderSession r = open("book.djvu");
     a.startSearch(false);
-    a.searchInput.setText("DJVU707");
+    a.changeSearch("DJVU707");
     await(() -> !a.busySearch && r.canvas.highlightPage >= 0);
     assertTrue(a.finding);
     assertFalse(r.canvas.highlights.isEmpty());
@@ -159,10 +154,11 @@ public class DjvuActivityTest {
   public void leavingDocumentClosesDecoderAndDeletesCopiedContainer() throws Exception {
     PdfReaderSession r = open("book.djvu");
     DjvuTest.NativeResults oldTransport = transport;
+    File cache = a.getLibraryState().getReading().getPrepared().getCache();
     File html = new File(a.getFilesDir(), "next.html");
     Files.writeString(html.toPath(), "<p>Next</p>");
     a.openUri(Uri.fromFile(html), "text/html");
-    await(() -> a.page != null && oldTransport.closed && !r.cache.exists());
+    await(() -> a.page != null && oldTransport.closed && !cache.exists());
   }
 
   @Test

@@ -1,7 +1,5 @@
 package app.reader404.storage
 
-import app.reader404.DeviceStorage
-import app.reader404.ListFilter
 import app.reader404.R
 import app.reader404.library.LibraryRepository
 import app.reader404.library.ListScrollMemory
@@ -167,7 +165,7 @@ internal class FolderBrowser(
             if (!DeviceStorage.granted(context)) return null
             val title = context.getString(R.string.device_storage)
             val detail = context.getString(R.string.device_storage_desc)
-            return if (ListFilter.matches(query, title, detail))
+            return if (ListMatching.matches(query, title, detail))
                 FolderRow(DeviceStorage.ROOT, title, detail, FolderRowKind.DEVICE)
             else null
         }
@@ -188,7 +186,7 @@ internal class FolderBrowser(
                             FolderRowKind.ROOT,
                         )
                     }
-                    .filter { ListFilter.matches(query, it.title, it.detail) }
+                    .filter { ListMatching.matches(query, it.title, it.detail) }
             }
 
         override suspend fun count(query: String): Int =

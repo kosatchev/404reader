@@ -1,9 +1,8 @@
 package app.reader404.ui;
 
-import app.reader404.BookReaderSession;
-import app.reader404.Glyph;
 import app.reader404.MainActivity;
 import app.reader404.R;
+import app.reader404.formats.BookContent;
 import app.reader404.formats.EbookTest;
 import app.reader404.library.BookmarkStore;
 import app.reader404.reader.ReadingSwipe;
@@ -32,6 +31,8 @@ import org.robolectric.annotation.*;
       ReaderInteractionTest.Prompt.class
     })
 public class ReaderInteractionTest {
+  @org.junit.Rule public final ReaderUiRule readerUi = new ReaderUiRule();
+
   @Implements(JsPromptResult.class)
   public static class Prompt {
     public String value;
@@ -73,6 +74,7 @@ public class ReaderInteractionTest {
 
   public void idle() {
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
+    readerUi.awaitChapter(reader);
   }
 
   public void finish() {
@@ -84,19 +86,31 @@ public class ReaderInteractionTest {
     controller.pause().stop().destroy();
   }
 
-  public View headerArrow(String direction) {
-    return a.header.findViewWithTag("document-" + direction);
+  @Test
+  public void directNavigationCancelsAPendingChapterPositionLookup() throws Exception {
+    String second = reader.book.chapters.get(1);
+    reader.open(new BookContent.Target(second, ""), "");
+    DocRef target = a.current.copy();
+    target.chmPath = second;
+    target.fragment = "explicit-anchor";
+    reader.load(target, true, false, "");
+    assertFalse(reader.chapterPending);
+    finish();
+    idle();
+    assertEquals(second, a.current.chmPath);
+    assertEquals("explicit-anchor", a.current.fragment);
+    assertTrue(a.canMoveInDocument(-1));
   }
 
   @Test
   public void headerHistoryStopsAtBothDocumentBoundsEvenWithOtherFilesInTheAppRoute() {
-    a.navigation.entries.add(0, new DocRef("file:///earlier.pdf"));
-    a.navigation.index++;
-    a.navigation.entries.add(new DocRef("file:///later.pdf"));
+    a.getNavigation().entries.add(0, new DocRef("file:///earlier.pdf"));
+    a.getNavigation().index++;
+    a.getNavigation().entries.add(new DocRef("file:///later.pdf"));
     String id = a.current.id();
     a.updateHeader();
-    assertFalse(headerArrow("back").isEnabled());
-    assertFalse(headerArrow("forward").isEnabled());
+    assertFalse(a.canMoveInDocument(-1));
+    assertFalse(a.canMoveInDocument(1));
     int epoch = a.loadEpoch;
     a.moveInDocument(-1);
     a.moveInDocument(1);
@@ -105,16 +119,16 @@ public class ReaderInteractionTest {
     reader.step(1);
     idle();
     finish();
-    assertTrue(headerArrow("back").isEnabled());
-    headerArrow("back").performClick();
+    assertTrue(a.canMoveInDocument(-1));
+    a.moveInDocument(-1);
     finish();
-    assertEquals(0, reader.navIndex);
-    assertFalse(headerArrow("back").isEnabled());
-    assertTrue(headerArrow("forward").isEnabled());
-    headerArrow("forward").performClick();
+    assertEquals(0, reader.getNavIndex());
+    assertFalse(a.canMoveInDocument(-1));
+    assertTrue(a.canMoveInDocument(1));
+    a.moveInDocument(1);
     finish();
-    assertEquals(1, reader.navIndex);
-    assertFalse(headerArrow("forward").isEnabled());
+    assertEquals(1, reader.getNavIndex());
+    assertFalse(a.canMoveInDocument(1));
     a.moveInDocument(1);
     assertSame(reader, a.readerSession);
     assertEquals(id, a.current.id());
@@ -129,14 +143,13 @@ public class ReaderInteractionTest {
     finish();
     a.bookmarks.mode(true);
     assertTrue(a.store.places.list(a.current).isEmpty());
-    assertTrue(headerArrow("back").isEnabled());
-    assertEquals(a.s(R.string.document_back), headerArrow("back").getContentDescription());
-    headerArrow("back").performClick();
+    assertTrue(a.canMoveInDocument(-1));
+    a.moveInDocument(-1);
     finish();
     assertEquals(first, a.current.chmPath);
     assertTrue(a.bookmarks.mode());
-    assertFalse(headerArrow("back").isEnabled());
-    assertTrue(headerArrow("forward").isEnabled());
+    assertFalse(a.canMoveInDocument(-1));
+    assertTrue(a.canMoveInDocument(1));
   }
 
   @Test
@@ -144,63 +157,51 @@ public class ReaderInteractionTest {
     reader.step(1);
     idle();
     assertFalse(a.ready);
-    int index = reader.navIndex;
+    int index = reader.getNavIndex();
     a.moveInDocument(-1);
-    assertEquals(index, reader.navIndex);
+    assertEquals(index, reader.getNavIndex());
     finish();
-    assertTrue(headerArrow("back").isEnabled());
+    assertTrue(a.canMoveInDocument(-1));
   }
 
   @Test
   public void fullScreenHidesAllToolbarsAndBackExitsWithoutNavigating() {
     String chapter = a.current.chmPath;
-    int route = reader.navIndex;
+    int route = reader.getNavIndex();
     a.display.set(true);
     assertTrue(a.display.active());
-    assertEquals(View.GONE, a.header.getVisibility());
-    assertEquals(View.GONE, a.bottom.getVisibility());
-    assertEquals(View.GONE, reader.toolbar.getVisibility());
-    assertEquals(View.VISIBLE, a.display.exit.getVisibility());
+    assertFalse(a.getWorkspace().getValue().getShowChrome());
+    assertFalse(reader.getFooter().getVisible());
+    assertTrue(a.display.overlayState().getShowExit());
     assertTrue(
         (a.getWindow().getDecorView().getSystemUiVisibility() & View.SYSTEM_UI_FLAG_FULLSCREEN)
             != 0);
-    a.onBackPressed();
+    a.getOnBackPressedDispatcher().onBackPressed();
     assertFalse(a.display.active());
     assertEquals(chapter, a.current.chmPath);
-    assertEquals(route, reader.navIndex);
-    assertEquals(View.VISIBLE, reader.toolbar.getVisibility());
+    assertEquals(route, reader.getNavIndex());
+    assertTrue(reader.getFooter().getVisible());
   }
 
   @Test
   public void fullScreenFabCanBeDisabledAndHintDisappears() {
     a.display.set(true);
-    var menu = reader.tools(reader.root);
-    menu.getMenu().performIdentifierAction(R.string.fullscreen_exit_button, 0);
-    assertEquals(View.GONE, a.display.exit.getVisibility());
+    var menu = reader.tools();
+    assertTrue(ReaderToolEntry.find(menu, R.string.fullscreen_exit_button).activate());
+    assertFalse(a.display.overlayState().getShowExit());
     a.display.hint("Chapter Two");
-    assertEquals("Chapter Two", a.display.caption.getText().toString());
+    assertEquals("Chapter Two", a.display.overlayState().getCaption());
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(1900));
-    assertEquals(View.GONE, a.display.caption.getVisibility());
-    a.onBackPressed();
+    assertFalse(a.display.overlayState().getCaptionVisible());
+    a.getOnBackPressedDispatcher().onBackPressed();
     assertFalse(a.display.active());
   }
 
   @Test
   public void documentTabAndHeaderClearlyShowReadingAndPickerMovedToMenu() {
-    assertEquals(a.s(R.string.home), a.bottom.getChildAt(0).getContentDescription());
-    assertEquals(
-        "file",
-        ((Glyph)
-                ((android.widget.FrameLayout)
-                        ((android.widget.LinearLayout) a.bottom.getChildAt(0)).getChildAt(0))
-                    .getChildAt(0))
-            .kind);
-    for (int i = 0; i < a.header.getChildCount(); i++)
-      if (a.header.getChildAt(i) instanceof Glyph glyph) assertNotEquals("open", glyph.kind);
-    a.menu(a.header);
-    var menu = org.robolectric.shadows.ShadowPopupMenu.getLatestPopupMenu().getMenu();
-    assertNotNull(menu.findItem(12));
-    assertNull(menu.findItem(R.string.reset_all_progress));
+    var menu = a.tools();
+    assertNotNull(ReaderToolEntry.find(menu, 12));
+    assertNull(ReaderToolEntry.find(menu, R.string.reset_all_progress));
   }
 
   @Test

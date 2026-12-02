@@ -6,6 +6,8 @@ import app.reader404.formats.PdfReadMode;
 import app.reader404.formats.PdfiumEngine;
 import app.reader404.reader.AppPalette;
 import app.reader404.storage.DocRef;
+import app.reader404.ui.PdfCanvas;
+import app.reader404.ui.PdfReaderSession;
 
 import android.content.Context;
 import android.content.res.*;

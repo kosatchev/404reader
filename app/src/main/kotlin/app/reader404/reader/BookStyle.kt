@@ -1,7 +1,5 @@
 package app.reader404.reader
 
-import app.reader404.ReadingTheme
-
 import android.content.SharedPreferences
 import kotlin.math.*
 
