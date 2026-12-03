@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Build, verify and collect 404reader. Requires a full JDK 21 and Android SDK."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
 from release_config import CHECKS
 from android_environment import build_environment
+from build_workflow import verification_phases, jvm_options, collect_reports, export_qa
 from pathlib import Path
 import argparse, hashlib, json, os, shutil, subprocess, sys
 from release_config import VERSION, VERSION_CODE, APPLICATION_ID, STEM
@@ -19,45 +23,31 @@ if not args.checks_only and not keystore.exists():
     raise SystemExit('Release signing key is missing: restore the existing .signing/404reader.p12. No key is generated automatically.')
 if not args.checks_only and not (root/'.signing/signing.properties').exists() and not all(env.get('READER_SIGNING_'+name) for name in ['STOREPASSWORD','KEYPASSWORD','KEYALIAS']):
     raise SystemExit('Provide ignored .signing/signing.properties or READER_SIGNING_STOREPASSWORD / KEYPASSWORD / KEYALIAS.')
-subprocess.run([sys.executable,str(root/'tools/fetch_ocr_models.py'),'--verify'],check=True)
-subprocess.run([sys.executable,str(root/'tools/fetch_markdown_assets.py'),'--verify'],check=True)
+subprocess.run([sys.executable,str(root/'tools/assets/fetch_ocr_models.py'),'--verify'],check=True)
+subprocess.run([sys.executable,str(root/'tools/assets/fetch_markdown_assets.py'),'--verify'],check=True)
 # Fresh processes bound compiler, test worker and dex/lint native memory separately.
 base=['./gradlew','--no-daemon','--max-workers=1','-Pkotlin.compiler.execution.strategy=in-process','-PtestForkEvery=2']
 if args.offline:base.append('--offline')
 if args.isolated_device_tests:base.append('-PisolatedDeviceTest=true')
-phases=[
-    (512,[':app:compileDebugUnitTestJavaWithJavac',':app:compileDebugAndroidTestJavaWithJavac']),
-    (384,[':app:testDebugUnitTest']),
-    (512,[':app:compileReleaseJavaWithJavac']),
-    (768 if args.low_memory else 1024,[':app:lintDebug']),
-    (768 if args.low_memory else 1024,[':app:lintRelease']),
-    (768 if args.low_memory else 1024,[':app:assembleRelease']),
-    (768 if args.low_memory else 1024,[':app:assembleDebug',':app:assembleDebugAndroidTest',':app:writeRuntimeDependencies']),
-]
-if args.checks_only:
-    phases=[phase for phase in phases if ':app:assembleRelease' not in phase[1]]
+phases=verification_phases(root, low_memory=args.low_memory)
 for memory,tasks in phases:
-    vm=f'-Xmx{memory}m -XX:+UseSerialGC -XX:ActiveProcessorCount={1 if args.low_memory else 2}'
-    if args.low_memory and memory>=640: vm+=' -XX:NewRatio=8 -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=64m'
+    vm=jvm_options(memory, low_memory=args.low_memory)
     subprocess.run(base+['-Dorg.gradle.jvmargs='+vm]+tasks,check=True,env=env)
 
+reports=collect_reports(root, VERSION)
+qa=export_qa(root, VERSION)
 if args.checks_only:
-    print('Checks complete. Reports: app/build/reports; debug/test APKs: app/build/outputs/apk. Device tests were not run.')
+    print('Checks complete. QA APKs:', qa, 'Reports:', reports, 'Device tests were not run.')
     raise SystemExit(0)
-
-meta=json.loads((root/'app/build/outputs/apk/release/output-metadata.json').read_text());element=meta['elements'][0]
-assert meta['applicationId']==APPLICATION_ID and element['versionName']==VERSION and element['versionCode']==VERSION_CODE
-out=root/'releases';out.mkdir(exist_ok=True);apk=out/(STEM+'.apk')
-shutil.copy2(root/'app/build/outputs/apk/release'/element['outputFile'],apk)
-signature=subprocess.run([str(sdk/'build-tools/36.0.0/apksigner'),'verify','--verbose','--print-certs',str(apk)],check=True,env=env,capture_output=True,text=True)
-(out/(STEM+'-signature.txt')).write_text(signature.stdout)
-sha=hashlib.sha256(apk.read_bytes()).hexdigest();(out/'SHA256SUMS').write_text(sha+'  '+apk.name+'\n')
-checks=root/CHECKS;checks.mkdir(exist_ok=True)
-for p in (root/'app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'):shutil.copy2(p,checks/p.name)
-for variant in ['debug','release']:
-    p=root/('app/build/reports/lint-results-'+variant+'.xml');shutil.copy2(p,checks/p.name)
-shutil.copy2(root/'app/build/reports/runtime-dependencies.txt',checks/'runtime-dependencies.txt')
-verified=subprocess.run([sys.executable,str(root/'tools/verify_apk.py')],env=env,capture_output=True,text=True)
-(checks/'apk-verification.log').write_text(verified.stdout+verified.stderr);verified.check_returncode()
-subprocess.run([sys.executable,str(root/'tools/collect_checks.py')],check=True,env=env)
-print(apk);print('SHA-256 '+sha)
+subprocess.run(base+['-Dorg.gradle.jvmargs='+jvm_options(768 if args.low_memory else 1024,args.low_memory),':app:assembleRelease'],check=True,env=env)
+from release_ci import collect, finish
+from package_sources import create_archive
+collect(root)
+def working_sources(output, checkout):
+    archive=output/(STEM+'-sources.zip')
+    create_archive(checkout, archive)
+    return archive
+dirty=subprocess.check_output(['git','status','--porcelain','--untracked-files=all'],cwd=root,text=True).strip()
+finish(root, source_packager=working_sources if dirty else None)
+subprocess.run([sys.executable,str(root/'tools/checks/collect_checks.py')],check=True,env=env)
+print('Ready bundle:', root/'artifacts'/VERSION)

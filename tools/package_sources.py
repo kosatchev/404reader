@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Package buildable sources independently of local reports and signing inputs."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
 import argparse
 import hashlib
 import json
@@ -9,7 +12,7 @@ import subprocess
 from datetime import datetime, timezone
 import zipfile
 
-from release_config import STEM
+from release_config import STEM, VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_FILES = (
@@ -109,19 +112,25 @@ def verify_archive(archive):
                 raise ValueError('Source checksum mismatch: ' + entry['path'])
         if set(source.namelist()) != expected:
             raise ValueError('Source archive contains files outside its manifest')
+        application_notice = STEM + '/app/src/main/assets/NOTICE_READER.txt'
+        if application_notice in expected:
+            legal_text = source.read(STEM + '/NOTICE') + b'\n' + source.read(STEM + '/LICENSE')
+            if source.read(application_notice) != legal_text:
+                raise ValueError('Application license notice differs from LICENSE/NOTICE')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output-dir', type=Path, default=ROOT / 'releases')
+    parser.add_argument('--output-dir', type=Path, default=ROOT / 'artifacts' / VERSION)
     args = parser.parse_args()
     out = args.output_dir.resolve()
     required = [
-        'README.md', 'README_RU.md', 'LICENSE', 'NOTICE', 'docs/ARCHITECTURE_RU.md', 'app/build.gradle',
+        'README.md', 'README_RU.md', 'LICENSE', 'NOTICE',
+        'docs/ARCHITECTURE_RU.md', 'app/build.gradle',
         'app/src/main/AndroidManifest.xml', 'gradlew',
         'gradle/wrapper/gradle-wrapper.jar', 'tools/build_release.py',
-        'tools/verify_apk.py', 'tools/package_sources.py',
-        'tools/android_environment.py', 'tools/env.sh',
+        'tools/checks/verify_apk.py', 'tools/package_sources.py',
+        'tools/lib/android_environment.py', 'tools/env.sh',
     ]
     required += ['app/src/main/assets/ocr/' + profile + '/tessdata/' + language + '.traineddata'
                  for profile in ['fast', 'best'] for language in ['rus', 'eng']]

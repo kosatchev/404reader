@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Build provenance, isolated signing inputs and verified GitHub release artifacts."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
 import argparse
 import ast
 import base64
@@ -14,11 +17,12 @@ import subprocess
 import tempfile
 import urllib.parse
 import zipfile
+from build_workflow import verification_phases, jvm_options, collect_reports, export_qa
 
 PROJECT = 'reader404'
 CONTROL_ROOT = Path(__file__).resolve().parents[1]
 ROOT = Path(os.environ.get('CI_SOURCE_DIRECTORY', str(CONTROL_ROOT)))
-INIT_PATH = 'tools/release-signing.init.gradle'
+INIT_PATH = 'tools/ci/release-signing.init.gradle'
 TEST_PATH = 'tools/tests'
 EXPECTED_CERT = '4bbe28ebccaeebf18869841ab4c1738254ac730b2aae3ec0f4f55ff323363158'
 ABIS = {'arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'}
@@ -42,12 +46,17 @@ def constants(path):
     return values
 
 
+def current_layout(root):
+    # Historical tags retain their original source contract.
+    return (root / 'tools/lib/release_config.py').is_file()
+
+
 def identity(root=ROOT):
     build = (root / 'app/build.gradle').read_text()
     version = re.search(r"versionName\s*(?:=\s*)?['\"]([^'\"]+)", build)[1]
     code = int(re.search(r'versionCode\s*(?:=\s*)?(\d+)', build)[1])
     package = 'app.reader404'
-    config = root / 'tools/release_config.py'
+    config = root / ('tools/lib/release_config.py' if current_layout(root) else 'tools/release_config.py')
     if config.is_file():
         values = constants(config)
         if (version, code, package) != (values['VERSION'], values['VERSION_CODE'], values['APPLICATION_ID']):
@@ -173,7 +182,7 @@ def verify_apk(apk, root=ROOT, sdk=None):
 
 
 def release_directory(root=ROOT):
-    return root / 'artifacts/release'
+    return root / 'artifacts' / identity(root)['version']
 
 
 def collect(root=ROOT):
@@ -201,10 +210,10 @@ def collect(root=ROOT):
                    apk=destination.name, sha256=checksum(destination))
     (output / (stem + '-build.json')).write_text(json.dumps(receipt, indent=2) + '\n')
     (output / 'SHA256SUMS').write_text(receipt['sha256'] + '  ' + destination.name + '\n')
-    verifier = root / 'tools/verify_apk.py'
+    verifier = root / ('tools/checks/verify_apk.py' if current_layout(root) else 'tools/verify_apk.py')
     if verifier.is_file() and '--checks-dir' in verifier.read_text():
         run(['python3', verifier, '--apk', destination,
-             '--checks-dir', root / 'app/build/reports/release'], cwd=root)
+             '--checks-dir', root / 'artifacts/reports' / info['version']], cwd=root)
     print('Verified release:', destination.name)
 
 
@@ -218,13 +227,13 @@ def private_source_path(name):
             or path.name == '.env' or (path.name.startswith('.env.') and path.name != '.env.example'))
 
 
-def finish(root=ROOT):
+def finish(root=ROOT, source_packager=None):
     output = release_directory(root)
     info = identity(root)
     expected = ['404reader-' + info['version'] + '.apk']
     if sorted(p.name for p in output.glob('*.apk')) != sorted(expected):
         raise ValueError('Release is missing required APKs')
-    package_sources(output, root)
+    (source_packager or package_sources)(output, root)
     for source in output.glob('*-sources.zip'):
         with zipfile.ZipFile(source) as archive:
             if any(private_source_path(name) for name in archive.namelist()):
@@ -232,7 +241,18 @@ def finish(root=ROOT):
     rows = [json.loads(p.read_text()) for p in sorted(output.glob('*-build.json'))]
     if len(rows) != len(expected) or any(r['source_commit'] != git(root, 'rev-parse', 'HEAD') for r in rows):
         raise ValueError('Release provenance does not match checkout')
-    (output / 'build.json').write_text(json.dumps(dict(info, source_commit=git(root, 'rev-parse', 'HEAD'), controller_commit=git(CONTROL_ROOT, 'rev-parse', 'HEAD'), artifacts=rows), indent=2) + '\n')
+    source_kind = 'working-tree' if source_packager is not None else 'commit'
+    details = profile(root)
+    wrapper = (root / 'gradle/wrapper/gradle-wrapper.properties').read_text()
+    distribution = re.search(r'gradle-([^/]+)-(?:bin|all)\.zip', wrapper)
+    toolchain = dict(sdk=details['sdk'], gradle=distribution[1] if distribution else 'unknown',
+                     jdk=subprocess.run([str(Path(os.environ.get('JAVA_HOME', '')) / 'bin/java') if os.environ.get('JAVA_HOME') else 'java', '-version'],capture_output=True,text=True,check=True).stderr.splitlines()[0], build_tools='36.0.0',
+                     ndk='28.2.13676358' if details['native'] else None)
+    (output / 'build.json').write_text(json.dumps(dict(info, source_commit=git(root, 'rev-parse', 'HEAD'),
+        controller_commit=git(CONTROL_ROOT, 'rev-parse', 'HEAD'), source_kind=source_kind,
+        toolchain=toolchain, artifacts=rows), indent=2) + '\n')
+    for internal in output.glob('*-build.json'):
+        internal.unlink()
     files = sorted(p for p in output.iterdir() if p.is_file() and p.name != 'SHA256SUMS')
     (output / 'SHA256SUMS').write_text(''.join(checksum(p) + '  ' + p.name + '\n' for p in files))
 
@@ -241,6 +261,8 @@ def publish(tag, root=ROOT, allow_new=False):
     info = validate_tag(tag, root, allow_new=allow_new)
     output = release_directory(root)
     receipt = json.loads((output / 'build.json').read_text())
+    if receipt.get('source_kind', 'commit') != 'commit':
+        raise ValueError('Working-tree bundles cannot be published as tagged releases')
     if receipt.get('controller_commit') != git(CONTROL_ROOT, 'rev-parse', 'HEAD'):
         raise ValueError('Downloaded controller provenance mismatch')
     if any(receipt[key] != info[key] for key in ['project', 'version', 'code', 'package', 'certificate', 'source_commit']):
@@ -274,7 +296,7 @@ def publish(tag, root=ROOT, allow_new=False):
     if reference.get('type') != 'commit' or reference.get('sha') != info['source_commit']:
         raise ValueError('Remote tag changed after build')
     marker = '<!-- ci-release-source:' + info['source_commit'] + ' -->'
-    body = format_release_notes(release_notes(info['version'], root=root), info['version'], repo) + '\n\n' + marker
+    body = format_release_notes(release_notes(info['version'], root=root), info['version'], repo, 'docs/releases' if current_layout(root) else 'docs') + '\n\n' + marker
     existing = subprocess.run(['gh', 'release', 'view', tag, '--json', 'isDraft,body'], capture_output=True, text=True)
     if existing.returncode == 0:
         release = json.loads(existing.stdout)
@@ -361,11 +383,11 @@ def prepare_source(tag, root=ROOT, controller=CONTROL_ROOT, allow_new=False):
     return result
 
 
-def gradle(root, tasks, signed=False, model=None, extra=()):
+def gradle(root, tasks, signed=False, model=None, extra=(), memory=1024):
     env = dict(os.environ)
     env['CI_SIGNED_BUILD'] = 'true' if signed else 'false'
     args = [root / 'gradlew', '--no-daemon', '--max-workers=1',
-            '-Dorg.gradle.jvmargs=-Xmx1280m -XX:NewRatio=4 -XX:ActiveProcessorCount=1 -XX:+UseSerialGC',
+            '-Dorg.gradle.jvmargs=' + jvm_options(memory, low_memory=True),
             '-Pkotlin.compiler.execution.strategy=in-process',
             '--init-script', CONTROL_ROOT / INIT_PATH]
     if model:
@@ -379,8 +401,10 @@ def checks(root=ROOT):
     run(['python3', '-m', 'unittest', 'discover', '-s', CONTROL_ROOT / TEST_PATH,
          '-p', 'test_release_ci.py'], cwd=CONTROL_ROOT)
     if PROJECT == 'reader404':
-        gradle(root, [':app:testDebugUnitTest'])
-        gradle(root, [':app:lintDebug'])
+        for memory, tasks in verification_phases(root, low_memory=True):
+            gradle(root, tasks, memory=memory)
+        collect_reports(root, identity(root)['version'])
+        export_qa(root, identity(root)['version'])
     else:
         extra = ['--init-script', root / 'gradle/bounded-tests.gradle'] if (root / 'gradle/bounded-tests.gradle').is_file() else []
         gradle(root, [':app:testDebugConfigDebugUnitTest'], model='gigaam' if profile(root)['models'] else None, extra=extra)
@@ -396,8 +420,7 @@ def checks(root=ROOT):
 
 def build(root=ROOT):
     if PROJECT == 'reader404':
-        gradle(root, [':app:lintRelease'], signed=True)
-        gradle(root, [':app:assembleRelease'], signed=True)
+        gradle(root, [':app:assembleRelease'], signed=True, memory=768)
         collect(root=root)
     else:
         for model in profile(root)['models'] or [None]:
@@ -434,8 +457,8 @@ def package_sources(output, root=ROOT):
 
 
 def release_notes(version, root=ROOT):
-    name = ('docs/RELEASE_' + version + '_RU.md' if PROJECT == 'reader404'
-            else 'docs/releases/' + version + '.md')
+    name = ('docs/releases/' + version + '.md' if current_layout(root)
+            else 'docs/RELEASE_' + version + '_RU.md')
     path = root / name
     if not path.is_file():
         raise ValueError('Release documentation missing: ' + name)
@@ -443,9 +466,9 @@ def release_notes(version, root=ROOT):
 
 
 
-def format_release_notes(content, version, repository):
+def format_release_notes(content, version, repository, directory='docs'):
     """Resolve document-relative links against the immutable source tag."""
-    base = 'https://github.com/' + repository + '/blob/v' + version + '/docs/'
+    base = 'https://github.com/' + repository + '/blob/v' + version + '/' + directory.strip('/') + '/'
     def resolve(match):
         label, target = match.groups()
         parsed = urllib.parse.urlsplit(target)

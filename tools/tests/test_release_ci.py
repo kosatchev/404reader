@@ -1,3 +1,6 @@
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 import base64
 import hashlib
 import importlib.util
@@ -34,8 +37,8 @@ class ReleaseCiTest(unittest.TestCase):
         build = 'versionName = "' + self.version + '"\nversionCode = 123\n'
         (self.root / ('app/build.gradle' if ci.PROJECT == 'reader404' else 'app/build.gradle.kts')).write_text(build)
         if ci.PROJECT == 'reader404':
-            (self.root / 'tools').mkdir()
-            (self.root / 'tools/release_config.py').write_text(
+            (self.root / 'tools/lib').mkdir(parents=True)
+            (self.root / 'tools/lib/release_config.py').write_text(
                 f"VERSION = {self.version!r}\nVERSION_CODE = 123\nAPPLICATION_ID = 'app.reader404'\nEXPECTED_SIGNER_SHA256 = {self.cert!r}\n")
         self.runner = Path(self.temporary.name) / 'runner'
         self.runner.mkdir()
@@ -221,7 +224,7 @@ class ReleaseCiTest(unittest.TestCase):
                 content = content.replace('compileSdk = 37', 'compileSdk 37')
                 if modern:
                     content = content.replace('compileSdk 37', 'compileSdk { version = release(37) { minorApiLevel = 1 } }')
-                (self.root / 'tools/release_config.py').write_text(
+                (self.root / 'tools/lib/release_config.py').write_text(
                     f"VERSION = {version!r}\nVERSION_CODE = 123\nAPPLICATION_ID = 'app.reader404'\n")
             elif modern:
                 content += 'compileSdkMinor = 1\nval selectedSpeechModel = "gigaam"\n'
@@ -325,8 +328,8 @@ class ReleaseCiTest(unittest.TestCase):
 
 
     def test_release_notes_come_from_selected_source(self):
-        path = self.root / 'docs' / ('RELEASE_' + self.version + '_RU.md')
-        path.parent.mkdir()
+        path = self.root / 'docs/releases' / (self.version + '.md')
+        path.parent.mkdir(parents=True)
         path.write_text('Notes for the selected historical source.\n')
         self.assertEqual('Notes for the selected historical source.', ci.release_notes(self.version, self.root))
 
@@ -338,6 +341,37 @@ class ReleaseCiTest(unittest.TestCase):
         self.assertIn('[License](https://github.com/owner/project/blob/v0.1/LICENSE)', rendered)
         self.assertIn('[Web](https://example.org/)', rendered)
         self.assertIn('[Here](#section)', rendered)
+
+
+    def test_historical_source_keeps_its_original_note_path(self):
+        (self.root / 'tools/lib/release_config.py').unlink()
+        path = self.root / 'docs' / ('RELEASE_' + self.version + '_RU.md')
+        path.parent.mkdir()
+        path.write_text('Historical release notes.')
+        self.assertEqual('Historical release notes.', ci.release_notes(self.version, self.root))
+
+    def test_versioned_bundles_do_not_share_an_output_directory(self):
+        first = ci.release_directory(self.root)
+        self.assertEqual(self.root / 'artifacts' / self.version, first)
+        (self.root / 'app/build.gradle').write_text('versionName "2.0.0"\nversionCode 124')
+        (self.root / 'tools/lib/release_config.py').unlink()
+        second = ci.release_directory(self.root)
+        self.assertNotEqual(first, second)
+
+    def test_nested_release_note_links_use_the_document_directory(self):
+        rendered = ci.format_release_notes('[Build](../BUILDING.md)', '0.19.0',
+                                           'owner/project', 'docs/releases')
+        self.assertIn('/blob/v0.19.0/docs/BUILDING.md', rendered)
+
+    def test_working_tree_bundle_cannot_be_published(self):
+        output, calls = self.publish_fixture(subprocess.CompletedProcess([], 1, '', 'release not found'))
+        path = output / 'build.json'
+        receipt = json.loads(path.read_text())
+        receipt['source_kind'] = 'working-tree'
+        path.write_text(json.dumps(receipt))
+        with self.assertRaisesRegex(ValueError, 'Working-tree'):
+            ci.publish(self.tag, self.root)
+        calls.assert_not_called()
 
 
 if __name__ == '__main__':

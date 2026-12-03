@@ -1,4 +1,7 @@
 """Source packages must work without local evidence and private inputs."""
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 import hashlib
 import json
 from pathlib import Path
@@ -17,7 +20,7 @@ class SourcePackagingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             keep = [
-                'README.md', 'gradlew', 'gradle/wrapper/gradle-wrapper.jar',
+                'README.md', 'LICENSE', 'NOTICE', 'app/src/main/assets/NOTICE_READER.txt', 'gradlew', 'gradle/wrapper/gradle-wrapper.jar',
                 'app/src/main/assets/ocr/fast/tessdata/rus.traineddata',
                 'third_party/libtiff/LICENSE.md', 'testdata/book.pdf',
                 'tools/tests/test_example.py', '.github/workflows/android.yml',
@@ -35,6 +38,8 @@ class SourcePackagingTest(unittest.TestCase):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(name)
+            (root / 'app/src/main/assets/NOTICE_READER.txt').write_bytes(
+                (root / 'NOTICE').read_bytes() + b'\n' + (root / 'LICENSE').read_bytes())
             (root / 'gradlew').chmod(0o755)
             archive = root / 'output.zip'
             self.assertEqual(len(keep), create_archive(root, archive))
@@ -57,3 +62,14 @@ class SourcePackagingTest(unittest.TestCase):
                     output.writestr(entry, b'changed' if entry.filename.endswith('/README.md') else source.read(entry))
             with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
                 verify_archive(changed)
+
+    def test_packaging_rejects_a_stale_application_license_notice(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'LICENSE').write_text('current license')
+            (root / 'NOTICE').write_text('current attribution')
+            asset = root / 'app/src/main/assets/NOTICE_READER.txt'
+            asset.parent.mkdir(parents=True)
+            asset.write_text('old attribution')
+            with self.assertRaisesRegex(ValueError, 'license notice differs'):
+                create_archive(root, root / 'sources.zip')
