@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
 from release_config import CHECKS
 from android_environment import build_environment
+from local_signing import signing_environment
 from build_workflow import verification_phases, jvm_options, collect_reports, export_qa
 from pathlib import Path
 import argparse, hashlib, json, os, shutil, subprocess, sys
@@ -13,16 +14,18 @@ root=Path(__file__).resolve().parents[1]
 os.chdir(root)
 parser=argparse.ArgumentParser();parser.add_argument('--offline',action='store_true');parser.add_argument('--checks-only',action='store_true',help='Run tests, lint and debug/test builds without release signing or publishing.');parser.add_argument('--isolated-device-tests',action='store_true',help='Build the separate app.reader404.qa debug package.');parser.add_argument('--low-memory',action='store_true',help='Use smaller heaps and one CPU for shared build machines. All checks still run.');args=parser.parse_args()
 jdk,sdk,env=build_environment(root)
+env=signing_environment(env)
+os.environ.update(env)
 version=subprocess.run([str(jdk/'bin/javac'),'-version'],capture_output=True,text=True,check=True).stdout
 if int(version.split()[1].split('.')[0])<21:raise SystemExit('Set JAVA_HOME to a full JDK 21 or newer.')
 if not (root/'local.properties').exists():
     (root/'local.properties').write_text('sdk.dir='+str(sdk).replace('\\','\\\\')+'\n')
 print('JDK:',jdk,'SDK:',sdk,'NDK:',env['ANDROID_NDK_HOME'],flush=True)
-keystore=Path(env.get('READER_SIGNING_STOREFILE', root/'.signing/404reader.p12'))
+keystore=Path(env['READER_SIGNING_STOREFILE'])
 if not args.checks_only and not keystore.exists():
-    raise SystemExit('Release signing key is missing: restore the existing .signing/404reader.p12. No key is generated automatically.')
-if not args.checks_only and not (root/'.signing/signing.properties').exists() and not all(env.get('READER_SIGNING_'+name) for name in ['STOREPASSWORD','KEYPASSWORD','KEYALIAS']):
-    raise SystemExit('Provide ignored .signing/signing.properties or READER_SIGNING_STOREPASSWORD / KEYPASSWORD / KEYALIAS.')
+    raise SystemExit('Release signing key is missing: provide the existing READER_SIGNING_STOREFILE. No key is generated automatically.')
+if not args.checks_only and not Path(env['READER_SIGNING_PROPERTIES']).is_file() and not all(env.get('READER_SIGNING_'+name) for name in ['STOREPASSWORD','KEYPASSWORD','KEYALIAS']):
+    raise SystemExit('Provide external READER_SIGNING_PROPERTIES or READER_SIGNING_STOREPASSWORD / KEYPASSWORD / KEYALIAS.')
 subprocess.run([sys.executable,str(root/'tools/assets/fetch_ocr_models.py'),'--verify'],check=True)
 subprocess.run([sys.executable,str(root/'tools/assets/fetch_markdown_assets.py'),'--verify'],check=True)
 # Fresh processes bound compiler, test worker and dex/lint native memory separately.

@@ -90,3 +90,13 @@ class AndroidEnvironmentTest(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, 'will not download'):
                 build_environment(root, {'DEV_TOOLS_HOME': str(home)})
             self.assertEqual(before, sorted(str(p.relative_to(root)) for p in root.rglob('*')))
+
+
+class LocalSigningTest(unittest.TestCase):
+    def test_external_project_inputs_respect_explicit_overrides(self):
+        from local_signing import signing_environment
+        env = signing_environment({'DEV_SECRETS_HOME': '/private',
+            'READER_SIGNING_STOREFILE': '/runner/existing.p12'})
+        self.assertEqual('/runner/existing.p12', env['READER_SIGNING_STOREFILE'])
+        self.assertEqual('/private/404reader/signing.properties', env['READER_SIGNING_PROPERTIES'])
+        self.assertNotIn('READER_SIGNING_STOREPASSWORD', env)

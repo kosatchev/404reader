@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from pathlib import Path
 from android_environment import sdk_home
+from local_signing import secret_directory
 import argparse, hashlib, json, shutil, zipfile
 ROOT=Path(__file__).resolve().parents[2]
 p=argparse.ArgumentParser();p.add_argument('--label',choices=['old','new'],required=True);a=p.parse_args()
@@ -31,7 +32,7 @@ else:
     baseline['productionSourceHashAlgorithm']='SHA256 of sorted app/src/main path+sha256 entries, JSON sort_keys=True separators=(comma,colon)'
 (out/'gradlew').chmod(0o755)
 (out/'local.properties').write_text('sdk.dir='+str(sdk_home(ROOT))+'\n')
-(out/'.signing').symlink_to(ROOT/'.signing',target_is_directory=True)
+(out/'.signing').symlink_to(secret_directory(),target_is_directory=True)
 source=out/'app/src/benchmark/java/app/reader404/BenchProvider.java';source.parent.mkdir(parents=True);shutil.copy2(ROOT/'tools/probes/performance/BenchProvider.java',source)
 manifest=out/'app/src/benchmark/AndroidManifest.xml'
 manifest.write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application><provider android:name=".BenchProvider" android:authorities="${applicationId}.bench" android:exported="true"/></application></manifest>')

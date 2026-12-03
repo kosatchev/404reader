@@ -33,6 +33,10 @@ Gradle-процессами с ограничением памяти. QA исп�
 `READER_SIGNING_KEYALIAS`. Храните ключи и файлы паролей вне исходников;
 значения не должны попадать в команды, Git, логи или исходные архивы.
 
+Необязательная `READER_SECRETS_DIR` выбирает внешний каталог этого проекта,
+`READER_SIGNING_PROPERTIES` — внешний файл Java properties. По умолчанию
+используется `$DEV_SECRETS_HOME/404reader` либо `~/dev-secrets/404reader`.
+
 ```sh
 python3 tools/build_release.py --offline --low-memory
 ```

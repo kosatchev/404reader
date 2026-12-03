@@ -32,6 +32,10 @@ Supply the existing key through `READER_SIGNING_STOREFILE`,
 `READER_SIGNING_KEYALIAS`. Keep keys/password files outside the source checkout;
 never put values in commands, Git, logs or source archives.
 
+The optional `READER_SECRETS_DIR` selects a project-only external directory;
+`READER_SIGNING_PROPERTIES` selects an external Java properties file. The default
+is `$DEV_SECRETS_HOME/404reader` (or `~/dev-secrets/404reader`).
+
 ```sh
 python3 tools/build_release.py --offline --low-memory
 ```
