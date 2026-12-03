@@ -78,7 +78,7 @@ tasks.register('writeRuntimeDependencies') {
 
 // Rebuildable dynamic LGPL library; no prebuilt Kindle binaries are hidden in the source tree.
 def mobiNative = tasks.register('buildMobiNative', Exec) {
-    inputs.files(rootProject.fileTree('third_party/libmobi/src'), fileTree('src/main/cpp'), rootProject.file('tools/build_mobi_native.py'))
+    inputs.files(rootProject.fileTree('third_party/libmobi/src'), fileTree('src/main/cpp'), rootProject.file('tools/build_mobi_native.py'), rootProject.file('tools/android_environment.py'))
     outputs.dir(layout.buildDirectory.dir('generated/mobi/jniLibs'))
     doFirst {
         commandLine 'python3', rootProject.file('tools/build_mobi_native.py'), '--sdk', androidComponents.sdkComponents.sdkDirectory.get().asFile
@@ -87,7 +87,7 @@ def mobiNative = tasks.register('buildMobiNative', Exec) {
 tasks.named('preBuild').configure { dependsOn mobiNative }
 
 def djvuNative = tasks.register('buildDjvuNative', Exec) {
-    inputs.files(rootProject.fileTree('third_party/djvudec'), fileTree('src/main/cpp/djvu'), rootProject.file('tools/build_djvu_native.py'))
+    inputs.files(rootProject.fileTree('third_party/djvudec'), fileTree('src/main/cpp/djvu'), rootProject.file('tools/build_djvu_native.py'), rootProject.file('tools/android_environment.py'))
     outputs.dir(layout.buildDirectory.dir('generated/djvu/jniLibs'))
     doFirst { commandLine 'python3', rootProject.file('tools/build_djvu_native.py'), '--sdk', androidComponents.sdkComponents.sdkDirectory.get().asFile }
 }
@@ -95,7 +95,7 @@ tasks.named('preBuild').configure { dependsOn djvuNative }
 
 
 def imagesNative = tasks.register('buildImagesNative', Exec) {
-    inputs.files(rootProject.fileTree('third_party/libtiff'), rootProject.fileTree('third_party/libjpeg-turbo'), fileTree('src/main/cpp/images'), rootProject.file('tools/build_images_native.py'))
+    inputs.files(rootProject.fileTree('third_party/libtiff'), rootProject.fileTree('third_party/libjpeg-turbo'), fileTree('src/main/cpp/images'), rootProject.file('tools/build_images_native.py'), rootProject.file('tools/android_environment.py'))
     outputs.dir(layout.buildDirectory.dir('generated/images/jniLibs'))
     doFirst { commandLine 'python3', rootProject.file('tools/build_images_native.py'), '--sdk', androidComponents.sdkComponents.sdkDirectory.get().asFile }
 }

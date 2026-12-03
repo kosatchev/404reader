@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prepare two isolated release source copies with the same measurement-only provider."""
 from pathlib import Path
+from android_environment import sdk_home
 import argparse, hashlib, json, shutil, zipfile
 ROOT=Path(__file__).resolve().parents[1]
 p=argparse.ArgumentParser();p.add_argument('--label',choices=['old','new'],required=True);a=p.parse_args()
@@ -26,7 +27,7 @@ else:
     baseline['productionSourceSha256']=hashlib.sha256(json.dumps(entries,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     baseline['productionSourceHashAlgorithm']='SHA256 of sorted app/src/main path+sha256 entries, JSON sort_keys=True separators=(comma,colon)'
 (out/'gradlew').chmod(0o755)
-(out/'local.properties').write_text('sdk.dir='+str((ROOT/'.cache/sdk').resolve())+'\n')
+(out/'local.properties').write_text('sdk.dir='+str(sdk_home(ROOT))+'\n')
 (out/'.signing').symlink_to(ROOT/'.signing',target_is_directory=True)
 source=out/'app/src/benchmark/java/app/reader404/BenchProvider.java';source.parent.mkdir(parents=True);shutil.copy2(ROOT/'tools/probes/performance/BenchProvider.java',source)
 manifest=out/'app/src/benchmark/AndroidManifest.xml'

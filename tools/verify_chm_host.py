@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Compare the shipped Java CHM/LZX decoder with independent 7-Zip extraction."""
 from release_config import CHECKS
+from android_environment import java_home
 from pathlib import Path
 import base64,hashlib,json,os,subprocess
 root=Path(__file__).resolve().parents[1]
 work=root/'.cache/chm-validation';work.mkdir(parents=True,exist_ok=True)
-jdk=Path(os.environ.get('JAVA_HOME') or next((root/'.cache/jdk21').glob('jdk-*')))
+jdk=java_home()
 sources=sorted((root/'third_party/jchmlib/src').rglob('*.java'))+[root/'tools/probes/ChmEngineHost.java']
 subprocess.run([str(jdk/'bin/javac'),'-d',str(work),*[str(p) for p in sources]],check=True,capture_output=True)
 checks=[]

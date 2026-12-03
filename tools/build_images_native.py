@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Rebuild the TIFF reader, libtiff and JPEG dependency for all four Android ABIs."""
 from pathlib import Path
+from android_environment import native_environment, sdk_home
 import argparse,os,shutil,subprocess
 ROOT=Path(__file__).resolve().parents[1]
 ABIS=('arm64-v8a','armeabi-v7a','x86','x86_64')
-def run(cmd):
-    p=subprocess.run([str(x) for x in cmd],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+def run(cmd, env):
+    p=subprocess.run([str(x) for x in cmd],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,env=env)
     if p.returncode: print(p.stdout);raise SystemExit(p.returncode)
 def main():
     p=argparse.ArgumentParser();p.add_argument('--sdk',type=Path);a=p.parse_args()
-    ndk=Path(os.environ.get('ANDROID_NDK_HOME',str((a.sdk or ROOT/'.cache/sdk')/'ndk/28.2.13676358'))).resolve()
+    ndk,env=native_environment(sdk_home(ROOT,explicit=a.sdk))
     for abi in ABIS:
         base=ROOT/'app/build/images'/abi;prefix=base/'install';base.mkdir(parents=True,exist_ok=True)
         common=['-DCMAKE_BUILD_TYPE=Release','-DCMAKE_TOOLCHAIN_FILE='+str(ndk/'build/cmake/android.toolchain.cmake'),'-DANDROID_ABI='+abi,'-DANDROID_PLATFORM=android-26','-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON','-DCMAKE_POSITION_INDEPENDENT_CODE=ON','-DCMAKE_INSTALL_PREFIX='+str(prefix),'-DCMAKE_INSTALL_LIBDIR=lib']
@@ -18,9 +19,9 @@ def main():
           ('reader',ROOT/'app/src/main/cpp/images',[])]
         for name,source,extra in packages:
             build=base/name
-            run(['cmake','-S',source,'-B',build,'-G','Ninja',*common,'-DCMAKE_PREFIX_PATH='+str(prefix),'-Dlibjpeg-turbo_DIR='+str(prefix/'lib/cmake/libjpeg-turbo'),'-DTIFF_DIR='+str(prefix/'lib/cmake/tiff'),'-DJPEG_LIBRARY='+str(prefix/'lib/libjpeg.a'),'-DJPEG_INCLUDE_DIR='+str(prefix/'include'),*extra])
-            run(['cmake','--build',build,'--parallel','2'])
-            if name!='reader':run(['cmake','--install',build])
+            run(['cmake','-S',source,'-B',build,'-G','Ninja',*common,'-DCMAKE_PREFIX_PATH='+str(prefix),'-Dlibjpeg-turbo_DIR='+str(prefix/'lib/cmake/libjpeg-turbo'),'-DTIFF_DIR='+str(prefix/'lib/cmake/tiff'),'-DJPEG_LIBRARY='+str(prefix/'lib/libjpeg.a'),'-DJPEG_INCLUDE_DIR='+str(prefix/'include'),*extra],env)
+            run(['cmake','--build',build,'--parallel','2'],env)
+            if name!='reader':run(['cmake','--install',build],env)
         out=ROOT/'app/build/generated/images/jniLibs'/abi;out.mkdir(parents=True,exist_ok=True)
         shutil.copy2(base/'reader/libreader_tiff.so',out/'libreader_tiff.so')
         print('TIFF decoder: '+abi,flush=True)

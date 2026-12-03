@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check release PDFium in Android Runtime without installing or launching the UI."""
 from release_config import CHECKS
+from android_environment import java_home, sdk_home
 from pathlib import Path
 import argparse, hashlib, json, os, shlex, subprocess, tempfile, zipfile
 from release_config import STEM, VERSION_CODE
@@ -11,7 +12,7 @@ parser.add_argument('--serial',required=True,help='Explicit adb device or emulat
 parser.add_argument('--adb',type=Path)
 parser.add_argument('--viewport',action='store_true',help='Also test native PDF view pixels, cropping and gestures')
 args=parser.parse_args()
-sdk=Path(next(x.split('=',1)[1] for x in (root/'local.properties').read_text().splitlines() if x.startswith('sdk.dir=')))
+sdk=sdk_home(root)
 adb=[str(args.adb or sdk/'platform-tools/adb'),'-s',args.serial]
 apk=root/'releases'/(STEM+'.apk')
 meta=json.loads((root/CHECKS/'apk-verification.json').read_text())
@@ -19,11 +20,9 @@ assert hashlib.sha256(apk.read_bytes()).hexdigest()==meta['sha256']
 abi=subprocess.run(adb+['shell','getprop','ro.product.cpu.abi'],capture_output=True,text=True,check=True,timeout=30).stdout.strip()
 api=subprocess.run(adb+['shell','getprop','ro.build.version.sdk'],capture_output=True,text=True,check=True,timeout=30).stdout.strip()
 assert abi in {'x86','x86_64','arm64-v8a','armeabi-v7a'},abi
-candidates=[Path(os.environ.get('JAVA_HOME','/missing'))]+list((root/'.cache/jdk21').glob('jdk-*'))
-jdk=next((p for p in candidates if (p/'bin/javac').exists()),None)
-if jdk is None:raise SystemExit('Set JAVA_HOME to the full JDK used for the build.')
-platform=next((p for p in [sdk/'platforms/android-37.0/android.jar',sdk/'platforms/android-37/android.jar'] if p.exists()),None)
-if platform is None:raise SystemExit('Android SDK 37 is required.')
+jdk=java_home()
+platform=next((p for p in [sdk/'platforms/android-37.1/android.jar'] if p.exists()),None)
+if platform is None:raise SystemExit('Android SDK 37.1 is required.')
 classes=root/'app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes'
 if not classes.exists():raise SystemExit('Build the app first with tools/build_release.py.')
 env=os.environ.copy();env['JAVA_HOME']=str(jdk)

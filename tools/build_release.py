@@ -1,27 +1,20 @@
 #!/usr/bin/env python3
 """Build, verify and collect 404reader. Requires a full JDK 21 and Android SDK."""
 from release_config import CHECKS
+from android_environment import build_environment
 from pathlib import Path
 import argparse, hashlib, json, os, shutil, subprocess, sys
 from release_config import VERSION, VERSION_CODE, APPLICATION_ID, STEM
 root=Path(__file__).resolve().parents[1]
 os.chdir(root)
 parser=argparse.ArgumentParser();parser.add_argument('--offline',action='store_true');parser.add_argument('--checks-only',action='store_true',help='Run tests, lint and debug/test builds without release signing or publishing.');parser.add_argument('--isolated-device-tests',action='store_true',help='Build the separate app.reader404.qa debug package.');parser.add_argument('--low-memory',action='store_true',help='Use smaller heaps and one CPU for shared build machines. All checks still run.');args=parser.parse_args()
-env=os.environ.copy()
-if not env.get('JAVA_HOME'):
-    candidates=[Path('/usr/lib/jvm/java-21-openjdk-amd64')]+list((root/'.cache/jdk21').glob('jdk-*'))
-    for candidate in candidates:
-        if (candidate/'bin/javac').exists():env['JAVA_HOME']=str(candidate);break
-jdk=Path(env.get('JAVA_HOME',''))
-if not jdk.is_absolute() or not (jdk/'bin/javac').exists():raise SystemExit('Set JAVA_HOME to a full JDK 21 or newer.')
+jdk,sdk,env=build_environment(root)
 version=subprocess.run([str(jdk/'bin/javac'),'-version'],capture_output=True,text=True,check=True).stdout
-if int(version.split()[1].split('.')[0])<21:raise SystemExit('PDFium 2.0.3 requires JDK 21 or newer to build the app.')
+if int(version.split()[1].split('.')[0])<21:raise SystemExit('Set JAVA_HOME to a full JDK 21 or newer.')
 if not (root/'local.properties').exists():
-    value=env.get('ANDROID_HOME') or env.get('ANDROID_SDK_ROOT')
-    if not value:raise SystemExit('Set ANDROID_HOME or sdk.dir in local.properties first.')
-    (root/'local.properties').write_text('sdk.dir='+value.replace('\\','\\\\')+'\n')
-sdk=Path(next(line.split('=',1)[1] for line in (root/'local.properties').read_text().splitlines() if line.startswith('sdk.dir=')).replace('\\:',':').replace('\\\\','\\'))
-keystore=root/'.signing/404reader.p12'
+    (root/'local.properties').write_text('sdk.dir='+str(sdk).replace('\\','\\\\')+'\n')
+print('JDK:',jdk,'SDK:',sdk,'NDK:',env['ANDROID_NDK_HOME'],flush=True)
+keystore=Path(env.get('READER_SIGNING_STOREFILE', root/'.signing/404reader.p12'))
 if not args.checks_only and not keystore.exists():
     raise SystemExit('Release signing key is missing: restore the existing .signing/404reader.p12. No key is generated automatically.')
 if not args.checks_only and not (root/'.signing/signing.properties').exists() and not all(env.get('READER_SIGNING_'+name) for name in ['STOREPASSWORD','KEYPASSWORD','KEYALIAS']):

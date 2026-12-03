@@ -121,6 +121,7 @@ def main():
         'app/src/main/AndroidManifest.xml', 'gradlew',
         'gradle/wrapper/gradle-wrapper.jar', 'tools/build_release.py',
         'tools/verify_apk.py', 'tools/package_sources.py',
+        'tools/android_environment.py', 'tools/env.sh',
     ]
     required += ['app/src/main/assets/ocr/' + profile + '/tessdata/' + language + '.traineddata'
                  for profile in ['fast', 'best'] for language in ['rus', 'eng']]

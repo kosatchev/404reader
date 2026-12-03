@@ -5,10 +5,10 @@ from pathlib import Path
 import hashlib,json,re,subprocess,zipfile
 from release_config import VERSION, VERSION_CODE, STEM
 from elf_info import dynamic_info
+from android_environment import sdk_home
 root=Path(__file__).resolve().parents[1]
 apk=root/'releases'/(STEM+'.apk')
-sdk_value=next(x.split('=',1)[1] for x in (root/'local.properties').read_text().splitlines() if x.startswith('sdk.dir='))
-sdk=Path(sdk_value.replace('\\:',':').replace('\\\\','\\'))
+sdk=sdk_home(root)
 aapt=sdk/'build-tools/36.0.0/aapt2'
 badging=subprocess.run([str(aapt),'dump','badging',str(apk)],capture_output=True,text=True,check=True).stdout
 for text in ["name='app.reader404'", f"versionCode='{VERSION_CODE}'", f"versionName='{VERSION}'", "minSdkVersion:'26'", "targetSdkVersion:'35'"]:

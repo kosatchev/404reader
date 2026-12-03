@@ -1,0 +1,89 @@
+"""Builds select installed tools and must never provision missing versions."""
+from pathlib import Path
+import sys
+import json
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from android_environment import build_environment, native_environment
+
+
+class AndroidEnvironmentTest(unittest.TestCase):
+    def installed_tools(self, root):
+        home = root / 'dev-tools'
+        files = [
+            'toolchains.json', 'jdks/21/bin/javac',
+            'sdk/platforms/android-37.1/android.jar',
+            'sdk/build-tools/36.0.0/apksigner',
+            'sdk/ndk/28.2.13676358/build/cmake/android.toolchain.cmake',
+            'sdk/cmake/3.22.1/bin/cmake', 'sdk/cmake/3.22.1/bin/ninja',
+        ]
+        for name in files:
+            path = home / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        (home / 'sdk/ndk/28.2.13676358/source.properties').write_text('Pkg.Revision = 28.2.13676358\n')
+        return home
+
+    def test_shared_installation_works_without_project_private_tools(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = self.installed_tools(root)
+            before = sorted(str(p.relative_to(root)) for p in root.rglob('*'))
+            jdk, sdk, env = build_environment(root, {'DEV_TOOLS_HOME': str(home), 'PATH': '/usr/bin'})
+            self.assertEqual(jdk, home / 'jdks/21')
+            self.assertEqual(sdk, home / 'sdk')
+            self.assertEqual(env['GRADLE_USER_HOME'], str(home / 'cache/gradle'))
+            self.assertEqual(env['PATH'].split(':')[:2], [str(jdk / 'bin'), str(sdk / 'cmake/3.22.1/bin')])
+            self.assertEqual(before, sorted(str(p.relative_to(root)) for p in root.rglob('*')))
+
+    def test_missing_native_tools_fail_without_creating_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with self.assertRaisesRegex(SystemExit, 'NDK is not installed'):
+                native_environment(root, {})
+            self.assertEqual(list(root.iterdir()), [])
+
+    def test_ci_environment_can_use_sdk_and_jdk_outside_shared_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = self.installed_tools(root)
+            jdk, sdk, env = build_environment(root, {
+                'DEV_TOOLS_HOME': str(root / 'absent'),
+                'JAVA_HOME': str(home / 'jdks/21'), 'ANDROID_HOME': str(home / 'sdk'),
+                'GRADLE_USER_HOME': str(root / 'ci-cache'),
+            })
+            self.assertEqual(jdk, home / 'jdks/21')
+            self.assertEqual(sdk, home / 'sdk')
+            self.assertEqual(env['GRADLE_USER_HOME'], str(root / 'ci-cache'))
+
+    def test_unapproved_wrapper_cannot_install_a_new_shared_version(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = self.installed_tools(root)
+            (home / 'toolchains.json').write_text(json.dumps({'gradle': {'versions': {}}}))
+            wrapper = root / 'gradle/wrapper/gradle-wrapper.properties'
+            wrapper.parent.mkdir(parents=True)
+            wrapper.write_text('distributionUrl=https://example.org/gradle-9.7.1-bin.zip\n')
+            before = sorted(str(p.relative_to(root)) for p in root.rglob('*'))
+            with self.assertRaisesRegex(SystemExit, 'not approved'):
+                build_environment(root, {'DEV_TOOLS_HOME': str(home)})
+            self.assertEqual(before, sorted(str(p.relative_to(root)) for p in root.rglob('*')))
+
+    def test_missing_wrapper_cache_does_not_trigger_a_distribution_download(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = self.installed_tools(root)
+            checksum = 'a' * 64
+            (home / 'toolchains.json').write_text(json.dumps({'gradle': {'versions': {
+                '9.9.3': {'path': 'tools/gradle/9.9.3/wrapper-dists', 'distribution_sha256': checksum}
+            }}}))
+            wrapper = root / 'gradle/wrapper/gradle-wrapper.properties'
+            wrapper.parent.mkdir(parents=True)
+            wrapper.write_text('distributionUrl=https://example.org/gradle-9.9.3-bin.zip\n'
+                               'distributionSha256Sum=' + checksum + '\n')
+            before = sorted(str(p.relative_to(root)) for p in root.rglob('*'))
+            with self.assertRaisesRegex(SystemExit, 'will not download'):
+                build_environment(root, {'DEV_TOOLS_HOME': str(home)})
+            self.assertEqual(before, sorted(str(p.relative_to(root)) for p in root.rglob('*')))
