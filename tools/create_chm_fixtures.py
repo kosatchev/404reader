@@ -14,7 +14,7 @@ def lzx_frame(data):
     bits=bits.ljust((len(bits)+15)//16*16,'0')
     return b''.join(struct.pack('<H',int(bits[i:i+16],2)) for i in range(0,len(bits),16))+struct.pack('<III',1,1,1)+data
 
-def create(name,encoding='utf-8',compressed=True,toc=True,lcid=None,declaration=None,title='Контрольная книга 404'):
+def create(name,encoding='utf-8',compressed=True,toc=True,lcid=None,declaration=None,title='Контрольная книга 404',grouped_toc=False):
     texts={
       '/index.htm':'<html><head><title>Начало книги 404</title><link rel="stylesheet" href="Assets/style.css"></head><body><h1>Русская книга</h1><p>Москва, ёжик, начало. ORCHID404.</p><a href="chapters/Глава%20два.htm#term">Вторая глава</a><img src="Assets/pixel.png"></body></html>',
       '/chapters/Глава два.htm':'<html><head><title>Вторая глава</title></head><body><h1>Вторая глава</h1><p id="term">Москва и поиск CHM. ORCHID404 ORCHID404.</p><a href="../index.htm">Начало</a><a href="ms-its:manual.chm::/index.htm">Legacy</a><a href="../chapters/Глава%20два.htm#term">Якорь</a></body></html>',
@@ -23,6 +23,8 @@ def create(name,encoding='utf-8',compressed=True,toc=True,lcid=None,declaration=
     if toc:
       texts['/contents.hhc']='<ul><li><object type="text/sitemap"><param name="Name" value="Начало"><param name="Local" value="index.htm"></object><ul><li><object type="text/sitemap"><param name="Name" value="Вторая глава"><param name="Local" value="chapters/Глава%20два.htm#term"></object></ul></ul>'
       texts['/index.hhk']='<ul><li><object type="text/sitemap"><param name="Name" value="Москва"><param name="Local" value="chapters/Глава%20два.htm#term"></object></ul>'
+    if toc and grouped_toc:
+      texts['/contents.hhc']='<ul><li><object type="text/sitemap"><param name="Name" value="Часть I"></object></li></ul>'+texts['/contents.hhc']
     if declaration:
       for path in texts:
         if path.endswith(('.htm','.hhc','.hhk')):
@@ -65,4 +67,5 @@ for name,encoding,compressed,toc in [('manual-utf8.chm','utf-8',True,True),('man
 create('manual-cp1251-english.chm',encoding='cp1251',lcid=0x409)
 create('manual-cp1251-meta.chm',encoding='cp1251',lcid=0x409,declaration='windows-1251',title='Manual')
 (OUT/'broken.chm').write_bytes(b'ITSF'+b'\0'*96)
-print('Created 6 independent CHM fixtures.')
+create('grouped-contents.chm',grouped_toc=True)
+print('Created 7 independent CHM fixtures.')

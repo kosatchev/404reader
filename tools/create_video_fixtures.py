@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Generate tiny original local clips for container checks; requires FFmpeg and ffprobe."""
+from release_config import CHECKS
 from pathlib import Path
 import hashlib, json, subprocess
 root = Path(__file__).resolve().parents[1]
@@ -30,7 +31,7 @@ for path in sorted(out.iterdir()):
     checks.append({'file':path.name,'bytes':path.stat().st_size,'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),
                    'duration':info['format'].get('duration'),
                    'streams':[{k:s[k] for k in ['codec_name','codec_type','width','height','sample_rate','side_data_list'] if k in s} for s in info['streams']]})
-report=root/'releases/checks/video-fixtures-host.json'
+report=root/CHECKS/'video-fixtures-host.json'
 report.parent.mkdir(parents=True, exist_ok=True)
 report.write_text(json.dumps({'generator':'FFmpeg lavfi testsrc2 + sine; original fixtures', 'checks':checks},ensure_ascii=False,indent=2)+'\n')
 print(f'Generated {len(checks)} local clips; {report}')

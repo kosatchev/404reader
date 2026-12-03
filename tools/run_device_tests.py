@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run destructive-to-test-library acceptance checks on the dedicated emulator."""
+from release_config import CHECKS
 from pathlib import Path
 import argparse, os, shutil, subprocess, time
 root=Path(__file__).resolve().parents[1]
@@ -14,7 +15,7 @@ if not a.serial.startswith('emulator-'):
 if not a.adb:
     raise SystemExit('Pass --adb /path/to/adb')
 adb=[a.adb,'-s',a.serial]
-checks=root/'releases/checks'
+checks=root/CHECKS
 checks.mkdir(parents=True,exist_ok=True)
 started=time.monotonic();last_message=0
 while time.monotonic()-started<a.timeout:

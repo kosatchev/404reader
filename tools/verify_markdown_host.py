@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise production-generated MD HTML, bundled JS/fonts, CSP and responsive CSS in Chromium."""
+from release_config import CHECKS
 from pathlib import Path
 import http.server,threading,subprocess,argparse,json,re,html,tempfile
 ROOT=Path(__file__).resolve().parents[1]
@@ -77,5 +78,5 @@ def main():
     checks+=data
  finally:server.shutdown();server.server_close()
  result={'environment':'Desktop Chromium; not Android WebView or hardware acceptance','browser':subprocess.check_output([str(a.browser.resolve()),'--version'],text=True).strip(),'checks':checks,'localRequests':len(requests)}
- (ROOT/'releases/checks/markdown-host.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');bad=[c for c in checks if c['status']!='passed'];print(json.dumps({'checks':len(checks),'failed':bad},ensure_ascii=False));assert not bad
+ (ROOT/CHECKS/'markdown-host.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');bad=[c for c in checks if c['status']!='passed'];print(json.dumps({'checks':len(checks),'failed':bad},ensure_ascii=False));assert not bad
 if __name__=='__main__':main()

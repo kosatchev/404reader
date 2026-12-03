@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check the bundled fast/best models with desktop libtesseract, independently of Android JNI."""
+from release_config import CHECKS
 from pathlib import Path
 from contextlib import closing
 import ctypes as C,ctypes.util,hashlib,json,time
@@ -74,5 +75,5 @@ for profile in ['fast','best']:
   close(api)
   if pix.value:pix_destroy(C.byref(pix))
 report={'engine':'desktop libtesseract via C API','version':version,'languages':'rus+eng','profiles':['fast','best'],'modelsVerified':True,'androidJNI':'not_executed','checks':checks,'results':results}
-out=ROOT/'releases/checks/ocr-engine-host.json';out.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
+out=ROOT/CHECKS/'ocr-engine-host.json';out.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps({'version':version,'checks':len(checks),'profiles':{p:{'seconds':r['seconds'],'words':len(r['words']),'text':r['text']} for p,r in results.items()}},ensure_ascii=False,indent=2))

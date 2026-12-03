@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Click the real RTF sample's rendered links in Chromium, without running Android UI."""
+from release_config import CHECKS
 from pathlib import Path
 import argparse
 import functools
@@ -122,7 +123,7 @@ def main():
         "sha256": hashlib.sha256((ROOT / "testdata/office/pandoc-cosmos.rtf").read_bytes()).hexdigest(),
         "checks": checks,
     }
-    (ROOT / "releases/checks/rtf-links-host.json").write_text(
+    (ROOT / CHECKS / "rtf-links-host.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     )
     failed = [c for c in checks if c["status"] != "passed"]

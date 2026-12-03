@@ -66,7 +66,7 @@ META-INF/versions/9. Проверка не является запуском And
 DOC-образцы взяты из Apache POI REL_5_5_1, git blob SHA-1 и SHA-256 проверены
 и записаны в testdata/word/provenance.json; лицензии рядом. DOCX созданы генератором
 проекта. Образцы исключены из release APK. Подробные результаты лежат в
-releases/checks/TEST-app.reader404.Word*.xml и summary.json.
+releases/checks-<version>-build<code>/TEST-app.reader404.Word*.xml и summary.json.
 
 Установка и запуск на физическом телефоне в этом прогоне не проверялись.
 

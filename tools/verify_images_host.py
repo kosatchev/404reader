@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the real TIFF C reader and compare pixels with independent Pillow output."""
+from release_config import CHECKS
 from pathlib import Path
 import argparse,hashlib,json,os,subprocess,tempfile
 from PIL import Image
@@ -46,5 +47,5 @@ with tempfile.TemporaryDirectory() as scratch:
  for w,h in [(0,10),(4000,4000),(3072,3072)]:
   r=subprocess.run([str(probe),str(fixture),str(scratch/'reject'),str(w),str(h)],capture_output=True);assert r.returncode in (4,5);checks.append({'name':f'budget:{w}x{h}','status':'passed'})
 result={'engine':'libtiff 4.7.2 + libjpeg-turbo 3.2.1','sanitized':args.asan,'comparedPixels':compared,'checks':checks,'deviceAcceptance':'not_run'}
-out=ROOT/'releases/checks';out.mkdir(parents=True,exist_ok=True);(out/('images-engine-asan.json' if args.asan else 'images-engine-host.json')).write_text(json.dumps(result,indent=2)+'\n')
+out=ROOT/CHECKS;out.mkdir(parents=True,exist_ok=True);(out/('images-engine-asan.json' if args.asan else 'images-engine-host.json')).write_text(json.dumps(result,indent=2)+'\n')
 print(json.dumps({'checks':len(checks),'pixels':compared,'asan':args.asan}))

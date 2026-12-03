@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify production source-line capture and restoration through code reflow in Chromium."""
+from release_config import CHECKS
 from pathlib import Path
 import argparse
 import html
@@ -96,7 +97,7 @@ addEventListener('load',function() {
         "environment": "Desktop Chromium; not Android WebView or physical-device gesture acceptance",
         "checks": checks,
     }
-    (ROOT / "releases/checks/bookmarks-host.json").write_text(
+    (ROOT / CHECKS / "bookmarks-host.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     )
     failed = [c for c in checks if c["status"] != "passed"]

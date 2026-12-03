@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compare the shipped Java CHM/LZX decoder with independent 7-Zip extraction."""
+from release_config import CHECKS
 from pathlib import Path
 import base64,hashlib,json,os,subprocess
 root=Path(__file__).resolve().parents[1]
@@ -27,6 +28,6 @@ for name in ['manual-utf8.chm','manual-cp1251.chm','no-toc.chm','putty-0.83.chm'
 checks.append({'name':'broken-header-rejected','status':'passed'})
 invalid=subprocess.run([str(jdk/'bin/java'),'-cp',str(work),'ChmEngineHost',str(root/'testdata/chm/broken.chm')],capture_output=True,timeout=5)
 assert invalid.returncode!=0
-out=root/'releases/checks/chm-engine-host.json'
+out=root/CHECKS/'chm-engine-host.json'
 out.parent.mkdir(parents=True,exist_ok=True)
 out.write_text(json.dumps({'engine':'vendored jchmlib','commit':'7cb19cd178a47058cacabb88bd8652d64bac2146','reference':'7-Zip','sourceSha256':{str(p.relative_to(root)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},'checks':checks,'androidWebViewAcceptance':'not_run'},ensure_ascii=False,indent=2)+'\n')

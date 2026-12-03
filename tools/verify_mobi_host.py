@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the actual C decoder, including upstream golden reconstructed parts."""
+from release_config import CHECKS
 from pathlib import Path
 import argparse, hashlib, json, os, struct, subprocess, zipfile
 ROOT=Path(__file__).resolve().parents[1]
@@ -47,6 +48,6 @@ def main():
   tmp.write_bytes(source[:length]);decode(tmp,1,'truncated.epub');checks[-1]['name']='truncated-'+str(length)
  tmp.unlink(missing_ok=True)
  result={'engine':'libmobi','commit':'906274205c11944b628da1c553b255acb1af7c55','sanitizers':args.sanitize,'androidJniAcceptance':'not_run','checks':checks}
- out=ROOT/'releases/checks';out.mkdir(exist_ok=True);(out/('mobi-engine-asan.json'if args.sanitize else 'mobi-engine-host.json')).write_text(json.dumps(result,indent=2)+'\n')
+ out=ROOT/CHECKS;out.mkdir(exist_ok=True);(out/('mobi-engine-asan.json'if args.sanitize else 'mobi-engine-host.json')).write_text(json.dumps(result,indent=2)+'\n')
  print(json.dumps({'checks':len(checks),'comparedUpstreamMembers':sum(c.get('comparedMembers',0)for c in checks),'sanitizers':args.sanitize}))
 if __name__=='__main__':main()

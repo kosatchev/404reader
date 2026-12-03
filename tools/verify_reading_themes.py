@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise actual presentation copies and the production DOM override in desktop Chromium."""
+from release_config import CHECKS
 from pathlib import Path
 import argparse,html,json,re,subprocess,tempfile
 ROOT=Path(__file__).resolve().parents[1]
@@ -42,6 +43,6 @@ setTimeout(function(){var p=PALETTE;inspect(p);var late=document.getElementById(
    run(name+'-dynamic',(WORK/'author.html').read_text(),dynamic)
   original=common+"check('unchecked-keeps-author-background',getComputedStyle(document.body).backgroundColor==='rgb(0, 0, 255)');check('unchecked-keeps-author-font-and-color',getComputedStyle(document.getElementById('paragraph')).color==='rgb(255, 255, 0)'&&getComputedStyle(document.getElementById('paragraph')).fontFamily==='fantasy');document.getElementById('acceptance').textContent=JSON.stringify(results);"
   run('author-unchecked',(WORK/'author.html').read_text(),original)
- result={'environment':'Desktop Chromium, production Java-generated HTML and DOM script; not Android WebView acceptance','browser':subprocess.check_output([str(args.browser.resolve()),'--version'],text=True).strip(),'checks':checks}
- (ROOT/'releases/checks/reading-themes-host.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');bad=[c for c in checks if c['status']!='passed'];print(json.dumps({'checks':len(checks),'failed':bad},ensure_ascii=False));assert not bad
+ result={'environment':'Desktop Chromium, production Kotlin-generated HTML and DOM script; not Android WebView acceptance','browser':subprocess.check_output([str(args.browser.resolve()),'--version'],text=True).strip(),'checks':checks}
+ (ROOT/CHECKS/'reading-themes-host.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n');bad=[c for c in checks if c['status']!='passed'];print(json.dumps({'checks':len(checks),'failed':bad},ensure_ascii=False));assert not bad
 if __name__=='__main__':main()

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Real C decoder vs DjVuLibre reference pixels, Unicode text, zones, NAVM and bounds."""
+from release_config import CHECKS
 from pathlib import Path
 import argparse,hashlib,json,os,subprocess
 from PIL import Image
@@ -64,6 +65,6 @@ def main():
   assert native.split()==oracle.split(),('shared dictionary text mismatch',page)
   passed('real-Cyrillic-shared-dictionary-page-'+str(page),pixels=width*height)
  result={'engine':'djvudec','commit':'b97d8c7d39a8aa8bffa766f0813e48135e7434e9','sanitizers':args.sanitize,'reference':'DjVuLibre 3.5.28 (host tools only)','androidJniAcceptance':'not_run','checks':checks}
- out=ROOT/'releases/checks';out.mkdir(exist_ok=True);(out/('djvu-engine-asan.json'if args.sanitize else 'djvu-engine-host.json')).write_text(json.dumps(result,indent=2)+'\n')
+ out=ROOT/CHECKS;out.mkdir(exist_ok=True);(out/('djvu-engine-asan.json'if args.sanitize else 'djvu-engine-host.json')).write_text(json.dumps(result,indent=2)+'\n')
  print(json.dumps({'checks':len(checks),'sanitizers':args.sanitize,'referencePixels':sum(c.get('pixels',0)for c in checks)}))
 if __name__=='__main__':main()

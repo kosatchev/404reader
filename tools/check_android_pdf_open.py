@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check release PDFium in Android Runtime without installing or launching the UI."""
+from release_config import CHECKS
 from pathlib import Path
 import argparse, hashlib, json, os, shlex, subprocess, tempfile, zipfile
 from release_config import STEM, VERSION_CODE
@@ -13,7 +14,7 @@ args=parser.parse_args()
 sdk=Path(next(x.split('=',1)[1] for x in (root/'local.properties').read_text().splitlines() if x.startswith('sdk.dir=')))
 adb=[str(args.adb or sdk/'platform-tools/adb'),'-s',args.serial]
 apk=root/'releases'/(STEM+'.apk')
-meta=json.loads((root/'releases/checks/apk-verification.json').read_text())
+meta=json.loads((root/CHECKS/'apk-verification.json').read_text())
 assert hashlib.sha256(apk.read_bytes()).hexdigest()==meta['sha256']
 abi=subprocess.run(adb+['shell','getprop','ro.product.cpu.abi'],capture_output=True,text=True,check=True,timeout=30).stdout.strip()
 api=subprocess.run(adb+['shell','getprop','ro.build.version.sdk'],capture_output=True,text=True,check=True,timeout=30).stdout.strip()
@@ -44,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix='reader404-pdf-') as temp:
     run=subprocess.run(adb+['shell',command],capture_output=True,text=True,timeout=180)
 output=run.stdout+run.stderr
 print(output)
-out=root/'releases/checks';out.mkdir(exist_ok=True)
+out=root/CHECKS;out.mkdir(exist_ok=True)
 (out/'android-pdf-engine.txt').write_text(output)
 checks=[{'name':name,'status':'passed' if needle in output and run.returncode==0 else 'failed'} for name,needle in [('open_four_pages','Pages 4'),('extract_cyrillic','ёжик'),('native_text_search','Search 1'),('render_page','Rendered 420x600')]]
 report={'versionCode':VERSION_CODE,'apkSha256':meta['sha256'],'environment':'Android emulator' if args.serial.startswith('emulator-') else 'Android adb device','api':int(api),'abi':abi,'method':'app_process with release APK classes and its extracted native libraries','uiTested':False,'ocrTested':False,'checks':checks}

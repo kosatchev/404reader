@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Exercise desktop PDFium on independent fixtures. Android JNI acceptance is separate."""
+from release_config import CHECKS
 from pathlib import Path
 from contextlib import closing
 import json,time
 import pypdfium2 as pdfium
 ROOT=Path(__file__).resolve().parents[1]
-OUT=ROOT/'releases/checks';OUT.mkdir(exist_ok=True)
+OUT=ROOT/CHECKS;OUT.mkdir(exist_ok=True)
 checks=[]
 def check(name,action):
  start=time.monotonic();action();checks.append({'name':name,'status':'passed','seconds':round(time.monotonic()-start,3)})
