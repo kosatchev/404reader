@@ -1,0 +1,56 @@
+[versions]
+commonmark = "0.32.0"
+animation = "3.0.5"
+lifecycle = "2.11.1"
+compose = "1.13.0"
+androidGradlePlugin = "9.4.0"
+kotlin = "2.4.21"
+androidx_activity_compose = "1.13.0"
+androidx_compose_material3 = "1.5.0"
+slf4j_api = "2.0.17"
+poi_scratchpad = "5.5.1"
+androidx_media3_exoplayer = "1.11.1"
+androidx_vectordrawable_animated = "1.2.0"
+avif_coder = "3.0.2"
+androidsvg = "1.4"
+jsoup = "1.24.1"
+pdfiumandroid = "2.0.3"
+coroutines_android = "1.11.0"
+tesseract4android = "4.9.0"
+junit = "4.13.2"
+robolectric = "4.16.1"
+
+[libraries]
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx_activity_compose" }
+androidx-compose-ui = { module = "androidx.compose.ui:ui", version.ref = "compose" }
+androidx-compose-foundation = { module = "androidx.compose.foundation:foundation", version.ref = "compose" }
+androidx-compose-material3 = { module = "androidx.compose.material3:material3", version.ref = "androidx_compose_material3" }
+androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
+androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
+androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4", version.ref = "compose" }
+androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "compose" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j_api" }
+poi-scratchpad = { module = "org.apache.poi:poi-scratchpad", version.ref = "poi_scratchpad" }
+androidx-media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "androidx_media3_exoplayer" }
+androidx-vectordrawable-animated = { module = "androidx.vectordrawable:vectordrawable-animated", version.ref = "androidx_vectordrawable_animated" }
+avif-coder = { module = "io.github.awxkee:avif-coder", version.ref = "avif_coder" }
+androidsvg = { module = "com.caverock:androidsvg-aar", version.ref = "androidsvg" }
+animation-gif = { module = "com.github.penfeizhou.android.animation:gif", version.ref = "animation" }
+animation-awebp = { module = "com.github.penfeizhou.android.animation:awebp", version.ref = "animation" }
+animation-apng = { module = "com.github.penfeizhou.android.animation:apng", version.ref = "animation" }
+jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
+commonmark = { module = "org.commonmark:commonmark", version.ref = "commonmark" }
+commonmark-footnotes = { module = "org.commonmark:commonmark-ext-footnotes", version.ref = "commonmark" }
+commonmark-tables = { module = "org.commonmark:commonmark-ext-gfm-tables", version.ref = "commonmark" }
+commonmark-strikethrough = { module = "org.commonmark:commonmark-ext-gfm-strikethrough", version.ref = "commonmark" }
+commonmark-task-list = { module = "org.commonmark:commonmark-ext-task-list-items", version.ref = "commonmark" }
+commonmark-autolink = { module = "org.commonmark:commonmark-ext-autolink", version.ref = "commonmark" }
+pdfiumandroid = { module = "io.legere:pdfiumandroid", version.ref = "pdfiumandroid" }
+coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines_android" }
+tesseract4android = { module = "cz.adaptech.tesseract4android:tesseract4android", version.ref = "tesseract4android" }
+junit = { module = "junit:junit", version.ref = "junit" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

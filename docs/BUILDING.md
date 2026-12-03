@@ -67,3 +67,104 @@ Native decoder details: [DjVu](build/DJVU_RU.md),
 [images](build/IMAGES_RU.md), [Kindle](build/MOBI_RU.md).
 Third-party sources and authoritative licenses are in `third_party/`; RAR
 licensing restrictions are separate from ordinary GitHub build readiness.
+
+## Dependency repositories
+
+Local build tools and GitHub Actions load the same checked-in
+`tools/gradle/repositories.init.gradle` from the controller repository. It routes
+Maven Central repositories (plugins, buildscript and application dependencies)
+and Robolectric runtime downloads to
+`https://maven-central.storage-download.googleapis.com/maven2`. Google Maven,
+the Gradle Plugin Portal and project-specific repositories retain their own URLs.
+Signing and memory profiles do not configure repository addresses.
+
+For a direct Gradle invocation, pass the same profile explicitly:
+
+```sh
+./gradlew --init-script tools/gradle/repositories.init.gradle --init-script tools/gradle/lint-policy.init.gradle :app:assembleDebug -PisolatedDeviceTest=true
+```
+
+`-PandroidMavenCentralUrl=https://your-mirror.example/maven2` explicitly selects
+a different HTTPS endpoint for both Gradle and Robolectric. Historical source
+checkouts use the current controller's profile; the source snapshot is unchanged.
+Gradle `--offline` requires cached Gradle dependencies; Robolectric's separate
+runtime downloader also needs its dependencies available before running tests.
+
+## Lint policy
+
+`tools/gradle/lint-policy.init.gradle` is loaded by both local and CI build tools
+from the current controller, including builds of historical sources.
+`GradleDependency`, `NewerVersionAvailable` and `AndroidGradlePluginVersion` remain visible as informational
+dependency-update notices and do not fail the build. Dependency versions stay
+pinned. Other lint severities and the project's error policy are preserved.
+This profile is separate from repository routing, signing and resource limits.
+
+## Direct Gradle commands
+
+The build uses Kotlin DSL. Public version, application ID and SDK inputs are in
+`gradle.properties` (`app.*`); plugin/dependency versions are in
+`gradle/libs.versions.toml`. Android behavior, signing, flavors and the small
+export/metadata task block remain in `app/build.gradle.kts`. Edit these normal
+files directly; no shared build plugin or external template is needed to build.
+
+Use the same repository/lint profiles for direct wrapper commands:
+
+```sh
+. tools/env.sh  # optional: the owner's existing dev-tools installation
+./gradlew --init-script tools/gradle/repositories.init.gradle --init-script tools/gradle/lint-policy.init.gradle :app:assembleDebug
+./gradlew --init-script tools/gradle/repositories.init.gradle --init-script tools/gradle/lint-policy.init.gradle :app:assembleRelease
+./gradlew --init-script tools/gradle/repositories.init.gradle --init-script tools/gradle/lint-policy.init.gradle :app:exportDebug
+./gradlew --init-script tools/gradle/repositories.init.gradle --init-script tools/gradle/lint-policy.init.gradle :app:exportRelease
+```
+
+| Task | Result |
+| --- | --- |
+| `:app:build` | All variants and their normal Gradle verification tasks |
+| `:app:assembleDebug` / `:app:assembleRelease` | All APK variants of that build type in `app/build/outputs/apk/` |
+| `:app:assemble<Flavor>Debug` / `:app:assemble<Flavor>Release` | One flavor and build type |
+| `:app:exportDebug` / `:app:exportRelease` | Build and copy all APKs of that type into root `artifacts/` |
+| `:app:export<Flavor>Debug` / `:app:export<Flavor>Release` | Build and copy one variant |
+| `:app:writeBuildInfo` | `app/build/reports/build-info.json`, without compiling APKs |
+| `:app:tasks --all` | List the actual tasks |
+
+`assemble` is the quick APK command; `build` also runs the attached checks.
+`export` depends on assembly, so a separate `assemble` command is unnecessary.
+Gradle reuses unchanged outputs; do not run `clean` for ordinary repeated builds.
+Release tasks require the existing external signing configuration. Gradle exports
+APKs and any R8 mappings, while the controller adds sources, public signatures,
+`build.json` and `SHA256SUMS`. Debug exports go to
+`artifacts/debug/<version>/`; an isolated `.qa` package uses `artifacts/qa/<version>/`.
+Release exports go to `artifacts/<version>/`. `-Papp.artifactsDir=/absolute/path`
+selects another export root without moving Gradle's intermediate files.
+
+`writeBuildInfo` records actual application/version/SDK values and variant task,
+APK and mapping paths. The controller consumes this JSON instead of parsing
+Kotlin DSL. The small public `app.*` inputs also let CI select an installed SDK
+before Gradle starts. Neither file contains signing credentials.
+
+### All variants or one
+
+404reader currently has one `debug` and one `release` variant, without flavors.
+The common `all` command therefore builds one APK for each requested type:
+
+```sh
+python3 tools/release_ci.py debug --variant all
+python3 tools/release_ci.py release --variant all
+```
+
+These controller commands build/export without publishing; run `checks` for the
+verification gate, or use `tools/build_release.py` for the complete local gate.
+
+`--variant all` is the default. A flavor or full Gradle variant name selects one
+variant; its debug/release counterpart is used for the corresponding checks.
+An unknown name fails rather than silently building everything. A subset bundle
+uses `artifacts/<version>-<selection>/` (and the same suffix under `debug/` or
+`qa/`), so it does not replace a complete bundle. The receipt names the selected
+set. Historical tags without `writeBuildInfo` keep their original controller
+contract and use `--variant all`.
+
+GitHub's manual CI and Release forms expose the same `variant` input. Release tag
+pushes select `all`; `publish=false` builds a verified bundle without publication.
+Application/device tests are separate commands; building APKs does not run device
+tests. Small-memory hosts can still use the documented controller to split
+compilation, lint, R8 and packaging into bounded Gradle processes.

@@ -1,20 +1,6 @@
 // CI-only signing policy. The selected historical source files remain unchanged.
 // Debug checks run before private credentials are restored.
-gradle.settingsEvaluated { settings ->
-    [settings.pluginManagement.repositories, settings.dependencyResolutionManagement.repositories].each { repositories ->
-        repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach { repository ->
-            def address = repository.url.toString().replaceAll('/+$', '')
-            if (address == 'https://repo.maven.apache.org/maven2' || address == 'https://repo1.maven.org/maven2') {
-                repository.setUrl('https://maven-central.storage-download.googleapis.com/maven2')
-            }
-        }
-    }
-}
-
 gradle.beforeProject { project ->
-    project.tasks.withType(org.gradle.api.tasks.testing.Test).configureEach {
-        systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
-    }
     project.plugins.withId('com.android.application') {
         project.androidComponents.finalizeDsl { android ->
             android.buildTypes.getByName('debug').signingConfig = android.signingConfigs.getByName('debug')

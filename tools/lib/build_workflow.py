@@ -2,12 +2,36 @@
 from pathlib import Path
 import shutil
 import json
+import build_info as bi
 
 
 def verification_phases(root, low_memory=False):
     """The same checks apply to source tags; optional tasks follow their build contract."""
+    if bi.bootstrap(root) is not None:
+        info = bi.load(root)
+        phases = []
+        memory = 768 if low_memory else 1024
+        for row in bi.variants(info, 'debug'):
+            title = row['name'][0].upper() + row['name'][1:]
+            compile_tests = [':app:compile' + title + 'UnitTestJavaWithJavac']
+            if row['androidTestTask']:
+                compile_tests.append(':app:compile' + title + 'AndroidTestJavaWithJavac')
+            phases += [(512, compile_tests)]
+            if row['unitTestTask']:
+                phases += [(384, [row['unitTestTask']])]
+            phases += [(memory, [row['lintTask']])]
+        for row in bi.variants(info, 'release'):
+            phases += [(512, row['compileTasks']), (memory, [row['lintTask']])]
+        for row in bi.variants(info, 'debug'):
+            tasks = [row['assembleTask']]
+            if row['androidTestTask']:
+                tasks.append(row['androidTestTask'])
+            if info.get('runtimeDependenciesTask'):
+                tasks.append(info['runtimeDependenciesTask'])
+            phases += [(memory, tasks)]
+        return phases
     runtime = ':app:writeRuntimeDependencies'
-    build = (Path(root) / 'app/build.gradle').read_text()
+    build = bi.build_file(root).read_text()
     assembly = [':app:assembleDebug', ':app:assembleDebugAndroidTest']
     if 'writeRuntimeDependencies' in build:
         assembly.append(runtime)
@@ -29,9 +53,9 @@ def jvm_options(memory, low_memory=False):
     return value
 
 
-def collect_reports(root, version):
+def collect_reports(root, version, artifacts=None):
     root = Path(root)
-    target = root / 'artifacts/reports' / version
+    target = Path(artifacts or root / 'artifacts') / 'reports' / bi.bundle_name(version)
     target.mkdir(parents=True, exist_ok=True)
     results = root / 'app/build/test-results/testDebugUnitTest'
     for report in results.glob('TEST-*.xml'):
@@ -43,11 +67,27 @@ def collect_reports(root, version):
     return target
 
 
-def export_qa(root, version):
+def export_qa(root, version, artifacts=None):
     root = Path(root)
+    if bi.bootstrap(root) is not None:
+        result = None
+        for row in bi.variants(bi.load(root), 'debug'):
+            directory = root / row['apkDirectory']
+            metadata = json.loads((directory / 'output-metadata.json').read_text())
+            category = 'qa' if metadata['applicationId'].endswith('.qa') else 'debug'
+            result = Path(artifacts or root / 'artifacts') / category / bi.bundle_name(version)
+            result.mkdir(parents=True, exist_ok=True)
+            for element in metadata['elements']:
+                shutil.copy2(directory / element['outputFile'], result / element['outputFile'])
+            suffix = directory.relative_to(root / 'app/build/outputs/apk')
+            test = root / 'app/build/outputs/apk/androidTest' / suffix
+            if (test / 'output-metadata.json').is_file():
+                for element in json.loads((test / 'output-metadata.json').read_text())['elements']:
+                    shutil.copy2(test / element['outputFile'], result / element['outputFile'])
+        return result
     metadata = json.loads((root / 'app/build/outputs/apk/debug/output-metadata.json').read_text())
     category = 'qa' if metadata['applicationId'].endswith('.qa') else 'debug'
-    target = root / 'artifacts' / category / version
+    target = Path(artifacts or root / 'artifacts') / category / bi.bundle_name(version)
     target.mkdir(parents=True, exist_ok=True)
     for relative in ['debug/app-debug.apk', 'androidTest/debug/app-debug-androidTest.apk']:
         source = root / 'app/build/outputs/apk' / relative

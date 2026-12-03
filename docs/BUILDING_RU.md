@@ -68,3 +68,104 @@ python3 tools/package_sources.py
 [изображения](build/IMAGES_RU.md), [Kindle](build/MOBI_RU.md).
 Сторонние исходники и авторитетные лицензии находятся в `third_party/`;
 лицензионные ограничения RAR оцениваются отдельно от готовности GitHub-сборки.
+
+## Репозитории зависимостей
+
+Локальные инструменты сборки и GitHub Actions подключают один версионный
+`tools/gradle/repositories.init.gradle` из репозитория контроллера. Он направляет
+Maven Central (плагины, buildscript и зависимости приложения) и загрузчик
+runtime-зависимостей Robolectric на
+`https://maven-central.storage-download.googleapis.com/maven2`. Google Maven,
+Gradle Plugin Portal и специальные репозитории проекта сохраняют свои адреса.
+Профили подписи и памяти не задают адреса репозиториев.
+
+Для прямого запуска Gradle явно подключите тот же профиль:
+
+```sh
+./gradlew --init-script tools/gradle/repositories.init.gradle --init-script tools/gradle/lint-policy.init.gradle :app:assembleDebug -PisolatedDeviceTest=true
+```
+
+`-PandroidMavenCentralUrl=https://your-mirror.example/maven2` явно выбирает другой
+HTTPS-адрес одновременно для Gradle и Robolectric. Исторические checkout используют
+профиль текущего контроллера; исходный снимок не изменяется. Gradle `--offline`
+требует кеша зависимостей Gradle; отдельному загрузчику runtime Robolectric также
+нужны подготовленные зависимости перед запуском тестов.
+
+## Политика Lint
+
+`tools/gradle/lint-policy.init.gradle` подключается локальными и серверными
+инструментами из текущего контроллера, в том числе для исторических исходников.
+`GradleDependency`, `NewerVersionAvailable` и `AndroidGradlePluginVersion` остаются видимыми информационными
+уведомлениями об обновлениях зависимостей и не блокируют сборку. Версии остаются
+закреплёнными. Остальные уровни Lint и политика ошибок проекта сохраняются.
+Этот профиль отделён от репозиториев, подписи и ограничения ресурсов.
+
+## Прямые команды Gradle
+
+Сборка использует Kotlin DSL. Публичные версия, Android-ID и SDK задаются в
+`gradle.properties` (`app.*`); версии плагинов и зависимостей — в
+`gradle/libs.versions.toml`. Настройки Android, подпись, flavors и небольшой блок
+задач экспорта/метаданных остаются в `app/build.gradle.kts`. Это обычные файлы
+для ручной правки; внешний шаблон или общий build-плагин для сборки не нужен.
+
+При прямом запуске wrapper подключайте те же профили репозиториев и lint:
+
+```sh
+. tools/env.sh  # необязательно: существующая среда dev-tools владельца
+./gradlew --init-script tools/gradle/repositories.init.gradle --init-script tools/gradle/lint-policy.init.gradle :app:assembleDebug
+./gradlew --init-script tools/gradle/repositories.init.gradle --init-script tools/gradle/lint-policy.init.gradle :app:assembleRelease
+./gradlew --init-script tools/gradle/repositories.init.gradle --init-script tools/gradle/lint-policy.init.gradle :app:exportDebug
+./gradlew --init-script tools/gradle/repositories.init.gradle --init-script tools/gradle/lint-policy.init.gradle :app:exportRelease
+```
+
+| Задача | Результат |
+| --- | --- |
+| `:app:build` | Все варианты и стандартные проверки Gradle |
+| `:app:assembleDebug` / `:app:assembleRelease` | Все APK этого типа в `app/build/outputs/apk/` |
+| `:app:assemble<Flavor>Debug` / `:app:assemble<Flavor>Release` | Один flavor и тип сборки |
+| `:app:exportDebug` / `:app:exportRelease` | Собрать и скопировать все APK этого типа в корневой `artifacts/` |
+| `:app:export<Flavor>Debug` / `:app:export<Flavor>Release` | Собрать и скопировать один вариант |
+| `:app:writeBuildInfo` | `app/build/reports/build-info.json` без компиляции APK |
+| `:app:tasks --all` | Список действующих задач |
+
+`assemble` — быстрая команда получения APK; `build` также запускает связанные
+проверки. `export` зависит от сборки: отдельный запуск `assemble` перед ним не
+нужен. Gradle повторно использует неизменившиеся результаты; для обычной сборки
+не запускайте `clean`. Release требует существующую внешнюю конфигурацию подписи.
+Gradle экспортирует APK и используемые R8 mappings; контроллер добавляет
+исходники, публичные подписи, `build.json` и `SHA256SUMS`. Debug экспортируется в
+`artifacts/debug/<version>/`, изолированный пакет `.qa` — в `artifacts/qa/<version>/`,
+release — в `artifacts/<version>/`. `-Papp.artifactsDir=/absolute/path` выбирает
+другой корень экспорта, не перемещая промежуточные файлы Gradle.
+
+`writeBuildInfo` записывает реальные Android-ID, версию, SDK, задачи вариантов,
+пути APK и mappings. Контроллер читает JSON вместо разбора Kotlin DSL. Публичные
+входы `app.*` также позволяют CI выбрать установленный SDK до запуска Gradle.
+Секретных параметров подписи в этих файлах нет.
+
+### Все варианты или один
+
+У 404reader сейчас один `debug` и один `release`, без flavors. Поэтому общая
+команда `all` собирает один APK каждого запрошенного типа:
+
+```sh
+python3 tools/release_ci.py debug --variant all
+python3 tools/release_ci.py release --variant all
+```
+
+Эти команды контроллера собирают и экспортируют без публикации; `checks`
+запускает проверки, а `tools/build_release.py` — полный локальный gate.
+
+По умолчанию используется `--variant all`. Имя flavor или полное имя варианта
+Gradle выбирает один вариант; для соответствующих проверок используется его
+debug/release-пара. Неизвестное имя останавливает сборку, а не включает все
+варианты. Неполный комплект сохраняется в `artifacts/<version>-<selection>/`
+(такой же суффикс используется внутри `debug/` и `qa/`) и не заменяет полный.
+Метаданные перечисляют выбранный набор. Исторические теги без `writeBuildInfo`
+сохраняют прежний договор контроллера и используют `--variant all`.
+
+В ручных формах CI и Release на GitHub есть такой же вход `variant`. Push тега
+выбирает `all`; `publish=false` собирает проверенный комплект без публикации.
+Тесты приложения и телефона запускаются отдельно; получение APK не означает
+запуск телефонных тестов. На маломощном хосте контроллер по-прежнему разделяет
+компиляцию, lint, R8 и упаковку по Gradle-процессам с ограничением памяти.

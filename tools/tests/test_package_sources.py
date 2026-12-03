@@ -11,7 +11,7 @@ import unittest
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from package_sources import create_archive, verify_archive
+from package_sources import create_archive, verify_archive, include_source
 from release_config import STEM
 
 
@@ -20,12 +20,13 @@ class SourcePackagingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             keep = [
-                'README.md', 'LICENSE', 'NOTICE', 'app/src/main/assets/NOTICE_READER.txt', 'gradlew', 'gradle/wrapper/gradle-wrapper.jar',
+                'README.md', 'docs/BUILDING.md', 'LICENSE', 'NOTICE', 'app/src/main/assets/NOTICE_READER.txt', 'gradlew', 'gradle/wrapper/gradle-wrapper.jar',
                 'app/src/main/assets/ocr/fast/tessdata/rus.traineddata',
                 'third_party/libtiff/LICENSE.md', 'testdata/book.pdf',
                 'tools/tests/test_example.py', '.github/workflows/android.yml',
             ]
             exclude = [
+                'local/plans/private.md', 'local/notes/session.md', 'local/audits/commits.json',
                 'AGENTS.md', '.codex/config.toml', '.signing/reader.p12',
                 'releases/checks/summary.json', 'docs/MIGRATION_JOURNAL_RU.md',
                 'art/pdf-host-preview.png', 'tools/__pycache__/tool.pyc',
@@ -34,6 +35,8 @@ class SourcePackagingTest(unittest.TestCase):
                 'third_party/libmobi/.travis.yml',
                 'third_party/libtiff/doc/html-prebuilt/index.html',
             ]
+            for name in ['local/plans/private.md', 'local/audits/commits.json']:
+                self.assertFalse(include_source(Path(name)))
             for name in keep + exclude:
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)

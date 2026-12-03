@@ -13,14 +13,15 @@ from datetime import datetime, timezone
 import zipfile
 
 from release_config import STEM, VERSION
+from build_info import build_file
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_FILES = (
-    '.gitignore', 'README.md', 'README_RU.md', 'LICENSE', 'NOTICE', 'build.gradle', 'settings.gradle',
-    'gradle.properties', 'gradlew', 'gradlew.bat', 'app/build.gradle',
+    '.gitignore', 'README.md', 'README_RU.md', 'LICENSE', 'NOTICE', 'build.gradle', 'settings.gradle', 'build.gradle.kts', 'settings.gradle.kts',
+    'gradle.properties', 'gradlew', 'gradlew.bat', 'app/build.gradle', 'app/build.gradle.kts',
 )
 SOURCE_DIRS = (
-    '.github/workflows', 'gradle/wrapper', 'app/src', 'third_party',
+    '.github/workflows', '.github/actions', 'gradle', 'app/src', 'third_party',
     'art', 'docs', 'testdata', 'tools',
 )
 LOCAL_PARTS = {
@@ -126,7 +127,7 @@ def main():
     out = args.output_dir.resolve()
     required = [
         'README.md', 'README_RU.md', 'LICENSE', 'NOTICE',
-        'docs/ARCHITECTURE_RU.md', 'app/build.gradle',
+        'docs/ARCHITECTURE_RU.md', build_file(ROOT).relative_to(ROOT).as_posix(),
         'app/src/main/AndroidManifest.xml', 'gradlew',
         'gradle/wrapper/gradle-wrapper.jar', 'tools/build_release.py',
         'tools/checks/verify_apk.py', 'tools/package_sources.py',

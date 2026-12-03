@@ -1,0 +1,76 @@
+name: CI
+run-name: "CI · ${{ github.event_name == 'pull_request' && format('PR #{0}', github.event.pull_request.number) || github.ref_name }}${{ inputs.variant && inputs.variant != 'all' && format(' · {0}', inputs.variant) || '' }}"
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: all, a flavor, or a full debug/release variant name
+        type: string
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ inputs.variant || 'default' }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_BUILD_VARIANT: ${{ inputs.variant || 'all' }}
+  READER_ARTIFACTS_DIR: ${{ github.workspace }}/artifacts
+  CMAKE_BUILD_PARALLEL_LEVEL: '2'
+
+jobs:
+  check:
+    name: Check and build QA APKs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: source
+        with:
+          persist-credentials: false
+      - name: Describe exact checked-out sources
+        id: version
+        run: python3 tools/release_ci.py describe
+      - name: Set up pinned Android tools
+        uses: ./.github/actions/android-setup
+        with:
+          sdk: ${{ steps.version.outputs.sdk }}
+          native: ${{ steps.version.outputs.native }}
+      - name: Run tool and application tests, lint and build QA APKs
+        id: checks
+        run: python3 tools/release_ci.py checks
+      - name: Upload QA APKs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-qa-${{ steps.version.outputs.version }}-${{ github.run_id }}
+          path: ${{ steps.version.outputs.qa_directory }}/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload check reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-${{ github.run_id }}
+          path: |
+            artifacts/reports/
+            app/build/reports/
+            app/build/test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Summarize CI result
+        if: ${{ always() && steps.source.outcome == 'success' }}
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_CODE: ${{ steps.version.outputs.code }}
+          RELEASE_SOURCE_COMMIT: ${{ steps.version.outputs.source_commit }}
+          RELEASE_CONTROLLER_COMMIT: ${{ steps.version.outputs.controller_commit }}
+          SUMMARY_JOB: ${{ job.status }}
+          SUMMARY_CHECKS: ${{ steps.checks.outcome }}
+        run: python3 tools/release_ci.py summary --phase ci

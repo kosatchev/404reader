@@ -1,12 +1,19 @@
 name: Release
+run-name: "Release · ${{ inputs.tag || github.ref_name }}${{ inputs.variant && inputs.variant != 'all' && format(' · {0}', inputs.variant) || '' }}"
 
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing version tag, for example v0.1
+        description: Existing version tag, for example v0.19.0
         required: true
         type: string
+      variant:
+        description: all, a flavor, or a full Gradle variant name
+        type: string
+        default: all
       publish:
         description: Publish the verified GitHub Release
         type: boolean
@@ -16,15 +23,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.tag || github.ref_name }}
+  group: release-${{ inputs.tag || github.ref_name }}-${{ inputs.variant || 'all' }}
   cancel-in-progress: false
 
 env:
+  ANDROID_BUILD_VARIANT: ${{ inputs.variant || 'all' }}
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   CMAKE_BUILD_PARALLEL_LEVEL: '2'
+  READER_ARTIFACTS_DIR: ${{ github.workspace }}/artifacts
 
 jobs:
   build:
+    name: Build and verify
     runs-on: ubuntu-24.04
     env:
       CI_SOURCE_DIRECTORY: ${{ github.workspace }}/release-source
@@ -32,12 +42,15 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
+      bundle_name: ${{ steps.version.outputs.bundle_name }}
+      code: ${{ steps.version.outputs.code }}
       source_commit: ${{ steps.version.outputs.source_commit }}
       controller_commit: ${{ steps.version.outputs.controller_commit }}
       new_tag: ${{ steps.version.outputs.new_tag }}
     steps:
-      # Build the exact selected tag with the release tooling from the default branch.
-      - uses: actions/checkout@v7.0.1
+      # The current controller builds old sources without requiring workflows in their trees.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: controller
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
@@ -48,32 +61,30 @@ jobs:
           release_args=(prepare --tag "$RELEASE_TAG")
           python3 tools/release_ci.py "${release_args[@]}"
       - name: Check signing configuration
+        id: preflight
         env:
           READER_SIGNING_KEYSTORE_BASE64: ${{ secrets.READER_SIGNING_KEYSTORE_BASE64 }}
           READER_SIGNING_STOREPASSWORD: ${{ secrets.READER_SIGNING_STOREPASSWORD }}
           READER_SIGNING_KEYALIAS: ${{ secrets.READER_SIGNING_KEYALIAS }}
           READER_SIGNING_KEYPASSWORD: ${{ secrets.READER_SIGNING_KEYPASSWORD }}
         run: python3 tools/release_ci.py preflight
-      - uses: actions/setup-java@v6.3.0
+      - name: Set up pinned Android tools
+        uses: ./.github/actions/android-setup
         with:
-          distribution: temurin
-          java-version: '21'
-      - uses: android-actions/setup-android@v4.0.4
-      - uses: gradle/actions/setup-gradle@v6.4.1
-      - name: Install Android tooling for selected snapshot
-        env:
-          RELEASE_SDK: ${{ steps.version.outputs.sdk }}
-          RELEASE_NATIVE: ${{ steps.version.outputs.native }}
-        run: |
-          sdk_args=("platforms;android-$RELEASE_SDK" 'build-tools;36.0.0')
-          if [[ "$RELEASE_NATIVE" == true ]]; then
-            sdk_args+=('ndk;28.2.13676358' 'cmake;3.22.1')
-            echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
-            echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
-          fi
-          sdkmanager "${sdk_args[@]}"
+          sdk: ${{ steps.version.outputs.sdk }}
+          native: ${{ steps.version.outputs.native }}
       - name: Test and lint selected sources without signing credentials
+        id: checks
         run: python3 tools/release_ci.py checks
+      - name: Upload QA APKs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-qa-${{ steps.version.outputs.tag }}-${{ env.ANDROID_BUILD_VARIANT }}
+          path: |
+            artifacts/qa/${{ steps.version.outputs.bundle_name }}/
+            artifacts/debug/${{ steps.version.outputs.bundle_name }}/
+          if-no-files-found: error
+          retention-days: 14
       - name: Restore and verify release signing key
         id: signing
         env:
@@ -83,6 +94,7 @@ jobs:
           READER_SIGNING_KEYPASSWORD: ${{ secrets.READER_SIGNING_KEYPASSWORD }}
         run: python3 tools/release_ci.py prepare-signing
       - name: Build and verify release APKs
+        id: build
         env:
           READER_SIGNING_STOREFILE: ${{ steps.signing.outputs.store_file }}
           READER_SIGNING_STOREPASSWORD: ${{ secrets.READER_SIGNING_STOREPASSWORD }}
@@ -90,33 +102,56 @@ jobs:
           READER_SIGNING_KEYPASSWORD: ${{ secrets.READER_SIGNING_KEYPASSWORD }}
         run: python3 tools/release_ci.py build
       - name: Remove private signing files
+        id: cleanup
         if: ${{ always() && steps.signing.outputs.directory != '' }}
         env:
           SIGNING_DIRECTORY: ${{ steps.signing.outputs.directory }}
         run: python3 tools/release_ci.py cleanup --directory "$SIGNING_DIRECTORY"
       - name: Package exact source snapshot and provenance
+        id: package
         run: python3 tools/release_ci.py finish
       - name: Upload release artifacts
-        uses: actions/upload-artifact@v7.0.2
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-${{ steps.version.outputs.tag }}
-          path: ${{ env.CI_SOURCE_DIRECTORY }}/artifacts/${{ steps.version.outputs.version }}/
+          name: release-${{ steps.version.outputs.tag }}-${{ env.ANDROID_BUILD_VARIANT }}
+          path: ${{ github.workspace }}/artifacts/${{ steps.version.outputs.bundle_name }}/
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
       - name: Upload verification reports
         if: always()
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-checks-${{ github.run_id }}
           path: |
+            ${{ github.workspace }}/artifacts/reports/
             ${{ env.CI_SOURCE_DIRECTORY }}/app/build/reports/
             ${{ env.CI_SOURCE_DIRECTORY }}/app/build/test-results/
           if-no-files-found: ignore
           retention-days: 14
+      - name: Summarize release build
+        if: ${{ always() && steps.controller.outcome == 'success' }}
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_CODE: ${{ steps.version.outputs.code }}
+          RELEASE_SOURCE_COMMIT: ${{ steps.version.outputs.source_commit }}
+          RELEASE_CONTROLLER_COMMIT: ${{ steps.version.outputs.controller_commit }}
+          RELEASE_PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+          SUMMARY_JOB: ${{ job.status }}
+          SUMMARY_SOURCE: ${{ steps.version.outcome }}
+          SUMMARY_PREFLIGHT: ${{ steps.preflight.outcome }}
+          SUMMARY_CHECKS: ${{ steps.checks.outcome }}
+          SUMMARY_SIGNING: ${{ steps.signing.outcome }}
+          SUMMARY_BUILD: ${{ steps.build.outcome }}
+          SUMMARY_CLEANUP: ${{ steps.cleanup.outcome }}
+          SUMMARY_PACKAGE: ${{ steps.package.outcome }}
+          SUMMARY_UPLOAD: ${{ steps.upload.outcome }}
+        run: python3 tools/release_ci.py summary --phase build
 
   publish:
-    if: ${{ inputs.publish }}
+    if: ${{ github.event_name == 'push' || inputs.publish }}
+    name: Publish release
     needs: build
     concurrency:
       group: publish-${{ needs.build.outputs.tag }}
@@ -130,18 +165,20 @@ jobs:
       CREATE_RELEASE_TAG: ${{ needs.build.outputs.new_tag }}
       RELEASE_SOURCE_COMMIT: ${{ needs.build.outputs.source_commit }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: controller
         with:
           ref: ${{ needs.build.outputs.controller_commit }}
           fetch-depth: 0
           persist-credentials: false
       - name: Checkout built source snapshot
         run: python3 tools/release_ci.py checkout --commit "$RELEASE_SOURCE_COMMIT"
-      - uses: actions/download-artifact@v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-${{ needs.build.outputs.tag }}
-          path: ${{ env.CI_SOURCE_DIRECTORY }}/artifacts/${{ needs.build.outputs.version }}/
+          name: release-${{ needs.build.outputs.tag }}-${{ env.ANDROID_BUILD_VARIANT }}
+          path: ${{ github.workspace }}/artifacts/${{ needs.build.outputs.bundle_name }}/
       - name: Publish verified GitHub release
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -151,3 +188,15 @@ jobs:
             release_args+=(--allow-new-tag)
           fi
           python3 tools/release_ci.py "${release_args[@]}"
+      - name: Summarize release publication
+        if: ${{ always() && steps.controller.outcome == 'success' }}
+        env:
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          RELEASE_CODE: ${{ needs.build.outputs.code }}
+          RELEASE_CONTROLLER_COMMIT: ${{ needs.build.outputs.controller_commit }}
+          RELEASE_PUBLISH: ${{ github.event_name == 'push' || inputs.publish }}
+          SUMMARY_JOB: ${{ job.status }}
+          SUMMARY_BUILD: ${{ needs.build.result }}
+          SUMMARY_PUBLISH: ${{ steps.publish.outcome }}
+          RELEASE_URL: ${{ steps.publish.outputs.release_url }}
+        run: python3 tools/release_ci.py summary --phase publish

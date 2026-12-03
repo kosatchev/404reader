@@ -6,27 +6,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from pathlib import Path
 from android_environment import sdk_home
 from local_signing import secret_directory
+import build_info as bi
 import argparse, hashlib, json, shutil, zipfile
 ROOT=Path(__file__).resolve().parents[2]
-p=argparse.ArgumentParser();p.add_argument('--label',choices=['old','new'],required=True);a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--label',choices=['old','new'],required=True);p.add_argument('--baseline-dir',type=Path,default=ROOT/'artifacts/0.18.0');a=p.parse_args()
 out=ROOT/'.cache/compose-migration/performance'/a.label
 assert not out.exists(), 'Use the existing prepared copy, or a new reviewed experiment directory.'
+if not all((a.baseline_dir/name).is_file() for name in ['404reader-0.18.0.apk','404reader-0.18.0-sources.zip']):
+    raise SystemExit('Provide the verified 0.18.0 baseline bundle with --baseline-dir before preparing a measurement copy.')
 out.mkdir(parents=True)
 if a.label=='old':
-    archive=ROOT/'releases/404reader-0.18.0-sources.zip'
+    archive=a.baseline_dir/'404reader-0.18.0-sources.zip'
     with zipfile.ZipFile(archive) as z:
         for item in z.infolist():
-            parts=Path(item.filename).parts[1:]
-            if not parts or '..' in parts or parts[0] not in ['app','third_party','gradle','gradlew','gradlew.bat','build.gradle','settings.gradle','gradle.properties','tools']: continue
+            parts=Path(item.filename).parts
+            if parts and parts[0]=='404reader-0.18.0': parts=parts[1:]
+            if not parts or '..' in parts or parts[0] not in ['app','third_party','gradle','gradlew','gradlew.bat','build.gradle','settings.gradle','build.gradle.kts','settings.gradle.kts','gradle.properties','tools']: continue
             if item.is_dir():continue
             dest=out.joinpath(*parts);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(z.read(item))
     baseline={'archiveSha256':hashlib.sha256(archive.read_bytes()).hexdigest(),'version':'0.18.0','versionCode':25}
 else:
     for name in ['app/src','third_party','gradle','tools']:
         shutil.copytree(ROOT/name,out/name)
-    for name in ['gradlew','gradlew.bat','build.gradle','settings.gradle','gradle.properties','app/build.gradle']:
+    for name in ['gradlew','gradlew.bat','build.gradle.kts','settings.gradle.kts','gradle.properties','app/build.gradle.kts']:
         dest=out/name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(ROOT/name,dest)
-    baseline={'version':'0.19.0','versionCode':26}
+    public=bi.bootstrap(ROOT)
+    baseline={'version':public['versionName'],'versionCode':int(public['versionCode'])}
     entries=[{'path':str(p.relative_to(ROOT)),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted((ROOT/'app/src/main').rglob('*')) if p.is_file()]
     baseline['productionSourceSha256']=hashlib.sha256(json.dumps(entries,sort_keys=True,separators=(',',':')).encode()).hexdigest()
     baseline['productionSourceHashAlgorithm']='SHA256 of sorted app/src/main path+sha256 entries, JSON sort_keys=True separators=(comma,colon)'
@@ -51,7 +56,7 @@ for y in range(9000):
 parts.append(encoder.flush());pixels=b''.join(parts)
 def chunk(kind,data):return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data)&0xffffffff)
 (assets/'large.png').write_bytes(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',6000,9000,8,2,0,0,0))+chunk(b'IDAT',pixels)+chunk(b'IEND',b''))
-with (out/'app/build.gradle').open('a') as f:f.write('''\nandroid {
+benchmark_configuration='''\nandroid {
     buildTypes { release { applicationIdSuffix '.benchLABEL' } }
     sourceSets { release {
         java.srcDirs += ['src/benchmark/java']
@@ -59,9 +64,20 @@ with (out/'app/build.gradle').open('a') as f:f.write('''\nandroid {
         manifest.srcFile 'src/benchmark/AndroidManifest.xml'
     } }
 }
-'''.replace('LABEL',a.label))
+'''
+if bi.build_file(out).suffix == '.kts':
+    benchmark_configuration='''\nandroid {
+    buildTypes.getByName("release") { applicationIdSuffix = ".benchLABEL" }
+    sourceSets.getByName("release") {
+        java.srcDir("src/benchmark/java")
+        assets.srcDir("src/benchmark/assets")
+        manifest.srcFile("src/benchmark/AndroidManifest.xml")
+    }
+}
+'''
+with bi.build_file(out).open('a') as f:f.write(benchmark_configuration.replace('LABEL',a.label))
 # Reuse the unchanged baseline native binaries, with their public APK provenance.
-apk=ROOT/'releases/404reader-0.18.0.apk';natives={}
+apk=a.baseline_dir/'404reader-0.18.0.apk';natives={}
 with zipfile.ZipFile(apk) as z:
     for name in z.namelist():
         if not name.startswith('lib/') or not name.endswith('.so'):continue
