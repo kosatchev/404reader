@@ -83,6 +83,7 @@ with zipfile.ZipFile(apk) as z:
     assert not {'Lapp/reader404/Glyph;','Lapp/reader404/DirectoryAdapter;','Lapp/reader404/ChmReaderSession;'} & defined_classes
     required_pdf_classes={'Lio/legere/pdfiumandroid/PdfiumCore;','Lkotlinx/coroutines/sync/MutexKt;','Lkotlinx/coroutines/sync/MutexImpl;','Lkotlinx/coroutines/android/HandlerDispatcher;'}
     assert required_pdf_classes<=defined_classes, 'PDF runtime classes missing: '+str(required_pdf_classes-defined_classes)
+    assert z.read('assets/NOTICE_READER.txt') == (root/'NOTICE').read_bytes()+b'\n'+(root/'LICENSE').read_bytes()
     assert 'assets/NOTICE_PDF.txt' in z.namelist()
     assert 'assets/NOTICE_OCR.txt' in z.namelist()
     assert 'assets/NOTICE_CHM.txt' in z.namelist()

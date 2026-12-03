@@ -123,7 +123,7 @@
     <string name="pdf_pages_limit">This PDF exceeds the 10,000 page limit.</string>
     <string name="pdf_invalid">Could not open this PDF. It may be damaged or unsupported.</string>
     <string name="pdf_search_document">Find in PDF</string>
-    <string name="pdf_licenses">Library licenses</string>
+    <string name="pdf_licenses">Licenses</string>
     <string name="ocr_section">PDF text recognition</string>
     <string name="ocr_quality">OCR quality</string>
     <string name="ocr_fast">Fast — faster</string>

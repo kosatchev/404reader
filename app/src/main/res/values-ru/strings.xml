@@ -123,7 +123,7 @@
     <string name="pdf_pages_limit">В PDF больше 10 000 страниц — это предел просмотра.</string>
     <string name="pdf_invalid">Не удалось открыть PDF. Возможно, файл повреждён или не поддерживается.</string>
     <string name="pdf_search_document">Поиск по PDF</string>
-    <string name="pdf_licenses">Лицензии библиотек</string>
+    <string name="pdf_licenses">Лицензии</string>
     <string name="ocr_section">Распознавание текста PDF</string>
     <string name="ocr_quality">Качество OCR</string>
     <string name="ocr_fast">Fast — быстрее</string>

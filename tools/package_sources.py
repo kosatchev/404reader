@@ -126,7 +126,7 @@ def main():
     args = parser.parse_args()
     out = args.output_dir.resolve()
     required = [
-        'README.md', 'README_RU.md', 'LICENSE', 'NOTICE',
+        'README.md', 'README_RU.md', 'LICENSE', 'NOTICE', 'app/src/main/assets/NOTICE_READER.txt',
         'docs/ARCHITECTURE_RU.md', build_file(ROOT).relative_to(ROOT).as_posix(),
         'app/src/main/AndroidManifest.xml', 'gradlew',
         'gradle/wrapper/gradle-wrapper.jar', 'tools/build_release.py',

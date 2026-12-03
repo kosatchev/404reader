@@ -7,7 +7,7 @@ It is distributed as the dynamically linked libmobi.so, with no warranty.
 DRM decryption is not compiled. 404reader uses a bounded allocator and adds a
 failed-allocation check in read.c. All source, adapter code and build instructions
 are included in the matching 404reader source archive (third_party/libmobi,
-app/src/main/cpp, docs/MOBI_BUILD_RU.md, tools/build_mobi_native.py).
+app/src/main/cpp, docs/build/MOBI_RU.md, tools/native/build_mobi_native.py).
 The library can be modified and replaced by rebuilding the app; no binary hash
 is enforced. Reverse engineering for debugging modifications to this library
 is permitted. No terms of the application restrict the rights granted here.

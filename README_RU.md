@@ -1,5 +1,7 @@
 # 404reader 0.19.0
 
+<img src="art/icon-512.png" width="96" height="96" alt="Значок 404reader">
+
 [English](README.md) · **Русский**
 
 Локальный просмотрщик документов для Android 8.0 и новее.

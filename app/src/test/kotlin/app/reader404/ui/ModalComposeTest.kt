@@ -105,4 +105,20 @@ internal class ModalComposeTest {
             assertNull(app.prompt)
         }
     }
+
+    @Test
+    fun licensesDialogShowsApplicationLicenseAndKeepsComponentNotices() {
+        compose.runOnIdle { app.showLicenses() }
+        await { app.prompt is ReaderModal.Text }
+        compose.onNodeWithTag("reader-page-text").assertIsDisplayed()
+        compose.onNodeWithText(app.s(R.string.pdf_licenses)).assertIsDisplayed()
+        compose.runOnIdle {
+            val notice = (app.prompt as ReaderModal.Text).text
+            assertTrue(notice.startsWith("404reader\nCopyright 2026 404reader contributors"))
+            assertTrue(notice.contains("TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION"))
+            assertTrue(notice.contains("PdfiumAndroidKt 2.0.3"))
+            assertTrue(notice.contains("GNU LESSER GENERAL PUBLIC LICENSE"))
+        }
+    }
+
 }

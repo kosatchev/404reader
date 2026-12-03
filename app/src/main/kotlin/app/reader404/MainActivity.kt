@@ -1884,6 +1884,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 val notice =
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         listOf(
+                                "READER",
                                 "PDF",
                                 "OCR",
                                 "CHM",

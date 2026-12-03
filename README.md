@@ -1,5 +1,7 @@
 # 404reader 0.19.0
 
+<img src="art/icon-512.png" width="96" height="96" alt="404reader app icon">
+
 **English** · [Русский](README_RU.md)
 
 An offline document reader for Android 8.0 and later.
