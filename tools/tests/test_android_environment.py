@@ -100,3 +100,20 @@ class LocalSigningTest(unittest.TestCase):
         self.assertEqual('/runner/existing.p12', env['READER_SIGNING_STOREFILE'])
         self.assertEqual('/private/404reader/signing.properties', env['READER_SIGNING_PROPERTIES'])
         self.assertNotIn('READER_SIGNING_STOREPASSWORD', env)
+
+
+class DebugExportTest(unittest.TestCase):
+    def test_primary_debug_is_never_labelled_as_isolated_qa(self):
+        from build_workflow import export_qa
+        import json
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            folder=root/'app/build/outputs/apk/debug'
+            folder.mkdir(parents=True)
+            (folder/'app-debug.apk').write_bytes(b'fixture apk')
+            (folder/'output-metadata.json').write_text(json.dumps({'applicationId':'app.reader404'}))
+            destination=export_qa(root,'1.0')
+            self.assertEqual(root/'artifacts/debug/1.0',destination)
+            self.assertFalse((root/'artifacts/qa').exists())
+            (folder/'output-metadata.json').write_text(json.dumps({'applicationId':'app.reader404.qa'}))
+            self.assertEqual(root/'artifacts/qa/1.0',export_qa(root,'1.0'))

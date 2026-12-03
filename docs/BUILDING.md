@@ -37,7 +37,7 @@ The optional `READER_SECRETS_DIR` selects a project-only external directory;
 is `$DEV_SECRETS_HOME/404reader` (or `~/dev-secrets/404reader`).
 
 ```sh
-python3 tools/build_release.py --offline --low-memory
+python3 tools/build_release.py --offline --isolated-device-tests --low-memory
 ```
 
 The ready bundle is `artifacts/<version>/`: signed APK, source ZIP, `build.json`,

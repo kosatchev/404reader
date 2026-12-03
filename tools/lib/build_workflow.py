@@ -1,6 +1,7 @@
 """Shared Gradle verification plan and report export for local and CI builds."""
 from pathlib import Path
 import shutil
+import json
 
 
 def verification_phases(root, low_memory=False):
@@ -44,7 +45,9 @@ def collect_reports(root, version):
 
 def export_qa(root, version):
     root = Path(root)
-    target = root / 'artifacts/qa' / version
+    metadata = json.loads((root / 'app/build/outputs/apk/debug/output-metadata.json').read_text())
+    category = 'qa' if metadata['applicationId'].endswith('.qa') else 'debug'
+    target = root / 'artifacts' / category / version
     target.mkdir(parents=True, exist_ok=True)
     for relative in ['debug/app-debug.apk', 'androidTest/debug/app-debug-androidTest.apk']:
         source = root / 'app/build/outputs/apk' / relative

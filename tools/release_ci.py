@@ -392,6 +392,8 @@ def gradle(root, tasks, signed=False, model=None, extra=(), memory=1024):
             '--init-script', CONTROL_ROOT / INIT_PATH]
     if model:
         args.append('-PspeechModel=' + model)
+    if current_layout(root):
+        args.append('-PisolatedDeviceTest=true')
     args.extend(extra)
     run([*args, *tasks], cwd=root, env=env)
 

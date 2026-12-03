@@ -1552,6 +1552,12 @@ public final class AcceptanceRunner extends Instrumentation {
         description, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null);
   }
 
+  public boolean clickAccessibleDescriptionOrScroll(String description) {
+    if (clickAccessibleDescription(description)) return true;
+    accessibleAction(null, android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null);
+    return false;
+  }
+
   public boolean setAccessibleText(String description, String text) {
     Bundle args = new Bundle();
     args.putCharSequence(
@@ -1578,9 +1584,11 @@ public final class AcceptanceRunner extends Instrumentation {
         android.view.accessibility.AccessibilityNodeInfo node = queue.removeFirst();
         try {
           boolean matches =
-              node.getContentDescription() != null
-                      && description.contentEquals(node.getContentDescription())
-                  || node.getText() != null && description.contentEquals(node.getText());
+              description == null
+                  ? node.isScrollable()
+                  : (node.getContentDescription() != null
+                          && description.contentEquals(node.getContentDescription())
+                      || node.getText() != null && description.contentEquals(node.getText()));
           if (matches) {
             // Compose exposes some labels as text children of the actionable radio row.
             android.view.accessibility.AccessibilityNodeInfo target =
@@ -2076,7 +2084,7 @@ public final class AcceptanceRunner extends Instrumentation {
                       null));
           until(() -> clickAccessibleDescription(a.s(R.string.file_copy)));
           until(() -> clickAccessibleDescription(a.s(R.string.file_keep_both)));
-          until(() -> clickAccessibleDescription(destinationLabel));
+          until(() -> clickAccessibleDescriptionOrScroll(destinationLabel));
           until(() -> clickAccessibleDescription(a.s(R.string.file_choose_folder)));
           until(
               () ->

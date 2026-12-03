@@ -38,7 +38,7 @@ Gradle-процессами с ограничением памяти. QA исп�
 используется `$DEV_SECRETS_HOME/404reader` либо `~/dev-secrets/404reader`.
 
 ```sh
-python3 tools/build_release.py --offline --low-memory
+python3 tools/build_release.py --offline --isolated-device-tests --low-memory
 ```
 
 Готовый комплект находится в `artifacts/<version>/`: подписанный APK, ZIP
