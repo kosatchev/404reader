@@ -63,9 +63,13 @@ internal class WorkspaceComposeTest {
         html()
         val page = app.page
         repeat(3) { compose.runOnIdle { app.showScreen("home") } }
-        compose.onNodeWithTag("source-fab").performClick()
+        compose.onNodeWithTag("reader-source").performClick()
         finishSource()
         val source = app.code
+        compose.onNodeWithTag("source-title").assertTextEquals(app.s(R.string.source))
+            .assertHasNoClickAction()
+        compose.onNodeWithTag("source-position").assertDoesNotExist()
+        compose.onNodeWithTag("source-wrap").assertIsDisplayed()
         compose.onNodeWithTag("source-expand").performClick()
         compose.runOnIdle {
             assertTrue(app.expanded)
@@ -126,7 +130,7 @@ internal class WorkspaceComposeTest {
     @Test
     fun theVisibleSearchFieldUpdatesTheFinderAndSurvivesRecreationWithTheSourcePayload() {
         html()
-        compose.onNodeWithTag("source-fab").performClick()
+        compose.onNodeWithTag("reader-source").performClick()
         finishSource()
         compose.runOnIdle { app.startSearch(true) }
         compose.onNodeWithTag("document-search-input").performTextInput("Readable")

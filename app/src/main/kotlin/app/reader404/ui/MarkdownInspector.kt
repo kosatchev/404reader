@@ -35,7 +35,8 @@ internal object MarkdownInspector {
                 reader.app.screen != "home" ||
                 reader.book.format != "md" ||
                 reader.book.host != Uri.parse(url).host ||
-                current.chmPath != Uri.parse(url).path
+                (current.chmPath != Uri.parse(url).path &&
+                    !(reader.scrollMode && Uri.parse(url).path in reader.book.chapters))
         )
             return true
         val token = reader.loadToken
@@ -67,8 +68,12 @@ internal object MarkdownInspector {
     }
 
     @JvmStatic
-    fun expandedClient(app: MainActivity, document: ByteArray): WebViewClient =
+    fun expandedClient(app: MainActivity, document: ByteArray, code: Boolean = false): WebViewClient =
         object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (code && url == MarkdownAssets.EXPANDED_URL) CodeLayout.restore(view)
+            }
+
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: WebResourceRequest,
@@ -176,7 +181,7 @@ internal object MarkdownInspector {
                 app.toast(R.string.md_block_limit)
                 return
             }
-        raw.webViewClient = SourceViewClient(codeDocument, {}, { app.toast(R.string.open_error) })
+        raw.webViewClient = SourceViewClient(codeDocument, { CodeLayout.restore(raw) }, { app.toast(R.string.open_error) })
         raw.loadUrl(SourceViewClient.DOCUMENT_URL)
         val dialog = MarkdownInspectorDialog(app, web, raw, source)
         reader.inspector = dialog
@@ -203,7 +208,7 @@ internal object MarkdownInspector {
                     MarkdownAssets.ORIGIN +
                     ";img-src data:\">",
             )
-        web.webViewClient = expandedClient(app, document.toByteArray(Charsets.UTF_8))
+        web.webViewClient = expandedClient(app, document.toByteArray(Charsets.UTF_8), kind == "code")
         web.loadUrl(MarkdownAssets.EXPANDED_URL)
     }
 

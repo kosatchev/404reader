@@ -197,7 +197,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                     { menuExpanded = true },
                 ),
             ) {
-                ReaderToolsMenu(tools(), menuExpanded, { menuExpanded = false })
+                ReaderDocumentMenu(tools(), menuExpanded, { menuExpanded = false })
             }
         }
         ReaderModalContent(modal, { modal = null })
@@ -211,6 +211,9 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     override fun positionLabel(): String {
         return footer.title
     }
+
+    override fun documentProgress(): DocumentProgress? =
+        DocumentProgress.pages(canvas.currentPage(), count)
 
     fun row(page: Int): DirectoryIndex.Row? {
         return rows.get(page)
@@ -694,102 +697,27 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                 ReaderModal.Number(a.s(R.string.pdf_go_page), canvas.currentPage() + 1, count, ::go)
     }
 
-    fun tools(): List<ReaderToolEntry> = buildList {
-        for (mode in listOf(PdfReadMode.PAGED, PdfReadMode.CONTINUOUS)) {
-            add(
-                ReaderToolEntry(
-                    if (mode == PdfReadMode.PAGED) 1 else 2,
-                    a.s(mode.label),
-                    checked = canvas.mode == mode,
-                    action = {
-                        canvas.setMode(mode)
-                        a.prefs.edit().putString("image_read_mode", mode.id).apply()
-                    },
-                )
-            )
-        }
-        add(
-            ReaderToolEntry(
-                3,
-                a.s(R.string.pdf_crop_margins),
-                checked = canvas.crop,
-                action = {
-                    canvas.crop = !canvas.crop
-                    a.prefs.edit().putBoolean("image_crop_margins", canvas.crop).apply()
-                    canvas.dataChanged()
-                },
-            )
-        )
-        add(
-            ReaderToolEntry(4, a.s(R.string.pdf_fit), action = { canvas.zoomTo(PageZoom.Mode.FIT) })
-        )
-        add(PageZoomCommands.tools(a, true, canvas::zoomTo, canvas::thumbnails))
-        add(
-            ReaderToolEntry(
-                9,
-                a.s(R.string.add_reading_bookmark),
-                action = { a.bookmarks.add(null) },
-            )
-        )
-        add(ReaderToolEntry(10, a.s(R.string.chm_bookmarks), action = ::comicBookmarks))
-        add(
-            ReaderToolEntry(
-                R.string.pdf_go_page,
-                a.s(R.string.pdf_go_page),
-                enabled = count > 0,
-                action = ::pageDialog,
-            )
-        )
-        add(
-            ReaderToolEntry(
-                5,
-                a.getString(R.string.pdf_columns_value, canvas.columns),
-                children =
-                    (2..6).map { count ->
-                        ReaderToolEntry(
-                            100 + count,
-                            count.toString(),
-                            checked = canvas.columns == count,
-                            action = {
-                                canvas.columns = count
-                                a.prefs.edit().putInt("image_thumbnail_columns", count).apply()
-                                canvas.dataChanged()
-                            },
-                        )
-                    },
-            )
-        )
-        add(
-            ReaderToolEntry(
-                6,
-                a.s(R.string.file_actions),
-                action = { a.fileActions.documentMenu() },
-            )
-        )
-        for ((id, key, label, default) in
-            listOf(
-                PlaybackOption(7, ImageSettings.AUTO_VIDEO, R.string.video_autoplay, false),
-                PlaybackOption(8, ImageSettings.AUTO_ANIMATION, R.string.animation_autoplay, true),
-            )) add(
-            ReaderToolEntry(
-                id,
-                a.s(label),
-                checked = a.prefs.getBoolean(key, default),
-                action = {
-                    a.prefs.edit().putBoolean(key, !a.prefs.getBoolean(key, default)).apply()
-                    settingsChanged()
-                },
-            )
-        )
-        addAll(a.display.tools())
+    fun tools(): List<ReaderToolEntry> {
+        val view = listOf(PdfReadMode.PAGED, PdfReadMode.CONTINUOUS).map { mode ->
+            ReaderToolEntry(if (mode == PdfReadMode.PAGED) 1 else 2, a.s(mode.label),
+                checked = canvas.mode == mode, action = {
+                    canvas.setMode(mode)
+                    a.prefs.edit().putString("image_read_mode", mode.id).apply()
+                })
+        }.toMutableList()
+        view.add(ReaderToolEntry(3, a.s(R.string.pdf_crop_margins), checked = canvas.crop, action = {
+            canvas.crop = !canvas.crop
+            a.prefs.edit().putBoolean("image_crop_margins", canvas.crop).apply()
+            canvas.dataChanged()
+        }))
+        view.add(ReaderToolEntry(6000, a.s(R.string.zoom_menu), action = {
+            PageZoomCommands.choose(a, true, canvas::zoomTo, canvas::thumbnails)
+        }))
+        return DocumentTools.menu(a,
+            ReaderToolEntry(9, a.s(R.string.add_reading_bookmark), action = { a.bookmarks.add(null) }),
+            view, listOf(ReaderToolEntry(R.string.pdf_go_page, a.s(R.string.pdf_go_page),
+                enabled = count > 0, action = ::pageDialog)))
     }
-
-    private data class PlaybackOption(
-        val id: Int,
-        val key: String,
-        val label: Int,
-        val default: Boolean,
-    )
 
     fun comicBookmarks() {
         a.bookmarks.show(true)

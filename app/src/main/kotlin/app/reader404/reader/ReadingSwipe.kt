@@ -37,7 +37,8 @@ constructor(
             val scale = max(.01f, view.scale)
             if (protectBlocks && view.settings.javaScriptEnabled)
                 view.evaluateJavascript(
-                    "(function(){var e=document.elementFromPoint(" +
+                    "(function(){if(window.ReaderScroll)return ReaderScroll.protectAt(" +
+                        (x / scale) + "," + (y / scale) + ");var e=document.elementFromPoint(" +
                         (x / scale) +
                         "," +
                         (y / scale) +

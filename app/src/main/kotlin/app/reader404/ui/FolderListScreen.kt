@@ -96,14 +96,16 @@ internal fun FolderListScreen(
                     trailingContent =
                         if (roots && showAdd && row.kind == FolderRowKind.ROOT) {
                             {
-                                IconButton(
-                                    { remove(row) },
-                                    Modifier.testTag("remove-folder:${row.id}"),
-                                ) {
-                                    ReaderGlyph(
-                                        "close",
-                                        stringResource(R.string.delete_folder) + ": " + row.title,
-                                    )
+                                ReaderTooltip(stringResource(R.string.delete_folder) + ": " + row.title) {
+                                    IconButton(
+                                        { remove(row) },
+                                        Modifier.testTag("remove-folder:${row.id}"),
+                                    ) {
+                                        ReaderGlyph(
+                                            "close",
+                                            stringResource(R.string.delete_folder) + ": " + row.title,
+                                        )
+                                    }
                                 }
                             }
                         } else null,
@@ -122,13 +124,14 @@ internal fun FolderListScreen(
                 )
             }
             if (roots && showAdd)
-                FloatingActionButton(
-                    add,
-                    Modifier.align(androidx.compose.ui.Alignment.BottomEnd)
-                        .padding(20.dp)
-                        .testTag("add-folder"),
-                ) {
-                    ReaderGlyph("plus", stringResource(R.string.add_folder))
+                ReaderTooltip(stringResource(R.string.add_folder),
+                    Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(20.dp)) {
+                    FloatingActionButton(
+                        add,
+                        Modifier.testTag("add-folder"),
+                    ) {
+                        ReaderGlyph("plus", stringResource(R.string.add_folder))
+                    }
                 }
         }
     }

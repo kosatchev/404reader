@@ -95,7 +95,7 @@ public class EbookActivityTest {
       assertFalse(name, a.standalone);
       assertTrue(name, a.ready);
       assertFalse(a.sourceOpen);
-      assertFalse(a.getWorkspace().getValue().getShowSource());
+      assertFalse(a.getWorkspace().getValue().getSourceVisible());
       assertTrue(r.book.plainText(a.current.chmPath).contains("Москва"));
       a.toggleSource();
       await(() -> a.sourceText != null && !a.sourceText.isEmpty());

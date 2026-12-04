@@ -1,0 +1,46 @@
+package app.reader404.ui
+
+import app.reader404.MainActivity
+import app.reader404.R
+import androidx.compose.runtime.*
+
+/** HTML and standalone source files expose the same document menu as books and page readers. */
+@Composable
+internal fun DocumentFooter(app: MainActivity, state: ReaderWorkspaceState) {
+    var expanded by remember(state.session, app.current?.id()) { mutableStateOf(false) }
+    val book = state.session as? BookReaderSession
+    val pdf = state.session as? PdfReaderSession
+    val web = state.session as? WebReaderSession
+    val marks = app.bookmarks.mode()
+    val code = state.standalone || state.expanded && state.sourceVisible
+    val footer = if (pdf != null) pdf.footer else if (!code && book != null) book.footer else if (code || web == null) ReaderFooterState(
+        title = app.bookmarks.label(app.s(R.string.bookmark_navigation)),
+        bookmarks = marks,
+        previous = app.ready && marks && app.bookmarks.canStep(-1),
+        next = app.ready && marks && app.bookmarks.canStep(1),
+        previousLabel = R.string.bookmark_previous,
+        nextLabel = R.string.bookmark_next,
+        toolsLabel = R.string.document_menu,
+    ) else web.footer
+    ReaderFooter(
+        footer.copy(sourceLabel = if (state.standalone) null
+            else if (pdf != null) R.string.pdf_page_text else if (state.sourceVisible) R.string.close_source else R.string.show_source,
+            sourceIcon = if (pdf != null) "text" else "code",
+            sourceSelected = state.sourceVisible),
+        ReaderFooterActions(
+            { if (pdf != null) pdf.turn(-1) else if (code) app.bookmarks.step(-1) else if (book != null) book.turn(-1) else web?.turn(-1) },
+            { if (pdf != null) pdf.turn(1) else if (code) app.bookmarks.step(1) else if (book != null) book.turn(1) else web?.turn(1) },
+            { app.bookmarks.show(marks) },
+            { app.toggleSource() },
+            { expanded = true },
+        ),
+        compactPosition = state.sourceVisible,
+        sourceControls = { if (state.sourceVisible) ReaderSourceControls(app, state) },
+        sourceSearch = if (state.searchVisible && state.searchInCode) ({
+            HeaderSearchInput(state.query, app.searchFocusRequest, app::changeSearch,
+                androidx.compose.ui.Modifier.weight(1f), R.string.search_hint, "source-search-input")
+        }) else null,
+    ) {
+        ReaderDocumentMenu(app.documentTools(), expanded, { expanded = false }, preferBelow = state.sourceVisible)
+    }
+}

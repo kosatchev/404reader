@@ -55,7 +55,7 @@ internal class WindowedList<T>(
     private var counting = false
     private var wanted = emptySet<Int>()
 
-    fun select(query: String, refresh: Boolean = false) {
+    fun select(query: String, refresh: Boolean = false, keepRows: Boolean = true) {
         if (closed || selected && state.value.query == query && !refresh) return
         val same = selected && state.value.query == query
         selected = true
@@ -70,7 +70,8 @@ internal class WindowedList<T>(
         }
         counting = true
         state.value =
-            if (same) state.value.copy(generation = token, loading = true, failure = null)
+            if (same) state.value.copy(generation = token, loading = true, failure = null,
+                windows = if (keepRows) state.value.windows else emptyMap())
             else WindowedState(generation = token, query = query, loading = true)
         countJob =
             tracked(
@@ -173,6 +174,8 @@ internal class WindowedList<T>(
                 source.close()
             }
     }
+
+    suspend fun awaitRequests() { ArrayList(jobs).joinAll() }
 
     suspend fun awaitClosed() {
         closeJob?.join()

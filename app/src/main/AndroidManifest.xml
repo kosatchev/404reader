@@ -9,6 +9,12 @@
     <application android:requestLegacyExternalStorage="true" android:label="@string/app_display_name" android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme"
         android:allowBackup="false" android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction_rules" android:usesCleartextTraffic="true" android:supportsRtl="true">
+        <provider android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files" android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/document_share_paths" />
+        </provider>
         <service android:name=".DjvuDecodeService" android:exported="false"
             android:isolatedProcess="true" android:process=":djvu"/>
         <service android:name=".MobiDecodeService" android:exported="false"

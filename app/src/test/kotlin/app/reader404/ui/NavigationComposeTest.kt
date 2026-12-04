@@ -46,6 +46,18 @@ internal class NavigationComposeTest {
         } == true
 
     @Test
+    fun horizontalSwipesSwitchTheChapterAndBookmarkTabs() {
+        open()
+        compose.runOnIdle { compose.activity.bookmarks.show(false) }
+        compose.onNodeWithTag("navigation-items").performTouchInput { swipeLeft() }
+        await { compose.activity.bookmarks.dialog?.bookmarks == true }
+        compose.onNodeWithTag("navigation-bookmarks-tab").assertIsSelected()
+        compose.onNodeWithTag("navigation-items").performTouchInput { swipeRight() }
+        await { compose.activity.bookmarks.dialog?.bookmarks == false }
+        compose.onNodeWithTag("navigation-chapters-tab").assertIsSelected()
+    }
+
+    @Test
     fun tabsSelectTheNavigationModeAndBookmarkRowsOpenTheirOwnPage() {
         val pdf = open()
         val app = compose.activity

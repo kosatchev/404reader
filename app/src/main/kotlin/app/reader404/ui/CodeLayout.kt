@@ -9,6 +9,14 @@ import android.webkit.WebView
 
 /** Native double tap changes generated code layout; authored scripts remain forbidden. */
 internal object CodeLayout {
+    const val WRAP_PREFERENCE = "code_wrap"
+
+    fun restore(view: WebView, done: () -> Unit = {}) {
+        val app = view.context as? MainActivity ?: return
+        val wrapped = app.prefs.getBoolean(WRAP_PREFERENCE, false)
+        view.evaluateJavascript("document.body.classList.toggle('code-wrap', $wrapped)") { done() }
+    }
+
     const val TOGGLE =
         "(function(){var lines=document.querySelectorAll('.line,.md-line'),a=null;for(var" +
             " i=0;i<lines.length;i++){" +

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +31,7 @@ internal data class ReaderOverlayState(
     val showExit: Boolean = false,
     val caption: String = "",
     val captionVisible: Boolean = false,
+    val progress: DocumentProgress? = null,
 )
 
 @Composable
@@ -41,6 +43,20 @@ internal fun ReaderOverlay(
     val duration = integerResource(android.R.integer.config_shortAnimTime)
     val exitLabel = stringResource(R.string.exit_fullscreen)
     Box(Modifier.fillMaxSize()) {
+        state.progress?.let { progress ->
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .testTag("reader-document-progress")) {
+                Surface(color = Color(palette.surface), contentColor = Color(palette.foreground),
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                    shape = RoundedCornerShape(4.dp)) {
+                    Text(progress.label, fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                }
+                LinearProgressIndicator(progress = { progress.fraction },
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                    color = Color(palette.accent), trackColor = Color(palette.surface))
+            }
+        }
         AnimatedVisibility(
             visible = state.captionVisible,
             modifier =
@@ -65,20 +81,21 @@ internal fun ReaderOverlay(
         }
         AnimatedVisibility(
             visible = state.showExit,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 32.dp),
             enter = fadeIn(tween(duration)),
             exit = fadeOut(tween(duration)),
         ) {
-            FloatingActionButton(
-                onClick = onExit,
-                modifier =
-                    Modifier.semantics { contentDescription = exitLabel }
+            ReaderTooltip(exitLabel) {
+                FloatingActionButton(
+                    onClick = onExit,
+                    modifier = Modifier.semantics { contentDescription = exitLabel }
                         .testTag("reader-fullscreen-exit"),
-                shape = CircleShape,
-                containerColor = Color(palette.accentContainer),
-                contentColor = Color(palette.accent),
-            ) {
-                ReaderGlyph("fullscreen-exit")
+                    shape = CircleShape,
+                    containerColor = Color(palette.accentContainer),
+                    contentColor = Color(palette.accent),
+                ) {
+                    ReaderGlyph("fullscreen-exit")
+                }
             }
         }
     }

@@ -33,7 +33,8 @@ internal class ReaderDisplay(private val app: MainActivity) {
 
     fun refresh() {
         val enabled = active()
-        overlay = overlay.copy(showExit = enabled && app.prefs.getBoolean(EXIT_FAB, true))
+        overlay = overlay.copy(showExit = enabled && app.prefs.getBoolean(EXIT_FAB, true),
+            progress = if (enabled) app.readerSession?.documentProgress() else null)
         if (!enabled) {
             app.main.removeCallbacks(clearHint)
             overlay = overlay.copy(captionVisible = false)
@@ -57,6 +58,7 @@ internal class ReaderDisplay(private val app: MainActivity) {
     }
 
     fun hint(text: String?) {
+        updateProgress()
         if (!active() || text.isNullOrEmpty() || text == lastHint) return
         lastHint = text
         overlay = overlay.copy(caption = text, captionVisible = true)
@@ -64,31 +66,9 @@ internal class ReaderDisplay(private val app: MainActivity) {
         app.main.postDelayed(clearHint, 1800)
     }
 
-    fun tools(): List<ReaderToolEntry> =
-        listOf(
-            ReaderToolEntry(
-                R.string.reset_document_progress,
-                app.s(R.string.reset_document_progress),
-                action = { app.confirmResetProgress(false) },
-            ),
-            ReaderToolEntry(
-                R.string.fullscreen,
-                app.s(if (active()) R.string.exit_fullscreen else R.string.fullscreen),
-                action = { set(!full) },
-            ),
-            ReaderToolEntry(
-                R.string.fullscreen_exit_button,
-                app.s(R.string.fullscreen_exit_button),
-                checked = app.prefs.getBoolean(EXIT_FAB, true),
-                action = {
-                    app.prefs
-                        .edit()
-                        .putBoolean(EXIT_FAB, !app.prefs.getBoolean(EXIT_FAB, true))
-                        .apply()
-                    refresh()
-                },
-            ),
-        )
+    fun updateProgress() {
+        overlay = overlay.copy(progress = if (active()) app.readerSession?.documentProgress() else null)
+    }
 
     companion object {
         const val EXIT_FAB = "reader_fullscreen_exit_fab"

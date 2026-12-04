@@ -5,6 +5,7 @@ import app.reader404.R
 import app.reader404.reader.ReaderViewModel
 
 import android.webkit.WebView
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardActions
@@ -33,13 +34,14 @@ internal data class ReaderWorkspaceState(
     val expanded: Boolean = false,
     val standalone: Boolean = false,
     val sourceReady: Boolean = false,
+    val sourceWrapped: Boolean = false,
     val sourceCaption: String = "",
-    val bookmarkMode: Boolean = false,
-    val showSource: Boolean = false,
     val showControls: Boolean = false,
     val showChrome: Boolean = true,
     val searchVisible: Boolean = false,
-    val searchTarget: Int = R.string.search_page,
+    val searchTarget: Int = R.string.search,
+    val searchWholeDocument: Boolean = true,
+    val searchInCode: Boolean = false,
     val query: String = "",
     val counter: String = "",
     val counterDescription: String = "",
@@ -69,11 +71,12 @@ internal fun ReaderApp(app: MainActivity, chrome: ChromeState, actions: ChromeAc
             ChromeHeader(chrome, actions) {
                 ReaderToolsMenu(app.tools(), app.menuExpanded, { app.menuExpanded = false })
             }
+        if (chrome.screen == "home" && state.searchVisible && !state.searchInCode) DocumentSearch(app, state)
         if (app.loading)
             LinearProgressIndicator(
                 Modifier.fillMaxWidth().height(3.dp).testTag("document-loading")
             )
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).background(MaterialTheme.colorScheme.background)) {
             if (chrome.screen == "home") ReadingWorkspace(app, state, chrome.fullscreen)
             else
                 key(chrome.screen, app.screenGeneration) {
@@ -97,8 +100,7 @@ internal fun ReaderApp(app: MainActivity, chrome: ChromeState, actions: ChromeAc
 @Composable
 private fun ReadingWorkspace(app: MainActivity, state: ReaderWorkspaceState, fullscreen: Boolean) {
     Box(Modifier.fillMaxSize().testTag("reading-workspace")) {
-        Column(Modifier.fillMaxSize()) {
-            if (state.searchVisible) DocumentSearch(app, state)
+        Column(Modifier.fillMaxSize().padding(bottom = if (fullscreen) 24.dp else 0.dp)) {
             if (app.hintVisible && !fullscreen)
                 DependencyHint(app, state.session is ImageReaderSession)
             Column(Modifier.weight(1f)) {
@@ -110,9 +112,12 @@ private fun ReadingWorkspace(app: MainActivity, state: ReaderWorkspaceState, ful
                         }
                     }
                 }
+                if (state.sourceVisible && !fullscreen && !app.panelsHidden && app.current != null)
+                    DocumentFooter(app, state)
+                if (state.sourceVisible && state.searchVisible && state.searchInCode && !fullscreen && !app.panelsHidden)
+                    DocumentSearch(app, state)
                 if (state.sourceVisible) {
                     Column(Modifier.weight(1f).background(MaterialTheme.colorScheme.surface)) {
-                        if (!fullscreen) SourceToolbar(app, state)
                         Box(Modifier.weight(1f)) {
                             val source = state.source
                             val error = app.sourceFailure
@@ -154,14 +159,10 @@ private fun ReadingWorkspace(app: MainActivity, state: ReaderWorkspaceState, ful
                     }
                 }
             }
+            if (!fullscreen && !app.panelsHidden && app.current != null &&
+                !state.sourceVisible && (state.standalone || state.session is WebReaderSession))
+                DocumentFooter(app, state)
         }
-        if (state.showSource)
-            FloatingActionButton(
-                app::toggleSource,
-                Modifier.align(Alignment.BottomEnd).padding(20.dp).testTag("source-fab"),
-            ) {
-                ReaderGlyph("code", stringResource(R.string.show_source))
-            }
         if (state.showControls)
             FilledTonalButton(
                 { app.hidePanels(false) },
@@ -174,63 +175,50 @@ private fun ReadingWorkspace(app: MainActivity, state: ReaderWorkspaceState, ful
 }
 
 @Composable
-private fun SourceToolbar(app: MainActivity, state: ReaderWorkspaceState) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TextButton(
-            { app.bookmarks.show(app.bookmarks.mode()) },
-            Modifier.weight(1f).heightIn(min = 48.dp).testTag("source-position"),
-        ) {
-            ReaderGlyph(if (state.bookmarkMode) "bookmark" else "chapters")
-            Text(
-                state.sourceCaption,
-                Modifier.padding(start = 6.dp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+internal fun ReaderSourceControls(app: MainActivity, state: ReaderWorkspaceState) {
+    val searching = state.searchVisible && state.searchInCode
+    ReaderTooltip(stringResource(if (state.session is PdfReaderSession) R.string.search else R.string.search_code)) {
+        IconToggleButton(checked = searching,
+            onCheckedChange = { if (searching) app.closeSearch() else app.startSearch(true) },
+            modifier = Modifier.size(40.dp), enabled = state.sourceReady,
+            colors = IconButtonDefaults.iconToggleButtonColors(
+                checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
+            ReaderGlyph("search",
+                stringResource(if (state.session is PdfReaderSession) R.string.search else R.string.search_code))
         }
-        IconButton({ app.startSearch(true) }, Modifier.size(48.dp), enabled = state.sourceReady) {
-            ReaderGlyph("search", stringResource(R.string.search_code))
-        }
-        IconButton(
-            app::copySource,
-            Modifier.size(48.dp).testTag("source-copy"),
+    }
+    ReaderTooltip(stringResource(R.string.source_wrap)) {
+        IconToggleButton(
+            checked = state.sourceWrapped,
+            onCheckedChange = { app.code?.let { WrapTransition.evaluate(it, CodeLayout.TOGGLE, null) } },
+            modifier = Modifier.size(40.dp).testTag("source-wrap"),
             enabled = state.sourceReady,
+            colors = IconButtonDefaults.iconToggleButtonColors(
+                checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer),
         ) {
-            ReaderGlyph("copy", stringResource(R.string.copy))
-        }
-        if (!state.standalone) {
-            IconButton(app::expandSource, Modifier.size(48.dp).testTag("source-expand")) {
-                ReaderGlyph(
-                    if (state.expanded) "down" else "up",
-                    stringResource(if (state.expanded) R.string.collapse else R.string.expand),
-                )
-            }
-            IconButton(app::closeSource, Modifier.size(48.dp)) {
-                ReaderGlyph("close", stringResource(R.string.close_source))
-            }
+            ReaderGlyph("wrap", stringResource(R.string.source_wrap))
         }
     }
 }
 
 @Composable
 private fun DocumentSearch(app: MainActivity, state: ReaderWorkspaceState) {
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(app.searchFocusRequest) {
-        if (app.searchFocusRequest > 0) {
-            focus.requestFocus()
-            keyboard?.show()
-        }
-    }
     Surface {
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(state.searchTarget),
-                    Modifier.weight(1f),
+                if (!state.searchInCode) {
+                    Row(Modifier.weight(1f).heightIn(min = 48.dp)
+                        .toggleable(state.searchWholeDocument, role = androidx.compose.ui.semantics.Role.Checkbox,
+                            onValueChange = app::setSearchScope),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(state.searchWholeDocument, null)
+                        Text(stringResource(R.string.search_whole_document),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                } else Text(
+                    stringResource(state.searchTarget), Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text(
@@ -240,25 +228,17 @@ private fun DocumentSearch(app: MainActivity, state: ReaderWorkspaceState) {
                     },
                     style = MaterialTheme.typography.bodySmall,
                 )
-                IconButton({ app.finder?.next(false) }, Modifier.size(48.dp)) {
-                    ReaderGlyph("up", stringResource(R.string.previous_match))
+                ReaderTooltip(stringResource(R.string.previous_match)) {
+                    IconButton({ app.finder?.next(false) }, Modifier.size(48.dp)) {
+                        ReaderGlyph("up", stringResource(R.string.previous_match))
+                    }
                 }
-                IconButton({ app.finder?.next(true) }, Modifier.size(48.dp)) {
-                    ReaderGlyph("down", stringResource(R.string.next_match))
-                }
-                IconButton(app::closeSearch, Modifier.size(48.dp)) {
-                    ReaderGlyph("close", stringResource(R.string.close_search))
+                ReaderTooltip(stringResource(R.string.next_match)) {
+                    IconButton({ app.finder?.next(true) }, Modifier.size(48.dp)) {
+                        ReaderGlyph("down", stringResource(R.string.next_match))
+                    }
                 }
             }
-            OutlinedTextField(
-                state.query,
-                app::changeSearch,
-                Modifier.fillMaxWidth().focusRequester(focus).testTag("document-search-input"),
-                label = { Text(stringResource(R.string.search_hint)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-            )
         }
     }
 }
@@ -272,11 +252,13 @@ private fun DependencyHint(app: MainActivity, image: Boolean) {
                 TextButton({ app.pickTree(true) }, Modifier.weight(1f)) {
                     Text(stringResource(R.string.open_folder))
                 }
-                IconButton({
-                    app.hintDismissed = true
-                    app.hintVisible = false
-                }) {
-                    ReaderGlyph("close", stringResource(R.string.close))
+                ReaderTooltip(stringResource(R.string.close)) {
+                    IconButton({
+                        app.hintDismissed = true
+                        app.hintVisible = false
+                    }) {
+                        ReaderGlyph("close", stringResource(R.string.close))
+                    }
                 }
             }
         }

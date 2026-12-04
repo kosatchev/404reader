@@ -315,6 +315,22 @@ internal class LibraryStore(context: Context) :
             )
             .use { it.moveToFirst() }
 
+    fun folderBefore(uri: String, query: String, cancel: CancellationSignal?): Int? =
+        readableDatabase.rawQuery(
+            "SELECT (SELECT COUNT(*) FROM folders f WHERE instr(f.folded,?)>0 AND " +
+                "(f.sort_key<t.sort_key OR (f.sort_key=t.sort_key AND f.uri<t.uri))) FROM folders t WHERE t.uri=?",
+            arrayOf(query.trim().lowercase(Locale.ROOT), uri), cancel,
+        ).use { if (it.moveToFirst()) it.getInt(0) else null }
+
+    fun bookmarkDocumentBefore(uri: String, query: String, cancel: CancellationSignal?): Int? =
+        readableDatabase.rawQuery(
+            "SELECT (SELECT COUNT(*) FROM docs d WHERE EXISTS(SELECT 1 FROM reading_bookmarks b WHERE b.uri=d.uri) " +
+                "AND instr(d.folded,?)>0 AND (d.label_folded<t.label_folded OR " +
+                "(d.label_folded=t.label_folded AND d.uri<t.uri))) FROM docs t WHERE t.uri=? " +
+                "AND EXISTS(SELECT 1 FROM reading_bookmarks b WHERE b.uri=t.uri)",
+            arrayOf(query.trim().lowercase(Locale.ROOT), uri), cancel,
+        ).use { if (it.moveToFirst()) it.getInt(0) else null }
+
     fun folderCount(query: String, cancel: CancellationSignal? = null): Int =
         readableDatabase
             .rawQuery(

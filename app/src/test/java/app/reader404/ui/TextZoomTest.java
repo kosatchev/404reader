@@ -109,7 +109,9 @@ public class TextZoomTest {
     zoom.codeAware = true;
     doubleTap();
     var callback = Shadows.shadowOf(view).getLastEvaluatedJavascriptCallback();
-    assertTrue(Shadows.shadowOf(view).getLastEvaluatedJavascript().contains("ReaderMd.wrapAt"));
+    String script = Shadows.shadowOf(view).getLastEvaluatedJavascript();
+    assertTrue(script.contains("window.ReaderScroll||window.ReaderMd"));
+    assertTrue(script.contains(".wrapAt("));
     callback.onReceiveValue("true");
     waitForAnimation();
     assertEquals(100, view.getSettings().getTextZoom());

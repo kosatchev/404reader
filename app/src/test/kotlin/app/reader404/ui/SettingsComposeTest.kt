@@ -50,6 +50,7 @@ class SettingsComposeTest {
                 )
             }
         }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text(R.string.theme)))
         compose.onNodeWithText(text(R.string.theme)).performClick()
         compose.onNodeWithText(text(R.string.dark)).performClick()
         compose.runOnIdle {

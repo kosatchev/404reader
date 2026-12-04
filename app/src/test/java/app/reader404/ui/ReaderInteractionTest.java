@@ -186,8 +186,9 @@ public class ReaderInteractionTest {
   @Test
   public void fullScreenFabCanBeDisabledAndHintDisappears() {
     a.display.set(true);
-    var menu = reader.tools();
-    assertTrue(ReaderToolEntry.find(menu, R.string.fullscreen_exit_button).activate());
+    assertNull(ReaderToolEntry.find(reader.tools(), R.string.fullscreen_exit_button));
+    a.setBooleanPreference(ReaderDisplay.EXIT_FAB, false, false);
+    a.display.refresh();
     assertFalse(a.display.overlayState().getShowExit());
     a.display.hint("Chapter Two");
     assertEquals("Chapter Two", a.display.overlayState().getCaption());

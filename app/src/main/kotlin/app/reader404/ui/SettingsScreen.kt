@@ -35,6 +35,8 @@ internal data class SettingsSnapshot(
     val deviceAccess: Boolean,
     val ocr: Int,
     val toggles: List<SettingToggle>,
+    val pdfColumns: Int,
+    val imageColumns: Int,
 ) {
     companion object {
         fun read(prefs: SharedPreferences, deviceAccess: Boolean): SettingsSnapshot {
@@ -78,6 +80,13 @@ internal data class SettingsSnapshot(
                             false,
                         ),
                         SettingToggle(
+                            R.string.fullscreen_exit_button,
+                            R.string.fullscreen_exit_button_desc,
+                            ReaderDisplay.EXIT_FAB,
+                            prefs.getBoolean(ReaderDisplay.EXIT_FAB, true),
+                            false,
+                        ),
+                        SettingToggle(
                             R.string.video_autoplay,
                             R.string.video_autoplay_desc,
                             ImageSettings.AUTO_VIDEO,
@@ -99,6 +108,8 @@ internal data class SettingsSnapshot(
                 deviceAccess,
                 OcrProfile.selected(prefs).label,
                 toggles,
+                prefs.getInt("pdf_thumbnail_columns", 3).coerceIn(2, 6),
+                prefs.getInt("image_thumbnail_columns", 3).coerceIn(2, 6),
             )
         }
     }
@@ -107,6 +118,9 @@ internal data class SettingsSnapshot(
 internal enum class SettingsAction {
     PAGE_ZOOM,
     TEXT_ZOOM,
+    TYPOGRAPHY,
+    PDF_COLUMNS,
+    IMAGE_COLUMNS,
     READING_THEME,
     DEVICE_ACCESS,
     OCR_QUALITY,
@@ -182,6 +196,17 @@ internal fun SettingsContent(
         item("text-zoom") {
             SettingAction(R.string.zoom_text_settings) { onAction(SettingsAction.TEXT_ZOOM) }
         }
+        item("thumbnails") { SettingSection(R.string.thumbnail_settings) }
+        item("pdf-columns") {
+            SettingAction(R.string.pdf_thumbnail_settings, state.pdfColumns.toString()) {
+                onAction(SettingsAction.PDF_COLUMNS)
+            }
+        }
+        item("image-columns") {
+            SettingAction(R.string.image_thumbnail_settings, state.imageColumns.toString()) {
+                onAction(SettingsAction.IMAGE_COLUMNS)
+            }
+        }
         item("appearance") { SettingSection(R.string.appearance) }
         item("theme") {
             SettingAction(R.string.theme, themeNames.getOrElse(state.theme) { themeNames[0] }) {
@@ -194,12 +219,15 @@ internal fun SettingsContent(
             }
         }
         item("reading-theme-description") { SettingDescription(R.string.reading_theme_desc) }
+        item("typography") {
+            SettingAction(R.string.book_typography) { onAction(SettingsAction.TYPOGRAPHY) }
+        }
         item("overrides") { SettingSection(R.string.reading_override_section) }
         state.toggles.take(4).forEach { toggle ->
             item(toggle.key) { SettingSwitch(toggle) { onToggle(toggle, it) } }
         }
         item("viewing") { SettingSection(R.string.viewing) }
-        state.toggles.drop(4).take(3).forEach { toggle ->
+        state.toggles.drop(4).take(4).forEach { toggle ->
             item(toggle.key) { SettingSwitch(toggle) { onToggle(toggle, it) } }
         }
         item("images") { SettingSection(R.string.images_section) }
@@ -339,11 +367,17 @@ internal object SettingsUi {
             },
             onToggle = { toggle, enabled ->
                 app.setBooleanPreference(toggle.key, enabled, toggle.reload)
+                if (toggle.key == ReaderDisplay.EXIT_FAB) app.display.refresh()
+                if (toggle.key == ImageSettings.AUTO_VIDEO || toggle.key == ImageSettings.AUTO_ANIMATION)
+                    (app.readerSession as? ImageReaderSession)?.settingsChanged()
             },
             onAction = { action ->
                 when (action) {
                     SettingsAction.PAGE_ZOOM -> ZoomSettingsUi.pages(app)
                     SettingsAction.TEXT_ZOOM -> ZoomSettingsUi.text(app)
+                    SettingsAction.TYPOGRAPHY -> ViewerSettingsUi.typography(app)
+                    SettingsAction.PDF_COLUMNS -> ViewerSettingsUi.columns(app, true)
+                    SettingsAction.IMAGE_COLUMNS -> ViewerSettingsUi.columns(app, false)
                     SettingsAction.READING_THEME -> ReadingThemeUi.choose(app)
                     SettingsAction.DEVICE_ACCESS -> DeviceStorageUi.request(app)
                     SettingsAction.OCR_QUALITY -> app.ocrQualityDialog()

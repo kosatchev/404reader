@@ -4,6 +4,9 @@ import app.reader404.library.LibraryBookmark
 import app.reader404.library.LibraryDocument
 import app.reader404.library.LibraryRepository
 import app.reader404.library.ListScrollMemory
+import app.reader404.library.TreeSource
+import app.reader404.library.TreePlacement
+import app.reader404.library.WindowedTree
 import app.reader404.library.WindowedList
 import app.reader404.library.WindowedSource
 import app.reader404.library.WindowedState
@@ -20,6 +23,38 @@ internal class BookmarkBrowser(
     private val library: LibraryRepository,
     private val saved: SavedStateHandle,
 ) : Closeable {
+    sealed interface TreeEntry {
+        data class Document(val value: LibraryDocument) : TreeEntry
+        data class Place(val value: LibraryBookmark) : TreeEntry
+    }
+    val treeScroll = ListScrollMemory(saved, "bookmark-tree")
+    val tree = WindowedTree(scope) { Documents() }
+
+    private inner class Documents : TreeSource<TreeEntry> {
+        override fun key(row: TreeEntry) = (row as TreeEntry.Document).value.id
+        override fun childrenType(row: TreeEntry) = row is TreeEntry.Document
+        override suspend fun count(query: String) = library.count(false, query)
+        override suspend fun window(query: String, start: Int, limit: Int) =
+            library.window(false, query, start, limit).map { TreeEntry.Document(it) }
+        override suspend fun placement(row: TreeEntry, query: String): TreePlacement? {
+            val document = (row as TreeEntry.Document).value
+            val before = library.bookmarkDocumentBefore(document.id, query) ?: return null
+            val ref = document.snapshot.restore()
+            return TreePlacement(before, app.reader404.storage.ListMatching.matches(query,
+                ref.label(), ref.author, ref.name, ref.path, ref.uri), library.bookmarkDocumentBefore(document.id, "") ?: before)
+        }
+        override fun children(row: TreeEntry): TreeSource<TreeEntry> = Places((row as TreeEntry.Document).value.id)
+    }
+    private inner class Places(private val id: String) : TreeSource<TreeEntry> {
+        override fun key(row: TreeEntry) = (row as TreeEntry.Place).value.id
+        override fun childrenType(row: TreeEntry) = false
+        override suspend fun count(query: String) = library.bookmarkCount(id, query)
+        override suspend fun window(query: String, start: Int, limit: Int) =
+            library.bookmarkWindow(id, query, start, limit).map { TreeEntry.Place(it) }
+        override suspend fun placement(row: TreeEntry, query: String): TreePlacement? = null
+        override fun children(row: TreeEntry): TreeSource<TreeEntry>? = null
+    }
+
     val groups =
         WindowedList(
             scope,
@@ -106,11 +141,13 @@ internal class BookmarkBrowser(
     }
 
     override fun close() {
+        tree.close()
         groups.close()
         retirePlaces()
     }
 
     suspend fun awaitClosed() {
+        tree.awaitClosed()
         groups.awaitClosed()
         ArrayList(retired).joinAll()
     }

@@ -1,4 +1,16 @@
 <resources>
+    <string name="document_view">View</string>
+    <string name="document_instruments">Tools</string>
+    <string name="document_file">File</string>
+    <string name="book_typography">Text formatting</string>
+    <string name="thumbnail_settings">Thumbnail columns</string>
+    <string name="pdf_thumbnail_settings">PDF and DjVu</string>
+    <string name="image_thumbnail_settings">Images and comics</string>
+    <string name="fullscreen_exit_button_desc">Show a button to leave full screen. Back also leaves full screen.</string>
+    <string name="application_menu">Application menu</string>
+    <string name="document_menu">Document tools</string>
+    <string name="open_with">Open with…</string>
+    <string name="source_wrap">Toggle line wrapping</string>
     <string name="home">Open document</string>
     <string name="folders">Folders</string>
     <string name="bookmarks">Bookmarks</string>
@@ -200,6 +212,7 @@
     <string name="book_indent_on">With indent</string>
     <string name="book_read_mode">Reading mode</string>
     <string name="book_continuous">Continuous</string>
+    <string name="book_scroll">Whole-book scroll</string>
     <string name="book_paged">Page by page</string>
     <string name="book_invalid">Could not read this book. Open error details for the cause.</string>
     <string name="book_limit">The book exceeds the supported size or resource limit.</string>
@@ -350,4 +363,7 @@
     <string name="close_list_filter">Close list filter</string>
     <string name="no_list_results">No matching items</string>
     <string name="list_error">Could not load the list. Please try again.</string>
+    <string name="search_whole_document">Whole document</string>
+    <string name="tree_branch_limit">Collapse another branch before expanding more.</string>
+    <string name="share_document">Share</string>
 </resources>

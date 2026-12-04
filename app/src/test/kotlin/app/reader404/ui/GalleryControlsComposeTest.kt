@@ -69,23 +69,25 @@ internal class GalleryControlsComposeTest {
     fun galleryMenuChangesReadingAndPlaybackSettingsWithoutReplacingTheSession() {
         val reader = comic()
         compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
         compose.onNodeWithTag("reader-tool:1").performClick()
         compose.runOnIdle { assertEquals(PdfReadMode.PAGED, reader.canvas.mode) }
         compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
         compose.onNodeWithTag("reader-tool:3").performClick()
         compose.runOnIdle { assertTrue(reader.canvas.crop) }
-        compose.onNodeWithTag("reader-tools").performClick()
-        compose.onNodeWithTag("reader-tool:5").performScrollTo().performClick()
-        compose.onNodeWithTag("reader-tool:106").performClick()
+        compose.runOnIdle { ViewerSettingsUi.columns(app, false) }
+        compose.onNodeWithText("6").performClick()
         compose.runOnIdle {
             assertEquals(6, reader.canvas.columns)
             assertEquals(6, app.prefs.getInt("image_thumbnail_columns", 0))
         }
-        compose.onNodeWithTag("reader-tools").performClick()
-        compose.onNodeWithTag("reader-tool:7").performScrollTo().performClick()
+        compose.runOnIdle { app.openAux("settings") }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.video_autoplay)))
+        compose.onNodeWithText(app.s(R.string.video_autoplay)).performClick()
         compose.runOnIdle { assertTrue(app.prefs.getBoolean(ImageSettings.AUTO_VIDEO, false)) }
-        compose.onNodeWithTag("reader-tools").performClick()
-        compose.onNodeWithTag("reader-tool:8").performScrollTo().performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.animation_autoplay)))
+        compose.onNodeWithText(app.s(R.string.animation_autoplay)).performClick()
         compose.runOnIdle {
             assertFalse(app.prefs.getBoolean(ImageSettings.AUTO_ANIMATION, true))
             assertSame(reader, app.readerSession)

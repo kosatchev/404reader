@@ -97,7 +97,10 @@ internal class BookmarkController(@JvmField val app: MainActivity) {
             completed.accept(position())
             return
         }
-        web.evaluateJavascript(CAPTURE.replace("READER_SOURCE", source.toString())) { raw ->
+        val script = if (!source && session is BookReaderSession && session.scrollMode)
+            "window.ReaderScroll?ReaderScroll.capture():null"
+            else CAPTURE.replace("READER_SOURCE", source.toString())
+        web.evaluateJavascript(script) { raw ->
             val current = app.current
             if (
                 token != captureEpoch ||
@@ -114,7 +117,14 @@ internal class BookmarkController(@JvmField val app: MainActivity) {
                 val data = decoded as? JSONObject ?: JSONObject(decoded.toString())
                 if (!source) {
                     if (!ReaderPosition.apply(raw, ref)) throw JSONException("position")
-                    ReaderPosition.apply(raw, current)
+                    if (session is BookReaderSession && session.scrollMode) {
+                        val path = data.getString("path")
+                        if (path !in session.book.chapters || !session.applyCapturedPosition(raw))
+                            throw JSONException("chapter")
+                        ref.chmPath = path
+                        ref.x = 0f
+                        ref.y = 0f
+                    } else ReaderPosition.apply(raw, current)
                     app.libraryState.persist(current)
                 }
                 val line = data.optInt("line", 0)

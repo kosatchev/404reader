@@ -223,6 +223,39 @@ internal class ChmSearchIndex(context: Context, fingerprint: String) :
         return results
     }
 
+    data class Occurrence(val path: String, val ordinal: Int)
+
+    @Synchronized
+    fun occurrences(query: String, cancellation: CancellationSignal, path: String?): List<Occurrence> {
+        val normalized = query.trim().replace(Regex("\\s+"), " ")
+        if (closed || normalized.isEmpty()) return emptyList()
+        val result = ArrayList<Occurrence>()
+        val where = if (path == null) "" else " AND path=?"
+        val args = mutableListOf(fingerprint, normalized.lowercase(Locale.ROOT))
+        if (path != null) args.add(path)
+        readableDatabase.rawQuery(
+            "SELECT path,text FROM pages WHERE doc=? AND instr(folded,?)>0" + where,
+            args.toTypedArray(), cancellation,
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                cancellation.throwIfCanceled()
+                val chapter = cursor.getString(0)
+                val text = cursor.getString(1)
+                var start = 0
+                var ordinal = 0
+                while (start <= text.length - normalized.length) {
+                    cancellation.throwIfCanceled()
+                    val at = text.indexOf(normalized, start, ignoreCase = true)
+                    if (at < 0) break
+                    result.add(Occurrence(chapter, ordinal++))
+                    if (result.size >= 100000) return result
+                    start = at + normalized.length
+                }
+            }
+        }
+        return result
+    }
+
     @Synchronized
     override fun close() {
         closed = true

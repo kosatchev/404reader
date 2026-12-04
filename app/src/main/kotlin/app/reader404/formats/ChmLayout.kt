@@ -21,6 +21,7 @@ internal object ChmLayout {
     const val FIT =
         """
 (function(){
+  function fitDocument(document,window){
   if(window.__readerFixedFit){window.__readerFixedFit();return}
   var wrapper=document.createElement('div');wrapper.id='readerFixedLayout';
   while(document.body.firstChild)wrapper.appendChild(document.body.firstChild);
@@ -30,12 +31,15 @@ internal object ChmLayout {
     var w=Math.max(vw,wrapper.scrollWidth,wrapper.getBoundingClientRect().width);wrapper.style.width=w+'px';
     var h=Math.max(wrapper.scrollHeight,wrapper.getBoundingClientRect().height),scale=Math.min(1,vw/w);
     wrapper.style.transformOrigin='0 0';wrapper.style.transform='scale('+scale+')';
-    document.body.style.height=Math.ceil(h*scale)+'px';lastW=w;lastH=h;lastV=vw;
+    document.body.style.setProperty('height',Math.ceil(h*scale)+'px','important');lastW=w;lastH=h;lastV=vw;
   }
   function queue(){if(!pending){pending=true;requestAnimationFrame(fit)}}
   window.__readerFixedFit=queue;window.addEventListener('resize',queue);document.addEventListener('load',queue,true);
   if(window.ResizeObserver)new ResizeObserver(function(){if(wrapper.scrollHeight!==lastH||wrapper.offsetWidth!==lastW||document.documentElement.clientWidth!==lastV)queue()}).observe(wrapper);
   queue();
+  }
+  if(window.ReaderScroll)window.ReaderScroll.configureFit(fitDocument);
+  else fitDocument(document,window);
 })()
 """
 

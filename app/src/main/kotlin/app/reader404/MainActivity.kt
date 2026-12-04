@@ -34,6 +34,7 @@ import app.reader404.ui.BookmarkLibrary
 import app.reader404.ui.ChromeActions
 import app.reader404.ui.ChromeState
 import app.reader404.ui.CodeLayout
+import app.reader404.ui.DocumentTools
 import app.reader404.ui.FileActions
 import app.reader404.ui.FolderLibrary
 import app.reader404.ui.HistoryList
@@ -66,6 +67,7 @@ import android.webkit.*
 import android.webkit.CookieManager
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -99,6 +101,9 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             fullscreen = { display.set(!display.full) },
             previous = { moveInDocument(-1) },
             next = { moveInDocument(1) },
+            search = { startSearch(standalone) },
+            searchChange = { changeSearch(it) },
+            closeSearch = { closeSearch() },
             filter = { listFilter.action() },
             filterChange = { listFilter.change(it) },
             menu = { menuExpanded = true },
@@ -191,6 +196,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     @JvmField var expanded: Boolean = false
     @JvmField var panelsHidden: Boolean = false
     @JvmField var searchCode: Boolean = false
+    @JvmField var searchWholeDocument: Boolean = true
     @JvmField var sourceReady: Boolean = false
     @JvmField var hintDismissed: Boolean = false
     @JvmField var settingsReload: Boolean = false
@@ -356,6 +362,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             query = state.getString("query", "")
             finding = state.getBoolean("finding")
             searchCode = state.getBoolean("searchCode")
+            searchWholeDocument = state.getBoolean("searchWholeDocument", true)
             bookmarkLibrary.document = state.getString("bookmarkBook", "")
             folderTree = state.getString("tree", "")
             folderPath = state.getString("path", "")
@@ -409,7 +416,9 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         surface = palette.surface
         accent = palette.accent
         line = palette.outline
-        enableEdgeToEdge()
+        val barStyle = if (dark) SystemBarStyle.dark(Color.TRANSPARENT)
+            else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
         if (!::root.isInitialized) {
             root =
                 ComposeView(this).apply {
@@ -462,7 +471,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 palette = palette,
                 screen = screen,
                 title = label,
-                showUp = aux || bookmarkFolder || screen == "folders" && folderTree.isNotEmpty(),
+                showUp = aux || bookmarkFolder,
                 upLabel = if (aux) R.string.back else R.string.up_folder,
                 ready = current != null && ready,
                 fullscreen = display.active(),
@@ -473,6 +482,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 filterKey = listFilter.key(),
                 filterQuery = listFilter.query(),
                 focusRequest = listFilter.focusRequest,
+                searchAvailable = current != null && readerSession !is ImageReaderSession,
+                documentSearch = finding && !searchCode,
+                documentQuery = query,
+                documentSearchFocus = searchFocusRequest,
             )
         sourceLayout()
         display.refresh()
@@ -509,68 +522,14 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         ) {
             add(ReaderToolEntry(id, s(label), enabled, checked, action = action))
         }
-        if (screen == "home") {
-            if (readerSession !is ImageReaderSession)
-                entry(1, R.string.search, ready) { startSearch(standalone) }
-            entry(2, R.string.add_reading_bookmark, ready) { bookmarks.add(null) }
-            entry(15, R.string.bookmark_navigation, ready) { bookmarks.show(bookmarks.mode()) }
-            if (!standalone && (readerSession?.sourceAvailable() != false))
-                entry(
-                    3,
-                    if (sourceOpen) R.string.close_source else R.string.show_source,
-                    ready,
-                    action = ::toggleSource,
-                )
-            entry(
-                4,
-                if (display.active()) R.string.exit_fullscreen else R.string.fullscreen,
-                ready,
-            ) {
-                display.set(!display.full)
+        entry(12, R.string.open_file, action = ::pickFile)
+        if (current != null) {
+            entry(R.string.open_with, R.string.open_with, ready) {
+                current?.let { DocumentTools.openWith(this@MainActivity, it.copy()) }
             }
-            entry(12, R.string.open_file, action = ::pickFile)
-            entry(13, R.string.reset_document_progress, ready) { confirmResetProgress(false) }
-            entry(
-                14,
-                R.string.fullscreen_exit_button,
-                checked = prefs.getBoolean(ReaderDisplay.EXIT_FAB, true),
-            ) {
-                prefs
-                    .edit()
-                    .putBoolean(
-                        ReaderDisplay.EXIT_FAB,
-                        !prefs.getBoolean(ReaderDisplay.EXIT_FAB, true),
-                    )
-                    .apply()
-                display.refresh()
+            entry(R.string.share_document, R.string.share_document, ready) {
+                current?.let { DocumentTools.share(this@MainActivity, it.copy()) }
             }
-            if (
-                ready &&
-                    (readerSession is BookReaderSession ||
-                        readerSession is WebReaderSession && !standalone)
-            ) {
-                entry(10, R.string.reading_theme) { ReadingThemeUi.choose(this@MainActivity) }
-                val group =
-                    (readerSession as? BookReaderSession)?.let { ReadingTheme.group(it.book) }
-                        ?: "html"
-                if (group.isNotEmpty())
-                    entry(
-                        11,
-                        R.string.reading_override,
-                        checked = ReadingTheme.override(prefs, group),
-                    ) {
-                        prefs
-                            .edit()
-                            .putBoolean(
-                                ReadingTheme.key(group),
-                                !ReadingTheme.override(prefs, group),
-                            )
-                            .apply()
-                        ReadingThemeUi.refresh(this@MainActivity)
-                    }
-            }
-            if (ready && current?.uri?.startsWith("http") == false)
-                entry(9, R.string.file_actions) { fileActions.documentMenu() }
         }
         if (screen == "folders" && folderTree.isNotEmpty() && folderTree != DeviceStorage.ROOT)
             entry(8, R.string.file_actions) { fileActions.folderMenu() }
@@ -583,9 +542,12 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     }
                 }
             }
+        entry(R.string.pdf_licenses, R.string.pdf_licenses, action = ::showLicenses)
         entry(6, R.string.help) { openAux("help") }
         if (screen != "settings") entry(7, R.string.settings) { openAux("settings") }
     }
+
+    fun documentTools(): List<ReaderToolEntry> = DocumentTools.entries(this)
 
     fun toast(id: Int) {
         Toast.makeText(this, s(id), Toast.LENGTH_SHORT).show()
@@ -1213,6 +1175,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             View.OnScrollChangeListener { v: View, x: Int, y: Int, oldX: Int, oldY: Int ->
                 main.removeCallbacks(persist)
                 main.postDelayed(persist, 700)
+                (readerSession as? WebReaderSession)?.let {
+                    it.refreshFooter()
+                    display.updateProgress()
+                }
             }
         )
         if (inspector) CodeLayout.attach(view)
@@ -1539,9 +1505,20 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         sourceLayout()
     }
 
+    private var sourceWrapped = false
+    fun refreshSourceWrap(view: WebView) {
+        view.evaluateJavascript("document.body.classList.contains('code-wrap')") { result ->
+            if (view !== code && !view.isAttachedToWindow) return@evaluateJavascript
+            sourceWrapped = result == "true"
+            prefs.edit().putBoolean(CodeLayout.WRAP_PREFERENCE, sourceWrapped).apply()
+            if (view !== code) code?.let { CodeLayout.restore(it) }
+            sourceLayout()
+        }
+    }
+
     fun sourceLayout() {
-        val raster = readerSession is PdfReaderSession || readerSession is ImageReaderSession
-        val visible = !raster && (standalone || sourceOpen)
+        (readerSession as? WebReaderSession)?.refreshFooter()
+        val visible = readerSession !is ImageReaderSession && (standalone || sourceOpen)
         workspace.value =
             ReaderWorkspaceState(
                 session = readerSession,
@@ -1550,23 +1527,15 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 expanded = expanded,
                 standalone = standalone,
                 sourceReady = sourceReady,
-                sourceCaption =
-                    bookmarks.label(s(if (archive) R.string.archive_source else R.string.source)),
-                bookmarkMode = bookmarks.mode(),
-                showSource =
-                    ready &&
-                        !raster &&
-                        readerSession !is BookReaderSession &&
-                        !visible &&
-                        !panelsHidden &&
-                        !display.active(),
+                sourceWrapped = sourceWrapped,
+                sourceCaption = s(if (archive) R.string.archive_source else R.string.source),
                 showControls = panelsHidden && !display.active(),
                 showChrome = !((panelsHidden || display.active()) && screen == "home"),
                 searchVisible = finding && !display.active(),
                 searchTarget =
-                    if (searchCode) R.string.search_code
-                    else if (readerSession is PdfReaderSession) R.string.pdf_search_document
-                    else R.string.search_page,
+                    if (searchCode && readerSession !is PdfReaderSession) R.string.search_code else R.string.search,
+                searchWholeDocument = searchWholeDocument,
+                searchInCode = searchCode,
                 query = query,
                 counter = searchCounter(),
                 counterDescription =
@@ -1584,7 +1553,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     fun searchCounter(): String =
-        if (query.isEmpty()) ""
+        if (query.isEmpty()) getString(R.string.matches, 0, 0)
         else if (busySearch) s(R.string.wait)
         else getString(R.string.matches, searchCurrent, searchTotal)
 
@@ -1595,6 +1564,21 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         sourceReady = false
         sourceFailure = null
 
+        val pdf = readerSession as? PdfReaderSession
+        if (pdf != null) {
+            readerState.source.cancel()
+            val binding = SourceBinding(-1, epoch, loadEpoch, false, false, false)
+            sourceBinding = binding
+            if (finding && searchCode) detachFinder()
+            code?.destroy(); code = null
+            sourceLayout()
+            pdf.pageText { payload, failure ->
+                if (!sourceAttached(binding)) return@pageText
+                if (payload != null) installSourcePayload(binding, payload)
+                else showSourceError(failure, false, false, false)
+            }
+            return
+        }
         val token =
             readerState.source.select(
                 SourceRequest(
@@ -1621,50 +1605,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         when (state) {
             is SourceLoadState.Available -> {
                 if (state.token != binding.token) return
-                appliedSourceEpoch = binding.epoch
-                val payload = state.payload
-                sourceText = payload.text
-                sourceHtml = payload.html
-                sourceReady = false
-                code?.destroy()
-                val sourceView = WebView(this)
-                code = sourceView
-                configure(sourceView, true)
-                sourceView.webViewClient =
-                    SourceViewClient(
-                        payload.rendered,
-                        Runnable {
-                            if (!sourceAttached(binding) || sourceView !== code) return@Runnable
-                            sourceReady = true
-                            if (binding.primary) {
-                                ready = true
-                                commit(binding.visit)
-                                loading = false
-                            }
-                            restoreScroll(sourceView, 0f, current!!.codeY)
-                            main.postDelayed(
-                                {
-                                    if (sourceView === code && sourceAttached(binding))
-                                        bookmarks.sourceReady(sourceView)
-                                },
-                                200,
-                            )
-                            sourceLayout()
-                            if (finding && searchCode) attachFinder()
-                        },
-                        Runnable {
-                            if (sourceAttached(binding) && sourceView === code)
-                                showSourceError(
-                                    R.string.source_error,
-                                    binding.primary,
-                                    binding.visit,
-                                    binding.restoring,
-                                )
-                        },
-                    )
-                sourceLayout()
-                sourceView.loadUrl(SourceViewClient.DOCUMENT_URL)
-                if (payload.plain) toast(R.string.plain_source)
+                installSourcePayload(binding, state.payload)
             }
             is SourceLoadState.Failed -> {
                 if (state.token != binding.token) return
@@ -1673,6 +1614,55 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             }
             else -> Unit
         }
+    }
+
+    private fun installSourcePayload(binding: SourceBinding, payload: app.reader404.reader.SourcePayload) {
+        if (!sourceAttached(binding)) return
+        if (finding && searchCode) detachFinder()
+        appliedSourceEpoch = binding.epoch
+        sourceText = payload.text
+        sourceHtml = payload.html
+        sourceReady = false
+        code?.destroy()
+        val sourceView = WebView(this)
+        code = sourceView
+        configure(sourceView, true)
+        sourceView.webViewClient =
+            SourceViewClient(
+                payload.rendered,
+                Runnable {
+                    if (!sourceAttached(binding) || sourceView !== code) return@Runnable
+                    sourceReady = true
+                    CodeLayout.restore(sourceView) { refreshSourceWrap(sourceView) }
+                    if (binding.primary) {
+                        ready = true
+                        commit(binding.visit)
+                        loading = false
+                    }
+                    restoreScroll(sourceView, 0f, current!!.codeY)
+                    main.postDelayed(
+                        {
+                            if (sourceView === code && sourceAttached(binding))
+                                bookmarks.sourceReady(sourceView)
+                        },
+                        200,
+                    )
+                    sourceLayout()
+                    if (finding && searchCode) attachFinder()
+                },
+                Runnable {
+                    if (sourceAttached(binding) && sourceView === code)
+                        showSourceError(
+                            R.string.source_error,
+                            binding.primary,
+                            binding.visit,
+                            binding.restoring,
+                        )
+                },
+            )
+        sourceLayout()
+        sourceView.loadUrl(SourceViewClient.DOCUMENT_URL)
+        if (payload.plain) toast(R.string.plain_source)
     }
 
     fun showSourceError(message: Int, primary: Boolean, visit: Boolean, restoring: Boolean) {
@@ -1705,15 +1695,29 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     fun startSearch(inCode: Boolean) {
         if (inCode && !sourceReady || !inCode && !ready) return
         detachFinder()
-        searchCode = inCode
+        searchCode = inCode || standalone
+        searchWholeDocument = true
         finding = true
         query = ""
-        sourceLayout()
-        attachFinder()
         searchFocusRequest++
+        updateHeader()
+        attachFinder()
+    }
+
+    fun setSearchScope(wholeDocument: Boolean) {
+        if (searchWholeDocument == wholeDocument) return
+        searchWholeDocument = wholeDocument
+        detachFinder()
+        attachFinder()
+        sourceLayout()
     }
 
     fun attachFinder() {
+        val existing = finder
+        if (existing is app.reader404.ui.BookTextSearch && existing.reader === readerSession) {
+            existing.pageReady()
+            return
+        }
         detachFinder()
         if (!finding) return
         val result: TextSearch.Result =
@@ -1725,10 +1729,12 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             }
         if (searchCode) {
             if (code == null || !sourceReady) return
-            finder = FindController(requireNotNull(code), result)
+            finder = FindController(requireNotNull(code), result, palette.accent)
         } else {
             if (readerSession == null) return
-            finder = (readerSession as ReaderSession).find(result)
+            finder = if (readerSession is PdfReaderSession)
+                (readerSession as PdfReaderSession).find(result, searchWholeDocument)
+            else (readerSession as ReaderSession).find(result)
         }
         finder!!.query(query)
     }
@@ -1752,7 +1758,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     fun updateCounter() {
-        sourceLayout()
+        updateHeader()
     }
 
     fun closeSearch() {
@@ -1760,7 +1766,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         query = ""
         detachFinder()
         dismissKeyboard()
-        sourceLayout()
+        updateHeader()
     }
 
     fun hidePanels(hidden: Boolean) {
@@ -2045,10 +2051,6 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             return true
         }
         if (listFilter.back()) return true
-        if (screen.equals("folders") && !folderTree.isEmpty()) {
-            upFolder()
-            return true
-        }
         if (screen.equals("bookmarks") && !bookmarkLibrary.document.isEmpty()) {
             bookmarkLibrary.up()
             return true
@@ -2109,6 +2111,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         out.putBoolean("fullscreen", display.full)
         out.putBoolean("finding", finding)
         out.putBoolean("searchCode", searchCode)
+        out.putBoolean("searchWholeDocument", searchWholeDocument)
         out.putString("query", query)
         out.putString("bookmarkBook", bookmarkLibrary.document)
         out.putString("tree", folderTree)

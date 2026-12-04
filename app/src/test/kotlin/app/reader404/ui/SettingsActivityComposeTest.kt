@@ -21,6 +21,28 @@ internal class SettingsActivityComposeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
+    fun viewerPreferencesAreEditableWithoutOpeningADocument() {
+        val app = compose.activity
+        compose.runOnIdle { app.showScreen("settings") }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.pdf_thumbnail_settings)))
+        compose.onNodeWithText(app.s(R.string.pdf_thumbnail_settings)).performClick()
+        compose.onNodeWithText("4").performClick()
+        compose.runOnIdle { assertEquals(4, app.prefs.getInt("pdf_thumbnail_columns", 0)) }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.image_thumbnail_settings)))
+        compose.onNodeWithText(app.s(R.string.image_thumbnail_settings)).performClick()
+        compose.onNodeWithText("6").performClick()
+        compose.runOnIdle { assertEquals(6, app.prefs.getInt("image_thumbnail_columns", 0)) }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.fullscreen_exit_button)))
+        compose.onNodeWithText(app.s(R.string.fullscreen_exit_button)).performClick()
+        compose.runOnIdle { assertEquals(false, app.prefs.getBoolean(ReaderDisplay.EXIT_FAB, true)) }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.book_typography)))
+        compose.onNodeWithText(app.s(R.string.book_typography)).performClick()
+        compose.onNodeWithText(app.s(R.string.book_font)).performClick()
+        compose.onNodeWithText(app.s(R.string.book_mono)).performClick()
+        compose.runOnIdle { assertEquals(3, app.prefs.getInt("book_font", -1)) }
+    }
+
+    @Test
     fun preloadSelectionPersistsAfterLeavingAndReturningToSettings() {
         val app = compose.activity
         compose.runOnUiThread { app.showScreen("settings") }

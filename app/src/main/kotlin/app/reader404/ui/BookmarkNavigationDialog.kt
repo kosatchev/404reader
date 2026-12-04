@@ -19,7 +19,6 @@ internal class BookmarkNavigationDialog(
 ) {
     private val app = controller.app
     private val document = DocumentSnapshot.capture(requireNotNull(app.current))
-    val title = document.restore().label()
     private var host: Closeable? = null
     var bookmarks by mutableStateOf(initial)
         private set
@@ -44,6 +43,7 @@ internal class BookmarkNavigationDialog(
         controller.dismissDialog()
         controller.dialog = this
         select(initial)
+        if (!initial) refresh()
         host =
             ReaderDialogHost.show(app) { dismiss ->
                 DisposableEffect(Unit) {

@@ -66,7 +66,7 @@ internal class ChromeComposeTest {
         for (screen in listOf("folders", "bookmarks", "history")) {
             compose.runOnIdle { compose.activity.showScreen(screen) }
             val search = compose.onNodeWithTag("list-filter-action").assertIsDisplayed()
-            val menu = compose.onNodeWithTag("document-menu").assertIsDisplayed()
+            val menu = compose.onNodeWithTag("application-menu").assertIsDisplayed()
             assertTrue(
                 search.fetchSemanticsNode().boundsInRoot.right <=
                     menu.fetchSemanticsNode().boundsInRoot.left

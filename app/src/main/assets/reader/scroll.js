@@ -1,0 +1,214 @@
+/* Whole-book flow: a viewport-sized chapter window, capped at 64 live frames. */
+(function () {
+  'use strict';
+  const cfg = window.readerScrollConfig, chapters = cfg.chapters;
+  const top = document.getElementById('before'), body = document.getElementById('chapters');
+  const bottom = document.getElementById('after');
+  const heights = chapters.map(c => Math.max(innerHeight, Math.min(100000, c.weight * .18)));
+  const frames = new Map();
+  let current = cfg.index, scheduled = false, restoring = true, zoomAnchor = null, fitChapter = null;
+  const prefix = [0];
+  chapters.forEach(c => prefix.push(prefix[prefix.length - 1] + c.weight));
+  function sum(end) { let n = 0; for (let i = 0; i < end; i++) n += heights[i]; return n; }
+  function spacers() {
+    const keys = Array.from(frames.keys());
+    top.style.height = sum(Math.min.apply(null, keys)) + 'px';
+    bottom.style.height = (sum(chapters.length) - sum(Math.max.apply(null, keys) + 1)) + 'px';
+  }
+  function active() {
+    for (const [i, item] of Array.from(frames).sort((a, b) => a[0] - b[0])) {
+      const r = item.box.getBoundingClientRect();
+      if (r.bottom > 12 && r.top < innerHeight) return { i, item, local: Math.max(0, 12 - r.top) };
+    }
+    return null;
+  }
+  function capture() {
+    const a = active();
+    if (!a || !a.item.ready || restoring) return null;
+    const doc = a.item.frame.contentDocument;
+    let node = null;
+    for (const e of doc.querySelectorAll('[data-reader-anchor]')) {
+      const r = e.getBoundingClientRect();
+      if (r.height > 0 && r.bottom > a.local) { node = e; break; }
+    }
+    const ratio = Math.max(0, Math.min(1, (a.local - 12) / Math.max(1, heights[a.i] - innerHeight)));
+    const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+    return { path: chapters[a.i].path, anchor: node ? node.getAttribute('data-reader-anchor') : '',
+      text: node ? node.textContent.trim().slice(0, 120) : chapters[a.i].label, line: 0,
+      offset: node ? (a.local - node.getBoundingClientRect().top) / Math.max(1, node.getBoundingClientRect().height) : 0,
+      ratio, overall: end ? 1 : (prefix[a.i] + ratio * chapters[a.i].weight) / prefix[chapters.length] };
+  }
+  function restore(position) {
+    const i = chapters.findIndex(c => c.path === position.path), item = frames.get(i);
+    if (!item || !item.ready) return;
+    const doc = item.frame.contentDocument;
+    const fragment = position.fragment && (doc.getElementById(position.fragment) || doc.getElementsByName(position.fragment)[0]);
+    const anchor = /^[0-9]{1,8}$/.test(position.anchor || '') &&
+      doc.querySelector('[data-reader-anchor="' + position.anchor + '"]');
+    const node = fragment || anchor;
+    const y = node ? node.getBoundingClientRect().top + (fragment ? 0 : (position.offset || 0) * node.getBoundingClientRect().height - 12) :
+      (position.ratio || 0) * Math.max(0, heights[i] - innerHeight);
+    scrollTo(0, sum(i) + y);
+  }
+  function measure(i, item) {
+    if (!item.ready || !item.frame.contentDocument) return;
+    const doc = item.frame.contentDocument;
+    const style = item.frame.contentWindow.getComputedStyle(doc.body);
+    const bounds = doc.body.getBoundingClientRect();
+    let extent = bounds.height;
+    for (const element of doc.body.children) extent = Math.max(extent, element.getBoundingClientRect().bottom - bounds.top);
+    for (const element of doc.querySelectorAll('img,svg,video,table'))
+      extent = Math.max(extent, element.getBoundingClientRect().bottom - bounds.top);
+    const height = Math.max(1, Math.ceil(extent +
+      (parseFloat(style.marginTop) || 0) + (parseFloat(style.marginBottom) || 0)));
+    const delta = height - heights[i];
+    if (Math.abs(delta) < 2) return;
+    const above = item.box.getBoundingClientRect().bottom <= 12;
+    heights[i] = height;
+    item.box.style.height = height + 'px';
+    item.frame.style.height = height + 'px';
+    spacers();
+    if (above && !restoring) scrollBy(0, delta);
+    if (!scheduled) { scheduled = true; requestAnimationFrame(update); }
+  }
+  function windowAt(index) {
+    const oldY = scrollY;
+    const lo = Math.max(0, index - 1);
+    let hi = Math.min(chapters.length - 1, index + 1);
+    while (hi + 1 < chapters.length && hi - lo + 1 < 64 && sum(hi + 1) < scrollY + innerHeight * 2) hi++;
+    for (const [i, item] of frames) if (i < lo || i > hi) {
+      if (item.observer) item.observer.disconnect();
+      item.frame.src = 'about:blank'; item.box.remove(); frames.delete(i);
+    }
+    for (let i = lo; i <= hi; i++) if (!frames.has(i)) {
+      const box = document.createElement('section'), frame = document.createElement('iframe');
+      box.style.height = heights[i] + 'px';
+      frame.style.height = heights[i] + 'px';
+      frame.title = chapters[i].label;
+      // Keep chapter links in the outer reader, with independent chapter styles.
+      frame.setAttribute('sandbox', 'allow-same-origin allow-scripts');
+      frame.setAttribute('scrolling', 'auto');
+      box.appendChild(frame);
+      const item = { box, frame, ready: false, observer: null };
+      const next = Array.from(frames).filter(pair => pair[0] > i).sort((a, b) => a[0] - b[0])[0];
+      body.insertBefore(box, next ? next[1].box : null);
+      frames.set(i, item);
+      frame.onload = function () {
+        if (frames.get(i) !== item || frame.getAttribute('src') === 'about:blank') return;
+        const doc = frame.contentDocument;
+        if (!doc || !doc.body || doc.URL === 'about:blank') return;
+        item.ready = true;
+        const style = doc.createElement('style');
+        style.textContent = (cfg.frameCss || '') + 'html{overflow-y:hidden!important;min-height:0!important;height:auto!important}body{display:flow-root!important;min-height:0!important;height:auto!important}body *{min-height:0!important}section,article{height:auto!important;break-before:auto!important;break-after:auto!important}';
+        // Viewport-relative chapter styles must use the reader viewport, not the growing iframe.
+        const viewportRules = [];
+        function rules(list) {
+          for (const rule of list) {
+            if (rule.style) for (const name of Array.from(rule.style)) {
+              const value = rule.style.getPropertyValue(name);
+              if (/[-.\d]+(?:[dsl])?vh\b/.test(value)) viewportRules.push({ style: rule.style, name, value,
+                priority: rule.style.getPropertyPriority(name) });
+            }
+            try { if (rule.cssRules) rules(rule.cssRules); if (rule.styleSheet) rules(rule.styleSheet.cssRules); } catch (_) {}
+          }
+        }
+        for (const sheet of doc.styleSheets) { try { rules(sheet.cssRules); } catch (_) {} }
+        for (const element of doc.querySelectorAll('[style]')) {
+          rules([{ style: element.style }]);
+        }
+        item.viewport = () => {
+          for (const rule of viewportRules) rule.style.setProperty(rule.name,
+            rule.value.replace(/([-\d.]+)(?:[dsl])?vh\b/g, (_, n) => (Number(n) * innerHeight / 100) + 'px'), rule.priority);
+        };
+        item.viewport();
+        doc.head.appendChild(style);
+        if (fitChapter) fitChapter(doc, frame.contentWindow);
+        measure(i, item);
+        item.observer = new ResizeObserver(() => {
+          measure(i, item);
+          if (zoomAnchor) restore(zoomAnchor);
+        });
+        item.observer.observe(doc.body);
+        doc.addEventListener('click', function (event) {
+          const a = event.target.closest('a[href]');
+          if (a) { event.preventDefault(); window.location.href = a.href; }
+        });
+        if (i === cfg.index && restoring) {
+          restoring = false;
+          restore(cfg.position);
+          requestAnimationFrame(() => restore(cfg.position));
+        }
+      };
+      frame.src = chapters[i].url;
+    }
+    spacers();
+    if (!restoring) scrollTo(0, oldY);
+  }
+  function update() {
+    scheduled = false;
+    if (restoring) return;
+    const a = active();
+    let index = a ? a.i : 0;
+    if (!a) {
+      let y = scrollY + 12;
+      while (index + 1 < heights.length && y >= heights[index]) y -= heights[index++];
+    }
+    current = index; windowAt(index);
+  }
+  window.ReaderScroll = {
+    configureFit: fit => {
+      fitChapter = fit;
+      for (const item of frames.values()) if (item.ready) fit(item.frame.contentDocument, item.frame.contentWindow);
+    },
+    go: position => {
+      const index = chapters.findIndex(c => c.path === position.path);
+      if (index < 0) return;
+      zoomAnchor = null;
+      cfg.index = current = index; cfg.position = position; restoring = true;
+      windowAt(index);
+      scrollTo(0, sum(index));
+      if (frames.get(index).ready) { restoring = false; restore(position); }
+    },
+    findDocument: path => {
+      const index = chapters.findIndex(c => c.path === path), item = frames.get(index);
+      return !restoring && item && item.ready ? item.frame.contentDocument : null;
+    },
+    revealFind: (path, y) => {
+      const index = chapters.findIndex(c => c.path === path);
+      if (index >= 0) scrollTo(0, sum(index) + y - innerHeight / 3);
+    },
+    capture: () => JSON.stringify(capture()),
+    captureZoom: () => { zoomAnchor = capture(); },
+    restoreZoom: () => { if (zoomAnchor) restore(zoomAnchor); },
+    endZoom: () => { zoomAnchor = null; },
+    protectAt: (x, y) => {
+      for (const item of frames.values()) {
+        const r = item.box.getBoundingClientRect();
+        if (!item.ready || y < r.top || y >= r.bottom) continue;
+        if (item.frame.contentDocument.documentElement.scrollWidth > item.frame.clientWidth + 2) return true;
+        let e = item.frame.contentDocument.elementFromPoint(x, y - r.top);
+        while (e && e !== item.frame.contentDocument.body) {
+          const style = item.frame.contentWindow.getComputedStyle(e);
+          if (e.matches('pre,.md-code,.md-table,video,audio,input,textarea') ||
+              e.scrollWidth > e.clientWidth + 2 && /auto|scroll/.test(style.overflowX)) return true;
+          e = e.parentElement;
+        }
+      }
+      return false;
+    },
+    wrapAt: (x, y) => {
+      for (const item of frames.values()) {
+        const r = item.box.getBoundingClientRect();
+        if (!item.ready || y < r.top || y >= r.bottom) continue;
+        const win = item.frame.contentWindow;
+        return !!(win.ReaderMd && win.ReaderMd.wrapAt(x, y - r.top));
+      }
+      return false;
+    }
+  };
+  addEventListener('resize', () => { for (const [i,item] of frames) if (item.ready) { item.viewport(); measure(i,item); } });
+  addEventListener('touchstart', () => { zoomAnchor = null; }, { passive: true });
+  addEventListener('scroll', () => { if (!scheduled) { scheduled = true; requestAnimationFrame(update); } }, { passive: true });
+  windowAt(current);
+  scrollTo(0, sum(current));
+})();

@@ -2,9 +2,16 @@ package app.reader404.ui
 
 import android.graphics.*
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -40,6 +47,24 @@ internal class GlyphArtwork {
         p.strokeJoin = Paint.Join.ROUND
         p.style = Paint.Style.STROKE
         when (kind) {
+            "crop" -> { line(c, 6f, 2f, 6f, 18f, 22f, 18f); line(c, 2f, 6f, 18f, 6f, 18f, 22f) }
+            "share" -> {
+                line(c, 7f, 11f, 17f, 5f); line(c, 7f, 13f, 17f, 19f)
+                c.drawCircle(5f, 12f, 2.5f, p); c.drawCircle(19f, 4f, 2.5f, p); c.drawCircle(19f, 20f, 2.5f, p)
+            }
+            "info" -> { c.drawCircle(12f, 12f, 9f, p); line(c, 12f, 10f, 12f, 18f); c.drawCircle(12f, 6f, .7f, p) }
+            "theme" -> { c.drawCircle(12f, 12f, 8f, p); line(c, 12f, 4f, 12f, 20f) }
+            "text" -> { line(c, 4f, 20f, 10f, 4f, 16f, 20f); line(c, 6f, 14f, 14f, 14f) }
+            "settings" -> { c.drawCircle(12f, 12f, 4f, p); c.drawCircle(12f, 12f, 9f, p)
+                line(c, 12f, 1f, 12f, 4f); line(c, 12f, 20f, 12f, 23f); line(c, 1f, 12f, 4f, 12f); line(c, 20f, 12f, 23f, 12f) }
+            "document-tools" -> {
+                line(c, 4f, 2f, 14f, 2f, 20f, 8f, 20f, 22f, 4f, 22f, 4f, 2f)
+                line(c, 14f, 2f, 14f, 8f, 20f, 8f)
+                line(c, 8f, 12f, 16f, 12f)
+                c.drawCircle(11f, 12f, 1.5f, p)
+                line(c, 8f, 17f, 16f, 17f)
+                c.drawCircle(14f, 17f, 1.5f, p)
+            }
             "fullscreen" -> {
                 line(c, 3f, 9f, 3f, 3f, 9f, 3f)
                 line(c, 15f, 3f, 21f, 3f, 21f, 9f)
@@ -127,6 +152,14 @@ internal class GlyphArtwork {
                 c.drawRoundRect(8f, 7f, 20f, 21f, 2f, 2f, p)
                 line(c, 15f, 3f, 4f, 3f, 4f, 16f)
             }
+            "wrap" -> {
+                line(c, 3f, 5f, 21f, 5f)
+                line(c, 3f, 10f, 17f, 10f)
+                c.drawArc(15f, 10f, 23f, 18f, -90f, 180f, false, p)
+                line(c, 19f, 18f, 11f, 18f, 14f, 15f)
+                line(c, 11f, 18f, 14f, 21f)
+                line(c, 3f, 15f, 7f, 15f)
+            }
             "code" -> {
                 line(c, 7f, 5f, 1f, 12f, 7f, 19f)
                 line(c, 17f, 5f, 23f, 12f, 17f, 19f)
@@ -174,4 +207,40 @@ internal fun ReaderGlyph(
     tint: Color = androidx.compose.material3.LocalContentColor.current,
 ) {
     Icon(remember(kind) { GlyphPainter(kind) }, description, modifier.size(24.dp), tint)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ReaderTooltip(description: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val state = rememberTooltipState()
+    val scope = rememberCoroutineScope()
+    Box(modifier.pointerInput(state) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var held = true
+            withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (held) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    held = event.changes.any { it.pressed } && event.changes.all {
+                        (it.position - down.position).getDistance() <= viewConfiguration.touchSlop
+                    }
+                }
+            }
+            if (held) {
+                scope.launch { state.show() }
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.forEach { it.consume() }
+                } while (event.changes.any { it.pressed })
+            }
+        }
+    }) {
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+            tooltip = { PlainTooltip { Text(description) } },
+            state = state,
+            enableUserInput = false,
+            content = content,
+        )
+    }
 }

@@ -1,6 +1,7 @@
 package app.reader404.ui
 
 import app.reader404.R
+import app.reader404.library.DocumentSnapshot
 import app.reader404.storage.FileDialog
 import app.reader404.storage.FileOperations
 import app.reader404.storage.FileTasks
@@ -25,6 +26,7 @@ internal fun FileDialogs(
     workflow: FileWorkflow,
     tasks: FileTasks,
     storage: StorageAccess,
+    openWith: (DocumentSnapshot) -> Unit,
     tracked: () -> Set<String>,
 ) {
     val dialog by workflow.changes.collectAsStateWithLifecycle()
@@ -49,12 +51,18 @@ internal fun FileDialogs(
         }
         is FileDialog.DocumentMenu ->
             FileMenuDialog(
-                listOf(
-                    FileMenuItem("copy", R.string.file_copy),
-                    FileMenuItem("move", R.string.file_move),
-                    FileMenuItem("rename", R.string.file_rename),
-                ),
-                { workflow.action(it, tracked()) },
+                listOf(FileMenuItem("open", R.string.open_with)) +
+                    if (current.document.restore().uri.startsWith("http")) emptyList() else listOf(
+                        FileMenuItem("copy", R.string.file_copy),
+                        FileMenuItem("move", R.string.file_move),
+                        FileMenuItem("rename", R.string.file_rename),
+                    ),
+                { id ->
+                    if (id == "open") {
+                        workflow.dismiss()
+                        openWith(current.document)
+                    } else workflow.action(id, tracked())
+                },
                 workflow::dismiss,
             )
         is FileDialog.Input -> {

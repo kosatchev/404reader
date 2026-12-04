@@ -19,7 +19,7 @@ public final class WorkspaceAcceptance {
     runner.step(
         "Compose settings select the night interface and restore the previous theme",
         () -> {
-          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.menu)));
+          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.application_menu)));
           runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.settings)));
           runner.until(() -> runner.state(() -> runner.a.screen.equals("settings")));
           runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.theme)));
@@ -42,7 +42,7 @@ public final class WorkspaceAcceptance {
     runner.step(
         "Compose help and Back preserve the settings return route",
         () -> {
-          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.menu)));
+          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.application_menu)));
           runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.help)));
           runner.until(() -> runner.state(() -> runner.a.screen.equals("help")));
           runner.until(() -> runner.accessibleBounds(runner.a.s(R.string.tagline)) != null);

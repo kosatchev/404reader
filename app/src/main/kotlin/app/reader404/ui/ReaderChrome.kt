@@ -39,6 +39,10 @@ internal data class ChromeState(
     val filterKey: String = "",
     val filterQuery: String = "",
     val focusRequest: Int = 0,
+    val searchAvailable: Boolean = false,
+    val documentSearch: Boolean = false,
+    val documentQuery: String = "",
+    val documentSearchFocus: Int = 0,
 )
 
 internal class ChromeActions(
@@ -50,6 +54,9 @@ internal class ChromeActions(
     val filterChange: (String) -> Unit,
     val menu: () -> Unit,
     val destination: (String) -> Unit,
+    val search: () -> Unit = {},
+    val searchChange: (String) -> Unit = {},
+    val closeSearch: () -> Unit = {},
 )
 
 @Composable
@@ -63,58 +70,76 @@ internal fun ChromeHeader(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (state.showUp) ChromeButton("back", state.upLabel, "up-folder", actions.up)
-            if (state.filterOpen)
-                key(state.filterKey) {
-                    FilterInput(
-                        state.filterQuery,
-                        state.focusRequest,
-                        actions.filterChange,
-                        Modifier.weight(1f),
+            if (state.screen == "home" && state.documentSearch) {
+                HeaderSearchInput(state.documentQuery, state.documentSearchFocus, actions.searchChange,
+                    Modifier.weight(1f), R.string.search_hint, "document-search-input")
+                ReaderTooltip(stringResource(R.string.search)) {
+                    IconToggleButton(checked = true, onCheckedChange = { actions.closeSearch() },
+                        modifier = Modifier.testTag("document-search"),
+                        colors = IconButtonDefaults.iconToggleButtonColors(
+                            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
+                        ReaderGlyph("search", stringResource(R.string.search))
+                    }
+                }
+            } else {
+                if (state.showUp) ChromeButton("back", state.upLabel, "up-folder", actions.up)
+                if (state.filterOpen)
+                    key(state.filterKey) {
+                        FilterInput(
+                            state.filterQuery,
+                            state.focusRequest,
+                            actions.filterChange,
+                            Modifier.weight(1f),
+                        )
+                    }
+                else
+                    Text(
+                        state.title,
+                        Modifier.weight(1f).padding(horizontal = 8.dp).testTag("screen-title"),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                if (state.screen == "home") {
+                    ChromeButton(
+                        if (state.fullscreen) "fullscreen-exit" else "fullscreen",
+                        if (state.fullscreen) R.string.exit_fullscreen else R.string.fullscreen,
+                        "document-fullscreen",
+                        actions.fullscreen,
+                        state.ready,
+                    )
+                    ChromeButton(
+                        "back",
+                        R.string.document_back,
+                        "document-back",
+                        actions.previous,
+                        state.previous,
+                    )
+                    ChromeButton(
+                        "forward",
+                        R.string.document_forward,
+                        "document-forward",
+                        actions.next,
+                        state.next,
                     )
                 }
-            else
-                Text(
-                    state.title,
-                    Modifier.weight(1f).padding(horizontal = 8.dp).testTag("screen-title"),
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            if (state.screen == "home") {
-                ChromeButton(
-                    if (state.fullscreen) "fullscreen-exit" else "fullscreen",
-                    if (state.fullscreen) R.string.exit_fullscreen else R.string.fullscreen,
-                    "document-fullscreen",
-                    actions.fullscreen,
-                    state.ready,
-                )
-                ChromeButton(
-                    "back",
-                    R.string.document_back,
-                    "document-back",
-                    actions.previous,
-                    state.previous,
-                )
-                ChromeButton(
-                    "forward",
-                    R.string.document_forward,
-                    "document-forward",
-                    actions.next,
-                    state.next,
-                )
+                if (state.screen == "home" && state.searchAvailable)
+                    ChromeButton("search", R.string.search, "document-search", actions.search, state.ready)
             }
             if (state.filterAvailable)
-                ChromeButton(
-                    if (state.filterOpen) "close" else "search",
-                    if (!state.filterOpen) R.string.filter_current_list
-                    else if (state.filterQuery.isEmpty()) R.string.close_list_filter
-                    else R.string.clear_filter,
-                    "list-filter-action",
-                    actions.filter,
-                )
+                ReaderTooltip(stringResource(R.string.filter_current_list)) {
+                    IconToggleButton(checked = state.filterOpen,
+                        onCheckedChange = { actions.filter() },
+                        modifier = Modifier.testTag("list-filter-action"),
+                        colors = IconButtonDefaults.iconToggleButtonColors(
+                            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
+                        ReaderGlyph("search", stringResource(R.string.filter_current_list))
+                    }
+                }
             Box {
-                ChromeButton("more", R.string.menu, "document-menu", actions.menu)
+                ChromeButton("more", R.string.application_menu, "application-menu", actions.menu)
                 menu()
             }
         }
@@ -122,11 +147,16 @@ internal fun ChromeHeader(
 }
 
 @Composable
-private fun FilterInput(query: String, request: Int, change: (String) -> Unit, modifier: Modifier) {
+private fun FilterInput(query: String, request: Int, change: (String) -> Unit, modifier: Modifier) =
+    HeaderSearchInput(query, request, change, modifier, R.string.filter_current_list, "list-filter-input")
+
+@Composable
+internal fun HeaderSearchInput(query: String, request: Int, change: (String) -> Unit,
+    modifier: Modifier, labelRes: Int, tag: String) {
     val focus = remember { FocusRequester() }
     val manager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val label = stringResource(R.string.filter_current_list)
+    val label = stringResource(labelRes)
     LaunchedEffect(request) {
         focus.requestFocus()
         keyboard?.show()
@@ -138,18 +168,16 @@ private fun FilterInput(query: String, request: Int, change: (String) -> Unit, m
             modifier
                 .heightIn(min = 48.dp)
                 .focusRequester(focus)
-                .testTag("list-filter-input")
+                .testTag(tag)
                 .semantics { contentDescription = label },
         textStyle =
             MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface),
         singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, autoCorrectEnabled = false),
+        keyboardOptions = KeyboardOptions(imeAction = if (labelRes == R.string.filter_current_list) ImeAction.Done else ImeAction.Search, autoCorrectEnabled = false),
         keyboardActions =
             KeyboardActions(
-                onDone = {
-                    manager.clearFocus()
-                    keyboard?.hide()
-                }
+                onSearch = { manager.clearFocus(); keyboard?.hide() },
+                onDone = { manager.clearFocus(); keyboard?.hide() }
             ),
         decorationBox = { field ->
             Box(
@@ -177,8 +205,10 @@ private fun ChromeButton(
     action: () -> Unit,
     enabled: Boolean = true,
 ) {
-    IconButton(onClick = action, enabled = enabled, modifier = Modifier.testTag(tag)) {
-        ReaderGlyph(kind, stringResource(label))
+    ReaderTooltip(stringResource(label)) {
+        IconButton(onClick = action, enabled = enabled, modifier = Modifier.testTag(tag)) {
+            ReaderGlyph(kind, stringResource(label))
+        }
     }
 }
 
@@ -196,12 +226,16 @@ internal fun ChromeNavigation(state: ChromeState, actions: ChromeActions) {
         windowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        for ((screen, icon, name) in destinations) NavigationBarItem(
-            selected = state.screen == screen,
-            onClick = { actions.destination(screen) },
-            icon = { ReaderGlyph(icon, stringResource(name)) },
-            label = null,
-            modifier = Modifier.testTag("destination-$screen"),
-        )
+        for ((screen, icon, name) in destinations) ReaderTooltip(stringResource(name), Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth()) {
+                NavigationBarItem(
+                    selected = state.screen == screen,
+                    onClick = { actions.destination(screen) },
+                    icon = { ReaderGlyph(icon, stringResource(name)) },
+                    label = null,
+                    modifier = Modifier.testTag("destination-$screen"),
+                )
+            }
+        }
     }
 }

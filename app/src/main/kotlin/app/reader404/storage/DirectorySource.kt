@@ -131,6 +131,21 @@ internal class DirectorySource(
         }
     }
 
+    suspend fun placement(uri: String, query: String): app.reader404.library.TreePlacement? {
+        val index = snapshot.await()
+        return readWithCancellation { signal ->
+            val needle = query.lowercase(Locale.ROOT)
+            index.db.rawQuery(
+                "SELECT instr(t.folded,?)>0,(SELECT COUNT(*) FROM entries e WHERE e.position<t.position " +
+                    "AND instr(e.folded,?)>0),t.position FROM entries t WHERE t.uri=?",
+                arrayOf(needle, needle, uri), signal,
+            ).use {
+                if (it.moveToFirst()) app.reader404.library.TreePlacement(it.getInt(1), it.getInt(0) != 0, it.getInt(2))
+                else null
+            }
+        }
+    }
+
     private suspend fun <T> command(operation: suspend () -> T): T =
         lifetime.async { selectionLock.withLock { operation() } }.await()
 

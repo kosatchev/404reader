@@ -56,6 +56,7 @@ public class BookmarkActivityTest {
     long end = System.currentTimeMillis() + 9000;
     while (System.currentTimeMillis() < end) {
       Shadows.shadowOf(Looper.getMainLooper()).idle();
+      readerUi.idle();
       if (done.getAsBoolean()) return;
       Thread.sleep(10);
     }
@@ -106,7 +107,7 @@ public class BookmarkActivityTest {
     assertEquals(2, app.store.places.count(app.current));
     assertEquals("3", app.store.places.list(app.current).get(0).ref().bookAnchor);
     assertEquals(140, app.store.places.list(app.current).get(0).ref().y, 0);
-    var entry = ReaderToolEntry.find(app.tools(), 2);
+    var entry = ReaderToolEntry.find(app.documentTools(), 6);
     assertNull(entry.getChecked());
     assertEquals(app.s(R.string.add_reading_bookmark), entry.getTitle());
   }
@@ -170,14 +171,14 @@ public class BookmarkActivityTest {
     app.showScreen("bookmarks");
     await(
         () ->
-            !app.bookmarkLibrary.getGroupData().getLoading()
-                && app.bookmarkLibrary.getGroupData().getCount() == 1);
-    app.bookmarkLibrary.openDocument(app.bookmarkLibrary.getGroupData().row(0));
+            !LibraryTreeTestAccess.bookmarks(app).getLoading()
+                && LibraryTreeTestAccess.bookmarks(app).getCount() == 1);
+    assertTrue(LibraryTreeTestAccess.expandBook(app, 0));
     await(
         () ->
-            !app.bookmarkLibrary.getPlaceData().getLoading()
-                && app.bookmarkLibrary.getPlaceData().getCount() == 1);
-    app.bookmarkLibrary.openPlace(app.bookmarkLibrary.getPlaceData().row(0));
+            !LibraryTreeTestAccess.bookmarks(app).getLoading()
+                && LibraryTreeTestAccess.bookmarks(app).getCount() == 2);
+    app.bookmarkLibrary.openPlace(LibraryTreeTestAccess.place(app, 1));
     finish();
     assertEquals("home", app.screen);
     assertEquals(mark.ref().bookAnchor, app.current.bookAnchor);
@@ -185,22 +186,21 @@ public class BookmarkActivityTest {
   }
 
   @Test
-  public void backFromAStoredBookFolderReturnsToTheBookmarkRoot() throws Exception {
+  public void leavingBookmarksPreservesTheExpandedBook() throws Exception {
     save("3", 140, .1);
     app.showScreen("bookmarks");
     await(
         () ->
-            !app.bookmarkLibrary.getGroupData().getLoading()
-                && app.bookmarkLibrary.getGroupData().getCount() == 1);
-    app.bookmarkLibrary.openDocument(app.bookmarkLibrary.getGroupData().row(0));
-    assertFalse(app.bookmarkLibrary.getDocument().isEmpty());
+            !LibraryTreeTestAccess.bookmarks(app).getLoading()
+                && LibraryTreeTestAccess.bookmarks(app).getCount() == 1);
+    assertTrue(LibraryTreeTestAccess.expandBook(app, 0));
+    assertFalse(LibraryTreeTestAccess.expandedBooks(app).isEmpty());
     app.getOnBackPressedDispatcher().onBackPressed();
-    assertEquals("bookmarks", app.screen);
-    assertEquals("", app.bookmarkLibrary.getDocument());
-    await(
-        () ->
-            !app.bookmarkLibrary.getGroupData().getLoading()
-                && app.bookmarkLibrary.getGroupData().getCount() == 1);
+    assertEquals("home", app.screen);
+    app.showScreen("bookmarks");
+    assertFalse(LibraryTreeTestAccess.expandedBooks(app).isEmpty());
+    await(() -> !LibraryTreeTestAccess.bookmarks(app).getLoading()
+        && LibraryTreeTestAccess.bookmarks(app).getCount() == 2);
   }
 
   @Test
@@ -220,8 +220,8 @@ public class BookmarkActivityTest {
     app.showScreen("bookmarks");
     await(
         () ->
-            !app.bookmarkLibrary.getGroupData().getLoading()
-                && app.bookmarkLibrary.getGroupData().getCount() == 0);
+            !LibraryTreeTestAccess.bookmarks(app).getLoading()
+                && LibraryTreeTestAccess.bookmarks(app).getCount() == 0);
     assertNotNull(app.store.get(app.current.id()));
     assertFalse(app.store.documents(true).isEmpty());
   }

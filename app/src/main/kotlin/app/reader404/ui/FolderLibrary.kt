@@ -19,74 +19,59 @@ import kotlinx.coroutines.launch
 
 internal class FolderLibrary(private val app: MainActivity) {
     private var page: FolderBrowser.Page? = null
-    private var list: LazyListState? = null
-    private var displayedQuery = ""
-    val data
-        get() = page?.rows?.changes?.value ?: WindowedState<FolderRow>()
-
-    val directory
-        get() = page?.directory
-
-    fun save() {
-        list?.let {
-            page
-                ?.scroll
-                ?.save(
-                    displayedQuery,
-                    ListPosition(it.firstVisibleItemIndex, it.firstVisibleItemScrollOffset),
-                )
-        }
-    }
+    private var tree: app.reader404.library.WindowedTree<FolderRow>? = null
+    val data get() = tree?.rows?.changes?.value ?: WindowedState<app.reader404.library.TreeRow<FolderRow>>()
+    val directory get() = page?.directory
+    fun save() {}
 
     fun show() {
-        val location = FolderLocation(app.folderTree, app.folderPath)
-        val current =
-            app.libraryState.folders.present(location, app.storage, app.listFilter.needle())
-        page = current
+        val browser = app.libraryState.folders
+        tree = browser.tree(app.storage, app.listFilter.needle())
+        val active = tree!!.sources().map { (it as FolderBrowser.TreeBranch).page }
+            .firstOrNull { it.location == FolderLocation(app.folderTree, app.folderPath) }
+            ?: (tree!!.sources().first() as FolderBrowser.TreeBranch).page
+        focus(active)
+        app.listFilter.bind(app.listFilter.key()) { tree?.select(it.orEmpty()) }
+    }
 
-        app.listFilter.bind(app.listFilter.key()) { value ->
-            val query = value.orEmpty()
-            if (query != current.rows.changes.value.query) {
-                save()
-                current.rows.select(query)
-            }
+    private fun focus(next: FolderBrowser.Page) {
+        page = next
+        app.libraryState.folders.focusTree(next)
+        app.folderTree = next.location.tree
+        app.folderPath = next.location.path
+    }
+
+    private fun owner(node: app.reader404.library.TreeRow<FolderRow>) =
+        (tree!!.source(node) as FolderBrowser.TreeBranch).page
+
+    fun open(node: app.reader404.library.TreeRow<FolderRow>) {
+        val model = tree ?: return
+        val row = node.value
+        if (row.kind != FolderRowKind.FILE) {
+            val expanded = node.key in model.expanded.value
+            if (!model.toggle(node)) { app.toast(R.string.tree_branch_limit); return }
+            focus(if (expanded) owner(node) else (model.childSource(node.key) as FolderBrowser.TreeBranch).page)
+            app.updateHeader()
+        } else {
+            focus(owner(node))
+            if ((directory?.progress?.value?.selected ?: 0) > 0) toggle(node, false)
+            else app.openEntry(requireNotNull(row.entry).row.entry())
         }
     }
 
-    fun open(row: FolderRow) {
-        when (row.kind) {
-            FolderRowKind.DEVICE -> {
-                app.folderTree = DeviceStorage.ROOT
-                app.folderPath = ""
-                app.showScreen("folders")
-            }
-            FolderRowKind.ROOT -> {
-                app.folderTree = row.id
-                app.folderPath = ""
-                app.showScreen("folders")
-            }
-            FolderRowKind.DIRECTORY -> app.openEntry(requireNotNull(row.entry).row.entry())
-            FolderRowKind.FILE -> {
-                val source = directory ?: return
-                if (source.progress.value.selected > 0) toggle(row, false)
-                else app.openEntry(requireNotNull(row.entry).row.entry())
-            }
-        }
+    fun hold(node: app.reader404.library.TreeRow<FolderRow>) {
+        if (node.value.kind == FolderRowKind.FILE) { focus(owner(node)); toggle(node, true) }
     }
 
-    fun hold(row: FolderRow) {
-        if (row.kind == FolderRowKind.FILE) toggle(row, true)
-    }
-
-    private fun toggle(row: FolderRow, menu: Boolean) {
+    private fun toggle(node: app.reader404.library.TreeRow<FolderRow>, menu: Boolean) {
         if (app.fileActions.busy) return
-        val current = page ?: return
+        val current = owner(node)
         val source = current.directory ?: return
         app.lifecycleScope.launch {
-            source.toggle(requireNotNull(row.entry).row)
-            if (app.screen != "folders" || app.libraryState.folders.current !== current)
-                return@launch
-            current.rows.select(app.listFilter.needle(), refresh = true)
+            source.toggle(requireNotNull(node.value.entry).row)
+            if (app.screen != "folders" || app.libraryState.folders.current !== current) return@launch
+            tree?.refresh()
+            app.updateHeader()
             if (menu) app.fileActions.folderMenu()
         }
     }
@@ -134,28 +119,8 @@ internal class FolderLibrary(private val app: MainActivity) {
 
     @androidx.compose.runtime.Composable
     fun Content() {
-        val current = page ?: return
-
-        FolderListScreen(
-            current,
-            ::open,
-            ::hold,
-            ::remove,
-            add = { app.pickTree(false) },
-            retry = {
-                app.invalidateFolders()
-                app.showScreen("folders")
-            },
-            onListState = { query, state ->
-                displayedQuery = query
-                list = state
-            },
-            onScreenDisposed = {
-                if (page === current) {
-                    save()
-                    list = null
-                }
-            },
-        )
+        val model = tree ?: return
+        FolderTreeScreen(model, app.libraryState.folders.treeScroll, ::open, ::hold, ::remove,
+            { app.pickTree(false) }, { app.invalidateFolders(); show() })
     }
 }

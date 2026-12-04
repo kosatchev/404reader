@@ -249,6 +249,14 @@ internal class LibraryRepository(private val store: LibraryStore) : Closeable {
 
     suspend fun renameBookmark(id: String, title: String) = write { places.rename(id, title) }
 
+    suspend fun folderBefore(uri: String, query: String): Int? = readCancellable { signal ->
+        folderBefore(uri, query, signal)
+    }
+
+    suspend fun bookmarkDocumentBefore(uri: String, query: String): Int? = readCancellable { signal ->
+        bookmarkDocumentBefore(uri, query, signal)
+    }
+
     suspend fun folderCount(query: String): Int = readCancellable { signal ->
         folderCount(query, signal)
     }

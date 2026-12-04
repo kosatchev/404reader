@@ -27,6 +27,8 @@ internal interface ReaderSession : AutoCloseable {
 
     fun positionLabel(): String = ""
 
+    fun documentProgress(): DocumentProgress? = null
+
     fun dismissTransientUI(): Boolean = false
 
     fun sourceAvailable(): Boolean = true
@@ -39,4 +41,18 @@ internal interface ReaderSession : AutoCloseable {
         get() = kotlinx.coroutines.CompletableDeferred(Unit)
 
     override fun close()
+}
+
+internal data class DocumentProgress(val fraction: Float, val label: String) {
+    companion object {
+        fun pages(page: Int, count: Int): DocumentProgress? =
+            if (count <= 0) null else DocumentProgress(
+                (page + 1).toFloat().div(count).coerceIn(0f, 1f),
+                "${(page + 1).coerceIn(1, count)} / $count",
+            )
+
+        fun percent(fraction: Float): DocumentProgress = fraction.coerceIn(0f, 1f).let {
+            DocumentProgress(it, "${kotlin.math.round(it * 100).toInt()}%")
+        }
+    }
 }

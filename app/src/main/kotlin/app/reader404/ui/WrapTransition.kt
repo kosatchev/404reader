@@ -75,6 +75,7 @@ internal class WrapTransition(@JvmField val view: WebView) {
                     transition.finish()
                 }
             view.evaluateJavascript(script) { result ->
+                (view.context as? app.reader404.MainActivity)?.refreshSourceWrap(view)
                 callback?.onReceiveValue(result)
                 if (transition.cover == null || transition.closed || result == "false")
                     transition.finish()

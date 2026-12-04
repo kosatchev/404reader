@@ -850,7 +850,7 @@ internal class PdfCanvas(
         for (tile in tileRequests) host.tile(tile)
         paint.setColorFilter(null)
         if (!overview()) {
-            drawBounds(canvas, highlightPage, highlights, 0x77EBAE35)
+            drawBounds(canvas, highlightPage, highlights, (palette.accent and 0x00ffffff) or 0x77000000)
             val selection = selection
             if (selection != null && (!layout.paged || layout.activePage == selection.page)) {
                 drawBounds(canvas, selection.page, selection.bounds, 0x776E98FF)

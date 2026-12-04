@@ -26,6 +26,9 @@ internal data class BookSearchState(
     val query: String = "",
     val results: List<ChmSearchIndex.Result> = emptyList(),
     val error: Boolean = false,
+    val inline: Boolean = false,
+    val searching: Boolean = false,
+    val matches: List<ChmSearchIndex.Occurrence> = emptyList(),
 )
 
 /**
@@ -33,6 +36,7 @@ internal data class BookSearchState(
  */
 internal class BookSearch(context: Context, private val book: BookContent) : Closeable {
     private val index = ChmSearchIndex(context.applicationContext, book.searchIdentity())
+    private val chapterOrder = book.searchChapters().withIndex().associate { it.value to it.index }
     private val lock = ReentrantLock()
     private val state =
         MutableStateFlow(
@@ -46,15 +50,17 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
     @Volatile private var closed = false
     @Volatile private var indexEpoch = 0
     private var queryEpoch = 0
+    private var queryPath: String? = null
     private var indexTask: Future<*>? = null
     private var queryTask: Future<*>? = null
     private var querySignal: CancellationSignal? = null
     private val indexClosed = AtomicBoolean()
 
-    fun show() = lock.withLock {
+    fun show(inline: Boolean = false) = lock.withLock {
         if (closed || state.value.visible) return@withLock
         state.value =
-            state.value.copy(visible = true, query = "", results = emptyList(), error = false)
+            state.value.copy(visible = true, query = "", results = emptyList(), error = false,
+                inline = inline, searching = false, matches = emptyList())
         startIndexLocked(false)
     }
 
@@ -65,9 +71,11 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
         state.value = state.value.copy(visible = false)
     }
 
-    fun query(value: String) = lock.withLock {
+    fun query(value: String, path: String? = null) = lock.withLock {
         if (closed || !state.value.visible) return@withLock
-        state.value = state.value.copy(query = value, results = emptyList(), error = false)
+        queryPath = path
+        state.value = state.value.copy(query = value, results = emptyList(), error = false,
+            searching = value.isNotBlank(), matches = emptyList())
         queryLocked(250)
     }
 
@@ -107,8 +115,10 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
                                 { staleIndex(token) },
                                 { progress ->
                                     lock.withLock {
-                                        if (!staleIndex(token))
+                                        if (!staleIndex(token)) {
                                             state.value = state.value.copy(index = progress)
+                                            if (state.value.visible && state.value.query.isNotBlank()) queryLocked(150)
+                                        }
                                     }
                                 },
                             )
@@ -154,16 +164,22 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
         if (closed || !state.value.visible) return
         val token = queryEpoch
         val query = state.value.query
+        val path = queryPath
+        val inline = state.value.inline
+        state.value = state.value.copy(searching = query.isNotBlank())
         val signal = CancellationSignal()
         querySignal = signal
         queryTask =
             queryWorker.schedule(
                 {
                     try {
-                        val results = index.search(query, signal).toList()
+                        val matches = if (inline) index.occurrences(query, signal, path)
+                            .sortedWith(compareBy({ chapterOrder[it.path] ?: Int.MAX_VALUE }, { it.ordinal }))
+                            else emptyList()
+                        val results = if (inline) emptyList() else index.search(query, signal).toList()
                         lock.withLock {
                             if (!closed && token == queryEpoch && state.value.visible)
-                                state.value = state.value.copy(results = results)
+                                state.value = state.value.copy(results = results, matches = matches, searching = false)
                         }
                     } catch (_: RuntimeException) {
                         lock.withLock {
@@ -173,7 +189,7 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
                                     token == queryEpoch &&
                                     state.value.visible
                             )
-                                state.value = state.value.copy(error = true)
+                                state.value = state.value.copy(error = true, searching = false)
                         }
                     }
                 },

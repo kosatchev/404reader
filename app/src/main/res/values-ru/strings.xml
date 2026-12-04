@@ -1,4 +1,16 @@
 <resources>
+    <string name="document_view">Вид</string>
+    <string name="document_instruments">Инструменты</string>
+    <string name="document_file">Файл</string>
+    <string name="book_typography">Оформление текста</string>
+    <string name="thumbnail_settings">Колонки миниатюр</string>
+    <string name="pdf_thumbnail_settings">PDF и DjVu</string>
+    <string name="image_thumbnail_settings">Изображения и комиксы</string>
+    <string name="fullscreen_exit_button_desc">Кнопка выхода из полного экрана. Действие «Назад» также возвращает обычный режим.</string>
+    <string name="application_menu">Меню приложения</string>
+    <string name="document_menu">Инструменты документа</string>
+    <string name="open_with">Открыть с помощью…</string>
+    <string name="source_wrap">Переключить перенос строк</string>
     <string name="home">Открытый документ</string>
     <string name="folders">Папки</string>
     <string name="bookmarks">Закладки</string>
@@ -200,6 +212,7 @@
     <string name="book_indent_on">С отступом</string>
     <string name="book_read_mode">Режим чтения</string>
     <string name="book_continuous">Непрерывно</string>
+    <string name="book_scroll">Свиток — вся книга</string>
     <string name="book_paged">Постранично</string>
     <string name="book_invalid">Не удалось прочитать книгу. Причина доступна в подробностях ошибки.</string>
     <string name="book_limit">Книга превышает поддерживаемый размер или лимит ресурсов.</string>
@@ -350,4 +363,7 @@
     <string name="close_list_filter">Закрыть поиск в списке</string>
     <string name="no_list_results">Совпадений нет</string>
     <string name="list_error">Не удалось загрузить список. Повторите попытку.</string>
+    <string name="search_whole_document">Весь документ</string>
+    <string name="tree_branch_limit">Сверните другую ветку, чтобы раскрыть следующую.</string>
+    <string name="share_document">Поделиться</string>
 </resources>

@@ -55,6 +55,7 @@ public class ListFilterTest {
     long end = System.currentTimeMillis() + 8000;
     while (System.currentTimeMillis() < end) {
       Shadows.shadowOf(Looper.getMainLooper()).idle();
+      readerUi.idle();
       if (done.getAsBoolean()) return;
       Thread.sleep(10);
     }
@@ -87,9 +88,9 @@ public class ListFilterTest {
   public int folderCount() throws Exception {
     await(
         () ->
-            !app.folderLibrary.getData().getLoading()
-                && app.folderLibrary.getData().getQuery().equals(app.listFilter.needle()));
-    return app.folderLibrary.getData().getCount();
+            !LibraryTreeTestAccess.folders(app).getLoading()
+                && LibraryTreeTestAccess.folders(app).getQuery().equals(app.listFilter.needle()));
+    return LibraryTreeTestAccess.folders(app).getCount();
   }
 
   public int historyCount() throws Exception {
@@ -101,18 +102,9 @@ public class ListFilterTest {
   }
 
   public int bookmarkCount() throws Exception {
-    await(
-        () -> {
-          if (app.bookmarkLibrary.getDocument().isEmpty()) {
-            var data = app.bookmarkLibrary.getGroupData();
-            return !data.getLoading() && data.getQuery().equals(app.listFilter.needle());
-          }
-          var data = app.bookmarkLibrary.getPlaceData();
-          return !data.getLoading() && data.getQuery().equals(app.listFilter.needle());
-        });
-    return app.bookmarkLibrary.getDocument().isEmpty()
-        ? app.bookmarkLibrary.getGroupData().getCount()
-        : app.bookmarkLibrary.getPlaceData().getCount();
+    await(() -> !LibraryTreeTestAccess.bookmarks(app).getLoading()
+        && LibraryTreeTestAccess.bookmarks(app).getQuery().equals(app.listFilter.needle()));
+    return LibraryTreeTestAccess.bookmarks(app).getCount();
   }
 
   @Test
@@ -133,10 +125,8 @@ public class ListFilterTest {
     assertEquals(0, historyCount());
     assertEquals("nothing", app.historyList.getData().getQuery());
     app.listFilter.action();
-    assertTrue(app.listFilter.active());
-    assertEquals(2, historyCount());
-    app.listFilter.action();
     assertFalse(app.listFilter.active());
+    assertEquals(2, historyCount());
   }
 
   @Test
@@ -173,22 +163,21 @@ public class ListFilterTest {
     assertEquals(0, bookmarkCount());
     search("КЕПЛЕР");
     assertEquals(1, bookmarkCount());
-    app.bookmarkLibrary.openDocument(app.bookmarkLibrary.getGroupData().row(0));
-    assertFalse(app.listFilter.active());
-    assertEquals("", app.listFilter.query());
-    assertEquals(2, bookmarkCount());
+    assertTrue(LibraryTreeTestAccess.expandBook(app, 0));
+    assertTrue(app.listFilter.active());
+    assertEquals("КЕПЛЕР", app.listFilter.query());
+    app.listFilter.change(""); // One filter applies to the complete expanded tree.
+    assertEquals(4, bookmarkCount());
     search("ОБРАЩЕНИЯ");
-    assertEquals(1, bookmarkCount());
-    ReadingBookmark visible = app.bookmarkLibrary.getPlaceData().row(0).restore();
+    assertEquals(2, bookmarkCount()); // The matching place retains its book as an ancestor.
+    ReadingBookmark visible = LibraryTreeTestAccess.place(app, 1).restore();
     assertEquals("2", visible.ref().bookAnchor);
     app.getOnBackPressedDispatcher().onBackPressed();
-    assertEquals(orbit.id(), app.bookmarkLibrary.getDocument());
     assertFalse(app.listFilter.active());
+    assertEquals(4, bookmarkCount());
+    assertTrue(LibraryTreeTestAccess.toggleBook(app, orbit.id()));
+    assertTrue(LibraryTreeTestAccess.expandedBooks(app).isEmpty());
     assertEquals(2, bookmarkCount());
-    app.getOnBackPressedDispatcher().onBackPressed();
-    assertEquals("", app.bookmarkLibrary.getDocument());
-    assertEquals("КЕПЛЕР", app.listFilter.query());
-    assertEquals(1, bookmarkCount());
   }
 
   @Test
@@ -215,23 +204,26 @@ public class ListFilterTest {
             return super.open(uri);
           }
         };
-    app.folderTree = Uri.fromFile(scratch).toString();
-    app.folderPath = "";
+    app.store.folder(Uri.fromFile(scratch).toString(), "Scratch");
     app.showScreen("folders");
+    folderCount();
+    app.folderLibrary.open(LibraryTreeTestAccess.folders(app).row(0));
+    await(() -> LibraryTreeTestAccess.folders(app).getCount() == 4 && !LibraryTreeTestAccess.folders(app).getLoading());
     int total = folderCount();
     DirectorySource source = app.folderLibrary.getDirectory();
     search("INDEX");
-    await(() -> app.folderLibrary.getData().row(0) != null);
-    assertEquals(1, folderCount());
-    assertEquals("index.html", app.folderLibrary.getData().row(0).getTitle());
+    await(() -> LibraryTreeTestAccess.folders(app).row(0) != null);
+    assertEquals(2, folderCount());
+    assertEquals("index.html", LibraryTreeTestAccess.folders(app).row(1).getValue().getTitle());
     search("deep-only");
-    assertEquals(0, folderCount());
+    assertEquals(1, folderCount()); // Keep the expanded ancestor, without searching its children.
+    assertEquals("Scratch", LibraryTreeTestAccess.folders(app).row(0).getValue().getTitle());
     search("INDEX");
     search("missing");
     search("ЁЛКА");
-    await(() -> app.folderLibrary.getData().row(0) != null);
-    assertEquals(1, folderCount());
-    assertEquals("Ёлка.txt", app.folderLibrary.getData().row(0).getTitle());
+    await(() -> LibraryTreeTestAccess.folders(app).row(0) != null);
+    assertEquals(2, folderCount());
+    assertEquals("Ёлка.txt", LibraryTreeTestAccess.folders(app).row(1).getValue().getTitle());
     assertSame(source, app.folderLibrary.getDirectory());
     assertEquals(1, scans.get());
     assertEquals(0, opens.get());
@@ -277,15 +269,15 @@ public class ListFilterTest {
     app.showScreen("folders");
     search("РАБОТА");
     assertEquals(1, folderCount());
-    await(() -> app.folderLibrary.getData().row(0) != null);
-    FolderRow selected = app.folderLibrary.getData().row(0);
+    await(() -> LibraryTreeTestAccess.folders(app).row(0) != null);
+    FolderRow selected = LibraryTreeTestAccess.folders(app).row(0).getValue();
     assertEquals("Работа", selected.getTitle());
     assertEquals(2, app.store.folders().size());
-    app.folderLibrary.open(selected);
+    app.folderLibrary.open(LibraryTreeTestAccess.folders(app).row(0));
     assertEquals(Uri.fromFile(work).toString(), app.folderTree);
-    assertFalse(app.listFilter.active());
+    assertTrue(app.listFilter.active());
     folderCount();
-    app.getOnBackPressedDispatcher().onBackPressed();
+    app.folderLibrary.open(LibraryTreeTestAccess.folders(app).row(0));
     assertEquals("", app.folderTree);
     assertEquals("РАБОТА", app.listFilter.query());
   }

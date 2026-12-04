@@ -109,6 +109,7 @@ public class ActivityTest {
     long until = System.currentTimeMillis() + 5000;
     while (System.currentTimeMillis() < until) {
       org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      readerUi.idle();
       if (condition.getAsBoolean()) return;
       Thread.sleep(10);
     }
@@ -347,10 +348,10 @@ public class ActivityTest {
     a.store.places.add(r, "Place", "", BookmarkStore.kind(r), false, 0, -1);
     a.store.visited(r);
     a.showScreen("bookmarks");
-    await(() -> a.bookmarkLibrary.getGroupData().row(0) != null);
-    a.bookmarkLibrary.openDocument(a.bookmarkLibrary.getGroupData().row(0));
-    await(() -> a.bookmarkLibrary.getPlaceData().row(0) != null);
-    LibraryBookmark mark = a.bookmarkLibrary.getPlaceData().row(0);
+    await(() -> LibraryTreeTestAccess.bookmarks(a).row(0) != null);
+    assertTrue(LibraryTreeTestAccess.expandBook(a, 0));
+    await(() -> LibraryTreeTestAccess.bookmarks(a).row(1) != null);
+    LibraryBookmark mark = LibraryTreeTestAccess.place(a, 1);
     a.bookmarkLibrary.removePlace(mark);
     assertNotNull(a.getPrompt());
     ReaderTestDialogs.negative(a);

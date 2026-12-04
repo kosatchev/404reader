@@ -85,7 +85,7 @@ public class DjvuActivityTest {
       PdfReaderSession r = open(name);
       assertTrue(r.engine instanceof DjvuEngine);
       assertFalse(r.sourceAvailable());
-      assertFalse(a.getWorkspace().getValue().getShowSource());
+      assertFalse(a.getWorkspace().getValue().getSourceVisible());
       assertNull(a.page);
       assertFalse(a.standalone);
       assertEquals("image/vnd.djvu", a.current.mime);

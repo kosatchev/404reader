@@ -91,11 +91,13 @@ internal fun BookmarkPlacesList(
             },
             leadingContent = { ReaderGlyph("bookmark") },
             trailingContent = {
-                IconButton({ remove(mark) }, Modifier.testTag("remove-bookmark:${mark.id}")) {
-                    ReaderGlyph(
-                        "close",
-                        stringResource(R.string.remove_bookmark) + ": " + mark.title,
-                    )
+                ReaderTooltip(stringResource(R.string.remove_bookmark) + ": " + mark.title) {
+                    IconButton({ remove(mark) }, Modifier.testTag("remove-bookmark:${mark.id}")) {
+                        ReaderGlyph(
+                            "close",
+                            stringResource(R.string.remove_bookmark) + ": " + mark.title,
+                        )
+                    }
                 }
             },
             modifier = Modifier.clickable { open(mark) }.testTag("bookmark-place:${mark.id}"),
@@ -216,11 +218,13 @@ private fun LibraryDocumentRow(
         },
         trailingContent = {
             if (remove != null)
-                IconButton(remove, Modifier.testTag("remove-history:${document.id}")) {
-                    ReaderGlyph(
-                        "close",
-                        stringResource(R.string.delete_history) + ": " + document.title,
-                    )
+                ReaderTooltip(stringResource(R.string.delete_history) + ": " + document.title) {
+                    IconButton(remove, Modifier.testTag("remove-history:${document.id}")) {
+                        ReaderGlyph(
+                            "close",
+                            stringResource(R.string.delete_history) + ": " + document.title,
+                        )
+                    }
                 }
         },
         modifier = Modifier.clickable(onClick = open).testTag("library-document:${document.id}"),

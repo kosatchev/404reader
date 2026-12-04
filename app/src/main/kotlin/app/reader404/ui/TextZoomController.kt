@@ -92,7 +92,7 @@ internal class TextZoomController(
                         val token = generation
                         WrapTransition.evaluate(
                             view,
-                            "(function(){return !!(window.ReaderMd&&ReaderMd.wrapAt(" +
+                            "(function(){return !!((window.ReaderScroll||window.ReaderMd)&&(window.ReaderScroll||window.ReaderMd).wrapAt(" +
                                 x +
                                 "," +
                                 y +
@@ -216,11 +216,11 @@ internal class TextZoomController(
         const val REFLOW =
             "html,body{width:auto!important;max-width:100%!important;min-width:0!important}p,li,td,th{overflow-wrap:anywhere}pre{white-space:pre-wrap!important;overflow-wrap:anywhere!important}img,svg{max-width:100%;height:auto}table{display:table!important;width:100%!important;max-width:100%!important;table-layout:fixed!important}td,th{min-width:0}"
         const val CAPTURE =
-            "(function(){var" +
+            "(function(){if(window.ReaderScroll){ReaderScroll.captureZoom();return}var" +
                 " y=12,e=document.elementFromPoint(innerWidth*.5,y);if(e&&e.closest)e=e.closest('[data-reader-anchor]')||e;var" +
                 " r=e?e.getBoundingClientRect():null;window.__readerTextZoom={node:e,fraction:r?(y-r.top)/Math.max(1,r.height):0,y:y}})()"
         const val RESTORE =
-            "(function(){var" +
+            "(function(){if(window.ReaderScroll){ReaderScroll.restoreZoom();return}var" +
                 " a=window.__readerTextZoom;if(!a||!a.node||!a.node.isConnected)return;requestAnimationFrame(function(){var" +
                 " r=a.node.getBoundingClientRect();window.scrollTo(window.scrollX,window.scrollY+r.top+a.fraction*r.height-a.y)})})()"
     }

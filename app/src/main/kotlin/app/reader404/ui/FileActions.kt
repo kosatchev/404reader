@@ -46,7 +46,8 @@ internal class FileActions(private val app: MainActivity) : Closeable {
 
     @androidx.compose.runtime.Composable
     fun Content() {
-        FileDialogs(app.libraryState.fileWorkflow, app.libraryState.files, app.storage) {
+        FileDialogs(app.libraryState.fileWorkflow, app.libraryState.files, app.storage,
+            { DocumentTools.openWith(app, it.restore()) }) {
             app.navigation.entries
                 .mapTo(HashSet()) { it.id() }
                 .apply { app.current?.let { add(it.id()) } }
@@ -69,6 +70,18 @@ internal class FileActions(private val app: MainActivity) : Closeable {
         }
         app.savePosition()
         app.current?.let { app.libraryState.fileWorkflow.menu(DocumentSnapshot.capture(it)) }
+    }
+
+    fun documentAction(id: String) {
+        if (busy) {
+            app.toast(R.string.file_busy)
+            return
+        }
+        val document = app.current ?: return
+        app.savePosition()
+        app.libraryState.fileWorkflow.menu(DocumentSnapshot.capture(document))
+        app.libraryState.fileWorkflow.action(id, app.navigation.entries
+            .mapTo(HashSet()) { it.id() }.apply { add(document.id()) })
     }
 
     private fun relocated(old: String, next: DocRef) {

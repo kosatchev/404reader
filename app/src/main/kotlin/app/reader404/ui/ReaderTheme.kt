@@ -3,6 +3,8 @@ package app.reader404.ui
 import app.reader404.reader.AppPalette
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -56,6 +58,10 @@ internal fun ReaderTheme(palette: AppPalette, content: @Composable () -> Unit) {
                 surfaceContainerHigh = Color(palette.hintSurface),
                 surfaceContainerHighest = Color(palette.hintSurface),
             ),
-        content = content,
+        content = {
+            CompositionLocalProvider(LocalContentColor provides Color(palette.foreground)) {
+                content()
+            }
+        },
     )
 }

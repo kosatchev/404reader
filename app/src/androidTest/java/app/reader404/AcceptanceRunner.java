@@ -41,6 +41,8 @@ import app.reader404.ui.ReaderSession;
 import app.reader404.ui.ReaderToolEntry;
 import app.reader404.ui.WebReaderSession;
 import app.reader404.ui.WorkspaceAcceptance;
+import app.reader404.ui.CompactMenuAcceptance;
+import app.reader404.ui.ReadingFlowAcceptance;
 
 import android.app.*;
 import android.content.*;
@@ -313,7 +315,7 @@ public final class AcceptanceRunner extends Instrumentation {
           check(images.index.image(2).name().equals("11.bmp"), "11 after 2");
           ui(
               () -> {
-                check(!a.getWorkspace().getValue().getShowSource(), "source hidden");
+                check(!a.getWorkspace().getValue().getSourceVisible(), "source hidden");
                 images.canvas.setMode(PdfReadMode.PAGED);
                 images.go(1);
               });
@@ -446,6 +448,22 @@ public final class AcceptanceRunner extends Instrumentation {
               + "; WebView "
               + (web == null ? "unknown" : web.versionName)
               + "\n");
+      if ("document-menu".equals(suite)) {
+        CompactMenuAcceptance.run(this);
+        report.append("Completed " + passed + " compact document menu scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("reading-flow".equals(suite)) {
+        ReadingFlowAcceptance.run(this);
+        report.append("Completed " + passed + " whole-book flow scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("workspace".equals(suite)) {
         WorkspaceAcceptance.run(this);
         report.append("Completed " + passed + " Compose workspace scenarios.\n");
@@ -1245,8 +1263,8 @@ public final class AcceptanceRunner extends Instrumentation {
                         && !r.view.getSettings().getBuiltInZoomControls(),
                     "text zoom owns gestures");
                 check(
-                    !a.getWorkspace().getValue().getShowSource(),
-                    "floating code button hidden for CHM");
+                    r.getFooter().getSourceLabel() == R.string.show_source,
+                    "code button belongs to the chapter toolbar");
                 initial.set(a.page.getSettings().getTextZoom());
                 nativeScale.set(a.page.getScale());
                 r.textZoom.animateTo(initial.get() + 25);
@@ -1939,6 +1957,7 @@ public final class AcceptanceRunner extends Instrumentation {
         () -> {
           ImageReaderSession reader = (ImageReaderSession) a.readerSession;
           until(() -> clickAccessibleDescription(a.s(R.string.image_tools)));
+          until(() -> clickAccessibleDescription(a.s(R.string.document_view)));
           until(() -> clickAccessibleDescription(a.s(R.string.pdf_mode_paged)));
           until(() -> state(() -> reader.canvas.mode == PdfReadMode.PAGED));
           check(state(() -> a.readerSession == reader), "same gallery session");
@@ -1952,9 +1971,11 @@ public final class AcceptanceRunner extends Instrumentation {
           PdfReaderSession reader = (PdfReaderSession) a.readerSession;
           boolean crop = state(() -> reader.canvas.cropEnabled);
           until(() -> clickAccessibleDescription(a.s(R.string.pdf_tools)));
+          until(() -> clickAccessibleDescription(a.s(R.string.document_view)));
           until(() -> clickAccessibleDescription(a.s(R.string.pdf_crop_margins)));
           until(() -> state(() -> reader.canvas.cropEnabled != crop));
           until(() -> clickAccessibleDescription(a.s(R.string.pdf_tools)));
+          until(() -> clickAccessibleDescription(a.s(R.string.document_instruments)));
           until(() -> clickAccessibleDescription(a.s(R.string.pdf_go_page)));
           until(() -> setAccessibleText(a.s(R.string.pdf_go_page), "2"));
           until(() -> clickAccessibleDescription(a.s(R.string.pdf_go)));
@@ -2773,7 +2794,7 @@ public final class AcceptanceRunner extends Instrumentation {
           } finally {
             pixel.recycle();
           }
-          ui(() -> check(!a.getWorkspace().getValue().getShowSource(), "source hidden"));
+          ui(() -> check(!a.getWorkspace().getValue().getSourceVisible(), "source hidden"));
         });
     step(
         "DjVu text-layer search integrates with page highlighting",
@@ -2833,7 +2854,9 @@ public final class AcceptanceRunner extends Instrumentation {
                 check(ReaderToolEntry.find(menu, 8) == null, "no unsupported OCR command");
                 check(ReaderToolEntry.find(menu, 13).activate(), "tool 13");
                 menu = reader.tools();
-                check(ReaderToolEntry.find(menu, 104).activate(), "tool 104");
+                check(ReaderToolEntry.find(menu, 104) == null, "thumbnail columns moved to settings");
+                a.prefs.edit().putInt("pdf_thumbnail_columns", 4).apply();
+                reader.canvas.columns(4);
                 menu = reader.tools();
                 check(ReaderToolEntry.find(menu, 21).activate(), "tool 21");
                 menu = reader.tools();
@@ -3054,7 +3077,7 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(() -> a.openUri(Uri.fromFile(normal), "application/pdf"));
           until(() -> state(() -> a.ready && a.readerSession instanceof PdfReaderSession));
           until(() -> state(() -> ((PdfReaderSession) a.readerSession).canvas.tiles.size() > 0));
-          ui(() -> check(!a.getWorkspace().getValue().getShowSource(), "binary source is hidden"));
+          ui(() -> check(!a.getWorkspace().getValue().getSourceVisible(), "binary source is hidden"));
         });
     step(
         "PDF window dispatch reaches Compose through the fullscreen overlay",

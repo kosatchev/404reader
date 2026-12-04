@@ -68,7 +68,7 @@ public class ReadingThemeActivityTest {
     assertFalse(app.page.getSettings().getJavaScriptEnabled());
     assertEquals(WebSettings.FORCE_DARK_OFF, app.page.getSettings().getForceDark());
     app.page.getWebViewClient().onPageFinished(app.page, app.page.getUrl());
-    var entry = ReaderToolEntry.find(app.tools(), 11);
+    var entry = ReaderToolEntry.find(app.documentTools(), 11);
     assertEquals(Boolean.TRUE, entry.getChecked());
     var old = app.page;
     assertTrue(entry.activate());

@@ -25,7 +25,7 @@ internal class ListFilter(@JvmField val app: MainActivity) {
 
     fun key(): String =
         when (app.screen) {
-            "folders" -> "folders:${app.folderTree.length}:${app.folderTree}:${app.folderPath}"
+            "folders" -> "folders:tree"
             "bookmarks" -> "bookmarks:${app.bookmarkLibrary.document}"
             "history" -> "history"
             else -> ""
@@ -86,7 +86,7 @@ internal class ListFilter(@JvmField val app: MainActivity) {
     }
 
     fun action() {
-        if (!active()) open() else if (query().isNotEmpty()) change("") else close()
+        if (!active()) open() else close()
     }
 
     fun save(out: Bundle) {

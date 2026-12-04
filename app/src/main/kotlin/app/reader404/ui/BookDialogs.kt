@@ -41,7 +41,7 @@ internal sealed interface BookDialog {
 @Composable
 internal fun BookDialogs(reader: BookReaderSession) {
     val search by reader.searchModel.changes.collectAsState()
-    val state = if (search.visible) BookDialog.Search else reader.dialog
+    val state = if (search.visible && !search.inline) BookDialog.Search else reader.dialog
     val height = (LocalConfiguration.current.screenHeightDp * .6f).dp
     when (state) {
         is BookDialog.Choices ->

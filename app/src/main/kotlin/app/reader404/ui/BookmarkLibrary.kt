@@ -3,149 +3,74 @@ package app.reader404.ui
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.library.LibraryBookmark
-import app.reader404.library.LibraryDocument
-import app.reader404.library.ListPosition
-import app.reader404.library.ListScrollMemory
+import app.reader404.library.TreeRow
+import app.reader404.reader.BookmarkBrowser
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-import androidx.compose.foundation.lazy.LazyListState
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.*
-
-/** Book → places navigation uses bounded Compose lists and ViewModel scroll state. */
+/** Documents expand in place; the library list keeps one bounded row window across the tree. */
 internal class BookmarkLibrary(private val app: MainActivity) {
-    private val browser
-        get() = app.libraryState.bookmarkBrowser
-
+    private val browser get() = app.libraryState.bookmarkBrowser
     var document: String
         get() = browser.document
-        set(value) {
-            browser.document = value
-        }
-
-    val groupData
-        get() = browser.groups.changes.value
-
-    val placeData
-        get() = browser.placeState()
-
-    private var list: LazyListState? = null
-    private var memory: ListScrollMemory? = null
-    private var displayedQuery = ""
-    private var resolve: Job? = null
-
-    fun save() {
-        list?.let {
-            memory?.save(
-                displayedQuery,
-                ListPosition(it.firstVisibleItemIndex, it.firstVisibleItemScrollOffset),
-            )
-        }
-    }
-
-    fun up() {
-        save()
+        set(value) { browser.document = value }
+    val groupData get() = browser.groups.changes.value
+    val placeData get() = browser.placeState()
+    fun save() {}
+    fun title() = app.s(R.string.bookmarks)
+    fun up() { browser.tree.collapseLast() }
+    fun show() {
         document = ""
-        app.showScreen("bookmarks")
+        browser.tree.select(app.listFilter.needle())
+        browser.tree.refresh()
+        app.listFilter.bind(app.listFilter.key()) { browser.tree.select(it.orEmpty()) }
     }
-
-    fun title() =
-        if (document.isEmpty()) app.s(R.string.bookmarks)
-        else browser.title.ifEmpty { app.s(R.string.bookmarks) }
-
-    fun openDocument(ref: LibraryDocument) {
-        save()
-        document = ref.id
-        browser.title = ref.title
-        app.showScreen("bookmarks")
-    }
-
     fun openPlace(mark: LibraryBookmark) {
         app.returnScreen = "bookmarks"
         app.bookmarks.open(mark.restore())
     }
-
     fun removePlace(mark: LibraryBookmark) {
-        app.bookmarks.remove(mark.restore()) {
-            if (app.screen == "bookmarks") app.showScreen("bookmarks")
-        }
+        app.bookmarks.remove(mark.restore()) { browser.tree.refresh() }
     }
-
-    fun show() {
-        resolve?.cancel()
-        val document = document
-        val scroll = browser.scroll()
-        memory = scroll
-        val places = if (document.isEmpty()) null else browser.places()
-
-        val query = app.listFilter.needle()
-        if (places == null) browser.groups.select(query, refresh = true)
-        else places.select(query, refresh = true)
-        app.listFilter.bind(app.listFilter.key()) { value ->
-            val text = value.orEmpty()
-            val current =
-                if (places == null) browser.groups.changes.value.query
-                else places.changes.value.query
-            if (current != text) {
-                save()
-                if (places == null) browser.groups.select(text) else places.select(text)
+    @Composable fun Content() {
+        val expanded by browser.tree.expanded.collectAsStateWithLifecycle()
+        WindowedLibraryList(browser.tree.rows, browser.treeScroll, "bookmark-books",
+            R.string.empty_bookmarks, { it.key }, { _, _ -> }, {}) { node ->
+            when (val entry = node.value) {
+                is BookmarkBrowser.TreeEntry.Document -> TreeBranchRow(
+                    entry.value.title, node.depth, "file", node.key in expanded,
+                    "library-document:${entry.value.id}",
+                    toggle = { if (!browser.tree.toggle(node)) app.toast(R.string.tree_branch_limit) },
+                    detail = pluralStringResource(R.plurals.bookmark_count,
+                        entry.value.bookmarks, entry.value.bookmarks),
+                )
+                is BookmarkBrowser.TreeEntry.Place -> {
+                    val mark = entry.value
+                    ListItem(
+                        headlineContent = { Text(mark.title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text(mark.detail, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        leadingContent = { ReaderGlyph("bookmark") },
+                        trailingContent = {
+                            ReaderTooltip(stringResource(R.string.remove_bookmark) + ": " + mark.title) {
+                                IconButton({ removePlace(mark) }, Modifier.testTag("remove-bookmark:${mark.id}")) {
+                                    ReaderGlyph("close", stringResource(R.string.remove_bookmark) + ": " + mark.title)
+                                }
+                            }
+                        },
+                        modifier = Modifier.padding(start = (node.depth.coerceAtMost(4) * 12).dp)
+                            .clickable { openPlace(mark) }.testTag("bookmark-place:${mark.id}"),
+                    )
+                }
             }
         }
-        if (document.isNotEmpty())
-            resolve =
-                app.lifecycleScope.launch {
-                    val ref = app.libraryState.library.document(document)?.restore()
-                    if (app.screen != "bookmarks" || this@BookmarkLibrary.document != document)
-                        return@launch
-                    if (ref == null) {
-                        this@BookmarkLibrary.document = ""
-                        app.showScreen("bookmarks")
-                    } else {
-                        browser.title = ref.label()
-                        app.updateHeader()
-                    }
-                }
-    }
-
-    @androidx.compose.runtime.Composable
-    fun Content() {
-        val places = if (document.isEmpty()) null else browser.places()
-        val scroll = browser.scroll()
-
-        if (places == null)
-            DocumentLibraryList(
-                browser.groups,
-                scroll,
-                app.libraryState.covers,
-                true,
-                ::openDocument,
-                null,
-                { query, state ->
-                    displayedQuery = query
-                    list = state
-                },
-                {
-                    if (memory === scroll) {
-                        save()
-                        list = null
-                    }
-                },
-            )
-        else
-            BookmarkPlacesList(
-                places,
-                scroll,
-                ::openPlace,
-                ::removePlace,
-                { query, state ->
-                    displayedQuery = query
-                    list = state
-                },
-                {
-                    if (memory === scroll) {
-                        save()
-                        list = null
-                    }
-                },
-            )
     }
 }

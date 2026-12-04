@@ -49,6 +49,25 @@ internal class BookControlsComposeTest {
     }
 
     @Test
+    fun applicationMenuAndDocumentMenuKeepTheirOwnCommands() {
+        open()
+        compose.onNodeWithTag("application-menu")
+            .assertContentDescriptionEquals(app.s(R.string.application_menu)).performClick()
+        compose.onNodeWithTag("reader-tool:7").assertTextEquals(app.s(R.string.settings))
+        compose.onNodeWithTag("reader-tool:4").assertDoesNotExist()
+        compose.runOnIdle { app.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.search}").performClick()
+        compose.onNodeWithTag("reader-tool:4").assertTextEquals(app.s(R.string.chm_search_book))
+        compose.onNodeWithTag("reader-tool:7").assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(app.documentTools().any { it.id == R.string.document_file })
+            assertFalse(app.documentTools().any { it.id == R.string.fullscreen })
+            assertFalse(app.tools().any { it.title == app.s(R.string.reading_theme) })
+        }
+    }
+
+    @Test
     fun sourceAndFullscreenKeepTheDocumentWebViewAndUseTheSharedFooter() {
         val reader = open()
         val web = reader.view
@@ -72,6 +91,7 @@ internal class BookControlsComposeTest {
     fun searchFindsAndOpensTheChapterThroughComposeAndCancelsOnDismissal() {
         val reader = open()
         compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.search}").performClick()
         compose.onNodeWithTag("reader-tool:4").performClick()
         compose.onNodeWithTag("book-search-query").performTextInput("ORCHID505")
         compose.runOnIdle {
@@ -102,10 +122,10 @@ internal class BookControlsComposeTest {
         compose.runOnIdle {
             app.current!!.bookAnchor = "3"
             app.current!!.bookOffset = .4f
-            reader.readingSettings()
+            ViewerSettingsUi.typography(app)
         }
-        compose.onNodeWithTag("book-option:1").performClick()
-        compose.onNodeWithTag("book-option:3").performClick()
+        compose.onNodeWithText(app.s(R.string.book_font)).performClick()
+        compose.onNodeWithText(app.s(R.string.book_mono)).performClick()
         compose.runOnIdle {
             Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
         }

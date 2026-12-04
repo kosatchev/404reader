@@ -1,60 +1,54 @@
 package app.reader404.reader
 
 import android.webkit.WebView
+import org.json.JSONObject
 
-/** Serialize asynchronous searches so stale results cannot update the counter. */
-internal class FindController(
+/** Serial JS queries retain the source DOM and draw only visible accent highlights. */
+internal class FindController @JvmOverloads constructor(
     @JvmField val view: WebView,
     @JvmField val result: TextSearch.Result,
-) : WebView.FindListener, TextSearch {
+    private val accent: Int = AppPalette.forMode(false).accent,
+) : TextSearch {
     @JvmField var wanted = ""
     @JvmField var running = ""
     @JvmField var busy = false
     @JvmField var active = true
-
-    init {
-        view.setFindListener(this)
-    }
+    private val script = view.context.assets.open("reader/find.js").bufferedReader().use { it.readText() }
 
     override fun query(text: String) {
         wanted = text
-        if (text.isEmpty()) {
-            view.clearMatches()
-            result.update(0, 0, false)
-        } else result.update(0, 0, true)
+        result.update(0, 0, text.isNotEmpty())
         if (!busy) run()
     }
 
     private fun run() {
         if (!active) return
-        if (wanted.isEmpty()) {
-            view.clearMatches()
-            return
-        }
         running = wanted
         busy = true
-        view.findAllAsync(running)
+        view.evaluateJavascript(script + ";ReaderTextFind.query(" + JSONObject.quote(running) + "," +
+            JSONObject.quote(AppPalette.css(accent)) + ")") { value ->
+            if (!active) return@evaluateJavascript
+            busy = false
+            if (wanted != running) { run(); return@evaluateJavascript }
+            publish(value)
+        }
     }
 
-    override fun onFindResultReceived(index: Int, total: Int, done: Boolean) {
-        if (!active) return
-        if (done) {
-            busy = false
-            if (running != wanted) {
-                run()
-                return
-            }
-            result.update(if (total == 0) 0 else index + 1, total, false)
-        }
+    private fun publish(value: String?) {
+        val data = runCatching { JSONObject(value.orEmpty()) }.getOrNull()
+        result.update(data?.optInt("current") ?: 0, data?.optInt("total") ?: 0, false)
     }
 
     override fun next(forward: Boolean) {
-        if (active && !busy && wanted.isNotEmpty()) view.findNext(forward)
+        if (!active || busy || wanted.isEmpty()) return
+        val query = wanted
+        view.evaluateJavascript("ReaderTextFind.next($forward)") {
+            if (active && !busy && wanted == query) publish(it)
+        }
     }
 
     override fun close() {
         active = false
-        view.clearMatches()
-        view.setFindListener(null)
+        view.evaluateJavascript("if(window.ReaderTextFind)ReaderTextFind.clear()", null)
     }
 }

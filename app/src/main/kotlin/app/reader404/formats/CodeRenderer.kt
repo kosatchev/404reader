@@ -11,6 +11,12 @@ import java.util.regex.Pattern
 import kotlin.math.*
 
 internal object CodeRenderer {
+    fun pageText(text: String, palette: AppPalette): String =
+        "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>" +
+        "<style>body{margin:0;padding:16px;background:${AppPalette.css(palette.codeBackground)};color:${AppPalette.css(palette.codeText)}}" +
+        "pre{margin:0;white-space:pre;overflow-wrap:normal;font:16px/1.5 sans-serif}body.code-wrap pre{white-space:pre-wrap;overflow-wrap:anywhere}</style></head><body class='code-wrap'><pre>" +
+        escape(text) + "</pre></body></html>"
+
     @JvmField
     val TOKENS: Pattern =
         Pattern.compile(

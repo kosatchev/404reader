@@ -161,7 +161,7 @@ public class PdfReaderTest {
     assertEquals("PDF test", a.current.title);
     assertNull(a.page);
     assertNull(a.code);
-    assertFalse(a.getWorkspace().getValue().getShowSource());
+    assertFalse(a.getWorkspace().getValue().getSourceVisible());
     assertEquals(1, a.store.documents(true).size());
     assertFalse(a.standalone);
     a.toggleSource();

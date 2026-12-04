@@ -65,17 +65,17 @@ internal class PdfControlsComposeTest {
     fun menuChangesCropColumnsAndReadingModeAndFullscreenRemovesTheFooter() {
         val pdf = open()
         compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
         compose.onNodeWithTag("reader-tool:13").performClick()
         compose.runOnIdle {
             assertTrue(pdf.canvas.cropEnabled)
             assertTrue(app.prefs.getBoolean("pdf_crop_margins", false))
         }
-        compose.onNodeWithTag("reader-tools").performClick()
-        compose.onNodeWithTag("reader-tool:12").performClick()
-        compose.onNodeWithTag("reader-tool:104").performClick()
+        compose.runOnIdle { ViewerSettingsUi.columns(app, true) }
+        compose.onNodeWithText("4").performClick()
         compose.runOnIdle { assertEquals(4, pdf.canvas.thumbnailColumns) }
         compose.onNodeWithTag("reader-tools").performClick()
-        compose.onNodeWithTag("reader-tool:11").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
         compose.onNodeWithTag("reader-tool:21").performClick()
         compose.runOnIdle {
             assertEquals(PdfReadMode.PAGED, pdf.canvas.readMode)

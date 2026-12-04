@@ -119,17 +119,17 @@ internal class PdfReaderSession(
         Column(Modifier.fillMaxSize()) {
             OcrProgressBar(ocr, ::cancelOcr, { host.ocr?.dismiss() })
             Box(Modifier.weight(1f)) { ReaderCanvas(canvas) }
-            ReaderFooter(
-                footer,
+            if ((host.activity as? MainActivity)?.workspace?.value?.sourceVisible != true) ReaderFooter(
+                footer.copy(sourceLabel = R.string.pdf_page_text, sourceIcon = "text"),
                 ReaderFooterActions(
                     { turn(-1) },
                     { turn(1) },
                     { navigationDialog(false) },
-                    {},
+                    { (host.activity as? MainActivity)?.toggleSource() },
                     { menuExpanded = true },
                 ),
             ) {
-                ReaderToolsMenu(tools(), menuExpanded, { menuExpanded = false })
+                ReaderDocumentMenu(tools(), menuExpanded, { menuExpanded = false })
             }
         }
         ReaderModalContent(modal, { modal = null })
@@ -143,6 +143,9 @@ internal class PdfReaderSession(
     override fun positionLabel(): String {
         return footer.title
     }
+
+    override fun documentProgress(): DocumentProgress? =
+        DocumentProgress.pages(canvas.currentPage(), engine.sizes().size)
 
     fun preferences(): android.content.SharedPreferences {
         return host.activity.getSharedPreferences(
@@ -314,6 +317,7 @@ internal class PdfReaderSession(
         })
     }
 
+    private var textPage = -1
     override fun pageChanged(page: Int) {
         var page: Int = page
         if (closed) return
@@ -334,6 +338,12 @@ internal class PdfReaderSession(
             )
         if (app != null) app.display.hint(positionLabel())
         host.changed.run()
+        if (app?.sourceOpen == true && textPage != page) {
+            textPage = page
+            host.ref.pdfPage = page
+            host.ref.codeY = 0f
+            app.loadSource(false, false, false)
+        }
     }
 
     override fun tap(page: Int, x: Float, y: Float) {
@@ -385,13 +395,13 @@ internal class PdfReaderSession(
         return false
     }
 
-    override fun sourceAvailable(): Boolean {
-        return false
-    }
+    override fun sourceAvailable(): Boolean = true
 
-    override fun find(result: TextSearch.Result): TextSearch {
+    override fun find(result: TextSearch.Result): TextSearch = find(result, true)
+
+    fun find(result: TextSearch.Result, wholeDocument: Boolean): TextSearch {
         if (search != null) search!!.close()
-        return PdfSearch(result).also { search = it }
+        return PdfSearch(result, if (wholeDocument) null else canvas.currentPage()).also { search = it }
     }
 
     fun pageDialog() {
@@ -404,116 +414,53 @@ internal class PdfReaderSession(
             )
     }
 
-    fun tools(): List<ReaderToolEntry> = buildList {
-        add(ReaderToolEntry(1, s(R.string.pdf_outline), action = ::outlineDialog))
-        add(ReaderToolEntry(R.string.pdf_go_page, s(R.string.pdf_go_page), action = ::pageDialog))
-        add(
-            ReaderToolEntry(
-                11,
-                s(R.string.pdf_read_mode),
-                children =
-                    PdfReadMode.entries.map { mode ->
-                        ReaderToolEntry(
-                            if (mode == PdfReadMode.CONTINUOUS) 20 else 21,
-                            s(mode.label),
-                            checked = canvas.readMode == mode,
-                            action = {
-                                canvas.mode(mode)
-                                preferences().edit().putString("pdf_read_mode", mode.id).apply()
-                                host.changed.run()
-                            },
-                        )
-                    },
-            )
-        )
-        add(
-            ReaderToolEntry(
-                13,
-                s(R.string.pdf_crop_margins),
-                checked = canvas.cropEnabled,
-                action = {
-                    canvas.crop(!canvas.cropEnabled)
-                    preferences().edit().putBoolean("pdf_crop_margins", canvas.cropEnabled).apply()
+    fun tools(): List<ReaderToolEntry> {
+        val view = PdfReadMode.entries.map { mode ->
+            ReaderToolEntry(if (mode == PdfReadMode.CONTINUOUS) 20 else 21,
+                s(mode.label), checked = canvas.readMode == mode, action = {
+                    canvas.mode(mode)
+                    preferences().edit().putString("pdf_read_mode", mode.id).apply()
                     host.changed.run()
-                },
-            )
-        )
-        add(
-            ReaderToolEntry(
-                12,
-                host.activity.getString(R.string.pdf_columns_value, canvas.thumbnailColumns),
-                children =
-                    (2..6).map { count ->
-                        ReaderToolEntry(
-                            100 + count,
-                            count.toString(),
-                            checked = count == canvas.thumbnailColumns,
-                            action = {
-                                canvas.columns(count)
-                                preferences().edit().putInt("pdf_thumbnail_columns", count).apply()
-                                host.changed.run()
-                            },
-                        )
-                    },
-            )
-        )
-        add(ReaderToolEntry(3, s(R.string.pdf_fit), action = { canvas.fit() }))
-        add(PageZoomCommands.tools(host.activity, canvas.rasterUnits, canvas::zoomTo, canvas::thumbnails))
-        add(
-            ReaderToolEntry(
-                4,
-                s(R.string.add_reading_bookmark),
-                action = {
-                    val ref = host.ref.copy()
-                    savePosition(ref)
-                    val label = host.activity.getString(R.string.reading_screen, ref.pdfPage + 1)
-                    val mark =
-                        ReadingBookmark("", ref, label, label, "page", false, 0, ref.pdfPage, 0)
-                    ocrScope.launch {
-                        host.library.addBookmark(LibraryBookmark.capture(mark), host.location)
-                        bookmarksChanged()
-                        host.changed.run()
-                    }
-                },
-            )
-        )
-        add(ReaderToolEntry(5, s(R.string.pdf_page_bookmarks), action = ::bookmarkDialog))
-        add(
-            ReaderToolEntry(
-                6,
-                s(R.string.pdf_page_text),
-                action = { textDialog(canvas.currentPage()) },
-            )
-        )
-        add(
-            ReaderToolEntry(
-                7,
-                s(R.string.pdf_night),
-                checked = canvas.night,
-                action = { nightPages(!canvas.night) },
-            )
+                })
+        }.toMutableList()
+        view.add(ReaderToolEntry(13, s(R.string.pdf_crop_margins), checked = canvas.cropEnabled, action = {
+            canvas.crop(!canvas.cropEnabled)
+            preferences().edit().putBoolean("pdf_crop_margins", canvas.cropEnabled).apply()
+            host.changed.run()
+        }))
+        view.add(ReaderToolEntry(6000, s(R.string.zoom_menu), action = {
+            PageZoomCommands.choose(host.activity, canvas.rasterUnits, canvas::zoomTo, canvas::thumbnails)
+        }))
+        view.add(ReaderToolEntry(7, s(R.string.pdf_night), checked = canvas.night,
+            action = { nightPages(!canvas.night) }))
+        val instruments = mutableListOf(
+            ReaderToolEntry(R.string.pdf_go_page, s(R.string.pdf_go_page), action = ::pageDialog),
+            ReaderToolEntry(6, s(R.string.pdf_page_text), action = { textDialog(canvas.currentPage()) }),
         )
         if (engine is OcrPdfEngine) {
-            add(
-                ReaderToolEntry(
-                    8,
-                    s(R.string.ocr_page),
-                    enabled = !engine.busy(),
-                    action = { startOcr(false) },
-                )
-            )
-            add(
-                ReaderToolEntry(
-                    9,
-                    s(R.string.ocr_document),
-                    enabled = !engine.busy(),
-                    action = { startOcr(true) },
-                )
-            )
-            if (engine.busy())
-                add(ReaderToolEntry(10, s(R.string.ocr_cancel), action = ::cancelOcr))
+            instruments.add(ReaderToolEntry(8, s(R.string.ocr_page), enabled = !engine.busy(),
+                action = { startOcr(false) }))
+            instruments.add(ReaderToolEntry(9, s(R.string.ocr_document), enabled = !engine.busy(),
+                action = { startOcr(true) }))
+            if (engine.busy()) instruments.add(ReaderToolEntry(10, s(R.string.ocr_cancel), action = ::cancelOcr))
         }
-        (host.activity as? MainActivity)?.display?.tools()?.let(::addAll)
+        val bookmark = ReaderToolEntry(4, s(R.string.add_reading_bookmark), action = {
+            val ref = host.ref.copy()
+            savePosition(ref)
+            val label = host.activity.getString(R.string.reading_screen, ref.pdfPage + 1)
+            val mark = ReadingBookmark("", ref, label, label, "page", false, 0, ref.pdfPage, 0)
+            ocrScope.launch {
+                host.library.addBookmark(LibraryBookmark.capture(mark), host.location)
+                bookmarksChanged()
+                host.changed.run()
+            }
+        })
+        val app = host.activity as? MainActivity
+        return if (app == null) listOf(bookmark,
+            ReaderToolEntry(R.string.document_view, s(R.string.document_view), children = view),
+            ReaderToolEntry(R.string.document_instruments, s(R.string.document_instruments), children = instruments))
+        else DocumentTools.menu(app,
+            bookmark, view, instruments)
     }
 
     fun startOcr(wholeDocument: Boolean) {
@@ -623,6 +570,7 @@ internal class PdfReaderSession(
         canvas.clearSelection()
         canvas.highlight(-1, mutableListOf<android.graphics.RectF>())
         if (search != null && search!!.active) search!!.query(search!!.queryText)
+        (host.activity as? MainActivity)?.let { if (it.sourceOpen) it.loadSource(false, false, false) }
     }
 
     fun nightPages(enabled: Boolean) {
@@ -787,34 +735,32 @@ internal class PdfReaderSession(
         }
     }
 
-    fun textDialog(page: Int) {
-        task({
+    fun pageText(result: (app.reader404.reader.SourcePayload?, Int) -> Unit) {
+        val page = canvas.currentPage()
+        textPage = page
+        val palette = host.palette
+        task {
+            if (closed || textPage != page) return@task
             try {
-                val text: String = engine.text(page)
-                main.post({
-                    if (closed) return@post
-                    if (text.isEmpty()) {
-                        error(
-                            if (engine is OcrPdfEngine) R.string.ocr_no_text
-                            else R.string.pdf_no_text
-                        )
-                        return@post
-                    }
-                    modal =
-                        ReaderModal.Text(
-                            host.activity.getString(R.string.pdf_page_number, page + 1),
-                            text,
-                        ) {
-                            copy(text)
-                        }
-                })
-            } catch (e: java.lang.RuntimeException) {
-                main.post({ error(R.string.pdf_text_limit) })
+                val text = engine.text(page).ifEmpty { s(R.string.pdf_no_text) }
+                if (text.toByteArray(Charsets.UTF_8).size > app.reader404.formats.TextCodec.SOURCE_LIMIT)
+                    throw IllegalArgumentException("text limit")
+                val html = app.reader404.formats.CodeRenderer.pageText(text, palette)
+                val payload = app.reader404.reader.SourcePayload(text, html, html.toByteArray(Charsets.UTF_8), false)
+                main.post { if (!closed && textPage == page) result(payload, 0) }
+            } catch (_: Exception) {
+                main.post { if (!closed && textPage == page) result(null, R.string.pdf_text_limit) }
             }
-        })
+        }
     }
 
-    inner class PdfSearch(result: TextSearch.Result) : TextSearch {
+    fun textDialog(page: Int) {
+        val app = host.activity as? MainActivity ?: return
+        if (page != canvas.currentPage()) go(page)
+        if (!app.sourceOpen) app.toggleSource()
+    }
+
+    inner class PdfSearch(result: TextSearch.Result, private val onlyPage: Int? = null) : TextSearch {
         val result: TextSearch.Result
         val epoch: java.util.concurrent.atomic.AtomicInteger =
             java.util.concurrent.atomic.AtomicInteger()
@@ -836,7 +782,7 @@ internal class PdfReaderSession(
             canvas.highlight(-1, mutableListOf<android.graphics.RectF>())
             busy = !query.isEmpty()
             result.update(0, 0, busy)
-            if (busy) scan(query, 0, token, java.util.ArrayList<PdfEngine.Match>())
+            if (busy) scan(query, onlyPage ?: 0, token, java.util.ArrayList<PdfEngine.Match>())
         }
 
         fun stale(token: Int): Boolean {
@@ -862,7 +808,7 @@ internal class PdfReaderSession(
                         found.add(match)
                     }
                     if (stale(token)) return@task
-                    val done: Boolean = page + 1 >= engine.sizes().size || found.size >= 100000
+                    val done: Boolean = onlyPage != null || page + 1 >= engine.sizes().size || found.size >= 100000
                     if (done) {
                         main.post({
                             if (stale(token)) return@post

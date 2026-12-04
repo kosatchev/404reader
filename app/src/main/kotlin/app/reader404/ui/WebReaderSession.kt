@@ -14,24 +14,22 @@ import android.net.Uri
 import android.view.View
 import android.webkit.WebView
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import java.util.function.IntConsumer
 
 internal class WebReaderSession(private val view: WebView) : ReaderSession {
     @JvmField val textZoom: TextZoomController
     @JvmField val swipes: ReadingSwipe
+    var footer by mutableStateOf(ReaderFooterState(toolsLabel = R.string.document_menu))
+        private set
 
     init {
         swipes =
             ReadingSwipe(
                 view,
-                IntConsumer { direction ->
-                    val app = view.context as? MainActivity
-                    if (app != null && app.bookmarks.step(direction)) return@IntConsumer
-                    if (view.canScrollVertically(direction)) {
-                        view.scrollBy(0, direction * (view.height - 24).coerceAtLeast(1))
-                        app?.display?.hint(positionLabel())
-                    }
-                },
+                IntConsumer(::turn),
             )
         textZoom = TextZoomController(view, (view.context as? MainActivity)?.standalone == true) {}
     }
@@ -42,6 +40,30 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
     }
 
     fun owns(target: View): Boolean = target === view
+
+    fun turn(direction: Int) {
+        val app = view.context as? MainActivity ?: return
+        if (app.bookmarks.step(direction)) return
+        if (view.canScrollVertically(direction))
+            view.scrollBy(0, direction * (view.height - 24).coerceAtLeast(1))
+        refreshFooter()
+        app.display.hint(positionLabel())
+    }
+
+    fun refreshFooter() {
+        val app = view.context as? MainActivity ?: return
+        val marks = app.bookmarks.mode()
+        footer = footer.copy(
+            title = app.bookmarks.label(app.s(R.string.bookmark_navigation)),
+            bookmarks = marks,
+            previous = app.ready && if (marks) app.bookmarks.canStep(-1) else view.canScrollVertically(-1),
+            next = app.ready && if (marks) app.bookmarks.canStep(1) else view.canScrollVertically(1),
+            previousLabel = if (marks) R.string.bookmark_previous else R.string.pdf_previous_page,
+            nextLabel = if (marks) R.string.bookmark_next else R.string.pdf_next_page,
+        )
+    }
+
+    override fun bookmarksChanged() = refreshFooter()
 
     override fun canNavigate(direction: Int): Boolean {
         val history = view.copyBackForwardList()
@@ -64,6 +86,11 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
             R.string.reading_screen,
             1 + view.scrollY.coerceAtLeast(0) / (view.height - 24).coerceAtLeast(1),
         )
+
+    @Suppress("DEPRECATION")
+    override fun documentProgress(): DocumentProgress = DocumentProgress.percent(
+        (view.scrollY / (view.contentHeight * view.scale - view.height).coerceAtLeast(1f))
+    )
 
     fun applyReadingStyle() {
         val app = view.context as? MainActivity ?: return
@@ -108,7 +135,7 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
             }
         )
 
-    override fun find(result: TextSearch.Result): TextSearch = FindController(view, result)
+    override fun find(result: TextSearch.Result): TextSearch = FindController(view, result, (view.context as MainActivity).palette.accent)
 
     override fun close() {
         textZoom.close()

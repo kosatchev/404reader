@@ -8,7 +8,7 @@ import argparse, datetime, hashlib, json, re, subprocess
 from release_config import VERSION, VERSION_CODE, CHECKS
 ROOT=Path(__file__).resolve().parents[2]
 p=argparse.ArgumentParser();p.add_argument('--adb',type=Path,required=True);p.add_argument('--serial',required=True);p.add_argument('--suites',nargs='+',required=True);p.add_argument('--read-existing-log',action='store_true');p.add_argument('--viewer-apk',type=Path,default=ROOT/'app/build/outputs/apk/debug/app-debug.apk');p.add_argument('--test-apk',type=Path,default=ROOT/'app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk');a=p.parse_args()
-allowed={'workspace','reader-compose','lifecycle','chrome','folders','markdown','books','chm','pdf','djvu','images','kindle','comics','office','fullscreen','native'}
+allowed={'document-menu','reading-flow','workspace','reader-compose','lifecycle','chrome','folders','markdown','books','chm','pdf','djvu','images','kindle','comics','office','fullscreen','native'}
 assert set(a.suites)<=allowed
 adb=[str(a.adb.resolve()),'-s',a.serial]
 def shell(*command):return subprocess.check_output([*adb,'shell',*command],text=True).strip()

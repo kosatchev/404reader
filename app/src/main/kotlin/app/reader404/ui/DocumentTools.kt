@@ -1,0 +1,111 @@
+package app.reader404.ui
+
+import app.reader404.MainActivity
+import app.reader404.R
+import app.reader404.reader.DocumentKind
+import app.reader404.reader.ReadingTheme
+import android.content.ClipData
+import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
+
+/** Document commands have one owner and stay out of the application menu. */
+internal object DocumentTools {
+    fun entries(app: MainActivity): List<ReaderToolEntry> = when (val session = app.readerSession) {
+        is BookReaderSession -> session.tools()
+        is PdfReaderSession -> session.tools()
+        is ImageReaderSession -> session.tools()
+        else -> web(app)
+    }
+
+    fun menu(
+        app: MainActivity,
+        bookmark: ReaderToolEntry,
+        view: List<ReaderToolEntry>,
+        instruments: List<ReaderToolEntry>,
+    ): List<ReaderToolEntry> = buildList {
+        add(bookmark.copy(enabled = bookmark.enabled && app.ready))
+        if (view.isNotEmpty()) add(ReaderToolEntry(R.string.document_view,
+            app.s(R.string.document_view), app.ready, children = view + ReaderToolEntry(
+                R.string.fullscreen_exit_button, app.s(R.string.fullscreen_exit_button),
+                checked = app.prefs.getBoolean(ReaderDisplay.EXIT_FAB, true), action = {
+                    app.prefs.edit().putBoolean(ReaderDisplay.EXIT_FAB,
+                        !app.prefs.getBoolean(ReaderDisplay.EXIT_FAB, true)).apply()
+                    app.display.refresh()
+                })))
+        add(ReaderToolEntry(R.string.document_instruments, app.s(R.string.document_instruments), app.ready,
+            children = instruments + ReaderToolEntry(R.string.reset_document_progress,
+                app.s(R.string.reset_document_progress), dividerBefore = instruments.isNotEmpty(),
+                action = { app.confirmResetProgress(false) })))
+
+    }
+
+    private fun web(app: MainActivity): List<ReaderToolEntry> {
+        val view = mutableListOf<ReaderToolEntry>()
+        val instruments = mutableListOf<ReaderToolEntry>()
+        if (!app.standalone) {
+            view.add(ReaderToolEntry(8, app.s(R.string.chm_text_size), action = {
+                val session = app.readerSession as? WebReaderSession
+                if (session != null) ViewerSettingsUi.textSize(app, session.textZoom)
+            }))
+            view.add(ReaderToolEntry(10, app.s(R.string.reading_theme),
+                action = { ReadingThemeUi.choose(app) }))
+            view.add(ReaderToolEntry(11, app.s(R.string.reading_override),
+                checked = ReadingTheme.override(app.prefs, "html"), action = {
+                    app.prefs.edit().putBoolean(ReadingTheme.key("html"),
+                        !ReadingTheme.override(app.prefs, "html")).apply()
+                    ReadingThemeUi.refresh(app)
+                }))
+        } else instruments.add(ReaderToolEntry(R.string.copy, app.s(R.string.copy),
+            enabled = app.sourceReady, action = { app.copySource() }))
+        return menu(app,
+            ReaderToolEntry(2, app.s(R.string.add_reading_bookmark), action = { app.bookmarks.add(null) }),
+            view, instruments)
+    }
+
+    fun share(app: MainActivity, ref: app.reader404.storage.DocRef) {
+        try {
+            val original = Uri.parse(ref.uri)
+            val intent = if (original.scheme in listOf("http", "https"))
+                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, ref.uri)
+            else {
+                val uri = if (original.scheme == "file") FileProvider.getUriForFile(app,
+                    app.packageName + ".files", File(requireNotNull(original.path))) else original
+                Intent(Intent.ACTION_SEND).apply {
+                    type = ref.mime.ifEmpty { DocumentKind.mime(ref.name) }
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    clipData = ClipData.newRawUri(ref.name, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            app.startActivity(Intent.createChooser(intent, app.s(R.string.share_document)))
+        } catch (_: android.content.ActivityNotFoundException) { app.toast(R.string.no_handler) }
+        catch (_: IllegalArgumentException) { app.toast(R.string.open_error) }
+        catch (_: SecurityException) { app.toast(R.string.open_error) }
+    }
+
+    fun openWith(app: MainActivity, ref: app.reader404.storage.DocRef) {
+        try {
+            val original = Uri.parse(ref.uri)
+            val uri = if (original.scheme == "file")
+                FileProvider.getUriForFile(app, app.packageName + ".files", File(requireNotNull(original.path)))
+                else original
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, ref.mime.ifEmpty { DocumentKind.mime(ref.name) })
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = ClipData.newRawUri(ref.name, uri)
+            }
+            app.startActivity(Intent.createChooser(intent, app.s(R.string.open_with)).apply {
+                putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(app, MainActivity::class.java)))
+            })
+        } catch (_: android.content.ActivityNotFoundException) {
+            app.toast(R.string.no_handler)
+        } catch (_: IllegalArgumentException) {
+            app.toast(R.string.open_error)
+        } catch (_: SecurityException) {
+            app.toast(R.string.open_error)
+        }
+    }
+}
