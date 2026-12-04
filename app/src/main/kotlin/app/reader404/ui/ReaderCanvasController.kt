@@ -14,6 +14,37 @@ import androidx.compose.runtime.mutableStateOf
 internal abstract class ReaderCanvasController(val context: Context) : AutoCloseable {
     private val main = Handler(Looper.getMainLooper())
     private val redraw = mutableIntStateOf(0)
+    private var pageCover: android.graphics.Bitmap? = null
+    private var pageOpacity = 0f
+    private val pageFade = ZoomTransition()
+    private val coverPaint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+    private val clearCover = Runnable { cancelPageTransition() }
+    protected open fun pageTransitionReady(): Boolean = true
+
+    protected fun beginPageTransition() {
+        cancelPageTransition()
+        if (!attached || !android.animation.ValueAnimator.areAnimatorsEnabled() || width <= 0 || height <= 0) return
+        try {
+            val scale = minOf(1.0, kotlin.math.sqrt(1_500_000.0 / (width.toDouble() * height)))
+            val bitmap = android.graphics.Bitmap.createBitmap((width * scale).toInt().coerceAtLeast(1),
+                (height * scale).toInt().coerceAtLeast(1), android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.scale(scale.toFloat(), scale.toFloat())
+            draw(canvas)
+            pageCover = bitmap
+            pageOpacity = 255f
+            postDelayed(clearCover, 1500)
+        } catch (_: OutOfMemoryError) { cancelPageTransition() }
+    }
+
+    protected fun cancelPageTransition() {
+        removeCallbacks(clearCover)
+        pageFade.cancel()
+        pageCover = null
+        pageOpacity = 0f
+        invalidate()
+    }
+
     private val description = mutableStateOf("")
     private var width = 0
     private var height = 0
@@ -33,6 +64,7 @@ internal abstract class ReaderCanvasController(val context: Context) : AutoClose
 
     fun resize(width: Int, height: Int) {
         if (width <= 0 || height <= 0 || this.width == width && this.height == height) return
+        cancelPageTransition()
         val oldWidth = this.width
         val oldHeight = this.height
         this.width = width
@@ -58,6 +90,7 @@ internal abstract class ReaderCanvasController(val context: Context) : AutoClose
     }
 
     fun detach() {
+        cancelPageTransition()
         attached = false
         if (framePosted) Choreographer.getInstance().removeFrameCallback(frame)
         framePosted = false
@@ -95,6 +128,14 @@ internal abstract class ReaderCanvasController(val context: Context) : AutoClose
         // Observe only during drawing: a tile or animation frame does not recompose the screen.
         redraw.intValue
         draw(canvas)
+        pageCover?.let { bitmap ->
+            if (!pageFade.running() && pageTransitionReady()) {
+                pageFade.start(context, pageOpacity, 0f,
+                    { pageOpacity = it; invalidate() }, { pageCover = null; removeCallbacks(clearCover); invalidate() })
+            }
+            coverPaint.alpha = pageOpacity.toInt().coerceIn(0, 255)
+            canvas.drawBitmap(bitmap, null, android.graphics.Rect(0, 0, width, height), coverPaint)
+        }
     }
 
     override fun close() {

@@ -42,8 +42,9 @@ internal class WrapTransition(@JvmField val view: WebView) {
         @JvmField val active = WeakHashMap<WebView, WrapTransition>()
 
         @JvmStatic
-        fun evaluate(view: WebView, script: String, callback: ValueCallback<String>?) {
+        fun hold(view: WebView): WrapTransition? {
             cancel(view)
+            if (!ValueAnimator.areAnimatorsEnabled()) return null
             val transition = WrapTransition(view)
             if (ValueAnimator.areAnimatorsEnabled() && view.width > 0 && view.height > 0)
                 try {
@@ -74,6 +75,32 @@ internal class WrapTransition(@JvmField val view: WebView) {
                 } catch (_: OutOfMemoryError) {
                     transition.finish()
                 }
+            return transition
+        }
+
+        fun pending(view: WebView): Boolean = active.containsKey(view)
+
+        fun reveal(view: WebView) {
+            val transition = active[view] ?: return
+            view.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+                override fun onComplete(requestId: Long) {
+                    if (active[view] !== transition || transition.closed) return
+                    transition.fade.start(view.context, 255f, 0f,
+                        { transition.cover?.alpha = Math.round(it) }, transition::finish)
+                }
+            })
+        }
+
+        @JvmStatic
+        fun evaluate(view: WebView, script: String, callback: ValueCallback<String>?) {
+            val transition = hold(view)
+            if (transition == null) {
+                view.evaluateJavascript(script) { result ->
+                    (view.context as? app.reader404.MainActivity)?.refreshSourceWrap(view)
+                    callback?.onReceiveValue(result)
+                }
+                return
+            }
             view.evaluateJavascript(script) { result ->
                 (view.context as? app.reader404.MainActivity)?.refreshSourceWrap(view)
                 callback?.onReceiveValue(result)

@@ -67,16 +67,17 @@ internal fun ReaderApp(app: MainActivity, chrome: ChromeState, actions: ChromeAc
             )
             .imePadding()
     ) {
-        if (state.showChrome)
+        MotionVisibility(state.showChrome) {
             ChromeHeader(chrome, actions) {
                 ReaderToolsMenu(app.tools(), app.menuExpanded, { app.menuExpanded = false })
             }
-        if (chrome.screen == "home" && state.searchVisible && !state.searchInCode) DocumentSearch(app, state)
+        }
+        MotionVisibility(chrome.screen == "home" && state.searchVisible && !state.searchInCode) { DocumentSearch(app, state) }
         if (app.loading)
             LinearProgressIndicator(
                 Modifier.fillMaxWidth().height(3.dp).testTag("document-loading")
             )
-        Box(Modifier.weight(1f).background(MaterialTheme.colorScheme.background)) {
+        Box(Modifier.weight(1f).background(MaterialTheme.colorScheme.background).then(readerFade(chrome.screen))) {
             if (chrome.screen == "home") ReadingWorkspace(app, state, chrome.fullscreen)
             else
                 key(chrome.screen, app.screenGeneration) {
@@ -90,7 +91,7 @@ internal fun ReaderApp(app: MainActivity, chrome: ChromeState, actions: ChromeAc
                 }
         }
 
-        if (state.showChrome) ChromeNavigation(chrome, actions)
+        MotionVisibility(state.showChrome) { ChromeNavigation(chrome, actions) }
     }
     app.fileActions.Content()
     app.dialogs.Content()
@@ -99,7 +100,7 @@ internal fun ReaderApp(app: MainActivity, chrome: ChromeState, actions: ChromeAc
 
 @Composable
 private fun ReadingWorkspace(app: MainActivity, state: ReaderWorkspaceState, fullscreen: Boolean) {
-    Box(Modifier.fillMaxSize().testTag("reading-workspace")) {
+    Box(Modifier.fillMaxSize().then(readerFade(state.sourceVisible)).testTag("reading-workspace")) {
         Column(Modifier.fillMaxSize().padding(bottom = if (fullscreen) 24.dp else 0.dp)) {
             if (app.hintVisible && !fullscreen)
                 DependencyHint(app, state.session is ImageReaderSession)
@@ -114,8 +115,9 @@ private fun ReadingWorkspace(app: MainActivity, state: ReaderWorkspaceState, ful
                 }
                 if (state.sourceVisible && !fullscreen && !app.panelsHidden && app.current != null)
                     DocumentFooter(app, state)
-                if (state.sourceVisible && state.searchVisible && state.searchInCode && !fullscreen && !app.panelsHidden)
+                MotionVisibility(state.sourceVisible && state.searchVisible && state.searchInCode && !fullscreen && !app.panelsHidden) {
                     DocumentSearch(app, state)
+                }
                 if (state.sourceVisible) {
                     Column(Modifier.weight(1f).background(MaterialTheme.colorScheme.surface)) {
                         Box(Modifier.weight(1f)) {

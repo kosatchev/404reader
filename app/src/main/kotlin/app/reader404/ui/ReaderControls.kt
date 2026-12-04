@@ -51,75 +51,76 @@ internal fun ReaderFooter(
     sourceSearch: (@Composable RowScope.() -> Unit)? = null,
     menu: @Composable () -> Unit = {},
 ) {
-    if (!state.visible) return
-    Surface(color = MaterialTheme.colorScheme.surface) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (sourceSearch != null) sourceSearch() else {
-                ReaderTooltip(stringResource(state.previousLabel)) {
-                    IconButton(
-                        actions.previous,
-                        Modifier.size(48.dp).testTag("reader-previous"),
-                        enabled = state.previous,
-                    ) {
-                        ReaderGlyph("back", stringResource(state.previousLabel))
-                    }
-                }
-                if (compactPosition) {
-                    ReaderTooltip(stringResource(R.string.bookmark_navigation)) {
-                        IconButton(actions.position, Modifier.size(48.dp).testTag("reader-position")) {
-                            ReaderGlyph(if (state.bookmarks) "bookmark" else "chapters",
-                                stringResource(R.string.bookmark_navigation))
+    MotionVisibility(state.visible) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (sourceSearch != null) sourceSearch() else {
+                    ReaderTooltip(stringResource(state.previousLabel)) {
+                        IconButton(
+                            actions.previous,
+                            Modifier.size(48.dp).testTag("reader-previous"),
+                            enabled = state.previous,
+                        ) {
+                            ReaderGlyph("back", stringResource(state.previousLabel))
                         }
                     }
-                } else {
-                    TextButton(
-                        actions.position,
-                        Modifier.weight(1f).heightIn(min = 48.dp).testTag("reader-position"),
-                    ) {
-                        ReaderGlyph(if (state.bookmarks) "bookmark" else "chapters")
-                        Text(
-                            state.title,
-                            Modifier.padding(start = 6.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.MiddleEllipsis,
-                        )
+                    if (compactPosition) {
+                        ReaderTooltip(stringResource(R.string.bookmark_navigation)) {
+                            IconButton(actions.position, Modifier.size(48.dp).testTag("reader-position")) {
+                                ReaderGlyph(if (state.bookmarks) "bookmark" else "chapters",
+                                    stringResource(R.string.bookmark_navigation))
+                            }
+                        }
+                    } else {
+                        TextButton(
+                            actions.position,
+                            Modifier.weight(1f).heightIn(min = 48.dp).testTag("reader-position"),
+                        ) {
+                            ReaderGlyph(if (state.bookmarks) "bookmark" else "chapters")
+                            Text(
+                                state.title,
+                                Modifier.padding(start = 6.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.MiddleEllipsis,
+                            )
+                        }
+                    }
+                    ReaderTooltip(stringResource(state.nextLabel)) {
+                        IconButton(
+                            actions.next,
+                            Modifier.size(48.dp).testTag("reader-next"),
+                            enabled = state.next,
+                        ) {
+                            ReaderGlyph("forward", stringResource(state.nextLabel))
+                        }
+                    }
+                    if (compactPosition) Spacer(Modifier.weight(1f))
+                }
+                sourceControls()
+                state.sourceLabel?.let { label ->
+                    ReaderTooltip(stringResource(label)) {
+                        IconToggleButton(
+                            checked = state.sourceSelected,
+                            onCheckedChange = { actions.source() },
+                            modifier = Modifier.size(40.dp).testTag("reader-source"),
+                            colors = IconButtonDefaults.iconToggleButtonColors(
+                                checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ),
+                        ) {
+                            ReaderGlyph(state.sourceIcon, stringResource(label))
+                        }
                     }
                 }
-                ReaderTooltip(stringResource(state.nextLabel)) {
-                    IconButton(
-                        actions.next,
-                        Modifier.size(48.dp).testTag("reader-next"),
-                        enabled = state.next,
-                    ) {
-                        ReaderGlyph("forward", stringResource(state.nextLabel))
-                    }
-                }
-                if (compactPosition) Spacer(Modifier.weight(1f))
-            }
-            sourceControls()
-            state.sourceLabel?.let { label ->
-                ReaderTooltip(stringResource(label)) {
-                    IconToggleButton(
-                        checked = state.sourceSelected,
-                        onCheckedChange = { actions.source() },
-                        modifier = Modifier.size(40.dp).testTag("reader-source"),
-                        colors = IconButtonDefaults.iconToggleButtonColors(
-                            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ),
-                    ) {
-                        ReaderGlyph(state.sourceIcon, stringResource(label))
-                    }
-                }
-            }
-            Box {
-                menu()
-                ReaderTooltip(stringResource(state.toolsLabel)) {
-                    IconButton(actions.tools, Modifier.size(48.dp).testTag("reader-tools")) {
-                        ReaderGlyph("document-tools", stringResource(state.toolsLabel))
+                Box {
+                    menu()
+                    ReaderTooltip(stringResource(state.toolsLabel)) {
+                        IconButton(actions.tools, Modifier.size(48.dp).testTag("reader-tools")) {
+                            ReaderGlyph("document-tools", stringResource(state.toolsLabel))
+                        }
                     }
                 }
             }
@@ -223,7 +224,9 @@ internal fun ReaderDocumentMenu(
 ) {
     var selected by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(expanded) { if (!expanded) selected = null }
-    if (!expanded) return
+    val visibility = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    visibility.targetState = expanded
+    if (!visibility.currentState && !visibility.targetState) return
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     val width = minOf(208.dp, (configuration.screenWidthDp.dp - 20.dp) / 2)
@@ -287,6 +290,8 @@ internal fun ReaderDocumentMenu(
     }
     androidx.compose.ui.window.Popup(position, dismiss,
         properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        androidx.compose.animation.AnimatedVisibility(visibility,
+            enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
         Box(Modifier.width(width * 2 + 4.dp).height(height)
             .clickable(remember { MutableInteractionSource() }, indication = null) { dismiss() }) {
             Row(Modifier.align(if (opensBelow) Alignment.TopEnd else Alignment.BottomEnd),
@@ -295,12 +300,13 @@ internal fun ReaderDocumentMenu(
                     androidx.compose.animation.AnimatedVisibility(child != null,
                         enter = fadeIn(tween(150)), exit = fadeOut(tween(150))) {
                         val shown = child ?: lastChild
-                        if (shown != null) key(shown.id) { Panel(shown.children, false) }
+                        if (shown != null) Box(readerFade(shown.id)) { Panel(shown.children, false) }
                     }
                 }
                 Spacer(Modifier.width(4.dp))
                 key("root") { Panel(entries, true) }
             }
+        }
         }
     }
 }

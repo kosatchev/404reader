@@ -67,7 +67,8 @@ internal fun ChromeHeader(
 ) {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp)
+                .then(readerFade(state.documentSearch || state.filterOpen)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (state.screen == "home" && state.documentSearch) {

@@ -57,6 +57,7 @@ internal class BookReaderSession(
     private val positionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var chapterLookup: Job? = null
     private var chapterGeneration = 0
+    private val pageScroll = ZoomTransition()
     @JvmField var chapterPending = false
     private val contentWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val navigation
@@ -190,6 +191,10 @@ internal class BookReaderSession(
             android.view.View.OnTouchListener {
                 v: android.view.View,
                 event: android.view.MotionEvent ->
+                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                    pageScroll.cancel()
+                    WrapTransition.cancel(view)
+                }
                 if (textZoom.touch(event) || swipes.touch(event)) return@OnTouchListener true
                 val action = event.getActionMasked()
                 if (action == android.view.MotionEvent.ACTION_DOWN) {
@@ -354,7 +359,10 @@ internal class BookReaderSession(
         if (app.bookmarks.step(direction)) return
         if (android.net.Uri.parse(view.url ?: "").path == BookScroll.PATH) return
         if (paged && view.canScrollVertically(direction)) {
-            view.scrollBy(0, direction * max(1, view.getHeight() - dp(24f)))
+            val target = (view.scrollY + direction * max(1, view.height - dp(24f)))
+                .coerceIn(0, max(0, (view.contentHeight * view.scale).toInt() - view.height))
+            pageScroll.start(view.context, view.scrollY.toFloat(), target.toFloat(),
+                { view.scrollTo(view.scrollX, it.roundToInt()) }, {})
         } else if (
             paged &&
                 direction < 0 &&
@@ -562,6 +570,8 @@ internal class BookReaderSession(
     @JvmOverloads
     fun load(destination: DocRef, append: Boolean, restore: Boolean, find: String, jump: Boolean = false) {
         if (!active()) return
+        if (!first && !scrollMode && destination.chmPath != document.chmPath) WrapTransition.hold(view)
+        pageScroll.cancel()
         ++chapterGeneration
         chapterLookup?.cancel()
         chapterPending = false
@@ -690,6 +700,9 @@ internal class BookReaderSession(
                 return
             }
             textZoom.ready()
+            val revealToken = loadToken
+            if (WrapTransition.pending(view))
+                app.main.postDelayed({ if (active() && revealToken == loadToken) WrapTransition.reveal(view) }, 240)
             app.ready = true
             document.title = book.title
             val title = if (scrollMode) null else web.getTitle()
@@ -753,6 +766,7 @@ internal class BookReaderSession(
         ) {
             if (active() && request.isForMainFrame()) {
                 pageFailed = true
+                WrapTransition.cancel(view)
                 app.loadPageError(R.string.chm_missing)
             }
         }
@@ -764,6 +778,7 @@ internal class BookReaderSession(
         ) {
             if (active() && request.isForMainFrame()) {
                 pageFailed = true
+                WrapTransition.cancel(view)
                 app.loadPageError(R.string.chm_missing)
             }
         }
@@ -1110,6 +1125,8 @@ internal class BookReaderSession(
     }
 
     override fun close() {
+        pageScroll.close()
+        WrapTransition.cancel(view)
         positionScope.cancel()
         if (closed) return
         closed = true

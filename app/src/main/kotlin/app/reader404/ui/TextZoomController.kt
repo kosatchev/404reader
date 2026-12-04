@@ -173,22 +173,31 @@ internal class TextZoomController(
         transition.cancel()
         val token = ++generation
         val target = ZoomSettings.clamp(value, prefs)
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            WrapTransition.cancel(view)
+            // Capture the anchor before reflow, but do not schedule animation delays or snapshots.
+            view.evaluateJavascript(CAPTURE) {
+                if (!closed && token == generation) {
+                    apply(target)
+                    persist()
+                }
+            }
+            return
+        }
         val started = AtomicBoolean()
         val start = Runnable {
             if (!closed && token == generation && started.compareAndSet(false, true)) {
-                transition.start(
-                    view.context,
-                    view.settings.textZoom.toFloat(),
-                    target.toFloat(),
-                    { apply(Math.round(it)) },
-                    {
-                        if (!closed && token == generation) {
-                            persist()
-                            restore()
-                            view.postDelayed(this::restore, 80)
-                        }
-                    },
-                )
+                // Reflow once, then reveal the completed layout instead of relaying it every frame.
+                WrapTransition.hold(view)
+                apply(target)
+                persist()
+                restore()
+                view.postDelayed({
+                    if (!closed && token == generation) {
+                        restore()
+                        WrapTransition.reveal(view)
+                    }
+                }, 80)
             }
         }
         view.evaluateJavascript(CAPTURE) { start.run() }

@@ -601,6 +601,7 @@ internal class PdfCanvas(
     fun go(page: Int, fraction: Float) {
         var page: Int = page
         cancelZoom()
+        if (kotlin.math.abs(page - focusedPage) == 1) beginPageTransition() else cancelPageTransition()
         page = max(0, min(pages.size - 1, page))
         focusedPage = page
         if (!hasLayout) {
@@ -925,6 +926,9 @@ internal class PdfCanvas(
         canvas.restoreToCount(save)
     }
 
+    override fun pageTransitionReady(): Boolean = previews.get(focusedPage) != null ||
+        previewFailed.contains(focusedPage) || tiles.snapshot().keys.any { it.page == focusedPage }
+
     fun tileReady(tile: Tile, bitmap: Bitmap?) {
         pending.remove(tile)
         if (closed) {
@@ -1004,6 +1008,7 @@ internal class PdfCanvas(
     }
 
     override fun touch(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) cancelPageTransition()
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN && zoomTransition.running())
             cancelZoom()
         if (closed) return false

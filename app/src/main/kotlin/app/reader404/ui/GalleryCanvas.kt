@@ -264,8 +264,13 @@ internal class GalleryCanvas(
         }
     }
 
+    override fun pageTransitionReady(): Boolean = host.poster(focused) != null ||
+        host.photo(focused)?.error?.isNotEmpty() == true
+
     fun go(page: Int) {
         if (count == 0) return
+        if (kotlin.math.abs(page - focused) == 1 && !host.isVideo(page) && !host.isVideo(focused))
+            beginPageTransition() else cancelPageTransition()
         cancelZoom()
         host.video.motionStarted()
         scroller.forceFinished(true)
@@ -741,6 +746,7 @@ internal class GalleryCanvas(
     }
 
     override fun touch(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) cancelPageTransition()
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             cancelZoom()
             multi = false

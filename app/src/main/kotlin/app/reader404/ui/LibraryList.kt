@@ -152,7 +152,9 @@ internal fun <T> WindowedLibraryList(
             ) { index ->
                 val document = data.row(index)
                 if (document == null) Box(Modifier.fillMaxWidth().height(80.dp))
-                else content(document)
+                else Box(if (data.query.isEmpty()) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier) {
+                    content(document)
+                }
             }
         }
         if (data.failure != null)
