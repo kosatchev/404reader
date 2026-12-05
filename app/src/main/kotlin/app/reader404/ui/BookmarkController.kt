@@ -222,6 +222,9 @@ internal class BookmarkController(@JvmField val app: MainActivity) {
     fun canStep(direction: Int): Boolean =
         navigation()?.let { if (direction < 0) it.previous != null else it.next != null } == true
 
+    fun neighbor(direction: Int): ReadingBookmark? =
+        navigation()?.let { if (direction < 0) it.previous else it.next }?.restore()
+
     fun step(direction: Int): Boolean {
         if (!mode()) return false
         capture { position ->
@@ -339,10 +342,10 @@ internal class BookmarkController(@JvmField val app: MainActivity) {
             "(function(){var p=JSON.parse(" +
                 ReaderPosition.CAPTURE +
                 ");var " +
-                "lines=READER_SOURCE?document.querySelectorAll('.line,.md-line'):[],n=0,e=null;for(var" +
+                "lines=READER_SOURCE?document.querySelectorAll('.line,.md-line'):[],n=0,e=!READER_SOURCE&&/^[0-9]{1,8}$/.test(p.anchor||'')?document.querySelector('[data-reader-anchor=\"'+p.anchor+'\"]'):null;for(var" +
                 " i=0;i<lines.length;i++)if(lines[i].getBoundingClientRect().bottom>1){n=i+1;e=lines[i];break}if(!e){var" +
                 " a=document.querySelectorAll('[data-reader-anchor]');for(var j=0;j<a.length;j++)" +
-                "if(a[j].getBoundingClientRect().bottom>12){e=a[j];break}}p.line=n;p.text=e?e.textContent.trim().slice(0,120):document.title;return" +
+                "if(a[j].getBoundingClientRect().bottom>12){e=a[j];break}}p.line=n;p.text=p.text||(e?e.textContent.trim().slice(0,120):document.title);return" +
                 " JSON.stringify(p)})()"
 
         @JvmStatic

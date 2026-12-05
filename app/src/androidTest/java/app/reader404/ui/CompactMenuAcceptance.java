@@ -71,7 +71,7 @@ public final class CompactMenuAcceptance {
         var entries = r.a.documentTools();
         r.check(entries.size() == 5, "five root entries");
         r.check(ReaderToolEntry.find(entries, R.string.zoom_text_settings) == null, "zoom preferences only in settings");
-        r.check(ReaderToolEntry.find(entries, R.string.fullscreen) == null, "fullscreen remains a toolbar action");
+        r.check(ReaderToolEntry.find(entries, R.string.fullscreen) == null, "fullscreen belongs to the application menu");
         r.check(ReaderToolEntry.find(entries, R.string.bookmark_navigation) == null, "navigation remains a toolbar action");
         for (var entry : entries) for (var child : entry.getChildren())
           r.check(child.getChildren().isEmpty(), "one submenu level");
@@ -117,16 +117,12 @@ public final class CompactMenuAcceptance {
     });
     r.step("Global thumbnail and typography preferences persist", () -> {
       r.ui(() -> r.a.openAux("settings"));
-      r.until(() -> r.clickAccessibleDescriptionOrScroll(r.a.s(R.string.pdf_thumbnail_settings)));
-      r.until(() -> r.accessibleBounds(r.a.s(R.string.cancel)) != null);
-      r.until(() -> chooseDialogValue(r, "4"));
-      r.until(() -> r.accessibleBounds(r.a.s(R.string.cancel)) == null);
-      r.until(() -> r.state(() -> r.a.prefs.getInt("pdf_thumbnail_columns", 0) == 4));
-      r.until(() -> r.clickAccessibleDescriptionOrScroll(r.a.s(R.string.image_thumbnail_settings)));
-      r.until(() -> r.accessibleBounds(r.a.s(R.string.cancel)) != null);
-      r.until(() -> chooseDialogValue(r, "6"));
-      r.until(() -> r.accessibleBounds(r.a.s(R.string.cancel)) == null);
-      r.until(() -> r.state(() -> r.a.prefs.getInt("image_thumbnail_columns", 0) == 6));
+      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.format_settings)));
+      r.until(() -> r.clickAccessibleDescriptionOrScroll(r.a.s(R.string.zoom_pinch_settings)));
+      r.until(() -> chooseDialogValue(r, r.a.getString(R.string.zoom_thumbnail_columns, 3)));
+      r.until(() -> chooseDialogValue(r, r.a.getString(R.string.zoom_thumbnail_columns, 4)));
+      r.until(() -> r.clickAccessibleDescription(r.a.s(android.R.string.ok)));
+      r.until(() -> r.state(() -> app.reader404.reader.PageLayouts.INSTANCE.columns(r.a.prefs).equals(java.util.Collections.singletonList(4))));
       r.until(() -> r.clickAccessibleDescriptionOrScroll(r.a.s(R.string.book_typography)));
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.book_font)));
       r.until(() -> chooseDialogValue(r, r.a.s(R.string.book_mono)));

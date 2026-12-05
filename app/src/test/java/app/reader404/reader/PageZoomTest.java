@@ -46,10 +46,11 @@ public class PageZoomTest {
   }
 
   @Test
-  public void customStepsRetainTheirOrderAndSkipUnsupportedPixelModeForPdf() {
+  public void customScalesUseChecklistOrderAndSkipUnsupportedPixelModeForPdf() {
     p.edit().putString(PageZoom.CYCLE, "pixels,height,width3,fit").commit();
     var raster = metrics(800, 2400, true);
-    assertEquals(PageZoom.Mode.PIXELS, PageZoom.distinct(p, raster).get(0));
+    assertEquals(PageZoom.Mode.FIT, PageZoom.distinct(p, raster).get(0));
+    assertTrue(PageZoom.distinct(p, raster).contains(PageZoom.Mode.PIXELS));
     assertFalse(PageZoom.distinct(p, metrics(612, 792, false)).contains(PageZoom.Mode.PIXELS));
   }
 
@@ -101,16 +102,36 @@ public class PageZoomTest {
   }
 
   @Test
-  public void textZoomHasItsOwnCycleAndLimits() {
+  public void stripsAreOnlyPinchLayoutsAndNeverDoubleTapScales() {
+    var m = metrics(800, 1200, true);
+    assertEquals(.5f, m.factor(PageZoom.Mode.STRIP_50), .0001f);
+    assertFalse(PageZoom.distinct(p, m, true).contains(PageZoom.Mode.STRIP_50));
+    assertFalse(PageZoom.distinct(p, m, false).contains(PageZoom.Mode.STRIP_50));
+    assertEquals(PageZoom.Mode.FIT, PageZoom.next(2f, p, m, true));
+    assertEquals(PageZoom.Mode.WIDTH_2, PageZoom.next(1f, p, m, false));
+  }
+
+  @Test
+  public void heldThumbnailProgressIsReversibleAndStopsAtHalfReveal() {
+    assertEquals(0f, PageZoom.INSTANCE.thumbnailProgress(1f, 1f, 1f, false), 0);
+    assertEquals(.4f, PageZoom.INSTANCE.thumbnailProgress(.6f, 1f, 1f, false), .0001f);
+    assertEquals(.5f, PageZoom.INSTANCE.thumbnailProgress(.1f, 1f, 1f, false), 0);
+    assertEquals(.05f, PageZoom.INSTANCE.thumbnailProgress(.95f, 1f, 1f, false), .0001f);
+    assertEquals(0f, PageZoom.INSTANCE.thumbnailProgress(.5f, 1f, 1f, true), 0);
+    assertEquals(.5f, PageZoom.INSTANCE.thumbnailProgress(.25f, 1f, .5f, true), 0);
+    assertEquals(.05f, PageZoom.INSTANCE.pinchFloor(.2f, .1f, false), .0001f);
+    assertEquals(.5f, PageZoom.INSTANCE.thumbnailProgress(.05f, .2f, .1f, false), .0001f);
+  }
+
+  @Test
+  public void textZoomHasAnIndependentCycleAndFixedSafetyBounds() {
     p.edit()
         .putString(ZoomSettings.TEXT_CYCLE, "100,125,150,400")
-        .putInt(ZoomSettings.TEXT_MIN, 100)
-        .putInt(ZoomSettings.TEXT_MAX, 200)
         .commit();
-    assertArrayEquals(new int[] {100, 125, 150, 200}, ZoomSettings.textSteps(p));
+    assertArrayEquals(new int[] {100, 125, 150, 400}, ZoomSettings.textSteps(p));
     assertEquals(125, ZoomSettings.nextText(100, p));
-    assertEquals(100, ZoomSettings.nextText(200, p));
-    assertEquals(200, ZoomSettings.clamp(500, p));
+    assertEquals(100, ZoomSettings.nextText(400, p));
+    assertEquals(400, ZoomSettings.clamp(500, p));
     assertEquals(3, PageZoom.configured(p).size());
   }
 }

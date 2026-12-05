@@ -4,11 +4,14 @@ import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.formats.OcrProfile
 import app.reader404.media.ImageSettings
+import app.reader404.reader.PageLayouts
 import app.reader404.reader.ReadingTheme
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,21 +23,31 @@ import org.robolectric.annotation.Config
 internal class SettingsActivityComposeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    private fun formats() {
+        compose.onNodeWithText(compose.activity.s(R.string.format_settings)).performClick()
+        compose.onNodeWithTag("format-settings").assertExists()
+    }
+
+    private fun setting(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        compose.onNodeWithTag("format-settings").performScrollToNode(matcher)
+        return compose.onNode(matcher)
+    }
+
     @Test
     fun viewerPreferencesAreEditableWithoutOpeningADocument() {
         val app = compose.activity
         compose.runOnIdle { app.showScreen("settings") }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.pdf_thumbnail_settings)))
-        compose.onNodeWithText(app.s(R.string.pdf_thumbnail_settings)).performClick()
-        compose.onNodeWithText("4").performClick()
-        compose.runOnIdle { assertEquals(4, app.prefs.getInt("pdf_thumbnail_columns", 0)) }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.image_thumbnail_settings)))
-        compose.onNodeWithText(app.s(R.string.image_thumbnail_settings)).performClick()
-        compose.onNodeWithText("6").performClick()
-        compose.runOnIdle { assertEquals(6, app.prefs.getInt("image_thumbnail_columns", 0)) }
+        formats()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.zoom_pinch_settings)))
+        compose.onNodeWithText(app.s(R.string.zoom_pinch_settings)).performClick()
+        compose.onNodeWithTag("layout-step:grid4").performScrollTo().performClick()
+        compose.onNodeWithText(app.getString(android.R.string.ok)).performClick()
+        compose.runOnIdle { assertEquals(listOf(3, 4), PageLayouts.columns(app.prefs)) }
+        compose.runOnIdle { app.leaveAux() }
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.fullscreen_exit_button)))
         compose.onNodeWithText(app.s(R.string.fullscreen_exit_button)).performClick()
         compose.runOnIdle { assertEquals(false, app.prefs.getBoolean(ReaderDisplay.EXIT_FAB, true)) }
+        formats()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.book_typography)))
         compose.onNodeWithText(app.s(R.string.book_typography)).performClick()
         compose.onNodeWithText(app.s(R.string.book_font)).performClick()
@@ -46,6 +59,7 @@ internal class SettingsActivityComposeTest {
     fun preloadSelectionPersistsAfterLeavingAndReturningToSettings() {
         val app = compose.activity
         compose.runOnUiThread { app.showScreen("settings") }
+        formats()
         compose
             .onNode(hasScrollAction())
             .performScrollToNode(hasText(app.getString(R.string.image_preload)))
@@ -56,10 +70,32 @@ internal class SettingsActivityComposeTest {
             app.showScreen("home")
             app.showScreen("settings")
         }
+        formats()
         compose
             .onNode(hasScrollAction())
             .performScrollToNode(hasText(app.getString(R.string.image_preload)))
         compose.onNodeWithText(app.getString(R.string.image_preload_screens, 2)).assertIsDisplayed()
+    }
+
+    @Test
+    fun stillAndAnimationIntervalsAreIndependentAndPersistInSettings() {
+        val app = compose.activity
+        compose.runOnIdle { app.showScreen("settings") }
+        formats()
+        for ((label, seconds) in listOf(R.string.media_still_time to 2, R.string.media_animation_time to 3)) {
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(label)))
+            compose.onNodeWithText(app.s(label)).performClick()
+            compose.onNodeWithText(app.getString(R.string.media_seconds, seconds.toString())).performClick()
+        }
+        compose.runOnIdle {
+            assertEquals(2000L, ImageSettings.displayTime(app.prefs, false))
+            assertEquals(3000L, ImageSettings.displayTime(app.prefs, true))
+            app.showScreen("home")
+            app.showScreen("settings")
+        }
+        formats()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.media_animation_time)))
+        compose.onNodeWithText(app.getString(R.string.media_seconds, "3")).assertIsDisplayed()
     }
 
     @Test
@@ -78,6 +114,7 @@ internal class SettingsActivityComposeTest {
             .onNodeWithText(app.getString(R.string.reading_theme_night_warm))
             .performScrollTo()
             .performClick()
+        compose.onNodeWithTag("theme-save").performClick()
         compose.runOnIdle {
             assertEquals(ReadingTheme.NIGHT_WARM, ReadingTheme.selected(app.prefs))
             assertEquals(false, app.dark)
@@ -96,6 +133,7 @@ internal class SettingsActivityComposeTest {
             app.prefs.edit().putString("ocr_profile", OcrProfile.FAST.id).apply()
             app.showScreen("settings")
         }
+        formats()
         compose
             .onNode(hasScrollAction())
             .performScrollToNode(hasText(app.getString(R.string.ocr_quality)))
@@ -113,5 +151,117 @@ internal class SettingsActivityComposeTest {
         compose.onNodeWithText(app.getString(R.string.ocr_quality)).performClick()
         compose.onNodeWithText(app.getString(R.string.ocr_fast)).performClick()
         compose.runOnIdle { assertEquals(OcrProfile.FAST, OcrProfile.selected(app.prefs)) }
+    }
+
+    @Test
+    fun nestedSettingsHaveTheirOwnTitleAndBothBackActionsPopOneLevel() {
+        val app = compose.activity
+        compose.runOnIdle { app.openAux("settings") }
+        compose.onNodeWithTag("application-menu").assertDoesNotExist()
+        formats()
+        compose.onNodeWithTag("screen-title").assertTextEquals(app.s(R.string.format_settings))
+        compose.onNodeWithTag("application-menu").assertDoesNotExist()
+        compose.onNodeWithTag("up-folder").performClick()
+        compose.onNodeWithTag("app-settings").assertExists()
+        compose.onNodeWithTag("screen-title").assertTextEquals(app.s(R.string.settings))
+        formats()
+        compose.runOnIdle { app.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("app-settings").assertExists()
+        compose.runOnIdle {
+            assertFalse(app.formatSettings)
+            app.onBackPressedDispatcher.onBackPressed()
+            assertEquals("home", app.screen)
+        }
+    }
+
+    @Test
+    fun formatPreferencesWorkWithoutADocumentAndKeepPageFamiliesIndependent() {
+        val app = compose.activity
+        compose.runOnIdle { app.openAux("settings") }
+        formats()
+        compose.onNodeWithTag("setting:${R.string.reading_theme}").assertDoesNotExist()
+        for ((group, key) in listOf(R.string.format_documents to "pdf_read_mode", R.string.format_images to "image_read_mode")) {
+            val row = hasTestTag("setting:${R.string.book_read_mode}") and
+                hasAnyAncestor(hasTestTag("settings-group:$group"))
+            setting(row).performClick()
+            compose.onNode(hasText(app.s(R.string.pdf_mode_paged)) and hasAnyAncestor(isDialog())).performScrollTo().performClick()
+            compose.runOnIdle { assertEquals("paged", app.prefs.getString(key, "")) }
+        }
+        setting(hasTestTag("setting-toggle:pdf_crop_margins")).performClick()
+        compose.runOnIdle {
+            assertTrue(app.prefs.getBoolean("pdf_crop_margins", false))
+            assertFalse(app.prefs.getBoolean("image_crop_margins", false))
+        }
+        setting(hasTestTag("setting-toggle:${ImageSettings.LOOP}")).performClick()
+        setting(hasTestTag("setting-toggle:${ImageSettings.CONTINUE}")).performClick()
+        compose.runOnIdle {
+            assertTrue(app.prefs.getBoolean(ImageSettings.LOOP, false))
+            assertTrue(app.prefs.getBoolean(ImageSettings.CONTINUE, false))
+        }
+        setting(hasTestTag("setting:${R.string.chm_layout}")).assertIsNotEnabled()
+        setting(hasTestTag("setting:${R.string.chm_encoding}")).assertIsNotEnabled()
+    }
+
+    @Test
+    fun textZoomAndReloadFlagsShareTheValuesUsedByQuickSettings() {
+        val app = compose.activity
+        compose.runOnIdle { app.openAux("settings") }
+        formats()
+        compose.onNodeWithTag("setting:${R.string.chm_text_size}").performScrollTo().performClick()
+        compose.onNodeWithText("150%").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(150, app.prefs.getInt("reader_text_zoom", 100)) }
+        setting(hasTestTag("setting-toggle:${ImageSettings.AUTO_VIDEO}")).performClick()
+        compose.runOnIdle { assertFalse(app.settingsReload) }
+        setting(hasTestTag("setting-toggle:network")).performClick()
+        compose.runOnIdle {
+            assertTrue(app.prefs.getBoolean("network", false))
+            assertTrue(app.settingsReload)
+        }
+    }
+
+    @Test
+    fun screenControlsSharePreferencesWithTheMenuAndHelpReturnsToSettings() {
+        val app = compose.activity
+        compose.runOnIdle { app.openAux("settings") }
+        compose.onNodeWithTag("app-settings").performScrollToNode(hasTestTag("setting:${R.string.screen_controls}"))
+        compose.onNodeWithTag("setting:${R.string.screen_controls}").performClick()
+        compose.onNodeWithTag("screen-system").performClick()
+        compose.onNodeWithText(app.s(R.string.close)).performClick()
+        val system = app.screenControls.options.system
+        compose.runOnIdle { app.leaveAux() }
+        compose.onNodeWithTag("application-menu").performClick()
+        compose.onNodeWithText(app.s(R.string.screen_controls)).performClick()
+        if (system) compose.onNodeWithTag("screen-system").assertIsOn()
+        else compose.onNodeWithTag("screen-system").assertIsOff()
+        compose.onNodeWithText(app.s(R.string.close)).performClick()
+        compose.runOnIdle { app.openAux("settings") }
+        compose.onNodeWithTag("app-settings").performScrollToNode(hasText(app.s(R.string.feedback)))
+        for (id in listOf(R.string.rate_app, R.string.pdf_licenses, R.string.help, R.string.feedback))
+            compose.onNodeWithText(app.s(id)).assertIsDisplayed()
+        compose.onNodeWithText(app.s(R.string.help)).performClick()
+        compose.runOnIdle {
+            assertEquals("help", app.screen)
+            app.leaveAux()
+            assertEquals("settings", app.screen)
+        }
+    }
+
+    @Test
+    fun helpButtonsExplainAnOptionWithoutChangingItOrOpeningItsPicker() {
+        val app = compose.activity
+        compose.runOnIdle { app.openAux("settings") }
+        formats()
+        setting(hasTestTag("setting-help:${R.string.setting_help_text_steps}")).performClick()
+        compose.onNodeWithText(app.s(R.string.setting_help_text_steps)).assertIsDisplayed()
+        compose.runOnIdle {
+            assertTrue(app.formatSettings)
+            assertEquals(null, app.prefs.getString("text_zoom_cycle", null))
+        }
+        compose.onNodeWithText(app.getString(android.R.string.ok)).performClick()
+        setting(hasTestTag("setting-help:${R.string.setting_help_loop}")).performClick()
+        compose.onNodeWithText(app.s(R.string.setting_help_loop)).assertIsDisplayed()
+        compose.runOnIdle { assertFalse(app.prefs.getBoolean(ImageSettings.LOOP, false)) }
+        compose.onNodeWithText(app.getString(android.R.string.ok)).performClick()
+        setting(hasTestTag("setting-toggle:${ImageSettings.LOOP}")).assertIsOff()
     }
 }

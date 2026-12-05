@@ -151,12 +151,8 @@ public class EbookActivityTest {
     a.current.bookOffset = .4f;
     a.current.bookProgress = .25f;
     int token = r.loadToken;
-    r.choose(
-        R.string.book_font,
-        new String[] {"Author", "Sans", "Serif", "Mono"},
-        2,
-        value -> a.prefs.edit().putInt("book_font", value).apply());
-    r.selectOption(3);
+    ViewerSettingsUi.INSTANCE.typographyOption(a, 0);
+    readerUi.choose(a.s(R.string.book_mono));
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
     assertTrue(r.loadToken > token);
     finish();

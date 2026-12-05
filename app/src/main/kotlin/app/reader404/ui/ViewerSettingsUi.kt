@@ -3,27 +3,12 @@ package app.reader404.ui
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.reader.ZoomSettings
+import app.reader404.formats.PdfReadMode
+import app.reader404.formats.ChmTextCodec
+import app.reader404.media.ImageSettings
 
 /** Global preferences shared by settings and the currently attached reader. */
 internal object ViewerSettingsUi {
-    fun columns(app: MainActivity, pdf: Boolean) {
-        val key = if (pdf) "pdf_thumbnail_columns" else "image_thumbnail_columns"
-        val title = if (pdf) R.string.pdf_thumbnail_settings else R.string.image_thumbnail_settings
-        val values = (2..6).toList()
-        ReaderChoices.show(app, title, values.map { it.toString() }.toTypedArray(),
-            values.indexOf(app.prefs.getInt(key, 3))) { selected ->
-            val count = values[selected]
-            app.prefs.edit().putInt(key, count).apply()
-            when (val session = app.readerSession) {
-                is PdfReaderSession -> if (pdf) session.canvas.columns(count)
-                is ImageReaderSession -> if (!pdf) {
-                    session.canvas.columns = count
-                    session.canvas.dataChanged()
-                }
-            }
-        }
-    }
-
     fun typography(app: MainActivity) {
         val titles = intArrayOf(R.string.book_font, R.string.book_line_height, R.string.book_margins,
             R.string.book_alignment, R.string.book_indent)
@@ -79,10 +64,99 @@ internal object ViewerSettingsUi {
         }
     }
 
-    fun textSize(app: MainActivity, controller: TextZoomController) {
-        val values = listOf(75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400)
-            .filter { it in ZoomSettings.min(app.prefs)..ZoomSettings.max(app.prefs) }
+    fun textSize(app: MainActivity, controller: TextZoomController? = when (val reader = app.readerSession) {
+        is BookReaderSession -> reader.textZoom
+        is WebReaderSession -> reader.textZoom
+        else -> null
+    }) {
+        val values = ZoomSettings.textOptions
         ReaderChoices.show(app, R.string.chm_text_size, values.map { "$it%" }.toTypedArray(),
-            values.indexOf(controller.view.settings.textZoom)) { controller.animateTo(values[it]) }
+            values.indexOf(controller?.view?.settings?.textZoom ?: ZoomSettings.textValue(app.prefs))) {
+            if (app.screen == "settings" || controller == null) {
+                app.savePosition()
+                app.prefs.edit().putInt(ZoomSettings.TEXT_VALUE, values[it]).apply()
+                controller?.refresh()
+            } else controller.animateTo(values[it])
+        }
+    }
+
+    fun readingMode(app: MainActivity, wholeBook: Boolean = true) {
+        val labels = listOf(R.string.book_continuous, R.string.book_paged) +
+            if (wholeBook) listOf(R.string.book_scroll) else emptyList()
+        val selected = if (app.prefs.getBoolean("book_scroll", false)) {
+            if (wholeBook) 2 else 0
+        } else if (app.prefs.getBoolean("book_paged", false)) 1 else 0
+        ReaderChoices.show(app, R.string.book_read_mode, labels.map(app::s).toTypedArray(), selected) { which ->
+            changeReading(app) {
+                app.prefs.edit().putBoolean("book_paged", which == 1).putBoolean("book_scroll", which == 2).apply()
+            }
+        }
+    }
+
+    fun pageMode(app: MainActivity, images: Boolean) {
+        val key = if (images) "image_read_mode" else "pdf_read_mode"
+        val modes = listOf(PdfReadMode.PAGED, PdfReadMode.CONTINUOUS)
+        ReaderChoices.show(app, R.string.book_read_mode, modes.map { app.s(it.label) }.toTypedArray(),
+            modes.indexOf(PdfReadMode.from(app.prefs.getString(key, "continuous")))) { which ->
+            setPageMode(app, images, modes[which])
+        }
+    }
+
+    fun setPageMode(app: MainActivity, images: Boolean, mode: PdfReadMode) {
+        app.savePosition()
+        app.prefs.edit().putString(if (images) "image_read_mode" else "pdf_read_mode", mode.id).apply()
+        val reader = app.readerSession
+        if (images && reader is ImageReaderSession) reader.canvas.setMode(mode)
+        else if (!images && reader is PdfReaderSession) reader.canvas.mode(mode)
+        app.settingsRevision++
+    }
+
+    fun preferenceChanged(app: MainActivity, key: String) {
+        when (val reader = app.readerSession) {
+            is PdfReaderSession -> if (key == "pdf_crop_margins") reader.canvas.crop(app.prefs.getBoolean(key, false))
+            is ImageReaderSession -> when (key) {
+                "image_crop_margins" -> {
+                    reader.canvas.crop = app.prefs.getBoolean(key, false)
+                    reader.canvas.dataChanged()
+                }
+                ImageSettings.AUTO_VIDEO, ImageSettings.AUTO_ANIMATION,
+                ImageSettings.LOOP, ImageSettings.CONTINUE -> reader.settingsChanged()
+            }
+        }
+    }
+
+    fun encodingKey(reader: BookReaderSession): String =
+        (if (reader.book.format == "chm") "chm_encoding_" else "book_encoding_") + reader.book.fingerprint
+
+    fun canChangeEncoding(reader: BookReaderSession): Boolean = reader.book.format != "epub" && !reader.isFormattedDocument()
+
+    fun encodingLabels(app: MainActivity): List<String> =
+        listOf(app.s(R.string.chm_encoding_auto), "Windows-1251", "UTF-8", "Windows-1252", "KOI8-R", "IBM866")
+
+    fun encoding(app: MainActivity) {
+        val reader = (app.readerSession as? BookReaderSession)?.takeIf(::canChangeEncoding) ?: return
+        val values = ChmTextCodec.OPTIONS
+        ReaderChoices.show(app, R.string.chm_encoding, encodingLabels(app).toTypedArray(),
+            values.indexOf(app.prefs.getString(encodingKey(reader), reader.book.forcedEncoding)).coerceAtLeast(0)) { which ->
+            changeReading(app, reparse = true) {
+                app.prefs.edit().putString(encodingKey(reader), values[which]).apply()
+            }
+        }
+    }
+
+    fun changeReading(app: MainActivity, reparse: Boolean = false, change: () -> Unit) {
+        val reader = app.readerSession
+        if (app.screen == "settings") {
+            app.savePosition()
+            change()
+            if (reader is BookReaderSession || reader is WebReaderSession) app.settingsReload = true
+        } else if (reader is BookReaderSession) reader.withPosition {
+            change()
+            if (reparse) app.current?.let { app.open(it.copy(), false, false, true) } else reader.reloadReading()
+        } else {
+            app.savePosition()
+            change()
+            if (reader is WebReaderSession) app.current?.let { app.open(it.copy(), false, false, true) }
+        }
     }
 }

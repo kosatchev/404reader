@@ -29,6 +29,7 @@ import app.reader404.storage.FolderLocation
 import app.reader404.storage.SafePaths
 import app.reader404.storage.StorageAccess
 import app.reader404.ui.BookReaderSession
+import app.reader404.ui.AppSupport
 import app.reader404.ui.BookmarkController
 import app.reader404.ui.BookmarkLibrary
 import app.reader404.ui.ChromeActions
@@ -48,6 +49,8 @@ import app.reader404.ui.ReaderDialogs
 import app.reader404.ui.ReaderDisplay
 import app.reader404.ui.ReaderModal
 import app.reader404.ui.ReaderSession
+import app.reader404.ui.ReaderScreen
+import app.reader404.ui.ScreenSettingsUi
 import app.reader404.ui.ReaderTheme
 import app.reader404.ui.ReaderToolEntry
 import app.reader404.ui.ReaderWorkspaceState
@@ -98,7 +101,6 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     else -> upFolder()
                 }
             },
-            fullscreen = { display.set(!display.full) },
             previous = { moveInDocument(-1) },
             next = { moveInDocument(1) },
             search = { startSearch(standalone) },
@@ -107,6 +109,9 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             filter = { listFilter.action() },
             filterChange = { listFilter.change(it) },
             menu = { menuExpanded = true },
+            clearSelection = { folderLibrary.clearSelection() },
+            shareSelection = { fileActions.shareSelection() },
+            moveSelection = { fileActions.moveSelection() },
             destination = { target ->
                 if (screen != target) {
                     if (screen == "settings") applySettings()
@@ -119,6 +124,9 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         private set
 
     var menuExpanded by mutableStateOf(false)
+    var formatSettings by mutableStateOf(false)
+        private set
+    var settingsRevision by mutableIntStateOf(0)
 
     fun dismissPrompt() {
         prompt = null
@@ -151,6 +159,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     @JvmField val main: Handler = Handler(Looper.getMainLooper())
     @JvmField val io: ExecutorService = Executors.newFixedThreadPool(3)
     internal lateinit var prefs: SharedPreferences
+    lateinit var screenControls: ReaderScreen
     internal lateinit var store: LibraryStore
     internal lateinit var storage: StorageAccess
     internal lateinit var loader: DocumentLoader
@@ -267,6 +276,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         dark = isDark()
         setTheme(if (dark) R.style.AppThemeDark else R.style.AppTheme)
         super.onCreate(state)
+        screenControls = ReaderScreen(this)
         onBackPressedDispatcher.addCallback(
             this,
             object : androidx.activity.OnBackPressedCallback(true) {
@@ -357,6 +367,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             attachFolder = state.getBoolean("attachFolder")
             pendingRemote = state.getString("pendingRemote", "")
             settingsReload = state.getBoolean("settingsReload")
+            formatSettings = state.getBoolean("formatSettings")
             auxiliary.addAll(state.getStringArrayList("auxiliary").orEmpty())
             display.full = state.getBoolean("fullscreen")
             query = state.getString("query", "")
@@ -441,9 +452,26 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     fun keepReadingScreenOn(keep: Boolean) {
-        val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-        if ((window.attributes.flags and flag != 0) == keep) return
-        if (keep) window.addFlags(flag) else window.clearFlags(flag)
+        screenControls.videoPlaying(keep)
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        screenControls.interaction()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_MOVE ||
+            event.actionMasked == MotionEvent.ACTION_UP) screenControls.interaction()
+        if (screenControls.touch(event)) {
+            if (screenControls.interceptedNow) {
+                val cancel = MotionEvent.obtain(event)
+                cancel.action = MotionEvent.ACTION_CANCEL
+                try { super.dispatchTouchEvent(cancel) } finally { cancel.recycle() }
+            }
+            return true
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     fun dismissKeyboard() {
@@ -463,7 +491,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 "folders" -> s(R.string.folders)
                 "bookmarks" -> bookmarkLibrary.title()
                 "history" -> s(R.string.history)
-                "settings" -> s(R.string.settings)
+                "settings" -> s(if (formatSettings) R.string.format_settings else R.string.settings)
                 else -> s(R.string.help)
             }
         chrome.value =
@@ -486,9 +514,12 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 documentSearch = finding && !searchCode,
                 documentQuery = query,
                 documentSearchFocus = searchFocusRequest,
+                selectedCount = if (screen == "folders") folderLibrary.selectedCount else 0,
+                selectionEnabled = !fileActions.busy,
             )
         sourceLayout()
         display.refresh()
+        screenControls.refresh()
     }
 
     fun showScreen(target: String) {
@@ -501,6 +532,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         }
         listFilter.leave()
         screen = target
+        if (target == "settings") menuExpanded = false
+        if (target != "settings") formatSettings = false
         if (readerSession is ImageReaderSession)
             (readerSession as ImageReaderSession).active(target.equals("home"))
         when (target) {
@@ -518,9 +551,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             label: Int,
             enabled: Boolean = true,
             checked: Boolean? = null,
+            dividerBefore: Boolean = false,
             action: () -> Unit,
         ) {
-            add(ReaderToolEntry(id, s(label), enabled, checked, action = action))
+            add(ReaderToolEntry(id, s(label), enabled, checked, action = action, dividerBefore = dividerBefore))
         }
         entry(12, R.string.open_file, action = ::pickFile)
         if (current != null) {
@@ -542,9 +576,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     }
                 }
             }
-        entry(R.string.pdf_licenses, R.string.pdf_licenses, action = ::showLicenses)
-        entry(6, R.string.help) { openAux("help") }
-        if (screen != "settings") entry(7, R.string.settings) { openAux("settings") }
+        entry(R.string.screen_controls, R.string.screen_controls) { ScreenSettingsUi.show(this@MainActivity) }
+        if (screen == "home") entry(R.string.fullscreen,
+            if (display.active()) R.string.exit_fullscreen else R.string.fullscreen, ready) { display.set(!display.full) }
+        if (screen != "settings") entry(7, R.string.settings, dividerBefore = true) { openAux("settings") }
     }
 
     fun documentTools(): List<ReaderToolEntry> = DocumentTools.entries(this)
@@ -735,6 +770,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             return
         }
         savePosition()
+        if (!restoring && screen in setOf("folders", "history", "bookmarks")) returnScreen = screen
         if (!restoring) showScreen("home")
         loading = true
         readerState.pdfFactory = pdfFactory
@@ -1152,6 +1188,12 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     result: JsPromptResult,
                 ): Boolean {
                     if ((web as? app.reader404.ui.EnergyWebView)?.prompt(message, defaultValue, result) == true) return true
+                    val pages = when (val session = readerSession) {
+                        is BookReaderSession -> session.textPages
+                        is WebReaderSession -> session.textPages
+                        else -> null
+                    }
+                    if (pages?.prompt(web, message, defaultValue, result) == true) return true
                     if (
                         readerSession is BookReaderSession &&
                             (readerSession as BookReaderSession).view === web &&
@@ -1192,8 +1234,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     if (
                         readerSession is WebReaderSession &&
                             (readerSession as WebReaderSession).owns(v) &&
-                            ((readerSession as WebReaderSession).textZoom.touch(event) ||
-                                (readerSession as WebReaderSession).swipes.touch(event))
+                            (readerSession as WebReaderSession).touch(event)
                     )
                         return@OnTouchListener true
                     if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
@@ -1346,8 +1387,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                         readerSession is WebReaderSession &&
                             (readerSession as WebReaderSession).owns(v)
                     ) {
-                        (readerSession as WebReaderSession).textZoom.ready()
-                        (readerSession as WebReaderSession).applyReadingStyle()
+                        (readerSession as WebReaderSession).ready()
                     }
                     if (epoch != loadEpoch || viewing !== page || failed[0]) return
                     if (!committed[0]) {
@@ -1365,7 +1405,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                             current!!.uri =
                                 Uri.parse(url).buildUpon().fragment(null).build().toString()
                         commit(visit)
-                        restoreScroll(v, current!!.x, current!!.y)
+                        if ((readerSession as? WebReaderSession)?.textPages?.active != true)
+                            restoreScroll(v, current!!.x, current!!.y)
                         updateHeader()
                         sourceLayout()
                         loading = false
@@ -1430,21 +1471,6 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
 
     fun moveInDocument(delta: Int) {
         if (canMoveInDocument(delta)) readerSession?.navigate(delta)
-    }
-
-    fun moveDocumentHistory(delta: Int) {
-        val index: Int = navigation.index + delta
-        if (index < 0 || index >= navigation.entries.size) return
-        savePosition()
-        val r = navigation.entries[index].copy()
-        lookupPosition(r) { restored ->
-            val epoch = openingToken
-            open(restored, false, true, false)
-            if (openingToken != epoch) {
-                navigation.index = index
-                updateHeader()
-            }
-        }
     }
 
     fun restoreScroll(view: WebView, x: Float, y: Float) {
@@ -1846,10 +1872,22 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     fun openAux(target: String) {
         savePosition()
         auxiliary.addLast(screen)
+        if (target == "settings") formatSettings = false
         showScreen(target)
     }
 
+    fun openFormatSettings() {
+        if (screen != "settings") openAux("settings")
+        formatSettings = true
+        updateHeader()
+    }
+
     fun leaveAux() {
+        if (screen == "settings" && formatSettings) {
+            formatSettings = false
+            updateHeader()
+            return
+        }
         if (screen.equals("settings")) applySettings()
         val target = if (auxiliary.isEmpty()) "home" else auxiliary.removeLast()
         showScreen(target)
@@ -2070,41 +2108,41 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             leaveAux()
             return true
         }
+        if (screen == "folders" && folderLibrary.selectedCount > 0) {
+            folderLibrary.clearSelection()
+            return true
+        }
         if (listFilter.back()) return true
-        if (screen.equals("bookmarks") && !bookmarkLibrary.document.isEmpty()) {
-            bookmarkLibrary.up()
-            return true
-        }
-        if (!screen.equals("home")) {
-            returnScreen = ""
-            showScreen("home")
-            return true
-        }
+        // Library tabs are destinations, not another entry in the reading history.
+        if (screen != "home") return false
         if (readerSession != null && (readerSession as ReaderSession).dismissTransientUI())
             return true
+        ++lookupGeneration
+        positionLookup?.cancel()
+        if (readerSession?.cancelNavigation() == true) return true
+        if (readerState.opening.changes.value !is OpeningState.Idle) {
+            openingToken = readerState.opening.cancel()
+            loading = false
+            updateHeader()
+            return true
+        }
+        if (finding) {
+            closeSearch()
+            return true
+        }
+        if (!standalone && sourceOpen) {
+            closeSource()
+            return true
+        }
         if (display.active()) {
             display.set(false)
             return true
         }
-        if (readerState.opening.changes.value !is OpeningState.Idle) {
-            openingToken = readerState.opening.cancel()
-            loading = false
-            return true
-        }
-        if (finding || (!standalone && sourceOpen) || panelsHidden) {
-            closeSearch()
-            if (!standalone) closeSource()
+        if (panelsHidden) {
             hidePanels(false)
             return true
         }
-        if (canMoveInDocument(-1)) {
-            moveInDocument(-1)
-            return true
-        }
-        if (navigation.canMove(-1)) {
-            moveDocumentHistory(-1)
-            return true
-        }
+        if (readerSession?.dismissOverview() == true) return true
         if (!returnScreen.isEmpty()) {
             val previous = returnScreen
             returnScreen = ""
@@ -2121,6 +2159,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         out.putBoolean("attachFolder", attachFolder)
         out.putString("pendingRemote", pendingRemote)
         out.putBoolean("settingsReload", settingsReload)
+        out.putBoolean("formatSettings", formatSettings)
         out.putStringArrayList("auxiliary", ArrayList(auxiliary))
         if (screen == "folders") folderLibrary.save()
         if (screen == "history") historyList.save()
@@ -2145,6 +2184,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        screenControls.foreground(true)
         syncWebActivity()
         val grant: Boolean = DeviceStorage.granted(this)
         if (grant != deviceAccess) {
@@ -2166,6 +2206,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
 
     override fun onPause() {
         resumed = false
+        screenControls.foreground(false)
         syncWebActivity()
         if (readerSession is ImageReaderSession) (readerSession as ImageReaderSession).active(false)
         super.onPause()
@@ -2178,6 +2219,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     override fun onDestroy() {
+        screenControls.close()
         ++loadEpoch
         ++sourceEpoch
         main.removeCallbacksAndMessages(null)

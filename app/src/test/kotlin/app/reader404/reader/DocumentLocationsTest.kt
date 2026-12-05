@@ -23,6 +23,39 @@ internal class DocumentLocationsTest {
         )
 
     @Test
+    fun jumpHistoryIsBoundedAndReleasesDiscardedLocations() {
+        val locations = DocumentLocations()
+        val leases = mutableListOf<DocumentLocations.Lease>()
+        val route = DocumentRoute {
+            locations.attach(DocumentSnapshot.capture(it)).also(leases::add)
+        }
+        repeat(300) { route.accept(snapshot("file:///book.pdf", it).restore(), true) }
+        assertEquals(128, route.entries.size)
+        assertEquals(172, route.entries.first().pdfPage)
+        assertEquals(299, route.entries.last().pdfPage)
+        assertFalse(route.canMove(1))
+        assertTrue(leases.take(172).all { it.released.get() })
+        route.close()
+        assertTrue(leases.all { it.released.get() })
+    }
+
+    @Test
+    fun aRepeatedJumpKeepsForwardHistoryAndANewJumpReplacesItsBranch() {
+        val locations = DocumentLocations()
+        val route = DocumentRoute { locations.attach(DocumentSnapshot.capture(it)) }
+        repeat(3) { route.accept(snapshot("file:///book.pdf", it).restore(), true) }
+        route.index = 1
+        route.accept(route.entries[1].copy(), true)
+        assertEquals(3, route.entries.size)
+        assertTrue(route.canMove(1))
+        route.accept(snapshot("file:///book.pdf", 7).restore(), true)
+        assertEquals(3, route.entries.size)
+        assertEquals(7, route.entries.last().pdfPage)
+        assertFalse(route.canMove(1))
+        route.close()
+    }
+
+    @Test
     fun navigationFollowsMovesAndKeepsANewDocumentAtTheReusedPathIndependent() {
         val locations = DocumentLocations()
         val route = DocumentRoute { locations.attach(DocumentSnapshot.capture(it)) }

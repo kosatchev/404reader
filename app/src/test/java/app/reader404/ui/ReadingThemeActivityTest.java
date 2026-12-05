@@ -56,7 +56,7 @@ public class ReadingThemeActivityTest {
     app.prefs
         .edit()
         .putBoolean("javascript", false)
-        .putBoolean(ReadingTheme.key("html"), true)
+        .putBoolean(ReadingTheme.WEB, true)
         .putString(ReadingTheme.KEY, "night_blue")
         .commit();
     app.openUri(Uri.fromFile(file), "text/html");
@@ -68,10 +68,9 @@ public class ReadingThemeActivityTest {
     assertFalse(app.page.getSettings().getJavaScriptEnabled());
     assertEquals(WebSettings.FORCE_DARK_OFF, app.page.getSettings().getForceDark());
     app.page.getWebViewClient().onPageFinished(app.page, app.page.getUrl());
-    var entry = ReaderToolEntry.find(app.documentTools(), 11);
-    assertEquals(Boolean.TRUE, entry.getChecked());
     var old = app.page;
-    assertTrue(entry.activate());
+    app.prefs.edit().putBoolean(ReadingTheme.WEB, false).apply();
+    ReadingThemeUi.refresh(app);
     await(() -> app.page != null && app.page != old);
     var original = app.server.intercept(Uri.parse(app.page.getUrl()));
     assertArrayEquals(source, original.getData().readAllBytes());
@@ -89,7 +88,7 @@ public class ReadingThemeActivityTest {
             + " xmlns='http://www.w3.org/1999/xhtml'><head><title>XHTML</title></head><body><p>Page</p><img"
             + " src='picture.png' /></body></html>";
     Files.writeString(file.toPath(), source);
-    app.prefs.edit().putBoolean(ReadingTheme.key("html"), true).commit();
+    app.prefs.edit().putBoolean(ReadingTheme.WEB, true).commit();
     app.openUri(Uri.fromFile(file), "application/xhtml+xml");
     await(() -> app.page != null);
     var response = app.server.intercept(Uri.parse(app.page.getUrl()));
@@ -113,18 +112,16 @@ public class ReadingThemeActivityTest {
     reader.view.getWebViewClient().onPageFinished(reader.view, reader.view.getUrl());
     assertNull(reader.book.readerStyle);
     String original = reader.book.source(app.current.chmPath);
-    var popup = reader.tools();
-    assertFalse(ReaderToolEntry.find(popup, 14).getChecked());
-    assertTrue(ReaderToolEntry.find(popup, 14).activate());
+    app.prefs.edit().putBoolean(ReadingTheme.WEB, true).apply();
+    reader.withPosition(reader::reloadReading);
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300));
     await(() -> reader.book.readerStyle != null);
     assertTrue(ReadingTheme.override(app.prefs, "chm"));
     assertEquals(original, reader.book.source(app.current.chmPath));
     assertTrue(
         reader.book.renderedHtml(app.current.chmPath).contains("background-image:none!important"));
-    var again = reader.tools();
-    assertTrue(ReaderToolEntry.find(again, 14).getChecked());
-    assertTrue(ReaderToolEntry.find(again, 14).activate());
+    app.prefs.edit().putBoolean(ReadingTheme.WEB, false).apply();
+    reader.withPosition(reader::reloadReading);
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300));
     await(() -> reader.book.readerStyle == null);
     assertEquals(original, reader.book.source(app.current.chmPath));

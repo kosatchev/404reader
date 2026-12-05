@@ -1,7 +1,6 @@
 package app.reader404.ui
 
 import app.reader404.MainActivity
-import app.reader404.reader.ReadingSwipe
 
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -29,14 +28,6 @@ internal object CodeLayout {
     fun attach(view: WebView) {
         view.settings.javaScriptEnabled = true
         var sequence = false
-        val bookmarks =
-            ReadingSwipe(
-                view,
-                { direction ->
-                    (view.context as? MainActivity)?.bookmarks?.step(direction)
-                },
-                false,
-            )
         val taps =
             GestureDetector(
                 view.context,
@@ -64,9 +55,7 @@ internal object CodeLayout {
                 taps.onTouchEvent(cancel)
                 cancel.recycle()
             }
-            var consumed = sequence
-            val app = view.context as? MainActivity
-            if (!consumed && app != null && app.bookmarks.mode()) consumed = bookmarks.touch(event)
+            val consumed = sequence
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
                 sequence = false
             consumed

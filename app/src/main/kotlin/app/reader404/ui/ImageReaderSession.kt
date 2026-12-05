@@ -12,6 +12,7 @@ import app.reader404.media.VideoCodec
 import app.reader404.media.VideoKinds
 import app.reader404.reader.PageZoom
 import app.reader404.reader.PageColors
+import app.reader404.reader.PageThemeScope
 import app.reader404.reader.TextSearch
 import app.reader404.storage.DirectoryIndex
 import app.reader404.storage.DocRef
@@ -37,6 +38,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         val margins: PdfMargins.Bounds,
         val error: String,
         val duration: Long = 0,
+        val monochrome: Boolean = false,
     )
 
     @JvmRecord
@@ -66,6 +68,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
 
     @JvmField val canvas: GalleryCanvas
     @JvmField val video: GalleryVideo
+    val playback = GalleryPlayback(this)
     var footer by mutableStateOf(ReaderFooterState(toolsLabel = R.string.image_tools))
         private set
 
@@ -75,7 +78,6 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     @JvmField val tree: String
     @JvmField val path: String
     @JvmField val comic: ComicArchive?
-    private val pageColorsKey: String
     @JvmField
     val decoder: java.util.concurrent.ExecutorService =
         java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -163,7 +165,6 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         codec = ImageCodec(a, a.storage)
         tree = initial.tree
         path = if (initial.tree.isEmpty()) "" else SafePaths.parent(initial.path)
-        pageColorsKey = PageColors.key(initial, archive == null)
         if (comic == null)
             rows.put(
                 0,
@@ -223,6 +224,15 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         return rows.get(page)
     }
 
+    fun findNextVideo(after: Int, wrap: Boolean, found: (Int?) -> Unit) {
+        val source = index ?: return
+        if (closed) return
+        decoder.execute {
+            val next = try { source.nextVideo(after, wrap) } catch (_: Exception) { null }
+            ui.post { if (!closed && source === index) found(next) }
+        }
+    }
+
     fun photo(page: Int): ImageReaderSession.Photo? {
         val r: DirectoryIndex.Row? = row(page)
         return if (r == null) null else photos.get(r.uri)
@@ -267,7 +277,13 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
             canvas.grid(),
             if (centerPhoto == null) 0 else centerPhoto.duration,
         )
-        if (!canvas.touching && !canvas.scaling && canvas.scroller.isFinished()) video.motionEnded()
+        val settled = !canvas.touching && !canvas.scaling && !canvas.pageMotionActive &&
+            !canvas.playbackMoving && canvas.scroller.isFinished()
+        if (settled) video.motionEnded()
+        val animated = centerPhoto?.metadata?.animated == true
+        val ready = centerPhoto != null && (!animated || !animationsEnabled || animation != null ||
+            animationAttempt == identity && !draining.get())
+        playback.presented(center, ready, animated, settled)
         if (
             missing() ||
                 animationsEnabled &&
@@ -371,7 +387,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                                 continue
                             }
                             photo =
-                                ImageReaderSession.Photo(meta, PdfMargins.detect(poster.bitmap), "")
+                                ImageReaderSession.Photo(meta, PdfMargins.detect(poster.bitmap), "", monochrome = PageColors.monochrome(poster.bitmap))
                             photos.put(entry.uri, photo)
                             revisions.put(entry.uri, revision)
                             posters.put(entry.uri, poster)
@@ -587,6 +603,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
 
     fun active(value: Boolean) {
         foreground = value && a.resumed && !closed
+        if (!foreground) playback.cancel()
         video.active(foreground)
         animationsEnabled = a.prefs.getBoolean(ImageSettings.AUTO_ANIMATION, true)
         if (!foreground || !animationsEnabled) stopAnimation()
@@ -620,6 +637,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     }
 
     fun settingsChanged() {
+        playback.settingsChanged()
         val next: Boolean = a.prefs.getBoolean(ImageSettings.AUTO_ANIMATION, true)
         if (next != animationsEnabled) {
             animationsEnabled = next
@@ -673,8 +691,8 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         positionLookup = positionScope.launch {
             val saved = a.libraryState.library.document(r.uri)?.restore()
             if (!closed && a.current === next && saved != null) {
-                next.videoPosition = saved.videoPosition
-                if (VideoKinds.supported(next.name, next.mime)) video.position(saved.videoPosition)
+                next.videoPosition = if (playback.running) 0 else saved.videoPosition
+                if (!playback.running && VideoKinds.supported(next.name, next.mime)) video.position(saved.videoPosition)
             }
         }
         a.navigation.update(next)
@@ -710,6 +728,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
 
     fun go(page: Int) {
         if (page < 0 || page >= count) return
+        playback.cancel()
         a.savePosition()
         canvas.go(page)
         updateLabel()
@@ -724,36 +743,47 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     fun tools(): List<ReaderToolEntry> {
         val view = listOf(PdfReadMode.PAGED, PdfReadMode.CONTINUOUS).map { mode ->
             ReaderToolEntry(if (mode == PdfReadMode.PAGED) 1 else 2, a.s(mode.label),
-                checked = canvas.mode == mode, action = {
+                checked = canvas.mode == mode, exclusive = true, action = {
                     canvas.setMode(mode)
                     a.prefs.edit().putString("image_read_mode", mode.id).apply()
                 })
         }.toMutableList()
-        view.add(ReaderToolEntry(3, a.s(R.string.pdf_crop_margins), checked = canvas.crop, action = {
+        view.add(ReaderToolEntry(3, a.s(R.string.pdf_crop_margins), checked = canvas.crop, dividerBefore = true, action = {
             canvas.crop = !canvas.crop
             a.prefs.edit().putBoolean("image_crop_margins", canvas.crop).apply()
             canvas.dataChanged()
         }))
         view.add(ReaderToolEntry(6000, a.s(R.string.zoom_menu), action = {
-            PageZoomCommands.choose(a, true, canvas::zoomTo, canvas::thumbnails)
+            PageZoomCommands.choose(a, true, canvas.mode == PdfReadMode.CONTINUOUS, canvas::zoomTo, canvas::thumbnails)
         }))
-        view.add(ReaderToolEntry(R.string.page_colors, a.s(R.string.page_colors),
-            checked = canvas.pageColors != null, action = { themePages(canvas.pageColors == null) }))
         view.add(ReaderToolEntry(R.string.reading_theme, a.s(R.string.reading_theme),
             action = { ReadingThemeUi.choose(a) }))
+        if (index?.videos?.let { it > 0 } == true || VideoKinds.supported(document.name, document.mime)) {
+            view.add(ReaderToolEntry(R.string.media_loop, a.s(R.string.media_loop), dividerBefore = true,
+                checked = a.prefs.getBoolean(ImageSettings.LOOP, false), action = {
+                    a.prefs.edit().putBoolean(ImageSettings.LOOP, !a.prefs.getBoolean(ImageSettings.LOOP, false)).apply()
+                    settingsChanged()
+                }))
+            view.add(ReaderToolEntry(R.string.media_continue, a.s(R.string.media_continue),
+                checked = a.prefs.getBoolean(ImageSettings.CONTINUE, false), action = {
+                    a.prefs.edit().putBoolean(ImageSettings.CONTINUE, !a.prefs.getBoolean(ImageSettings.CONTINUE, false)).apply()
+                    settingsChanged()
+                }))
+        }
         return DocumentTools.menu(a,
             ReaderToolEntry(9, a.s(R.string.add_reading_bookmark), action = { a.bookmarks.add(null) }),
             view, listOf(ReaderToolEntry(R.string.pdf_go_page, a.s(R.string.pdf_go_page),
                 enabled = count > 0, action = ::pageDialog)))
     }
 
-    fun themePages(enabled: Boolean) {
-        a.prefs.edit().putBoolean(pageColorsKey, enabled).apply()
+    fun themePages(scope: PageThemeScope) {
+        a.prefs.edit().putInt(PageThemeScope.IMAGES, scope.ordinal).apply()
         refreshPageTheme()
     }
 
     fun refreshPageTheme() {
-        canvas.colors(if (a.prefs.getBoolean(pageColorsKey, false)) PageColors(ReadingThemeUi.palette(a)) else null)
+        val scope = PageThemeScope.selected(a.prefs, PageThemeScope.IMAGES)
+        canvas.colors(if (scope != PageThemeScope.OFF) PageColors(ReadingThemeUi.palette(a), scope) else null)
     }
 
     fun comicBookmarks() {
@@ -762,6 +792,14 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
 
     fun turn(direction: Int) {
         if (!a.bookmarks.step(direction)) go(canvas.currentPage() + direction)
+    }
+
+    fun swipeTarget(direction: Int): Int? {
+        return canvas.currentPage() + direction
+    }
+
+    fun swipeCommand(page: Int): Runnable {
+        return Runnable { go(page) }
     }
 
     override fun bookmarksChanged() {
@@ -792,6 +830,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     }
 
     override fun openBookmark(mark: ReadingBookmark): Boolean {
+        playback.cancel()
         if (comic == null && !document.id().equals(mark.ref.id())) return false
         if (comic != null) canvas.go(mark.ref.pdfPage)
         canvas.zoom = mark.ref.pdfZoom
@@ -814,6 +853,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
 
     fun scan(refresh: Boolean) {
         if (tree.isEmpty()) return
+        if (refresh) playback.cancel()
         val epoch: Int = ++scanEpoch
         val selected: String = document.uri
         a.io.execute({
@@ -887,12 +927,14 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                     animationIdentity = if (keepVideo) selectedRow.uri else ""
                     animationAttempt = ""
                     canvas.reindex(position, count, refresh)
+                    playback.indexReady()
                     if (refresh && selectedPage >= 0) canvas.restorePosition(saved.pdfOffset)
                     updateLabel()
                     if (count == 0) footer = footer.copy(title = a.s(R.string.empty_directory))
                 })
             } catch (e: java.lang.Exception) {
                 ui.post({
+                    if (!closed) playback.cancel()
                     if (!closed && !scanning.isCanceled())
                         footer = footer.copy(title = a.s(R.string.image_folder_unavailable))
                 })
@@ -901,6 +943,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     }
 
     fun fileRelocated(old: String, next: DocRef) {
+        playback.cancel()
         relocating = true
         skipPreviousSave = true
         ui.removeCallbacks(settled)
@@ -960,6 +1003,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         if (closed) return
         closed = true
         foreground = false
+        playback.close()
         modal = null
         menuExpanded = false
         canvas.close()

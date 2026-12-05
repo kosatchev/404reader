@@ -88,7 +88,9 @@ internal class ModalComposeTest {
     @Test
     fun menuNavigatesToHelpAndConfirmationCancelsOrCommitsExactlyOnce() {
         compose.onNodeWithTag("application-menu").performClick()
-        compose.onNodeWithTag("reader-tool:6").performClick()
+        compose.onNodeWithTag("reader-tool:7").performClick()
+        compose.onNodeWithTag("app-settings").performScrollToNode(hasText(app.s(R.string.help)))
+        compose.onNodeWithText(app.s(R.string.help)).performClick()
         compose.onNodeWithTag("screen-title").assertTextEquals(app.s(R.string.help))
         var commits = 0
         compose.runOnIdle {

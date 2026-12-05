@@ -111,7 +111,7 @@ internal class FileTasks(
     /** Ownership of the retained index is transferred, including when a command is refused. */
     fun transfer(
         storage: StorageAccess,
-        index: DirectoryIndex?,
+        indexes: List<DirectoryIndex>,
         single: DocumentSnapshot?,
         destination: FileDestination,
         move: Boolean,
@@ -165,18 +165,18 @@ internal class FileTasks(
                         }
                     }
                     if (single != null) copy(single.restore())
-                    else
-                        requireNotNull(index).selectedRows().use { cursor ->
+                    else for (index in indexes)
+                        index.selectedRows().use { cursor ->
                             while (cursor.moveToNext()) {
                                 val row = DirectoryIndex.row(cursor)
                                 copy(rowRef(index, row))
                             }
                         }
                 } finally {
-                    index?.close()
+                    indexes.forEach { it.close() }
                 }
             }
-        if (!accepted) index?.close()
+        if (!accepted) indexes.forEach { it.close() }
         return accepted
     }
 

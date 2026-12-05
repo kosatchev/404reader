@@ -24,6 +24,18 @@ import androidx.compose.ui.unit.dp
 /** A vector shared by Compose and platform action-mode icons, without constructing a View. */
 internal class GlyphArtwork {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val gear = Path().apply {
+        fillType = Path.FillType.EVEN_ODD
+        for (tooth in 0 until 8) for (corner in 0 until 4) {
+            val angle = Math.toRadians(tooth * 45.0 + corner * 11.25 - 90.0)
+            val radius = if (corner == 1 || corner == 2) 10f else 7.5f
+            val x = 12 + kotlin.math.cos(angle).toFloat() * radius
+            val y = 12 + kotlin.math.sin(angle).toFloat() * radius
+            if (tooth == 0 && corner == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
+        addCircle(12f, 12f, 3.5f, Path.Direction.CW)
+    }
 
     fun line(c: Canvas, vararg points: Float) {
         val path: Path = Path()
@@ -47,6 +59,13 @@ internal class GlyphArtwork {
         p.strokeJoin = Paint.Join.ROUND
         p.style = Paint.Style.STROKE
         when (kind) {
+            "brightness" -> {
+                c.drawCircle(12f, 12f, 4f, p)
+                line(c, 12f, 1f, 12f, 4f); line(c, 12f, 20f, 12f, 23f)
+                line(c, 1f, 12f, 4f, 12f); line(c, 20f, 12f, 23f, 12f)
+                line(c, 4f, 4f, 6f, 6f); line(c, 18f, 18f, 20f, 20f)
+                line(c, 4f, 20f, 6f, 18f); line(c, 18f, 6f, 20f, 4f)
+            }
             "crop" -> { line(c, 6f, 2f, 6f, 18f, 22f, 18f); line(c, 2f, 6f, 18f, 6f, 18f, 22f) }
             "share" -> {
                 line(c, 7f, 11f, 17f, 5f); line(c, 7f, 13f, 17f, 19f)
@@ -54,9 +73,19 @@ internal class GlyphArtwork {
             }
             "info" -> { c.drawCircle(12f, 12f, 9f, p); line(c, 12f, 10f, 12f, 18f); c.drawCircle(12f, 6f, .7f, p) }
             "theme" -> { c.drawCircle(12f, 12f, 8f, p); line(c, 12f, 4f, 12f, 20f) }
+            "thumb-up" -> {
+                line(c, 3f, 10f, 7f, 10f, 7f, 21f, 3f, 21f, 3f, 10f)
+                line(c, 7f, 11f, 12f, 3f, 15f, 3f, 15f, 10f, 21f, 10f, 19f, 21f, 7f, 21f)
+            }
+            "feedback" -> { line(c, 3f, 4f, 21f, 4f, 21f, 17f, 10f, 17f, 5f, 21f, 5f, 17f, 3f, 17f, 3f, 4f); line(c, 7f, 9f, 17f, 9f); line(c, 7f, 13f, 14f, 13f) }
+            "repeat" -> { line(c, 3f, 10f, 3f, 6f, 21f, 6f, 17f, 2f); line(c, 21f, 14f, 21f, 18f, 3f, 18f, 7f, 22f) }
+            "play-next" -> { line(c, 5f, 4f, 17f, 12f, 5f, 20f, 5f, 4f); line(c, 20f, 4f, 20f, 20f) }
             "text" -> { line(c, 4f, 20f, 10f, 4f, 16f, 20f); line(c, 6f, 14f, 14f, 14f) }
-            "settings" -> { c.drawCircle(12f, 12f, 4f, p); c.drawCircle(12f, 12f, 9f, p)
-                line(c, 12f, 1f, 12f, 4f); line(c, 12f, 20f, 12f, 23f); line(c, 1f, 12f, 4f, 12f); line(c, 20f, 12f, 23f, 12f) }
+            "settings" -> { p.style = Paint.Style.FILL; c.drawPath(gear, p) }
+            "move" -> {
+                line(c, 3f, 20f, 3f, 5f, 9f, 5f, 11f, 8f, 21f, 8f, 21f, 20f, 3f, 20f)
+                line(c, 8f, 14f, 16f, 14f); line(c, 13f, 11f, 16f, 14f, 13f, 17f)
+            }
             "document-tools" -> {
                 line(c, 4f, 2f, 14f, 2f, 20f, 8f, 20f, 22f, 4f, 22f, 4f, 2f)
                 line(c, 14f, 2f, 14f, 8f, 20f, 8f)
@@ -134,6 +163,8 @@ internal class GlyphArtwork {
                 line(c, 10f, 5f, 17f, 12f, 10f, 19f)
                 line(c, 3f, 12f, 17f, 12f)
             }
+            "chevron-left" -> line(c, 14f, 6f, 8f, 12f, 14f, 18f)
+            "chevron-right" -> line(c, 10f, 6f, 16f, 12f, 10f, 18f)
             "up" -> line(c, 5f, 15f, 12f, 8f, 19f, 15f)
             "down" -> line(c, 5f, 9f, 12f, 16f, 19f, 9f)
             "close" -> {

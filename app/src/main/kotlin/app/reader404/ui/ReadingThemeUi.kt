@@ -3,6 +3,7 @@ package app.reader404.ui
 import app.reader404.MainActivity
 import app.reader404.reader.AppPalette
 import app.reader404.reader.ReadingTheme
+import app.reader404.reader.PageThemeScope
 
 
 internal object ReadingThemeUi {
@@ -19,7 +20,6 @@ internal object ReadingThemeUi {
         }
         if (app.screen == "settings") {
             if (session !is PdfReaderSession && session !is ImageReaderSession) app.settingsReload = true
-            app.showScreen("settings")
         } else
             when (session) {
                 is BookReaderSession -> session.withPosition(session::reloadReading)
@@ -35,12 +35,14 @@ internal object ReadingThemeUi {
             ReadingThemeDialog(
                 selected,
                 app.palette,
-                onSelect = { theme ->
+                web = app.prefs.getBoolean(ReadingTheme.WEB, false),
+                documents = PageThemeScope.selected(app.prefs, PageThemeScope.DOCUMENTS),
+                images = PageThemeScope.selected(app.prefs, PageThemeScope.IMAGES),
+                onSelect = { theme, web, documents, images ->
                     dismiss()
-                    if (theme != selected) {
-                        app.prefs.edit().putString(ReadingTheme.KEY, theme.id).apply()
-                        refresh(app)
-                    }
+                    app.prefs.edit().putString(ReadingTheme.KEY, theme.id).putBoolean(ReadingTheme.WEB, web)
+                        .putInt(PageThemeScope.DOCUMENTS, documents.ordinal).putInt(PageThemeScope.IMAGES, images.ordinal).apply()
+                    refresh(app)
                 },
                 onDismiss = dismiss,
             )

@@ -5,7 +5,6 @@ import app.reader404.R
 import app.reader404.formats.BookContent
 import app.reader404.formats.BookScroll
 import app.reader404.formats.ChmSearchIndex
-import app.reader404.formats.ChmTextCodec
 import app.reader404.formats.EbookBook
 import app.reader404.formats.MarkdownAssets
 import app.reader404.formats.OfficeDocument
@@ -20,10 +19,8 @@ import app.reader404.reader.DocumentRoute
 import app.reader404.reader.FindController
 import app.reader404.reader.ReaderPosition
 import app.reader404.reader.ReadingStyle
-import app.reader404.reader.ReadingSwipe
 import app.reader404.reader.ReadingTheme
 import app.reader404.reader.TextSearch
-import app.reader404.reader.ZoomSettings
 import app.reader404.storage.DocRef
 
 import androidx.compose.foundation.layout.*
@@ -57,7 +54,6 @@ internal class BookReaderSession(
     private val positionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var chapterLookup: Job? = null
     private var chapterGeneration = 0
-    private val pageScroll = ZoomTransition()
     @JvmField var chapterPending = false
     private val contentWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val navigation
@@ -126,11 +122,8 @@ internal class BookReaderSession(
         return status
     }
 
-    @JvmField var gestureX: Float = 0f
     @JvmField var gestureY: Float = 0f
-    @JvmField var gestureTime: Long = 0
     @JvmField var gestureMultiple: Boolean = false
-    @JvmField var gesturePaging: Boolean = false
     @JvmField val captureRun: java.lang.Runnable = object : Runnable {
         override fun run() {
             capturePosition()
@@ -138,7 +131,8 @@ internal class BookReaderSession(
     }
 
     @JvmField val textZoom: TextZoomController
-    @JvmField val swipes: ReadingSwipe
+    lateinit var textPages: TextPages
+        private set
 
     init {
         this.app = app
@@ -157,6 +151,7 @@ internal class BookReaderSession(
                 !book.format.equals("chm"),
                 {
                     if (book.format.equals("chm")) ChmLayoutUi.apply(view, ChmLayoutUi.mode(app, book))
+                    if (this::textPages.isInitialized) textPages.refresh()
                 },
             )
         textZoom.codeAware = book.format.equals("md")
@@ -182,75 +177,30 @@ internal class BookReaderSession(
                 updateBar()
             }
         )
-        swipes =
-            ReadingSwipe(
-                view,
-                java.util.function.IntConsumer { direction: Int -> this.turn(direction) },
-            )
-        view.setOnTouchListener(
-            android.view.View.OnTouchListener {
-                v: android.view.View,
-                event: android.view.MotionEvent ->
-                if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
-                    pageScroll.cancel()
-                    WrapTransition.cancel(view)
-                }
-                if (textZoom.touch(event) || swipes.touch(event)) return@OnTouchListener true
-                val action = event.getActionMasked()
-                if (action == android.view.MotionEvent.ACTION_DOWN) {
-                    gestureX = event.getX()
-                    gestureY = event.getY()
-                    gestureTime = event.getEventTime()
-                    gestureMultiple = false
-                    gesturePaging = false
-                }
-                if (
-                    event.getPointerCount() > 1 ||
-                        action == android.view.MotionEvent.ACTION_POINTER_DOWN
-                )
-                    gestureMultiple = true
-                val dx = event.getX() - gestureX
-                val dy = event.getY() - gestureY
-                val paged =
-                    paged &&
-                        !gestureMultiple &&
-                        view.getScale() <= app.getResources().getDisplayMetrics().density * 1.1f
-                if (
-                    action == android.view.MotionEvent.ACTION_MOVE &&
-                        paged &&
-                        event.getEventTime() - gestureTime < 350 &&
-                        abs(dy) > dp(24f) &&
-                        abs(dy) > abs(dx) * 1.4f
-                ) {
-                    if (!gesturePaging) {
-                        val cancel = android.view.MotionEvent.obtain(event)
-                        cancel.setAction(android.view.MotionEvent.ACTION_CANCEL)
-                        view.onTouchEvent(cancel)
-                        cancel.recycle()
-                    }
-                    gesturePaging = true
-                }
-                if (action == android.view.MotionEvent.ACTION_UP) {
-                    if (gesturePaging) {
-                        val delta = if (abs(dx) > abs(dy)) dx else dy
-                        if (abs(delta) > dp(50f)) turn(if (delta < 0) 1 else -1)
-                        gesturePaging = false
-                        return@OnTouchListener true
-                    }
-                    if (
-                        !gestureMultiple &&
-                            !app.display.active() &&
-                            app.prefs.getBoolean("autohide", false) &&
-                            !app.sourceOpen &&
-                            !app.finding
-                    ) {
-                        if (dy < -dp(70f)) app.hidePanels(true)
-                        else if (dy > dp(70f)) app.hidePanels(false)
-                    }
-                }
-                gesturePaging
+        textPages = TextPages(view, { paged }, ::step) {
+            updateBar()
+            app.main.removeCallbacks(captureRun)
+            app.main.postDelayed(captureRun, 160)
+        }
+        view.setOnTouchListener { _, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                WrapTransition.cancel(view)
+                gestureY = event.y; gestureMultiple = false
             }
-        )
+            if (event.pointerCount > 1) gestureMultiple = true
+            val pageTouch = textPages.touch(event)
+            if (textPages.overview) return@setOnTouchListener pageTouch
+            if (textZoom.touch(event)) return@setOnTouchListener true
+            if (pageTouch) return@setOnTouchListener true
+            if (event.actionMasked == android.view.MotionEvent.ACTION_UP && !gestureMultiple &&
+                !paged && !app.display.active() && app.prefs.getBoolean("autohide", false) &&
+                !app.sourceOpen && !app.finding) {
+                val dy = event.y - gestureY
+                if (dy < -dp(70f)) app.hidePanels(true)
+                else if (dy > dp(70f)) app.hidePanels(false)
+            }
+            false
+        }
         route.update(document)
         updateBar()
     }
@@ -286,18 +236,16 @@ internal class BookReaderSession(
                     ),
                 previousLabel =
                     if (bookmarkMode) R.string.bookmark_previous
-                    else if (paged) R.string.pdf_previous_page else R.string.chm_previous,
+                    else R.string.chm_previous,
                 nextLabel =
                     if (bookmarkMode) R.string.bookmark_next
-                    else if (paged) R.string.pdf_next_page else R.string.chm_next,
+                    else R.string.chm_next,
                 previous =
                     if (bookmarkMode) app.bookmarks.canStep(-1)
-                    else if (scrollMode) false else at > 0 || paged && view.canScrollVertically(-1),
+                    else at > 0,
                 next =
                     if (bookmarkMode) app.bookmarks.canStep(1)
-                    else if (scrollMode) false else
-                        at >= 0 && at < book.chapters.size - 1 ||
-                            paged && view.canScrollVertically(1),
+                    else at >= 0 && at < book.chapters.size - 1,
             )
         app.display.hint(positionLabel())
     }
@@ -331,11 +279,7 @@ internal class BookReaderSession(
     override fun positionLabel(): String {
         if (app.bookmarks.mode()) return footer.title
         val label = book.label(document.chmPath)
-        if (paged)
-            return (app.getString(
-                R.string.reading_screen,
-                1 + max(0, view.getScrollY()) / max(1, view.getHeight() - dp(24f)),
-            ) + " · " + label)
+        if (paged) return app.getString(R.string.book_page_count, textPages.page + 1, textPages.count) + " · " + label
         val at = book.chapters.indexOf(document.chmPath)
         return (if (at >= 0) (at + 1).toString() + " / " + book.chapters.size + " · " else "") +
             label
@@ -345,7 +289,8 @@ internal class BookReaderSession(
         if (scrollMode) return (scrollProgress * 100).roundToInt()
         val at = max(0, book.chapters.indexOf(document.chmPath))
         val max = max(0f, view.getContentHeight() * view.getScale() - view.getHeight())
-        val ratio = if (max > 0) ReaderPosition.clamp((view.getScrollY() / max).toDouble())
+        val ratio = if (paged) (if (textPages.count == 1) 1f else textPages.page.toFloat() / (textPages.count - 1))
+            else if (max > 0) ReaderPosition.clamp((view.getScrollY() / max).toDouble())
             else if (at == book.chapters.lastIndex) 1f else 0f
         return (((chapterOffsets.getOrNull(at) ?: 0L) + ratio * (chapterWeights.getOrNull(at) ?: 1L)) /
             totalWeight * 100).roundToInt().coerceIn(0, 100)
@@ -355,36 +300,7 @@ internal class BookReaderSession(
         DocumentProgress.percent(if (scrollMode) scrollProgress else progress() / 100f)
 
     fun turn(direction: Int) {
-        if (chapterPending) return
-        if (app.bookmarks.step(direction)) return
-        if (android.net.Uri.parse(view.url ?: "").path == BookScroll.PATH) return
-        if (paged && view.canScrollVertically(direction)) {
-            val target = (view.scrollY + direction * max(1, view.height - dp(24f)))
-                .coerceIn(0, max(0, (view.contentHeight * view.scale).toInt() - view.height))
-            pageScroll.start(view.context, view.scrollY.toFloat(), target.toFloat(),
-                { view.scrollTo(view.scrollX, it.roundToInt()) }, {})
-        } else if (
-            paged &&
-                direction < 0 &&
-                book.chapters.indexOf(document.chmPath) > 0
-        ) {
-            val path = book.chapters.get(book.chapters.indexOf(document.chmPath) - 1)
-            readChapter(path) { saved ->
-                if (saved != null) withPosition({ load(saved, true, true, "") })
-                else {
-                    val previous = document.copy()
-                    previous.chmPath = path
-                    previous.fragment = ""
-                    previous.bookAnchor = ""
-                    previous.bookProgress = 1f
-                    previous.codeY = 0f
-                    previous.y = 0f
-                    previous.x = 0f
-                    previous.bookOffset = 0f
-                    load(previous, true, true, "")
-                }
-            }
-        } else step(direction)
+        if (!chapterPending && !app.bookmarks.step(direction)) step(direction)
     }
 
     fun capturePosition() {
@@ -418,7 +334,7 @@ internal class BookReaderSession(
         view.evaluateJavascript(
             captureScript,
             android.webkit.ValueCallback { result: String ->
-                if (active() && token == loadToken && done.compareAndSet(false, true)) {
+                if (active() && app.screen == "home" && token == loadToken && done.compareAndSet(false, true)) {
                     applyCapturedPosition(result)
                     change.run()
                 }
@@ -426,7 +342,7 @@ internal class BookReaderSession(
         )
         app.main.postDelayed(
             {
-                if (active() && token == loadToken && done.compareAndSet(false, true)) change.run()
+                if (active() && app.screen == "home" && token == loadToken && done.compareAndSet(false, true)) change.run()
             },
             250,
         )
@@ -487,14 +403,14 @@ internal class BookReaderSession(
     }
 
     fun step(direction: Int) {
-        if (scrollMode) return
         if (chapterPending) return
         val at = book.chapters.indexOf(document.chmPath) + direction
         if (at >= 0 && at < book.chapters.size)
-            withPosition({ open(BookContent.Target(book.chapters.get(at), ""), "") })
+            withPosition({ open(BookContent.Target(book.chapters.get(at), ""), "", false) })
     }
 
-    fun open(target: BookContent.Target, find: String) {
+    @JvmOverloads
+    fun open(target: BookContent.Target, find: String, record: Boolean = true) {
         if (book is EbookBook)
             try {
                 val linked = book.linkedDocument(target)
@@ -534,13 +450,13 @@ internal class BookReaderSession(
         ref.bookAnchor = ""
         ref.bookProgress = 0f
         ref.bookOffset = ref.bookProgress
-        if (scrollMode && target.path in book.chapters) load(ref, true, false, find, true)
+        if (scrollMode && target.path in book.chapters) load(ref, record, false, find, true)
         else if (target.fragment.isEmpty() && find.isEmpty()) {
             readChapter(target.path) { saved ->
                 if (saved != null) ref.copyProgress(saved)
-                load(ref, true, saved != null, find)
+                load(ref, record, saved != null, find)
             }
-        } else load(ref, true, false, find)
+        } else load(ref, record, false, find)
     }
 
     private fun readChapter(path: String, result: (DocRef?) -> Unit) {
@@ -557,7 +473,7 @@ internal class BookReaderSession(
         chapterLookup = positionScope.launch {
             try {
                 val saved = app.libraryState.library.chapter(snapshot, path)?.restore()
-                if (active() && token == loadToken && generation == chapterGeneration) result(saved)
+                if (active() && app.screen == "home" && token == loadToken && generation == chapterGeneration) result(saved)
             } finally {
                 if (generation == chapterGeneration) {
                     chapterPending = false
@@ -571,16 +487,14 @@ internal class BookReaderSession(
     fun load(destination: DocRef, append: Boolean, restore: Boolean, find: String, jump: Boolean = false) {
         if (!active()) return
         if (!first && !scrollMode && destination.chmPath != document.chmPath) WrapTransition.hold(view)
-        pageScroll.cancel()
         ++chapterGeneration
         chapterLookup?.cancel()
         chapterPending = false
         if (!first) app.savePosition()
+        textPages.loading()
         if (append) {
-            navigation.set(navIndex, document.copy())
-            while (navigation.size > navIndex + 1) navigation.removeAt(navigation.size - 1)
-            navigation.add(destination.copy())
-            navIndex = navigation.size - 1
+            route.update(document)
+            route.accept(destination, true)
         }
         document.chmPath = destination.chmPath
         document.fragment = destination.fragment
@@ -632,6 +546,14 @@ internal class BookReaderSession(
 
     override fun savePosition(ref: DocRef) {
         if (android.net.Uri.parse(view.url ?: "").path == BookScroll.PATH) return
+        if (paged) {
+            textPages.savePosition(ref)
+            ref.pageZoomMode = if (textPages.overview) "grid" else "fit"
+            ref.x = 0f; ref.y = 0f
+            ref.bookProgress = if (textPages.count == 1) 1f else textPages.page.toFloat() / (textPages.count - 1)
+            if (ref == document && navIndex < navigation.size) navigation[navIndex] = ref.copy()
+            return
+        }
         val scale = view.getScale()
         if (scale > 0) {
             ref.x = view.getScrollX() / scale
@@ -643,7 +565,9 @@ internal class BookReaderSession(
     }
 
     override fun find(result: TextSearch.Result): TextSearch =
-        BookTextSearch(this, result, app.searchWholeDocument)
+        BookTextSearch(this, TextSearch.Result { current, total, busy ->
+            textPages.refresh(); result.update(current, total, busy)
+        }, app.searchWholeDocument)
 
 
     override fun canNavigate(direction: Int): Boolean {
@@ -712,7 +636,7 @@ internal class BookReaderSession(
                 app.commit(visit)
                 first = false
             } else app.commit(false)
-            if (!scrollMode && restorePosition && (document.x != 0f || document.y != 0f)) {
+            if (!scrollMode && !paged && restorePosition && (document.x != 0f || document.y != 0f)) {
                 val x = document.x
                 val y = document.y
                 val token = loadToken
@@ -727,7 +651,7 @@ internal class BookReaderSession(
                     160,
                 )
             }
-            if (!scrollMode && restorePosition && (!document.bookAnchor.isEmpty() || document.bookProgress > 0)) {
+            if (!scrollMode && !paged && restorePosition && (!document.bookAnchor.isEmpty() || document.bookProgress > 0)) {
                 val token = loadToken
                 val position = document.copy()
                 app.main.postDelayed(
@@ -748,6 +672,7 @@ internal class BookReaderSession(
                     200,
                 )
             }
+            if (paged) textPages.ready(document.copy())
             restorePosition = false
             app.loading = false
             app.main.removeCallbacks(captureRun)
@@ -914,17 +839,13 @@ internal class BookReaderSession(
         )
         if (book.format == "chm") view.add(ReaderToolEntry(R.string.chm_layout,
             s(R.string.chm_layout), action = { ChmLayoutUi.choose(this) }))
-        val group = ReadingTheme.group(book)
-        if (group.isNotEmpty()) view.add(ReaderToolEntry(14, s(R.string.reading_override),
-            checked = ReadingTheme.override(app.prefs, group), action = {
-                app.prefs.edit().putBoolean(ReadingTheme.key(group),
-                    !ReadingTheme.override(app.prefs, group)).apply()
-                withPosition(::reloadReading)
-            }))
+        if (paged) view.add(ReaderToolEntry(R.string.zoom_thumbnails,
+            s(if (book.chapters.size > 1) R.string.text_page_thumbnails else R.string.zoom_thumbnails),
+            action = { PageZoomCommands.thumbnails(app, textPages.columns, textPages::thumbnails) }))
         val instruments = mutableListOf(
             ReaderToolEntry(9, s(R.string.chm_copy_text), action = ::copyText),
         )
-        if (book.format != "epub" && !isFormattedDocument())
+        if (ViewerSettingsUi.canChangeEncoding(this))
             view.add(ReaderToolEntry(11, s(R.string.chm_encoding), action = ::encoding))
         if (book.format == "chm") instruments.add(ReaderToolEntry(2, s(R.string.chm_index), action = {
             if (book.index.isEmpty()) app.toast(R.string.chm_no_index)
@@ -986,50 +907,11 @@ internal class BookReaderSession(
     }
 
     fun encoding() {
-        val values = ChmTextCodec.OPTIONS
-        val labels =
-            listOf(
-                s(R.string.chm_encoding_auto),
-                "Windows-1251",
-                "UTF-8",
-                "Windows-1252",
-                "KOI8-R",
-                "IBM866",
-            )
-        showDialog(
-            BookDialog.Choices(
-                s(R.string.chm_encoding),
-                labels,
-                values.indexOf(book.forcedEncoding).coerceAtLeast(0),
-            ) { which ->
-                app.savePosition()
-                app.prefs
-                    .edit()
-                    .putString(
-                        (if (book.format == "chm") "chm_encoding_" else "book_encoding_") +
-                            book.fingerprint,
-                        values[which],
-                    )
-                    .apply()
-                app.open(document.copy(), false, false, true)
-            }
-        )
+        ViewerSettingsUi.encoding(app)
     }
 
     fun textSize() {
-        val values =
-            listOf(75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400).filter {
-                it in ZoomSettings.min(app.prefs)..ZoomSettings.max(app.prefs)
-            }
-        showDialog(
-            BookDialog.Choices(
-                s(R.string.chm_text_size),
-                values.map { "$it%" },
-                values.indexOf(view.settings.textZoom),
-            ) {
-                textZoom.animateTo(values[it])
-            }
-        )
+        ViewerSettingsUi.textSize(app, textZoom)
     }
 
     fun readingSettings() {
@@ -1047,30 +929,7 @@ internal class BookReaderSession(
     }
 
     fun readingMode() {
-        choose(R.string.book_read_mode,
-            arrayOf(s(R.string.book_continuous), s(R.string.book_paged), s(R.string.book_scroll)),
-            if (scrollMode) 2 else if (paged) 1 else 0,
-        ) {
-            app.prefs.edit().putBoolean("book_paged", it == 1)
-                .putBoolean("book_scroll", it == 2).apply()
-        }
-    }
-
-    fun choose(
-        title: Int,
-        labels: Array<String>,
-        selected: Int,
-        action: java.util.function.IntConsumer,
-    ) {
-        showDialog(
-            BookDialog.Choices(s(title), labels.toList(), selected.coerceIn(0, labels.size - 1)) {
-                which ->
-                withPosition {
-                    action.accept(which)
-                    reloadReading()
-                }
-            }
-        )
+        ViewerSettingsUi.readingMode(app)
     }
 
     fun copyText() {
@@ -1129,8 +988,21 @@ internal class BookReaderSession(
         return false
     }
 
+    override fun dismissOverview(): Boolean = textPages.leaveThumbnails()
+
+    override fun cancelNavigation(): Boolean {
+        if (!chapterPending) return false
+        ++chapterGeneration
+        chapterLookup?.cancel()
+        chapterPending = false
+        app.ready = !pageFailed
+        app.loading = false
+        app.updateHeader()
+        return true
+    }
+
     override fun close() {
-        pageScroll.close()
+        textPages.close()
         WrapTransition.cancel(view)
         positionScope.cancel()
         if (closed) return

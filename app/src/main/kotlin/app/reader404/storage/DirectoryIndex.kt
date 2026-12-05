@@ -51,12 +51,13 @@ constructor(
     @JvmField @Volatile var stale = false
     @JvmField var count = 0
     @JvmField var images = 0
+    @JvmField var videos = 0
 
     init {
         db.execSQL("PRAGMA temp_store=FILE")
         db.execSQL("PRAGMA cache_size=-2048")
         db.execSQL(
-            "CREATE TABLE entries(id INTEGER PRIMARY KEY,uri TEXT NOT NULL UNIQUE,identity TEXT NOT NULL,name TEXT NOT NULL,folded TEXT NOT NULL,mime TEXT NOT NULL,dir INTEGER NOT NULL,flags INTEGER NOT NULL,sort_key BLOB NOT NULL,position INTEGER,image_position INTEGER)"
+            "CREATE TABLE entries(id INTEGER PRIMARY KEY,uri TEXT NOT NULL UNIQUE,identity TEXT NOT NULL,name TEXT NOT NULL,folded TEXT NOT NULL,mime TEXT NOT NULL,dir INTEGER NOT NULL,flags INTEGER NOT NULL,sort_key BLOB NOT NULL,position INTEGER,image_position INTEGER,video INTEGER NOT NULL DEFAULT 0)"
         )
         db.execSQL("CREATE TABLE selected(id INTEGER PRIMARY KEY)")
     }
@@ -93,6 +94,14 @@ constructor(
     }
 
     fun image(position: Int): Row? = window(position, 1, true, "", null).firstOrNull()
+
+    fun nextVideo(after: Int, wrap: Boolean): Int? {
+        db.rawQuery("SELECT image_position FROM entries WHERE video=1 AND image_position>? ORDER BY image_position LIMIT 1",
+            arrayOf(after.toString())).use { if (it.moveToFirst()) return it.getInt(0) }
+        if (wrap) db.rawQuery("SELECT image_position FROM entries WHERE video=1 ORDER BY image_position LIMIT 1", null)
+            .use { if (it.moveToFirst()) return it.getInt(0) }
+        return null
+    }
 
     fun imagePosition(uri: String): Int {
         val id = DocRef(uri).id()
@@ -307,7 +316,7 @@ constructor(
                 index.db.execSQL("CREATE INDEX ordering ON entries(dir DESC,sort_key,name,uri)")
                 val update =
                     index.db.compileStatement(
-                        "UPDATE entries SET position=?,image_position=? WHERE id=?"
+                        "UPDATE entries SET position=?,image_position=?,video=? WHERE id=?"
                     )
                 index.db.beginTransaction()
                 try {
@@ -329,7 +338,10 @@ constructor(
                                 )
                                     update.bindLong(2, (image++).toLong())
                                 else update.bindNull(2)
-                                update.bindLong(3, rows.getLong(0))
+                                val video = rows.getInt(3) == 0 && VideoKinds.supported(rows.getString(1), rows.getString(2))
+                                update.bindLong(3, if (video) 1L else 0L)
+                                if (video) index.videos++
+                                update.bindLong(4, rows.getLong(0))
                                 update.executeUpdateDelete()
                             }
                             index.count = position
@@ -343,6 +355,7 @@ constructor(
                 index.db.execSQL("CREATE INDEX identities ON entries(identity)")
                 index.db.execSQL("CREATE UNIQUE INDEX positions ON entries(position)")
                 index.db.execSQL("CREATE UNIQUE INDEX image_positions ON entries(image_position)")
+                index.db.execSQL("CREATE INDEX video_positions ON entries(image_position) WHERE video=1")
                 if (cache)
                     synchronized(DirectoryIndex::class.java) {
                         LIVE[index.key] = WeakReference(index)

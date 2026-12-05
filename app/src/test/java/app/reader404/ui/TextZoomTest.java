@@ -77,14 +77,14 @@ public class TextZoomTest {
 
   @Test
   public void boundsAndClosingPreventLateJavascriptCallbackFromStartingAnimation() {
-    PageZoom.preferences(view.getContext()).edit().putInt(ZoomSettings.TEXT_MAX, 150).commit();
+
     zoom.animateTo(400);
     waitForAnimation();
-    assertEquals(150, view.getSettings().getTextZoom());
+    assertEquals(400, view.getSettings().getTextZoom());
     zoom.animateTo(75);
     zoom.close();
     waitForAnimation();
-    assertEquals(150, view.getSettings().getTextZoom());
+    assertEquals(400, view.getSettings().getTextZoom());
   }
 
   @Test

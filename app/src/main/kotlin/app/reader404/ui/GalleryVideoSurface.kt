@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -49,7 +50,9 @@ internal fun GalleryVideoSurface(video: GalleryVideo, modifier: Modifier = Modif
                     )
                 },
                 modifier =
-                    Modifier.fillMaxSize().pointerInteropFilter { video.host.canvas.touch(it) },
+                    Modifier.fillMaxSize()
+                        .graphicsLayer { alpha = if (video.host.canvas.pageMotionActive) 0f else 1f }
+                        .pointerInteropFilter { video.host.canvas.touch(it) },
             ) { children, constraints ->
                 val texture =
                     children
@@ -65,7 +68,7 @@ internal fun GalleryVideoSurface(video: GalleryVideo, modifier: Modifier = Modif
                     }
                 }
             }
-            if (state.controls) {
+            if (state.controls && !video.host.canvas.pageMotionActive) {
                 val density = LocalDensity.current
                 val visible = state.visibleBounds
                 val radius = with(density) { 28.dp.toPx() }

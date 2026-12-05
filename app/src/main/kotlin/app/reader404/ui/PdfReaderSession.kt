@@ -13,6 +13,7 @@ import app.reader404.library.LibraryRepository
 import app.reader404.library.ReadingBookmark
 import app.reader404.reader.AppPalette
 import app.reader404.reader.PageColors
+import app.reader404.reader.PageThemeScope
 import app.reader404.reader.ReadingTheme
 import app.reader404.reader.DocumentKind
 import app.reader404.reader.DocumentLocations
@@ -100,7 +101,7 @@ internal class PdfReaderSession(
                 host.ref,
                 host.palette,
                 this,
-                preferences().getInt("pdf_thumbnail_columns", 3),
+                app.reader404.reader.PageLayouts.initialColumns(preferences()),
                 preferences().getBoolean("pdf_crop_margins", false),
                 PdfReadMode.from(preferences().getString("pdf_read_mode", "continuous")),
             )
@@ -206,6 +207,7 @@ internal class PdfReaderSession(
     }
 
     override fun preview(page: Int) {
+        val pixels = canvas.previewPixels(page)
         task({
             if (closed || !canvas.pageWanted(page)) {
                 main.post({ canvas.previewReady(page, null, false) })
@@ -213,10 +215,11 @@ internal class PdfReaderSession(
             }
             try {
                 val size: IntArray =
-                    PdfReaderSession.Companion.rasterSize(engine.sizes().get(page), 256, 40000)
+                    PdfReaderSession.Companion.rasterSize(engine.sizes().get(page), 256, pixels)
                 val image: android.graphics.Bitmap =
                     engine.render(page, size[0], size[1], 0, 0, size[0], size[1])
-                main.post({ canvas.previewReady(page, image, false) })
+                val monochrome = PageColors.monochrome(image)
+                main.post({ canvas.previewReady(page, image, false, monochrome) })
             } catch (e: java.lang.RuntimeException) {
                 main.post({ canvas.previewReady(page, null, true) })
             } catch (e: java.lang.OutOfMemoryError) {
@@ -359,17 +362,16 @@ internal class PdfReaderSession(
         }
     }
 
-    fun go(page: Int) {
+    @JvmOverloads
+    fun go(page: Int, record: Boolean = true) {
         if (closed || page < 0 || page >= engine.sizes().size) return
         savePosition(navigation.get(navIndex))
-        while (navigation.size > navIndex + 1) navigation.removeAt(navigation.size - 1)
         canvas.clearSelection()
         if (selectionMode != null) selectionMode!!.finish()
         canvas.go(page, 0f)
         val ref: DocRef = host.ref.copy()
         savePosition(ref)
-        navigation.add(ref)
-        navIndex = navigation.size - 1
+        host.route.accept(ref, record)
         host.changed.run()
     }
 
@@ -419,22 +421,21 @@ internal class PdfReaderSession(
     fun tools(): List<ReaderToolEntry> {
         val view = PdfReadMode.entries.map { mode ->
             ReaderToolEntry(if (mode == PdfReadMode.CONTINUOUS) 20 else 21,
-                s(mode.label), checked = canvas.readMode == mode, action = {
+                s(mode.label), checked = canvas.readMode == mode, exclusive = true, action = {
                     canvas.mode(mode)
                     preferences().edit().putString("pdf_read_mode", mode.id).apply()
                     host.changed.run()
                 })
         }.toMutableList()
-        view.add(ReaderToolEntry(13, s(R.string.pdf_crop_margins), checked = canvas.cropEnabled, action = {
+        view.add(ReaderToolEntry(13, s(R.string.pdf_crop_margins), checked = canvas.cropEnabled, dividerBefore = true, action = {
             canvas.crop(!canvas.cropEnabled)
             preferences().edit().putBoolean("pdf_crop_margins", canvas.cropEnabled).apply()
             host.changed.run()
         }))
         view.add(ReaderToolEntry(6000, s(R.string.zoom_menu), action = {
-            PageZoomCommands.choose(host.activity, canvas.rasterUnits, canvas::zoomTo, canvas::thumbnails)
+            PageZoomCommands.choose(host.activity, canvas.rasterUnits, canvas.readMode == PdfReadMode.CONTINUOUS,
+                canvas::zoomTo, canvas::thumbnails)
         }))
-        view.add(ReaderToolEntry(R.string.page_colors, s(R.string.page_colors), checked = canvas.pageColors != null,
-            action = { themePages(canvas.pageColors == null) }))
         (host.activity as? MainActivity)?.let { app ->
             view.add(ReaderToolEntry(R.string.reading_theme, s(R.string.reading_theme),
                 action = { ReadingThemeUi.choose(app) }))
@@ -579,14 +580,15 @@ internal class PdfReaderSession(
         (host.activity as? MainActivity)?.let { if (it.sourceOpen) it.loadSource(false, false, false) }
     }
 
-    fun themePages(enabled: Boolean) {
-        preferences().edit().putBoolean(PageColors.key(host.ref), enabled).apply()
+    fun themePages(scope: PageThemeScope) {
+        preferences().edit().putInt(PageThemeScope.DOCUMENTS, scope.ordinal).apply()
         refreshPageTheme()
     }
 
     fun refreshPageTheme() {
-        canvas.colors(if (preferences().getBoolean(PageColors.key(host.ref), false))
-            PageColors(ReadingTheme.selected(preferences()).palette(host.palette)) else null)
+        val scope = PageThemeScope.selected(preferences(), PageThemeScope.DOCUMENTS)
+        canvas.colors(if (scope != PageThemeScope.OFF)
+            PageColors(ReadingTheme.selected(preferences()).palette(host.palette), scope) else null)
     }
 
     fun navigationDialog(selected: Boolean) {
@@ -645,21 +647,23 @@ internal class PdfReaderSession(
     }
 
     fun turn(direction: Int) {
-        if (!bookmarkTurn(direction)) go(canvas.currentPage() + direction)
+        if ((host.activity as? MainActivity)?.bookmarks?.step(direction) != true) go(canvas.currentPage() + direction, false)
     }
 
-    override fun bookmarkTurn(direction: Int): Boolean {
-        return (host.activity as? MainActivity)?.bookmarks?.step(direction) == true
+    override fun swipeTarget(page: Int, direction: Int): Int? {
+        return page + direction
+    }
+
+    override fun swipeCommand(page: Int): Runnable {
+        return Runnable { go(page, false) }
     }
 
     override fun openBookmark(mark: ReadingBookmark): Boolean {
         savePosition(navigation.get(navIndex))
-        while (navigation.size > navIndex + 1) navigation.removeAt(navigation.size - 1)
         canvas.clearSelection()
         canvas.position(mark.ref)
         canvas.save(host.ref)
-        navigation.add(host.ref.copy())
-        navIndex = navigation.size - 1
+        host.route.accept(host.ref, true)
         host.changed.run()
         return true
     }

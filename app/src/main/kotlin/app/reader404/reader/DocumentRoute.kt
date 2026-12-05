@@ -11,6 +11,7 @@ import org.json.JSONException
 /** Navigation owns live location references, independently of renderer and file path. */
 internal class DocumentRoute(private val identity: (DocRef) -> DocumentLocations.Lease) :
     Closeable {
+    companion object { const val LIMIT = 128 }
     private data class Entry(var ref: DocRef, val location: DocumentLocations.Lease)
 
     private val values = ArrayList<Entry>()
@@ -51,9 +52,14 @@ internal class DocumentRoute(private val identity: (DocRef) -> DocumentLocations
     @JvmOverloads
     fun accept(ref: DocRef, append: Boolean, location: DocumentLocations.Lease? = null) {
         if (append) {
-            while (entries.size > index + 1) entries.removeAt(entries.lastIndex)
-            entries.add(ref.copy())
-            index = entries.lastIndex
+            if (index in entries.indices && entries[index].json().toString() == ref.json().toString()) {
+                update(ref)
+            } else {
+                while (entries.size > index + 1) entries.removeAt(entries.lastIndex)
+                entries.add(ref.copy())
+                while (entries.size > LIMIT) entries.removeAt(0)
+                index = entries.lastIndex
+            }
         } else if (index < 0) {
             entries.add(ref.copy())
             index = 0
@@ -75,8 +81,9 @@ internal class DocumentRoute(private val identity: (DocRef) -> DocumentLocations
         close()
         try {
             val array = JSONArray(state.getString("route", "[]"))
-            for (i in 0 until array.length()) entries.add(DocRef.fromJson(array.getJSONObject(i)))
-            index = state.getInt("routeIndex", -1)
+            val first = (array.length() - LIMIT).coerceAtLeast(0)
+            for (i in first until array.length()) entries.add(DocRef.fromJson(array.getJSONObject(i)))
+            index = state.getInt("routeIndex", -1) - first
         } catch (_: JSONException) {
             close()
         }

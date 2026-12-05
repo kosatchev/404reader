@@ -173,7 +173,7 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
                 !moving &&
                 !seeking &&
                 failure.isEmpty() &&
-                (requestedPlay || autoplay() && !pausedByUser && !finished)
+                (requestedPlay || autoplay() && !pausedByUser && !finished && !host.playback.running)
         if (desired) {
             try {
                 if (backend == null)
@@ -183,11 +183,12 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
                             object : VideoEvents {
                                 override fun changed() {
                                     if (closed) return
-                                    if (loaded && backend?.ended() == true) {
+                                    if (loaded && backend?.ended() == true && !finished) {
                                         finished = true
                                         requestedPlay = false
                                         commandedPlay = false
                                         remember()
+                                        host.playback.ended()
                                     }
                                     refreshControls()
                                 }
@@ -208,6 +209,7 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
                                     if (closed || !foreground || !loaded) return
                                     requestedPlay = false
                                     pausedByUser = true
+                                    host.playback.cancel()
                                     sync()
                                     remember()
                                 }
@@ -237,6 +239,7 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
 
     private fun fail() {
         if (closed) return
+        host.playback.cancel()
         remember()
         failure = host.a.s(R.string.video_invalid)
         requestedPlay = false
@@ -248,6 +251,7 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
 
     fun togglePlay() {
         if (closed || uri.isEmpty() || !foreground || moving) return
+        host.playback.cancel()
         if (commandedPlay) {
             requestedPlay = false
             pausedByUser = true
@@ -261,6 +265,18 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
             pausedByUser = false
             requestedPlay = true
         }
+        sync()
+        remember()
+    }
+
+    fun playFromStart() {
+        if (closed || uri.isEmpty() || !foreground || moving) return
+        savedPosition = 0
+        if (loaded) backend?.seek(0)
+        finished = false
+        pausedByUser = false
+        failure = ""
+        requestedPlay = true
         sync()
         remember()
     }
@@ -406,7 +422,7 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
 
     fun refreshControls() {
         val playing = loaded && backend?.playing() == true && foreground && !moving
-        host.a.keepReadingScreenOn(playing)
+        host.a.keepReadingScreenOn(playing || host.playback.running && foreground)
         if (!publishPending && !closed) {
             publishPending = true
             handler.post(publisher)

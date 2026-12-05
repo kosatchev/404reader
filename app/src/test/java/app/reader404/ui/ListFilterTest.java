@@ -256,7 +256,8 @@ public class ListFilterTest {
     assertEquals("history", app.screen);
     assertFalse(app.listFilter.active());
     app.getOnBackPressedDispatcher().onBackPressed();
-    assertEquals("home", app.screen);
+    assertEquals("history", app.screen);
+    assertTrue(app.isFinishing());
   }
 
   @Test

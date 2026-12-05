@@ -1,5 +1,7 @@
 package app.reader404.ui;
 
+import app.reader404.reader.PageThemeScope;
+
 import app.reader404.AcceptanceRunner;
 import app.reader404.R;
 import app.reader404.reader.DocumentKind;
@@ -51,9 +53,11 @@ public final class PageColorsAcceptance {
         var session = r.a.readerSession;
         int chrome = r.a.bg;
         r.ui(() -> {
-          if (session instanceof PdfReaderSession pdf) pdf.themePages(false);
-          else ((ImageReaderSession) session).themePages(false);
-          r.check(ReaderToolEntry.find(r.a.documentTools(), R.string.page_colors).activate(), "enable checkbox");
+          if (session instanceof PdfReaderSession pdf) pdf.themePages(PageThemeScope.OFF);
+          else ((ImageReaderSession) session).themePages(PageThemeScope.OFF);
+          if (session instanceof PdfReaderSession pdf) pdf.themePages(PageThemeScope.ALL);
+          else ((ImageReaderSession) session).themePages(PageThemeScope.ALL);
+          r.check(ReaderToolEntry.find(r.a.documentTools(), R.string.page_colors) == null, "one shared theme setting");
           for (var theme : ReadingTheme.values()) {
             r.a.prefs.edit().putString(ReadingTheme.KEY, theme.id).apply();
             ReadingThemeUi.refresh(r.a);
@@ -71,9 +75,9 @@ public final class PageColorsAcceptance {
           PageColors colors = reopened instanceof PdfReaderSession pdf ? pdf.canvas.pageColors
               : ((ImageReaderSession) reopened).canvas.pageColors;
           r.check(colors != null, "saved checkbox restored");
-          r.check(Boolean.TRUE.equals(ReaderToolEntry.find(r.a.documentTools(), R.string.page_colors).getChecked()),
-              "menu checkbox restored");
-          r.check(ReaderToolEntry.find(r.a.documentTools(), R.string.page_colors).activate(), "restore original");
+          r.check(colors.getScope() == PageThemeScope.ALL, "saved scope restored");
+          if (reopened instanceof PdfReaderSession pdf) pdf.themePages(PageThemeScope.OFF);
+          else ((ImageReaderSession) reopened).themePages(PageThemeScope.OFF);
         });
         r.check(java.util.Arrays.equals(original, java.nio.file.Files.readAllBytes(file.toPath())),
             "document bytes unchanged");

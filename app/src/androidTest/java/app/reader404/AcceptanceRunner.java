@@ -1,5 +1,7 @@
 package app.reader404;
 
+import app.reader404.reader.PageThemeScope;
+
 import app.reader404.formats.BookContent;
 import app.reader404.formats.ChmBook;
 import app.reader404.formats.DjvuEngine;
@@ -31,6 +33,7 @@ import app.reader404.ui.BookDialog;
 import app.reader404.ui.BookReaderSession;
 import app.reader404.ui.ChmLayoutUi;
 import app.reader404.ui.ComicAcceptance;
+import app.reader404.ui.GalleryCanvas;
 import app.reader404.ui.GalleryVideo;
 import app.reader404.ui.ImageReaderSession;
 import app.reader404.ui.LifecycleAcceptance;
@@ -38,12 +41,15 @@ import app.reader404.ui.MarkdownInspectorDialog;
 import app.reader404.ui.PdfReaderSession;
 import app.reader404.ui.ReaderDisplay;
 import app.reader404.ui.ReaderSession;
+import app.reader404.ui.ReaderCanvasController;
 import app.reader404.ui.ReaderToolEntry;
+import app.reader404.ui.ThumbnailTransition;
 import app.reader404.ui.WebReaderSession;
 import app.reader404.ui.WorkspaceAcceptance;
 import app.reader404.ui.CompactMenuAcceptance;
 import app.reader404.ui.ReadingFlowAcceptance;
 import app.reader404.ui.PageColorsAcceptance;
+import app.reader404.ui.ScreenControlsAcceptance;
 
 import android.app.*;
 import android.content.*;
@@ -457,9 +463,41 @@ public final class AcceptanceRunner extends Instrumentation {
         finish(Activity.RESULT_OK, result);
         return;
       }
+      if ("media-playback".equals(suite)) {
+        app.reader404.ui.MediaPlaybackAcceptance.run(this);
+        report.append("Completed " + passed + " gallery playback scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("format-settings".equals(suite)) {
+        app.reader404.ui.FormatSettingsAcceptance.run(this);
+        report.append("Completed " + passed + " format settings scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("document-menu".equals(suite)) {
         CompactMenuAcceptance.run(this);
         report.append("Completed " + passed + " compact document menu scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("text-pages".equals(suite)) {
+        app.reader404.ui.TextPagesAcceptance.run(this);
+        report.append("Completed " + passed + " text page scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("reader-navigation".equals(suite)) {
+        app.reader404.ui.NavigationAcceptance.run(this);
+        report.append("Completed " + passed + " navigation scenarios.\n");
         result.putString("stream", report.toString());
         writeReport();
         finish(Activity.RESULT_OK, result);
@@ -555,6 +593,9 @@ public final class AcceptanceRunner extends Instrumentation {
       }
       if ("fullscreen".equals(suite)) {
         fullscreenTests();
+        fullscreenEdgesTests();
+        thumbnailPlacementTests();
+        ScreenControlsAcceptance.run(this);
         report.append("Completed " + passed + " fullscreen scenarios.\n");
         result.putString("stream", report.toString());
         writeReport();
@@ -644,12 +685,12 @@ public final class AcceptanceRunner extends Instrumentation {
             until(() -> state(() -> a.ready && a.current.name.equals("index.html")));
           });
       step(
-          "System document route remains separate from header history",
+          "System Back returns to the library without opening older documents",
           () -> {
-            ui(() -> a.moveDocumentHistory(-1));
-            until(() -> state(() -> a.ready && a.current.name.equals("кириллица с пробелом.html")));
-            ui(() -> a.moveDocumentHistory(1));
-            until(() -> state(() -> a.ready && a.current.name.equals("index.html")));
+            String id = textState(() -> a.current.id());
+            ui(() -> { a.returnScreen = "folders"; a.getOnBackPressedDispatcher().onBackPressed(); });
+            check(state(() -> a.screen.equals("folders") && a.current.id().equals(id)), "library without a document jump");
+            ui(() -> a.showScreen("home"));
           });
       step(
           "Page search counts case-insensitive matches",
@@ -1167,7 +1208,7 @@ public final class AcceptanceRunner extends Instrumentation {
                       .edit()
                       .putBoolean("javascript", true)
                       .putBoolean("network", false)
-                      .putBoolean(ReadingTheme.key("chm"), false)
+                      .putBoolean(ReadingTheme.WEB, false)
                       .apply());
           chmOpen("manual-cp1251.chm");
           jsTrue(
@@ -1447,7 +1488,7 @@ public final class AcceptanceRunner extends Instrumentation {
     return new java.util.TreeMap<>(a.folderLibrary.getData().getWindows()).values().stream()
         .flatMap(java.util.Collection::stream)
         .filter(node -> node.getOwner().equals(folderBranchKey))
-        .map(node -> node.getValue()).toList();
+        .map(node -> node.getValue()).collect(java.util.stream.Collectors.toList());
   }
 
   /** Open the actual tree branch; assigning a location does not expand it. */
@@ -2125,11 +2166,19 @@ public final class AcceptanceRunner extends Instrumentation {
                           !a.folderLibrary.getData().getLoading()
                               && a.folderLibrary.getData().row(0) != null));
           until(
-              () ->
-                  accessibleAction(
+              () -> {
+                if (accessibleAction(
                       "Light travel.txt",
                       android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK,
-                      null));
+                      null)) return true;
+                accessibleAction(null, android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null);
+                return false;
+              });
+          until(() -> state(() -> a.folderLibrary.getSelectedCount() == 1));
+          check(accessibleBounds(a.s(R.string.share_document)) != null, "selection share icon");
+          check(accessibleBounds(a.s(R.string.file_move)) != null, "selection move icon");
+          until(() -> clickAccessibleDescription(a.s(R.string.application_menu)));
+          until(() -> clickAccessibleDescription(a.s(R.string.file_actions)));
           until(() -> clickAccessibleDescription(a.s(R.string.file_copy)));
           until(() -> clickAccessibleDescription(a.s(R.string.file_keep_both)));
           until(() -> clickAccessibleDescriptionOrScroll(destinationLabel));
@@ -2240,9 +2289,10 @@ public final class AcceptanceRunner extends Instrumentation {
           until(() -> state(() -> a.ready && !a.canMoveInDocument(1)));
         });
     step(
-        "Compose header enters fullscreen and its exit control returns to the document",
+        "Application menu enters fullscreen and its exit control returns to the document",
         () -> {
           String identity = textState(() -> a.current.id());
+          until(() -> clickAccessibleDescription(a.s(R.string.application_menu)));
           until(() -> clickAccessibleDescription(a.s(R.string.fullscreen)));
           until(() -> state(() -> a.display.active()));
           ui(
@@ -2293,6 +2343,465 @@ public final class AcceptanceRunner extends Instrumentation {
                 a.prefs.edit().putBoolean(ReaderDisplay.EXIT_FAB, true).apply();
               });
         });
+  }
+
+  public void fullscreenEdgesTests() throws Exception {
+    for (String asset : new String[] {"pdf/reader.pdf", "comics/reader.cbz"}) {
+      step("Fullscreen edges, page drag and reversible pinch to thumbnails: " + asset, () -> {
+        File file = new File(a.getFilesDir(), "fullscreen-" + new File(asset).getName());
+        try (InputStream in = getTargetContext().getAssets().open(asset);
+            OutputStream out = new FileOutputStream(file)) {
+          byte[] buffer = new byte[32768];
+          int length;
+          while ((length = in.read(buffer)) != -1) out.write(buffer, 0, length);
+        }
+        ReaderSession previous = a.readerSession;
+        ui(() -> a.openUri(Uri.fromFile(file), DocumentKind.mime(file.getName())));
+        until(() -> state(() -> a.ready && a.readerSession != previous
+            && (a.readerSession instanceof PdfReaderSession || a.readerSession instanceof ImageReaderSession)));
+        ReaderSession session = a.readerSession;
+        ReaderCanvasController viewport = session instanceof PdfReaderSession pdf ? pdf.canvas
+            : ((ImageReaderSession) session).canvas;
+        ui(() -> a.display.set(true));
+        until(() -> state(() -> viewport.getHeight() == a.root.getHeight()
+            && viewport.getWidth() == a.root.getWidth()));
+        ui(() -> {
+          check(a.display.overlayState().getProgress() != null, "progress overlays full viewport");
+          if (session instanceof PdfReaderSession pdf)
+            pdf.canvas.setZoom(2f, viewport.getWidth() / 2f, viewport.getHeight() / 2f);
+          else ((ImageReaderSession) session).canvas.setZoom(2f,
+              viewport.getWidth() / 2f, viewport.getHeight() / 2f);
+          check(viewport.getHeight() == a.root.getHeight() && viewport.getWidth() == a.root.getWidth(),
+              "zoom retains the full window");
+          if (session instanceof PdfReaderSession pdf) {
+            pdf.canvas.mode(PdfReadMode.PAGED);
+            pdf.canvas.setZoom(1f, 0f, 0f);
+            pdf.go(0);
+          } else {
+            ImageReaderSession images = (ImageReaderSession) session;
+            images.canvas.setMode(PdfReadMode.PAGED);
+            images.canvas.setZoom(1f, 0f, 0f);
+            images.go(0);
+          }
+          a.bookmarks.mode(false);
+        });
+        dragPage(viewport, .8f, .45f, false);
+        check(state(() -> session instanceof PdfReaderSession pdf ? pdf.canvas.currentPage() == 0
+            : ((ImageReaderSession) session).canvas.currentPage() == 0), "short swipe with a pause keeps page");
+        flingPage(viewport, 1);
+        flingPage(viewport, -1);
+        dragPage(viewport, .85f, .15f, true);
+        until(() -> state(() -> session instanceof PdfReaderSession pdf
+            ? pdf.canvas.currentPage() == 1 && (pdf.canvas.previews.get(1) != null
+                || pdf.canvas.tiles.snapshot().keySet().stream().anyMatch(tile -> tile.page() == 1))
+            : ((ImageReaderSession) session).canvas.currentPage() == 1
+                && ((ImageReaderSession) session).poster(1) != null));
+        ui(() -> {
+          check(viewport.getHeight() == a.root.getHeight() && viewport.getWidth() == a.root.getWidth(),
+              "paged turns retain the full window");
+        });
+        final long vertical = android.os.SystemClock.uptimeMillis();
+        ui(() -> {
+          dispatchPageTouch(vertical, vertical, MotionEvent.ACTION_DOWN, viewport.getWidth() * .5f, viewport.getHeight() * .2f);
+          dispatchPageTouch(vertical, vertical + 20, MotionEvent.ACTION_MOVE, viewport.getWidth() * .51f, viewport.getHeight() * .5f);
+          dispatchPageTouch(vertical, vertical + 40, MotionEvent.ACTION_UP, viewport.getWidth() * .52f, viewport.getHeight() * .8f);
+          check((session instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
+              : ((ImageReaderSession) session).canvas.currentPage()) == 1, "vertical fling never turns page");
+        });
+        dragPage(viewport, .15f, .85f, true);
+        ui(() -> {
+          check((session instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
+              : ((ImageReaderSession) session).canvas.currentPage()) == 0, "drag back restores page");
+          if (session instanceof PdfReaderSession pdf) { pdf.go(1); pdf.canvas.fit(); }
+          else {
+            ImageReaderSession images = (ImageReaderSession) session;
+            images.go(1); images.canvas.zoomTo(PageZoom.Mode.FIT);
+          }
+        });
+        until(() -> state(() -> session instanceof PdfReaderSession pdf
+            ? !pdf.canvas.zoomTransition.running() : !((ImageReaderSession) session).canvas.zoomTransition.running()));
+        pinchThumbnails(viewport);
+        pinchMomentum(viewport);
+        ui(() -> {
+          a.display.set(false);
+        });
+        until(() -> state(() -> viewport.getHeight() < a.root.getHeight()));
+      });
+    }
+  }
+
+  private void dispatchPageTouch(long down, long time, int action, float x, float y) {
+    MotionEvent event = MotionEvent.obtain(down, time, action, x, y, 0);
+    try { a.dispatchTouchEvent(event); } finally { event.recycle(); }
+  }
+
+  private void dragPage(ReaderCanvasController viewport, float from, float to, boolean longDrag) throws Exception {
+    long down = android.os.SystemClock.uptimeMillis();
+    int previous = Integer.parseInt(textState(() -> Integer.toString(a.readerSession instanceof PdfReaderSession pdf
+        ? pdf.canvas.currentPage() : ((ImageReaderSession) a.readerSession).canvas.currentPage())));
+    float y = viewport.getHeight() * .6f;
+    ui(() -> {
+      dispatchPageTouch(down, down, MotionEvent.ACTION_DOWN, viewport.getWidth() * from, y);
+      dispatchPageTouch(down, down + 20, MotionEvent.ACTION_MOVE, viewport.getWidth() * to, y + 2);
+      check((a.readerSession instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
+          : ((ImageReaderSession) a.readerSession).canvas.currentPage()) == previous, "finger does not commit position");
+      check(viewport.getPageMotionActive(), "page follows a horizontal gesture");
+    });
+    if (longDrag) {
+      int target = previous + (to < from ? 1 : -1);
+      until(() -> state(() -> a.readerSession instanceof PdfReaderSession pdf
+          ? pdf.canvas.previews.get(target) != null
+          : ((ImageReaderSession) a.readerSession).poster(target) != null));
+    }
+    ui(() -> {
+      dispatchPageTouch(down, down + (longDrag ? 40 : 220), MotionEvent.ACTION_UP, viewport.getWidth() * to, y + 2);
+      if (longDrag && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        try {
+          var cover = ReaderCanvasController.class.getDeclaredField("pageCover");
+          cover.setAccessible(true);
+          check(cover.get(viewport) == null, "release does not capture a viewport bitmap");
+          var field = ReaderCanvasController.class.getDeclaredField("pageTransition");
+          field.setAccessible(true);
+          Object motion = field.get(viewport);
+          var animator = (android.animation.ValueAnimator) motion.getClass().getField("animator").get(motion);
+          check(animator != null, "release starts settling immediately");
+          long duration = a.getResources().getInteger(android.R.integer.config_shortAnimTime);
+          check(animator.getDuration() <= duration * (1f - Math.abs(to - from)) + 2,
+              "settling duration follows the remaining distance: " + animator.getDuration() + " ms, max="
+                  + (duration * (1f - Math.abs(to - from)) + 2));
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+      }
+    });
+    until(() -> state(() -> !viewport.getPageMotionActive()));
+    check(state(() -> (a.readerSession instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
+        : ((ImageReaderSession) a.readerSession).canvas.currentPage()) == previous +
+            (longDrag ? (to < from ? 1 : -1) : 0)), "slow distance threshold");
+  }
+
+  private void flingPage(ReaderCanvasController viewport, int direction) throws Exception {
+    int previous = Integer.parseInt(textState(() -> Integer.toString(a.readerSession instanceof PdfReaderSession pdf
+        ? pdf.canvas.currentPage() : ((ImageReaderSession) a.readerSession).canvas.currentPage())));
+    long down = android.os.SystemClock.uptimeMillis();
+    ui(() -> {
+      float start = viewport.getWidth() * (direction > 0 ? .8f : .2f);
+      float y = viewport.getHeight() * .6f;
+      dispatchPageTouch(down, down, MotionEvent.ACTION_DOWN, start, y);
+      for (int i = 1; i <= 3; i++)
+        dispatchPageTouch(down, down + i * 20, MotionEvent.ACTION_MOVE, start - direction * viewport.getWidth() * .11f * i, y);
+      check((a.readerSession instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
+          : ((ImageReaderSession) a.readerSession).canvas.currentPage()) == previous, "brisk drag stays under finger before release");
+      dispatchPageTouch(down, down + 70, MotionEvent.ACTION_UP, start - direction * viewport.getWidth() * .33f, y);
+    });
+    until(() -> state(() -> !viewport.getPageMotionActive()));
+    check(state(() -> (a.readerSession instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
+        : ((ImageReaderSession) a.readerSession).canvas.currentPage()) == previous + direction),
+        "one-third-width fling turns exactly one page");
+  }
+
+  private void dispatchPinchTouch(long down, long time, int action, float span, int count,
+      ReaderCanvasController viewport) {
+    dispatchPinchTouch(down, time, action, span, count, viewport, 0f, 0f);
+  }
+
+  private void dispatchPinchTouch(long down, long time, int action, float span, int count,
+      ReaderCanvasController viewport, float offsetX, float offsetY) {
+    MotionEvent.PointerProperties[] properties = new MotionEvent.PointerProperties[count];
+    MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[count];
+    for (int p = 0; p < count; p++) {
+      properties[p] = new MotionEvent.PointerProperties();
+      properties[p].id = p;
+      properties[p].toolType = MotionEvent.TOOL_TYPE_FINGER;
+      coords[p] = new MotionEvent.PointerCoords();
+      coords[p].x = viewport.getWidth() / 2f + (p == 0 ? -span / 2 : span / 2) + offsetX;
+      coords[p].y = viewport.getHeight() / 2f + offsetY;
+      coords[p].pressure = 1;
+      coords[p].size = 1;
+    }
+    MotionEvent event = MotionEvent.obtain(down, time, action, count, properties, coords,
+        0, 0, 1, 1, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
+    try { a.dispatchTouchEvent(event); } finally { event.recycle(); }
+  }
+
+  private void pinchThumbnails(ReaderCanvasController viewport) throws Exception {
+    ReaderSession session = a.readerSession;
+    for (boolean reverse : new boolean[] {true, false}) {
+      long down = android.os.SystemClock.uptimeMillis();
+      ui(() -> {
+        dispatchPinchTouch(down, down, MotionEvent.ACTION_DOWN, viewport.getWidth() * .8f, 1, viewport);
+        dispatchPinchTouch(down, down + 20, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+            viewport.getWidth() * .8f, 2, viewport);
+        dispatchPinchTouch(down, down + 40, MotionEvent.ACTION_MOVE, viewport.getWidth() * .6f, 2, viewport);
+        dispatchPinchTouch(down, down + 60, MotionEvent.ACTION_MOVE, 10f, 2, viewport);
+        check(session instanceof PdfReaderSession pdf ? pdf.canvas.scaling && !pdf.canvas.overview()
+            : ((ImageReaderSession) session).canvas.scaling && !((ImageReaderSession) session).canvas.grid(),
+            "held pinch remains reversible below the detector minimum span");
+        ThumbnailTransition motion = session instanceof PdfReaderSession pdf ? pdf.canvas.thumbnailTransition
+            : ((ImageReaderSession) session).canvas.thumbnailTransition;
+        check(motion != null && Math.abs(motion.getProgress() - .5f) < .001f
+            && motion.getBackgroundAlpha() == 127, "fingers reveal at most half the grid behind an opaque frame");
+        check(motion.getGrid().size() <= 64, "transition scene stays bounded");
+        RectF before = motion.rect();
+        dispatchPinchTouch(down, down + 70, MotionEvent.ACTION_MOVE, 10f, 2, viewport, 40f, 70f);
+        check(before.equals(motion.rect()), "translating the pinch centre does not move or reverse the frame");
+      });
+      // Let an actual frame render while both pointers remain down.
+      getUiAutomation().waitForIdle(100, 1000);
+      ui(() -> {
+        float span = reverse ? viewport.getWidth() * .8f : 10f;
+        if (reverse) dispatchPinchTouch(down, down + 80, MotionEvent.ACTION_MOVE, span, 2, viewport);
+        ThumbnailTransition held = session instanceof PdfReaderSession pdf ? pdf.canvas.thumbnailTransition
+            : ((ImageReaderSession) session).canvas.thumbnailTransition;
+        RectF heldRect = held == null ? null : held.rect();
+        float progress = held == null ? 0 : held.getProgress();
+        int alpha = held == null ? 255 : held.getBackgroundAlpha();
+        dispatchPinchTouch(down, down + 100, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), span, 2, viewport);
+        dispatchPinchTouch(down, down + 120, MotionEvent.ACTION_UP, span, 1, viewport);
+        check((session instanceof PdfReaderSession pdf ? pdf.canvas.overview()
+            : ((ImageReaderSession) session).canvas.grid()) == !reverse, "overview commits only on release past the threshold");
+        check((session instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
+            : ((ImageReaderSession) session).canvas.currentPage()) == 1, "pinch keeps the same source page");
+        if (!reverse) {
+          RectF target = session instanceof PdfReaderSession pdf ? pdf.canvas.pageRect(1)
+              : ((ImageReaderSession) session).canvas.gridContentRect(1);
+          check(target.left >= 0 && target.top >= 0 && target.right <= viewport.getWidth()
+              && target.bottom <= viewport.getHeight(), "selected thumbnail lands inside the viewport");
+          if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            check(viewport.getPageMotionActive(), "release animates into the selected cell");
+            ThumbnailTransition continuing = session instanceof PdfReaderSession pdf ? pdf.canvas.thumbnailTransition
+                : ((ImageReaderSession) session).canvas.thumbnailTransition;
+            check(continuing == held && continuing.getProgress() == progress && continuing.getBackgroundAlpha() == alpha
+                && Math.abs(continuing.rect().left - heldRect.left) < .01f
+                && Math.abs(continuing.rect().top - heldRect.top) < .01f
+                && Math.abs(continuing.rect().right - heldRect.right) < .01f
+                && Math.abs(continuing.rect().bottom - heldRect.bottom) < .01f,
+                "release continues the same position, size and background opacity without restarting");
+          }
+        }
+      });
+      until(() -> state(() -> session instanceof PdfReaderSession pdf
+          ? !pdf.canvas.zoomTransition.running() : !((ImageReaderSession) session).canvas.zoomTransition.running()));
+    }
+  }
+
+  private void pinchMomentum(ReaderCanvasController viewport) throws Exception {
+    ReaderSession session = a.readerSession;
+    ui(() -> {
+      if (session instanceof PdfReaderSession pdf) pdf.canvas.fit();
+      else ((ImageReaderSession) session).canvas.zoomTo(PageZoom.Mode.FIT);
+    });
+    until(() -> state(() -> session instanceof PdfReaderSession pdf ? !pdf.canvas.zoomTransition.running()
+        : !((ImageReaderSession) session).canvas.zoomTransition.running()));
+    long down = android.os.SystemClock.uptimeMillis();
+    ui(() -> {
+      float width = viewport.getWidth();
+      dispatchPinchTouch(down, down, MotionEvent.ACTION_DOWN, width * .8f, 1, viewport);
+      dispatchPinchTouch(down, down + 20, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), width * .8f, 2, viewport);
+      dispatchPinchTouch(down, down + 40, MotionEvent.ACTION_MOVE, width * .6f, 2, viewport);
+      dispatchPinchTouch(down, down + 60, MotionEvent.ACTION_MOVE, width * .516f, 2, viewport);
+      dispatchPinchTouch(down, down + 80, MotionEvent.ACTION_MOVE, width * .462f, 2, viewport);
+      ThumbnailTransition motion = session instanceof PdfReaderSession pdf ? pdf.canvas.thumbnailTransition
+          : ((ImageReaderSession) session).canvas.thumbnailTransition;
+      check(motion != null && motion.getProgress() < .28f, "closing pinch has not reached the distance-only threshold");
+      dispatchPinchTouch(down, down + 90, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), width * .462f, 2, viewport);
+      dispatchPinchTouch(down, down + 100, MotionEvent.ACTION_UP, width * .462f, 1, viewport);
+      check(session instanceof PdfReaderSession pdf ? pdf.canvas.overview() : ((ImageReaderSession) session).canvas.grid(),
+          "closing momentum can complete thumbnail entry before the distance threshold");
+    });
+    until(() -> state(() -> session instanceof PdfReaderSession pdf ? !pdf.canvas.zoomTransition.running()
+        : !((ImageReaderSession) session).canvas.zoomTransition.running()));
+  }
+
+  public void thumbnailPlacementTests() throws Exception {
+    for (String asset : new String[] {"pdf/large.pdf", "comics/many.cbz"}) {
+      step("Thumbnail placement, occupied neighbors and document ends: " + asset, () -> {
+        File file = new File(a.getFilesDir(), "thumbnail-" + new File(asset).getName());
+        try (InputStream in = getTargetContext().getAssets().open(asset);
+            OutputStream out = new FileOutputStream(file)) {
+          byte[] buffer = new byte[32768];
+          int length;
+          while ((length = in.read(buffer)) != -1) out.write(buffer, 0, length);
+        }
+        ReaderSession previous = a.readerSession;
+        ui(() -> a.openUri(Uri.fromFile(file), DocumentKind.mime(file.getName())));
+        until(() -> state(() -> a.ready && a.readerSession != previous &&
+            (a.readerSession instanceof PdfReaderSession || a.readerSession instanceof ImageReaderSession)));
+        ReaderSession session = a.readerSession;
+        ReaderCanvasController viewport = session instanceof PdfReaderSession pdf ? pdf.canvas
+            : ((ImageReaderSession) session).canvas;
+        ui(() -> a.display.set(true));
+        until(() -> state(() -> viewport.getHeight() == a.root.getHeight()));
+        int count = Integer.parseInt(textState(() -> Integer.toString(session instanceof PdfReaderSession pdf
+            ? pdf.canvas.pages.size() : ((ImageReaderSession) session).canvas.count)));
+        for (int columns : new int[] {2, 3}) {
+          for (int page : new int[] {17, 0, count - 1}) {
+            ui(() -> {
+              if (session instanceof PdfReaderSession pdf) {
+                pdf.canvas.fit(); pdf.canvas.columns(columns); pdf.go(page); pdf.canvas.fit();
+              } else {
+                ImageReaderSession images = (ImageReaderSession) session;
+                images.canvas.zoomTo(PageZoom.Mode.FIT); images.canvas.columns = columns;
+                images.go(page); images.canvas.zoomTo(PageZoom.Mode.FIT);
+              }
+            });
+            until(() -> state(() -> session instanceof PdfReaderSession pdf ? !pdf.canvas.zoomTransition.running()
+                : !((ImageReaderSession) session).canvas.zoomTransition.running()));
+            // Warm the future grid while the document is still in reading mode.
+            until(() -> state(() -> {
+              if (session instanceof PdfReaderSession pdf) {
+                if (pdf.canvas.thumbnailPages.isEmpty()) return false;
+                for (int p : pdf.canvas.thumbnailPages) {
+                  if (pdf.canvas.previews.get(p) == null) return false;
+                  if (pdf.canvas.cropEnabled && pdf.canvas.margins[p] == null) return false;
+                }
+                return !pdf.canvas.overview();
+              }
+              ImageReaderSession images = (ImageReaderSession) session;
+              if (images.canvas.thumbnailPages.isEmpty()) return false;
+              for (int p = images.canvas.thumbnailPages.getFirst(); p <= images.canvas.thumbnailPages.getLast(); p++)
+                if (images.poster(p) == null) return false;
+              return !images.canvas.grid();
+            }));
+            java.util.Set<Integer> prepared = new java.util.HashSet<>();
+            ui(() -> {
+              if (session instanceof PdfReaderSession pdf) {
+                prepared.addAll(pdf.canvas.previews.snapshot().keySet());
+                pdf.canvas.thumbnails();
+              } else {
+                ImageReaderSession images = (ImageReaderSession) session;
+                for (int p = images.canvas.thumbnailPages.getFirst(); p <= images.canvas.thumbnailPages.getLast(); p++)
+                  if (images.poster(p) != null) prepared.add(p);
+                images.canvas.thumbnails();
+              }
+            });
+            until(() -> state(() -> session instanceof PdfReaderSession pdf ? !pdf.canvas.zoomTransition.running()
+                : !((ImageReaderSession) session).canvas.zoomTransition.running()));
+            // Every occupied neighbor must have its own decoded preview, including at the ends.
+            try { until(() -> state(() -> {
+              if (session instanceof PdfReaderSession pdf) {
+                int first = pdf.canvas.getLayout().pageAt(pdf.canvas.sy);
+                int last = pdf.canvas.getLayout().lastAt(pdf.canvas.sy + viewport.getHeight());
+                for (int p = first; p <= last; p++) {
+                  RectF rect = pdf.canvas.pageRect(p);
+                  // rowAt can include the preceding row, whose image is above the top gap.
+                  if (rect.bottom <= 0 || rect.top >= viewport.getHeight()) continue;
+                  if (pdf.canvas.previews.get(p) != null) continue;
+                  boolean cached = false;
+                  for (var entry : pdf.canvas.tiles.snapshot().entrySet()) {
+                    var tile = entry.getKey();
+                    if (tile.page() == p && tile.x() == 0 && tile.y() == 0
+                        && tile.w() == tile.width() && tile.h() == tile.height()
+                        && !entry.getValue().isRecycled()) { cached = true; break; }
+                  }
+                  if (!cached) return false;
+                }
+                return true;
+              }
+              ImageReaderSession images = (ImageReaderSession) session;
+              if (images.canvas.cells.isEmpty()) return false;
+              for (var cell : images.canvas.cells) if (images.poster(cell.page()) == null) return false;
+              return true;
+            })); } catch (AssertionError error) {
+              String detail = textState(() -> {
+                if (!(session instanceof PdfReaderSession pdf)) return "gallery";
+                StringBuilder missing = new StringBuilder();
+                int first = pdf.canvas.getLayout().pageAt(pdf.canvas.sy);
+                int last = pdf.canvas.getLayout().lastAt(pdf.canvas.sy + viewport.getHeight());
+                for (int p = first; p <= last; p++) if (pdf.canvas.previews.get(p) == null) {
+                  int tiles = 0;
+                  for (var tile : pdf.canvas.tiles.snapshot().keySet()) if (tile.page() == p) tiles++;
+                  missing.append(" page=").append(p).append(" rect=").append(pdf.canvas.pageRect(p))
+                      .append(" wanted=").append(pdf.canvas.wantedPages.contains(p))
+                      .append(" pending=").append(pdf.canvas.previewPending.contains(p))
+                      .append(" tiles=").append(tiles);
+                }
+                return missing.toString();
+              });
+              throw new AssertionError(asset + " columns=" + columns + " page=" + page + detail, error);
+            }
+            ui(() -> {
+              RectF target;
+              if (session instanceof PdfReaderSession pdf) {
+                target = pdf.canvas.pageRect(page);
+                check(pdf.canvas.currentPage() == page, "PDF selected page retained");
+                if (page == 17) {
+                  check(pdf.canvas.getLayout().pageAt(pdf.canvas.sy + pdf.canvas.gap()) ==
+                      Math.max(0, page / columns - (columns == 3 ? 1 : 0)) * columns, "PDF neighbors fill the numbered grid");
+                  check(Math.abs(target.centerX() - (pdf.canvas.left() + (page % columns) *
+                      (pdf.canvas.getLayout().width + pdf.canvas.gap()) + pdf.canvas.getLayout().width / 2f)) < 1,
+                      "PDF column follows the page number");
+                }
+                for (int p : pdf.canvas.wantedPages) {
+                  RectF rect = pdf.canvas.pageRect(p);
+                  if (rect.bottom > 0 && rect.top < viewport.getHeight())
+                    check(prepared.contains(p), "PDF thumbnail was decoded before reducing the page");
+                }
+              } else {
+                ImageReaderSession images = (ImageReaderSession) session;
+                target = images.canvas.gridContentRect(page);
+                check(images.canvas.currentPage() == page, "gallery selected frame retained");
+                int first = images.canvas.cells.get(0).page();
+                for (int i = 0; i < images.canvas.cells.size(); i++)
+                  check(images.canvas.cells.get(i).page() == first + i, "gallery neighbors have no duplicates or gaps");
+                for (var cell : images.canvas.cells)
+                  check(prepared.contains(cell.page()), "gallery thumbnail was decoded before reducing the frame");
+                if (page == 17) {
+                  check(first == Math.max(0, page / columns - (columns == 3 ? 1 : 0)) * columns, "gallery requested row");
+                  check(Math.abs(target.centerX() - (page % columns + .5f) * viewport.getWidth() / columns) < 1,
+                      "gallery column follows the frame number");
+                }
+              }
+              check(target.left >= 0 && target.top >= 0 && target.right <= viewport.getWidth()
+                  && target.bottom <= viewport.getHeight(), "selected thumbnail stays fully visible: "
+                      + asset + " columns=" + columns + " page=" + page + " rect=" + target
+                      + " viewport=" + viewport.getWidth() + "x" + viewport.getHeight());
+              if (page == count - 1) {
+                if (session instanceof PdfReaderSession pdf) {
+                  check(Math.abs(pdf.canvas.sy - Math.max(0, pdf.canvas.getLayout().total - viewport.getHeight())) < 1,
+                      "last PDF grid rows fill the viewport");
+                  pdf.canvas.scroll(0, 10000000);
+                  check(Math.abs(pdf.canvas.sy - Math.max(0, pdf.canvas.getLayout().total - viewport.getHeight())) < 1,
+                      "PDF grid cannot scroll into empty trailing rows");
+                } else {
+                  GalleryCanvas canvas = ((ImageReaderSession) session).canvas;
+                  float top = canvas.top;
+                  int anchor = canvas.anchor;
+                  canvas.move(10000000);
+                  check(anchor == canvas.anchor && Math.abs(top - canvas.top) < 1,
+                      "gallery grid cannot scroll into empty trailing rows");
+                }
+              }
+            });
+          }
+        }
+        ui(() -> {
+          if (session instanceof PdfReaderSession pdf) {
+            pdf.canvas.mode(PdfReadMode.CONTINUOUS); pdf.go(17);
+            pdf.canvas.zoomTo(PageZoom.Mode.STRIP_50);
+          } else {
+            ImageReaderSession images = (ImageReaderSession) session;
+            images.canvas.setMode(PdfReadMode.CONTINUOUS); images.go(17);
+            images.canvas.zoomTo(PageZoom.Mode.STRIP_50);
+          }
+        });
+        until(() -> state(() -> session instanceof PdfReaderSession pdf ? !pdf.canvas.zoomTransition.running()
+            : !((ImageReaderSession) session).canvas.zoomTransition.running()));
+        ui(() -> {
+          if (session instanceof PdfReaderSession pdf) {
+            check(!pdf.canvas.overview() && pdf.canvas.getLayout().columns == 1
+                && Math.abs(pdf.canvas.zoom - .5f) < .001f, "PDF half-width strip is one continuous column");
+            pdf.canvas.scroll(0f, viewport.getHeight() * .8f);
+          } else {
+            ImageReaderSession images = (ImageReaderSession) session;
+            check(!images.canvas.grid() && images.canvas.step() == 1 && Math.abs(images.canvas.zoom - .5f) < .001f,
+                "gallery half-width strip is one continuous column");
+            images.canvas.move(viewport.getHeight() * .8f);
+          }
+        });
+        until(() -> state(() -> (session instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
+            : ((ImageReaderSession) session).canvas.currentPage()) > 17));
+        ui(() -> a.display.set(false));
+      });
+    }
   }
 
   public void markdownTests() throws Exception {
@@ -2531,15 +3040,8 @@ public final class AcceptanceRunner extends Instrumentation {
     step(
         "Typography change retains reading position",
         () -> {
-          ui(
-              () ->
-                  ((BookReaderSession) a.readerSession)
-                      .choose(
-                          R.string.book_font,
-                          new String[] {"Author", "Sans", "Serif", "Mono"},
-                          2,
-                          value -> a.prefs.edit().putInt("book_font", value).apply()));
-          until(() -> clickAccessibleDescription("Mono"));
+          ui(() -> app.reader404.ui.ViewerSettingsUi.INSTANCE.typographyOption(a, 0));
+          until(() -> clickAccessibleDescription(a.s(R.string.book_mono)));
           until(() -> state(() -> a.ready && a.prefs.getInt("book_font", 0) == 3));
           jsTrue("getComputedStyle(document.querySelector('p')).fontFamily.includes('monospace')");
           ui(() -> check(!a.current.bookAnchor.isEmpty(), "paragraph position kept"));
@@ -2801,7 +3303,7 @@ public final class AcceptanceRunner extends Instrumentation {
             a.prefs
                 .edit()
                 .putBoolean("pdf_crop_margins", false)
-                .putInt("pdf_thumbnail_columns", 3)
+                .putString(app.reader404.reader.PageLayouts.KEY, "strip50,grid3")
                 .putString("pdf_read_mode", "continuous")
                 .apply());
     step(
@@ -2881,12 +3383,12 @@ public final class AcceptanceRunner extends Instrumentation {
                 check(ReaderToolEntry.find(menu, 13).activate(), "tool 13");
                 menu = reader.tools();
                 check(ReaderToolEntry.find(menu, 104) == null, "thumbnail columns moved to settings");
-                a.prefs.edit().putInt("pdf_thumbnail_columns", 4).apply();
+                a.prefs.edit().putString(app.reader404.reader.PageLayouts.KEY, "strip50,grid4").apply();
                 reader.canvas.columns(4);
                 menu = reader.tools();
                 check(ReaderToolEntry.find(menu, 21).activate(), "tool 21");
                 menu = reader.tools();
-                check(ReaderToolEntry.find(menu, R.string.page_colors).activate(), "page colors");
+                reader.themePages(PageThemeScope.ALL);
                 check(
                     reader.canvas.cropEnabled
                         && reader.canvas.thumbnailColumns == 4
@@ -3168,7 +3670,7 @@ public final class AcceptanceRunner extends Instrumentation {
                 a.savePosition();
                 check(a.store.places.pages(a.current).contains(2), "page bookmark");
                 check(a.store.get(a.current.id()).pdfPage == 2, "saved page");
-                pdf.themePages(true);
+                pdf.themePages(PageThemeScope.ALL);
                 check(pdf.canvas.pageColors != null, "independent PDF page colors");
               });
         });

@@ -560,4 +560,134 @@ public class GalleryVideoTest {
     session.video.singleTap(540, 960);
     assertTrue(players.get(0).playing);
   }
+
+  public void finish(Fake player) {
+    player.position = player.duration;
+    player.playing = false;
+    player.ended = true;
+    player.events.changed();
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+  }
+
+  public void playbackAlbum() throws Exception {
+    album(4);
+    session.foreground = true;
+    session.canvas.resize(180, 320);
+    session.animationsEnabled = false;
+    session.index = DirectoryIndex.build(a, "file:///playback", "",
+        new android.os.CancellationSignal(), n -> {}, (signal, visitor) -> {
+          for (int i = 3; i >= 0; i--) {
+            String suffix = i == 0 || i == 3 ? ".mp4" : i == 1 ? ".jpg" : ".gif";
+            visitor.entry(new StorageAccess.Entry(i + suffix,
+                suffix.equals(".mp4") ? "video/mp4" : suffix.equals(".gif") ? "image/gif" : "image/jpeg",
+                android.net.Uri.parse("file:///synthetic/" + i + suffix), false));
+          }
+        });
+    for (int i = 1; i <= 2; i++) {
+      String uri = "file:///synthetic/" + i + (i == 1 ? ".jpg" : ".gif");
+      session.rows.put(i, session.index.image(i));
+      session.photos.put(uri, new ImageReaderSession.Photo(
+          new ImageCodec.Metadata(900, 2000, 1, i == 2, i == 2 ? "gif" : "jpg"),
+          PdfMargins.Bounds.FULL, "synthetic", 0));
+      session.revisions.put(uri, 0);
+    }
+    paint();
+    session.video.togglePlay();
+  }
+
+  public void awaitPage(int page) throws Exception {
+    long until = System.currentTimeMillis() + 7000;
+    while (session.canvas.currentPage() != page && System.currentTimeMillis() < until) {
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      Thread.sleep(10);
+    }
+    assertEquals(page, session.canvas.currentPage());
+    paint();
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS);
+    paint();
+  }
+
+  @Test
+  public void repeatSeeksTheSamePlayerAndManualPauseStopsTheChain() {
+    a.prefs.edit().putBoolean(ImageSettings.LOOP, true).commit();
+    album(2);
+    session.foreground = true;
+    paint();
+    session.video.togglePlay();
+    Fake player = players.get(0);
+    finish(player);
+    assertEquals(0, session.canvas.currentPage());
+    assertTrue(player.playing);
+    assertEquals(0, player.position);
+    assertEquals(1, player.loads);
+    session.video.togglePlay();
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(30, java.util.concurrent.TimeUnit.SECONDS);
+    assertFalse(player.playing);
+    assertFalse(session.getPlayback().getRunning());
+  }
+
+  @Test
+  public void continueShowsStillAndAnimatedImagesForIndependentTimesThenPlaysTheNextVideo()
+      throws Exception {
+    a.prefs.edit().putBoolean(ImageSettings.CONTINUE, true)
+        .putInt(ImageSettings.ANIMATION_TIME, 2000).commit();
+    playbackAlbum();
+    Fake player = players.get(0);
+    finish(player);
+    awaitPage(1);
+    assertFalse(player.playing);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(999, java.util.concurrent.TimeUnit.MILLISECONDS);
+    assertEquals(1, session.canvas.currentPage());
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS);
+    awaitPage(2);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(1999, java.util.concurrent.TimeUnit.MILLISECONDS);
+    assertEquals(2, session.canvas.currentPage());
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS);
+    awaitPage(3);
+    assertTrue(player.playing);
+    assertEquals("file:///synthetic/3.mp4", player.uri);
+    assertEquals(0, player.position);
+    assertEquals(1, players.size());
+    assertFalse(a.prefs.getBoolean(ImageSettings.AUTO_VIDEO, false));
+    GalleryCanvas.Cell cell = session.canvas.cells.stream().filter(c -> c.page() == 3).findFirst().orElseThrow();
+    assertEquals(160, cell.content().centerY(), 1);
+    finish(player);
+    paint();
+    assertFalse(player.playing);
+    assertFalse(session.getPlayback().getRunning());
+    assertEquals(3, session.canvas.currentPage());
+    a.prefs.edit().putBoolean(ImageSettings.LOOP, true).commit();
+    session.video.togglePlay();
+    finish(player);
+    awaitPage(0);
+    assertTrue(player.playing);
+    assertEquals("file:///synthetic/0.mp4", player.uri);
+  }
+
+  @Test
+  public void touchingAnIntermediateImageOrLeavingTheReaderCancelsItsDeadline() throws Exception {
+    a.prefs.edit().putBoolean(ImageSettings.CONTINUE, true).commit();
+    playbackAlbum();
+    finish(players.get(0));
+    awaitPage(1);
+    long time = android.os.SystemClock.uptimeMillis();
+    for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+      MotionEvent event = MotionEvent.obtain(time, time + 10, action, 20, 20, 0);
+      session.canvas.touch(event);
+      event.recycle();
+    }
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS);
+    assertEquals(1, session.canvas.currentPage());
+    assertFalse(session.getPlayback().getRunning());
+    session.go(0);
+    paint();
+    session.video.togglePlay();
+    finish(players.get(0));
+    awaitPage(1);
+    session.active(false);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(5, java.util.concurrent.TimeUnit.SECONDS);
+    assertEquals(1, session.canvas.currentPage());
+    assertFalse(session.getPlayback().getRunning());
+    assertFalse(players.get(0).playing);
+  }
 }

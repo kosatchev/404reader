@@ -129,6 +129,29 @@ internal class ChromeComposeTest {
     }
 
     @Test
+    fun fullscreenLivesInTheApplicationMenuAndSettingsAreSeparatedFromActions() {
+        val app = compose.activity
+        compose.onNodeWithTag("document-fullscreen").assertDoesNotExist()
+        compose.runOnIdle {
+            val initial = app.tools()
+            assertFalse(ReaderToolEntry.find(initial, R.string.fullscreen)!!.enabled)
+            for (id in listOf(R.string.rate_app, R.string.feedback, R.string.pdf_licenses, 6))
+                assertNull(ReaderToolEntry.find(initial, id))
+            assertEquals(7, initial.last().id)
+            assertTrue(initial.last().dividerBefore)
+            app.current = DocRef("file:///document.pdf").apply { name = "Document.pdf" }
+            app.ready = true
+            app.updateHeader()
+        }
+        compose.onNodeWithTag("application-menu").performClick()
+        compose.onNodeWithText(app.s(R.string.fullscreen)).performClick()
+        compose.runOnIdle { assertTrue(app.display.active()) }
+        compose.onNodeWithTag("application-menu").assertDoesNotExist()
+        compose.runOnIdle { app.onBackPressedDispatcher.onBackPressed() }
+        compose.runOnIdle { assertFalse(app.display.active()) }
+    }
+
+    @Test
     fun documentButtonsRespectTheCurrentSessionAndItsBoundaries() {
         val app = compose.activity
         var index = 0

@@ -367,22 +367,34 @@ public class ActivityTest {
   }
 
   @Test
-  public void oneBackRestoresOrdinaryReading() {
+  public void backClosesOnlyOneReadingLayerAndThenReturnsToItsLibrary() {
     a.current = new DocRef("content://documents/document/page");
     a.ready = true;
     a.sourceOpen = true;
     a.expanded = true;
     a.finding = true;
     a.panelsHidden = true;
+    a.returnScreen = "folders";
     a.sourceLayout();
     a.updateHeader();
     a.getOnBackPressedDispatcher().onBackPressed();
     assertFalse(a.finding);
+    assertTrue(a.sourceOpen);
+    assertTrue(a.expanded);
+    assertTrue(a.panelsHidden);
+    a.getOnBackPressedDispatcher().onBackPressed();
     assertFalse(a.sourceOpen);
     assertFalse(a.expanded);
+    assertTrue(a.panelsHidden);
+    a.getOnBackPressedDispatcher().onBackPressed();
     assertFalse(a.panelsHidden);
     assertNotNull(a.current);
     assertTrue(a.getWorkspace().getValue().getShowChrome());
+    a.getOnBackPressedDispatcher().onBackPressed();
+    assertEquals("folders", a.screen);
+    assertFalse(a.isFinishing());
+    a.getOnBackPressedDispatcher().onBackPressed();
+    assertTrue(a.isFinishing());
   }
 
   @Test

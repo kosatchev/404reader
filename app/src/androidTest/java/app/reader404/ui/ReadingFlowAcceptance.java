@@ -26,9 +26,9 @@ public final class ReadingFlowAcceptance {
       runner.jsTrue("document.querySelectorAll('iframe').length===3 && document.querySelector('iframe')===flowFrame && flowFrame.contentDocument===flowDocument");
       runner.ui(() -> {
         String path = runner.a.current.chmPath;
-        reader.turn(1);
+        reader.getTextPages().turn(1);
         runner.check(path.equals(runner.a.current.chmPath), "horizontal navigation keeps the chapter");
-        runner.check(!reader.getFooter().getNext() && !reader.getFooter().getPrevious(), "chapter arrows disabled in flow");
+        runner.check(reader.getFooter().getNext() || reader.getFooter().getPrevious(), "chapter arrows available in flow");
       });
     });
     runner.step("Chapter targets scroll within the same whole-book document", () -> {
@@ -92,7 +92,7 @@ public final class ReadingFlowAcceptance {
       });
     }
     runner.ui(() -> {
-      runner.a.prefs.edit().putBoolean("book_scroll", false).apply();
+      runner.a.prefs.edit().putBoolean("book_scroll", false).putBoolean("book_paged", false).apply();
       runner.a.bookmarks.mode(false);
     });
   }

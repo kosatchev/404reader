@@ -3,6 +3,7 @@ package app.reader404.ui
 import app.reader404.MainActivity
 import app.reader404.reader.PageZoom
 import app.reader404.reader.ZoomSettings
+import app.reader404.reader.PageLayouts
 
 import android.content.Context
 
@@ -28,21 +29,41 @@ internal object ZoomSettingsUi {
     @JvmStatic
     fun text(context: Context) {
         val prefs = PageZoom.preferences(context)
-        val initial = TextZoomOptions(ZoomSettings.min(prefs), ZoomSettings.max(prefs), ZoomSettings.textSteps(prefs).toList())
+        val initial = ZoomSettings.textSteps(prefs).toList()
         ReaderDialogHost.show(context) { dismiss ->
             TextZoomDialog(
                 initial,
                 onSave = {
                     prefs
                         .edit()
-                        .putInt(ZoomSettings.TEXT_MIN, it.minimum)
-                        .putInt(ZoomSettings.TEXT_MAX, it.maximum)
-                        .putString(ZoomSettings.TEXT_CYCLE, it.steps.joinToString(","))
+                        .putString(ZoomSettings.TEXT_CYCLE, it.joinToString(","))
                         .apply()
                     refresh(context)
                 },
                 onDismiss = dismiss,
             )
+        }
+    }
+
+    fun layouts(context: Context) {
+        val prefs = PageZoom.preferences(context)
+        ReaderDialogHost.show(context) { dismiss ->
+            PageLayoutsDialog(PageLayouts.selected(prefs), {
+                prefs.edit().putString(PageLayouts.KEY, PageLayouts.options.filter(it::contains).joinToString(",")).apply()
+                val choices = PageLayouts.columns(prefs)
+                if (choices.isNotEmpty() && PageLayouts.initialColumns(prefs) !in choices)
+                    PageLayouts.rememberColumns(prefs, choices.first())
+                val app = context as? MainActivity
+                when (val session = app?.readerSession) {
+                    is PdfReaderSession -> {
+                        session.canvas.columns(PageLayouts.initialColumns(prefs))
+                    }
+                    is ImageReaderSession -> {
+                        session.canvas.columns = PageLayouts.initialColumns(prefs)
+                        session.canvas.dataChanged()
+                    }
+                }
+            }, dismiss)
         }
     }
 

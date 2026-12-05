@@ -7,13 +7,12 @@ import kotlin.math.abs
 internal object ZoomSettings {
     const val TEXT_VALUE = "reader_text_zoom"
     const val TEXT_CYCLE = "text_zoom_cycle"
-    const val TEXT_MIN = "text_zoom_min"
-    const val TEXT_MAX = "text_zoom_max"
+    val textOptions = listOf(50, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400)
 
-    @JvmStatic fun min(prefs: SharedPreferences): Int = prefs.getInt(TEXT_MIN, 75).coerceIn(50, 200)
+    @JvmStatic fun min(prefs: SharedPreferences): Int = textOptions.first()
 
     @JvmStatic
-    fun max(prefs: SharedPreferences): Int = prefs.getInt(TEXT_MAX, 250).coerceIn(min(prefs), 400)
+    fun max(prefs: SharedPreferences): Int = textOptions.last()
 
     @JvmStatic
     fun clamp(value: Int, prefs: SharedPreferences): Int = value.coerceIn(min(prefs), max(prefs))
@@ -26,11 +25,11 @@ internal object ZoomSettings {
         val values = LinkedHashSet<Int>()
         for (text in prefs.getString(TEXT_CYCLE, "100,125,150,200")!!.split(',')) {
             try {
-                values.add(clamp(Integer.parseInt(text), prefs))
+                Integer.parseInt(text).takeIf { it in textOptions }?.let(values::add)
             } catch (_: NumberFormatException) {}
         }
         if (values.isEmpty()) values.add(clamp(100, prefs))
-        return values.toIntArray()
+        return values.sorted().toIntArray()
     }
 
     @JvmStatic

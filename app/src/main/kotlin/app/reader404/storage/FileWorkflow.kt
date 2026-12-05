@@ -13,14 +13,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 internal data class FileTransferPlan(
-    val index: DirectoryIndex?,
+    val indexes: List<DirectoryIndex>,
     val document: DocumentSnapshot?,
     val move: Boolean,
     val tracked: Set<String>,
 )
 
 internal sealed interface FileDialog {
-    data class FolderMenu(val page: FolderBrowser.Page) : FileDialog
+    data class FolderMenu(val page: FolderBrowser.Page, val sources: List<DirectorySource>) : FileDialog
 
     data class DocumentMenu(val document: DocumentSnapshot) : FileDialog
 
@@ -64,8 +64,8 @@ internal class FileWorkflow(
     private fun retireSelection() {
         val old = selection
         selection = null
-        val index = old?.index ?: return
-        val job = lifetime.launch(NonCancellable + Dispatchers.IO) { index.close() }
+        val indexes = old?.indexes ?: return
+        val job = lifetime.launch(NonCancellable + Dispatchers.IO) { indexes.forEach { it.close() } }
         cleanups.add(job)
         job.invokeOnCompletion { cleanups.remove(job) }
     }
@@ -77,16 +77,35 @@ internal class FileWorkflow(
         retireSelection()
     }
 
-    fun menu(page: FolderBrowser.Page) {
+    fun menu(page: FolderBrowser.Page, sources: List<DirectorySource>) {
         if (closed || tasks.busy) return
         dismiss()
-        state.value = FileDialog.FolderMenu(page)
+        state.value = FileDialog.FolderMenu(page, sources)
     }
 
     fun menu(document: DocumentSnapshot) {
         if (closed || tasks.busy) return
         dismiss()
         state.value = FileDialog.DocumentMenu(document)
+    }
+
+    fun transferSelection(sources: List<DirectorySource>, move: Boolean, tracked: Set<String>) {
+        if (closed || tasks.busy || sources.isEmpty()) return
+        dismiss()
+        val token = epoch
+        launch {
+            val indexes = ArrayList<DirectoryIndex>()
+            try {
+                for (source in sources) indexes.add(source.retainSelection())
+                if (token != epoch || closed) return@launch
+                val plan = FileTransferPlan(indexes.toList(), null, move, tracked)
+                indexes.clear()
+                selection = plan
+                state.value = FileDialog.Collision(plan)
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) { indexes.forEach { it.close() } }
+            }
+        }
     }
 
     private fun launch(operation: suspend () -> Unit) {
@@ -107,57 +126,32 @@ internal class FileWorkflow(
             is FileDialog.FolderMenu -> {
                 val page = dialog.page
                 val source = page.directory ?: return
+                if (id == "copy" || id == "move") {
+                    transferSelection(dialog.sources, id == "move", tracked)
+                    return
+                }
                 dismiss()
                 when (id) {
-                    "create" ->
-                        state.value = FileDialog.Input(R.string.file_create_folder, page.location)
-                    "all",
-                    "clear" ->
-                        launch {
-                            if (id == "all") source.selectAll(page.rows.changes.value.query)
-                            else source.clearSelection()
-                            page.rows.select(page.rows.changes.value.query, refresh = true)
-                        }
-                    "copy",
-                    "move",
+                    "create" -> state.value = FileDialog.Input(R.string.file_create_folder, page.location)
+                    "all", "clear" -> launch {
+                        if (id == "all") source.selectAll(page.rows.changes.value.query)
+                        else dialog.sources.forEach { it.clearSelection() }
+                        page.rows.select(page.rows.changes.value.query, refresh = true)
+                    }
                     "rename" -> {
+                        val selected = dialog.sources.singleOrNull() ?: return
                         val token = epoch
                         launch {
-                            var lease: DirectoryIndex? = null
+                            val lease = selected.retainSelection()
                             try {
-                                lease = source.retainSelection()
-                                if (token != epoch || closed) return@launch
-                                if (id == "rename") {
-                                    val snapshot =
-                                        withContext(Dispatchers.IO) {
-                                            lease.selectedRows().use { cursor ->
-                                                if (cursor.moveToFirst())
-                                                    DocumentSnapshot.capture(
-                                                        FileTasks.rowRef(
-                                                            lease,
-                                                            DirectoryIndex.row(cursor),
-                                                        )
-                                                    )
-                                                else null
-                                            }
-                                        }
-                                    if (token == epoch && snapshot != null)
-                                        state.value =
-                                            FileDialog.Input(
-                                                R.string.file_rename,
-                                                document = snapshot,
-                                            )
-                                } else {
-                                    val plan = FileTransferPlan(lease, null, id == "move", tracked)
-                                    selection = plan
-                                    lease = null
-                                    state.value = FileDialog.Collision(plan)
+                                val snapshot = withContext(Dispatchers.IO) {
+                                    lease.selectedRows().use { cursor ->
+                                        if (cursor.moveToFirst()) DocumentSnapshot.capture(FileTasks.rowRef(lease, DirectoryIndex.row(cursor))) else null
+                                    }
                                 }
-                            } finally {
-                                lease?.let { index ->
-                                    withContext(NonCancellable + Dispatchers.IO) { index.close() }
-                                }
-                            }
+                                if (token == epoch && snapshot != null)
+                                    state.value = FileDialog.Input(R.string.file_rename, document = snapshot)
+                            } finally { withContext(NonCancellable + Dispatchers.IO) { lease.close() } }
                         }
                     }
                 }
@@ -167,7 +161,7 @@ internal class FileWorkflow(
                 if (id == "rename")
                     state.value = FileDialog.Input(R.string.file_rename, document = dialog.document)
                 else {
-                    val plan = FileTransferPlan(null, dialog.document, id == "move", tracked)
+                    val plan = FileTransferPlan(emptyList(), dialog.document, id == "move", tracked)
                     selection = plan
                     state.value = FileDialog.Collision(plan)
                 }
@@ -245,7 +239,7 @@ internal class FileWorkflow(
             destinations.close()
             tasks.transfer(
                 storage,
-                current.plan.index,
+                current.plan.indexes,
                 current.plan.document,
                 destination,
                 current.plan.move,

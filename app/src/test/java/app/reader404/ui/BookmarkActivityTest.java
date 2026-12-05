@@ -129,7 +129,7 @@ public class BookmarkActivityTest {
   }
 
   @Test
-  public void arrowsAndSwipesMoveBetweenBookmarksRatherThanChapters() throws Exception {
+  public void arrowsMoveBetweenBookmarksAndContinuousReadingDoesNotSwipeThroughThem() throws Exception {
     var first = save("3", 140, .1);
     var second = save("19", 1300, .8);
     app.bookmarks.mode(true);
@@ -144,18 +144,9 @@ public class BookmarkActivityTest {
     assertEquals(second.ref().chmPath, app.current.chmPath);
     assertEquals("19", app.current.bookAnchor);
     finish();
-    float density = app.getResources().getDisplayMetrics().density;
-    long time = android.os.SystemClock.uptimeMillis();
-    MotionEvent down =
-        MotionEvent.obtain(time, time, MotionEvent.ACTION_DOWN, 60 * density, 100 * density, 0);
-    reader.swipes.touch(down);
-    down.recycle();
-    Shadows.shadowOf(app.page).getLastEvaluatedJavascriptCallback().onReceiveValue("false");
-    MotionEvent up =
-        MotionEvent.obtain(
-            time, time + 180, MotionEvent.ACTION_UP, 240 * density, 100 * density, 0);
-    reader.swipes.touch(up);
-    up.recycle();
+    reader.getTextPages().turn(-1);
+    assertEquals("19", app.current.bookAnchor);
+    reader.turn(-1);
     captured("19", .8, "Second");
     await(() -> app.current.bookAnchor.equals("3"));
     assertEquals("3", app.current.bookAnchor);
@@ -195,7 +186,7 @@ public class BookmarkActivityTest {
                 && LibraryTreeTestAccess.bookmarks(app).getCount() == 1);
     assertTrue(LibraryTreeTestAccess.expandBook(app, 0));
     assertFalse(LibraryTreeTestAccess.expandedBooks(app).isEmpty());
-    app.getOnBackPressedDispatcher().onBackPressed();
+    app.showScreen("home");
     assertEquals("home", app.screen);
     app.showScreen("bookmarks");
     assertFalse(LibraryTreeTestAccess.expandedBooks(app).isEmpty());
@@ -227,7 +218,7 @@ public class BookmarkActivityTest {
   }
 
   @Test
-  public void pdfArrowsAndCanvasGesturesShareBookmarkNavigation() throws Exception {
+  public void pdfArrowsUseBookmarksWhileCanvasSwipesUseAdjacentPages() throws Exception {
     app.pdfFactory = (file, password) -> new PdfReaderTest.FakePdf();
     File file = new File(app.getFilesDir(), "marks.pdf");
     Files.writeString(file.toPath(), "%PDF-1.7 fixture");
@@ -241,9 +232,10 @@ public class BookmarkActivityTest {
     pdf.turn(1);
     await(() -> pdf.canvas.currentPage() == 2);
     assertEquals(2, pdf.canvas.currentPage());
-    pdf.canvas.turn(-1);
-    await(() -> pdf.canvas.currentPage() == 0);
-    assertEquals(0, pdf.canvas.currentPage());
+    assertEquals(Integer.valueOf(1), pdf.swipeTarget(2, -1));
+    pdf.swipeCommand(1).run();
+    await(() -> pdf.canvas.currentPage() == 1);
+    assertEquals(1, pdf.canvas.currentPage());
     pdf.navigationDialog(false);
     assertEquals(2, items());
     assertTrue(pdf.getFooter().getBookmarks());

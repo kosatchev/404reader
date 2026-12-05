@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import app.reader404.reader.PageThemeScope
+
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.formats.OcrTest
@@ -46,34 +48,33 @@ internal class PdfControlsComposeTest {
     }
 
     @Test
-    fun pageThemeMenuRefreshesTheExistingPdfAndPersistsItsCheckbox() {
+    fun sharedThemeDialogRefreshesTheExistingPdfAndKeepsChromeUnchanged() {
         val pdf = open()
         compose.onNodeWithTag("reader-tools").performClick()
         compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
-        compose.onNodeWithTag("reader-tool:${R.string.page_colors}").performClick()
-        compose.runOnIdle { assertNotNull(pdf.canvas.pageColors) }
-        compose.onNodeWithTag("reader-tools").performClick()
-        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
         compose.onNodeWithTag("reader-tool:${R.string.reading_theme}").performClick()
-        compose.onNodeWithText(app.getString(R.string.reading_theme_night_blue)).performClick()
+        compose.onNodeWithText(app.getString(R.string.reading_theme_night_blue)).performScrollTo().performClick()
+        compose.onNodeWithTag("theme-documents:MONOCHROME").performScrollTo().performClick()
+        compose.onNodeWithTag("theme-save").performClick()
         compose.runOnIdle {
             assertSame(pdf, app.readerSession)
             assertEquals(0xff142132.toInt(), pdf.canvas.pageColors!!.background)
+            assertEquals(PageThemeScope.MONOCHROME, pdf.canvas.pageColors!!.scope)
             assertFalse(app.dark)
+            assertEquals(PageThemeScope.OFF, PageThemeScope.selected(app.prefs, PageThemeScope.IMAGES))
         }
-        compose.onNodeWithTag("reader-tools").performClick()
-        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
-        compose.onNodeWithTag("reader-tool:${R.string.page_colors}").performClick()
+        compose.runOnIdle { ReadingThemeUi.choose(app) }
+        compose.onNodeWithTag("theme-documents:OFF").performScrollTo().performClick()
+        compose.onNodeWithTag("theme-save").performClick()
         compose.runOnIdle {
             assertNull(pdf.canvas.pageColors)
-            pdf.themePages(true)
+            pdf.themePages(PageThemeScope.ALL)
             app.openAux("settings")
             app.prefs.edit().putString(ReadingTheme.KEY, "paper_brown").apply()
             ReadingThemeUi.refresh(app)
             assertFalse(app.settingsReload)
             app.applySettings()
             assertSame(pdf, app.readerSession)
-            assertEquals(0xffFAF3E7.toInt(), pdf.canvas.pageColors!!.background)
         }
     }
 
@@ -104,8 +105,10 @@ internal class PdfControlsComposeTest {
             assertTrue(pdf.canvas.cropEnabled)
             assertTrue(app.prefs.getBoolean("pdf_crop_margins", false))
         }
-        compose.runOnIdle { ViewerSettingsUi.columns(app, true) }
-        compose.onNodeWithText("4").performClick()
+        compose.runOnIdle { ZoomSettingsUi.layouts(app) }
+        compose.onNodeWithTag("layout-step:grid3").performScrollTo().performClick()
+        compose.onNodeWithTag("layout-step:grid4").performScrollTo().performClick()
+        compose.onNodeWithText(app.getString(android.R.string.ok)).performClick()
         compose.runOnIdle { assertEquals(4, pdf.canvas.thumbnailColumns) }
         compose.onNodeWithTag("reader-tools").performClick()
         compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()

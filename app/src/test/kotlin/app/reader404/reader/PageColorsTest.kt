@@ -66,16 +66,28 @@ internal class PageColorsTest {
     }
 
     @Test
-    fun folderSiblingsSharePreferenceButOtherFoldersAndArchivesDoNot() {
-        val first = DocRef("content://provider/document/root%2Fbook%2F2.png").apply {
-            tree = "content://provider/tree/root"
-            path = "book/2.png"
+    fun monochromeDetectionIncludesWarmPaperAndRejectsColour() {
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        for (color in listOf(Color.WHITE, Color.BLACK, Color.GRAY, Color.rgb(245, 235, 215))) {
+            bitmap.eraseColor(color)
+            assertTrue(PageColors.monochrome(bitmap))
         }
-        val second = first.copy().apply { uri += "-other"; path = "book/11.png" }
-        assertEquals(PageColors.key(first, true), PageColors.key(second, true))
-        assertNotEquals(PageColors.key(first), PageColors.key(second))
-        assertNotEquals(PageColors.key(first, true), PageColors.key(second.apply { path = "other/11.png" }, true))
-        assertNotEquals(PageColors.key(first, true), PageColors.key(first))
-        assertEquals(PageColors.key(first), PageColors.key(first.copy().apply { uri += "#page" }))
+        bitmap.eraseColor(Color.RED)
+        assertFalse(PageColors.monochrome(bitmap))
+        bitmap.recycle()
+    }
+
+    @Test
+    fun scopesAreOffByDefaultIndependentAndConservativeBeforeClassification() {
+        val prefs = org.robolectric.RuntimeEnvironment.getApplication().getSharedPreferences("theme-scopes", 0)
+        prefs.edit().clear().commit()
+        assertEquals(PageThemeScope.OFF, PageThemeScope.selected(prefs, PageThemeScope.DOCUMENTS))
+        assertEquals(PageThemeScope.OFF, PageThemeScope.selected(prefs, PageThemeScope.IMAGES))
+        prefs.edit().putInt(PageThemeScope.IMAGES, PageThemeScope.MONOCHROME.ordinal).commit()
+        assertEquals(PageThemeScope.OFF, PageThemeScope.selected(prefs, PageThemeScope.DOCUMENTS))
+        assertTrue(PageThemeScope.MONOCHROME.accepts(true))
+        assertFalse(PageThemeScope.MONOCHROME.accepts(false))
+        assertFalse(PageThemeScope.MONOCHROME.accepts(null))
+        assertTrue(PageThemeScope.ALL.accepts(false))
     }
 }

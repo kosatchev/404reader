@@ -42,8 +42,7 @@ public final class WorkspaceAcceptance {
     runner.step(
         "Compose help and Back preserve the settings return route",
         () -> {
-          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.application_menu)));
-          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.help)));
+          runner.until(() -> runner.clickAccessibleDescriptionOrScroll(runner.a.s(R.string.help)));
           runner.until(() -> runner.state(() -> runner.a.screen.equals("help")));
           runner.until(() -> runner.accessibleBounds(runner.a.s(R.string.tagline)) != null);
           runner.ui(() -> runner.a.getOnBackPressedDispatcher().onBackPressed());

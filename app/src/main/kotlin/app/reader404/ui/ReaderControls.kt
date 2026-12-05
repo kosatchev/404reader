@@ -137,6 +137,7 @@ internal data class ReaderToolEntry(
     val children: List<ReaderToolEntry> = emptyList(),
     val action: (() -> Unit)? = null,
     val dividerBefore: Boolean = false,
+    val exclusive: Boolean = false,
 ) {
     fun activate(): Boolean {
         if (!enabled) return false
@@ -171,7 +172,7 @@ internal fun ReaderToolsMenu(
         if (route.isNotEmpty())
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.back)) },
-                leadingIcon = { ReaderGlyph("back") },
+                leadingIcon = { ReaderGlyph("chevron-left") },
                 onClick = { route = route.dropLast(1) },
             )
         current.forEach { entry ->
@@ -187,9 +188,10 @@ internal fun ReaderToolsMenu(
                         entry.activate()
                     }
                 },
-                leadingIcon = { ReaderGlyph(menuGlyph(entry)) },
+                leadingIcon = { ReaderGlyph(if (entry.children.isNotEmpty()) "chevron-right" else menuGlyph(entry)) },
                 trailingIcon = entry.checked?.let { checked -> {
-                    Checkbox(checked, null, enabled = entry.enabled)
+                    if (entry.exclusive) RadioButton(checked, null, enabled = entry.enabled)
+                    else Checkbox(checked, null, enabled = entry.enabled)
                 } },
             )
         }
@@ -200,13 +202,17 @@ internal fun ReaderToolsMenu(
 private fun menuGlyph(entry: ReaderToolEntry): String {
     val labels = listOf(
         R.string.fullscreen_exit_button to "fullscreen-exit", R.string.open_file to "open", R.string.settings to "settings", R.string.help to "info",
+        R.string.screen_controls to "brightness",
+        R.string.fullscreen to "fullscreen", R.string.exit_fullscreen to "fullscreen-exit",
+        R.string.rate_app to "thumb-up", R.string.feedback to "feedback",
+        R.string.media_loop to "repeat", R.string.media_continue to "play-next",
         R.string.pdf_licenses to "info", R.string.clear_history to "history",
         R.string.reset_document_progress to "history", R.string.open_with to "open",
         R.string.share_document to "share", R.string.file_actions to "folder",
         R.string.add_reading_bookmark to "bookmark", R.string.copy to "copy",
         R.string.chm_copy_text to "copy", R.string.chm_text_size to "text",
         R.string.book_read_mode to "chapters", R.string.reading_theme to "theme",
-        R.string.reading_override to "theme", R.string.page_colors to "theme",
+        R.string.reading_override to "theme", R.string.page_colors to "theme", R.string.zoom_thumbnails to "image",
         R.string.pdf_crop_margins to "crop", R.string.zoom_menu to "search",
         R.string.book_reading_settings to "settings", R.string.zoom_text_settings to "text",
         R.string.chm_encoding to "text", R.string.pdf_page_text to "text",
@@ -281,8 +287,11 @@ internal fun ReaderDocumentMenu(
                             if (entry.children.isNotEmpty()) selected = if (selected == entry.id) null else entry.id
                             else { dismiss(); entry.activate() }
                         },
-                        leadingIcon = { ReaderGlyph(if (entry.children.isNotEmpty()) "back" else menuGlyph(entry)) },
-                        trailingIcon = entry.checked?.let { checked -> { Checkbox(checked, null, enabled = entry.enabled) } },
+                        leadingIcon = { ReaderGlyph(if (entry.children.isNotEmpty()) "chevron-left" else menuGlyph(entry)) },
+                        trailingIcon = entry.checked?.let { checked -> {
+                            if (entry.exclusive) RadioButton(checked, null, enabled = entry.enabled)
+                            else Checkbox(checked, null, enabled = entry.enabled)
+                        } },
                     )
                 }
             }

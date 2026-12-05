@@ -1,5 +1,7 @@
 package app.reader404.ui;
 
+import app.reader404.reader.PageThemeScope;
+
 import app.reader404.MainActivity;
 import app.reader404.R;
 import app.reader404.formats.PdfEngine;
@@ -257,6 +259,44 @@ public class PdfReaderTest {
   }
 
   @Test
+  public void jumpingToTheCurrentPageReturnsToItsStartAndCanBeUndone() throws Exception {
+    PdfReaderSession pdf = openPdf();
+    pdf.canvas.resize(600, 300);
+    pdf.canvas.go(0, .4f);
+    DocRef before = a.current.copy();
+    pdf.savePosition(before);
+    assertTrue(before.pdfOffset > .1f);
+    pdf.go(0);
+    DocRef top = a.current.copy();
+    pdf.savePosition(top);
+    assertEquals(0f, top.pdfOffset, .01f);
+    assertTrue(a.canMoveInDocument(-1));
+    a.moveInDocument(-1);
+    DocRef restored = a.current.copy();
+    pdf.savePosition(restored);
+    assertEquals(before.pdfOffset, restored.pdfOffset, .01f);
+  }
+
+  @Test
+  public void ordinaryPageTurnsPreserveOnlyDeliberateJumpHistory() throws Exception {
+    PdfReaderSession pdf = openPdf();
+    pdf.turn(1);
+    assertEquals(1, pdf.canvas.currentPage());
+    assertFalse(a.canMoveInDocument(-1));
+    pdf.swipeCommand(2).run();
+    assertEquals(2, pdf.canvas.currentPage());
+    assertFalse(a.canMoveInDocument(-1));
+    pdf.go(0);
+    assertTrue(a.canMoveInDocument(-1));
+    pdf.turn(1);
+    a.moveInDocument(-1);
+    assertEquals(2, pdf.canvas.currentPage());
+    a.moveInDocument(1);
+    assertEquals(1, pdf.canvas.currentPage());
+    assertFalse(a.canMoveInDocument(1));
+  }
+
+  @Test
   public void pdfHeaderNeverOpensAdjacentFilesAtTheLocalHistoryBounds() throws Exception {
     PdfReaderSession pdf = openPdf();
     a.getNavigation().entries.add(0, new DocRef("file:///earlier.html"));
@@ -340,10 +380,12 @@ public class PdfReaderTest {
     assertTrue(pdf.canvas.cropEnabled);
     assertTrue(a.prefs.getBoolean("pdf_crop_margins", false));
     menu = pdf.tools();
-    ViewerSettingsUi.INSTANCE.columns(a, true);
-    readerUi.choose("4");
+    ZoomSettingsUi.INSTANCE.layouts(a);
+    readerUi.choose(a.getString(R.string.zoom_thumbnail_columns, 3));
+    readerUi.choose(a.getString(R.string.zoom_thumbnail_columns, 4));
+    readerUi.choose(a.getString(android.R.string.ok));
     assertEquals(4, pdf.canvas.thumbnailColumns);
-    assertEquals(4, a.prefs.getInt("pdf_thumbnail_columns", 0));
+    assertEquals(java.util.List.of(4), app.reader404.reader.PageLayouts.INSTANCE.columns(a.prefs));
     menu = pdf.tools();
     assertTrue(ReaderToolEntry.find(menu, 21).activate());
     assertEquals(PdfReadMode.PAGED, pdf.canvas.readMode);
@@ -417,16 +459,14 @@ public class PdfReaderTest {
   }
 
   @Test
-  public void pageColorsArePerDocumentAndIndependentOfApplicationTheme() throws Exception {
+  public void pageColorsAreGlobalForDocumentsAndIndependentOfApplicationTheme() throws Exception {
     PdfReaderSession pdf = openPdf();
     assertNull(pdf.canvas.pageColors);
-    pdf.themePages(true);
+    pdf.themePages(PageThemeScope.ALL);
     assertFalse(a.dark);
     assertNotNull(pdf.canvas.pageColors);
-    assertTrue(a.prefs.getBoolean(app.reader404.reader.PageColors.key(a.current, false), false));
-    DocRef other = a.current.copy();
-    other.uri += "-other";
-    assertFalse(a.prefs.getBoolean(app.reader404.reader.PageColors.key(other, false), false));
+    assertEquals(PageThemeScope.ALL, PageThemeScope.selected(a.prefs, PageThemeScope.DOCUMENTS));
+    assertEquals(PageThemeScope.OFF, PageThemeScope.selected(a.prefs, PageThemeScope.IMAGES));
     a.prefs.edit().putInt("theme", 2).apply();
     a.applyTheme();
     await(() -> a.ready && a.readerSession != pdf);

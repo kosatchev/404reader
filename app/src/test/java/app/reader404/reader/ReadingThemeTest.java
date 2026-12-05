@@ -58,7 +58,7 @@ public class ReadingThemeTest {
   }
 
   @Test
-  public void overridePreferencesAreIndependentAndKeepLegacyBookDefaults() {
+  public void textAlwaysUsesThemeWhileWebsitesAndChmShareOneOptIn() {
     assertFalse(ReadingTheme.override(prefs, "html"));
     assertFalse(ReadingTheme.override(prefs, "chm"));
     assertTrue(ReadingTheme.override(prefs, "ebooks"));
@@ -66,12 +66,11 @@ public class ReadingThemeTest {
     assertTrue(ReadingTheme.override(prefs, ""));
     prefs
         .edit()
-        .putBoolean(ReadingTheme.key("html"), true)
-        .putBoolean(ReadingTheme.key("ebooks"), false)
+        .putBoolean(ReadingTheme.WEB, true)
         .commit();
     assertTrue(ReadingTheme.override(prefs, "html"));
-    assertFalse(ReadingTheme.override(prefs, "chm"));
-    assertFalse(ReadingTheme.override(prefs, "ebooks"));
+    assertTrue(ReadingTheme.override(prefs, "chm"));
+    assertTrue(ReadingTheme.override(prefs, "ebooks"));
     assertTrue(ReadingTheme.override(prefs, "office"));
   }
 

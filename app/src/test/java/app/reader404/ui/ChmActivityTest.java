@@ -241,7 +241,7 @@ public class ChmActivityTest {
   public void encodingChoicePersistsForBookAndReloadsCorrectSource() throws Exception {
     BookReaderSession r = open();
     r.encoding();
-    r.selectOption(1);
+    readerUi.choose("Windows-1251");
     await(() -> a.readerSession != r && a.readerSession instanceof BookReaderSession);
     finish();
     BookReaderSession changed = (BookReaderSession) a.readerSession;

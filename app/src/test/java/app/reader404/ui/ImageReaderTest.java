@@ -1,5 +1,7 @@
 package app.reader404.ui;
 
+import app.reader404.reader.PageThemeScope;
+
 import app.reader404.MainActivity;
 import app.reader404.formats.PdfMargins;
 import app.reader404.formats.PdfReadMode;
@@ -15,6 +17,7 @@ import static org.junit.Assert.*;
 import android.graphics.*;
 import android.net.Uri;
 import android.os.Looper;
+import android.view.MotionEvent;
 import android.widget.*;
 import java.io.*;
 import java.nio.file.Files;
@@ -84,7 +87,7 @@ public class ImageReaderTest {
     paint();
     float top = session.canvas.top, zoom = session.canvas.zoom;
     int chrome = a.bg;
-    session.themePages(true);
+    session.themePages(PageThemeScope.ALL);
     for (var theme : app.reader404.reader.ReadingTheme.values()) {
       a.prefs.edit().putString(app.reader404.reader.ReadingTheme.KEY, theme.id).apply();
       ReadingThemeUi.refresh(a);
@@ -110,8 +113,36 @@ public class ImageReaderTest {
     session.canvas.draw(new Canvas(original));
     assertEquals(Color.WHITE, original.getPixel(540, 960));
     original.recycle();
-    session.themePages(false);
+    session.themePages(PageThemeScope.OFF);
     assertNull(session.canvas.pageColors);
+  }
+
+  @Test
+  public void pagedAlbumKeepsPositionWhilePeekingAndIgnoresVerticalFlings() {
+    album(100000);
+    a.prefs.edit().putInt(ImageSettings.PRELOAD, 0).apply();
+    session.canvas.setMode(PdfReadMode.PAGED);
+    long time = 100;
+    int[] actions = {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP};
+    float[] x = {900, 450, 450};
+    for (int i = 0; i < actions.length; i++) {
+      MotionEvent event = MotionEvent.obtain(time, time + (i == 2 ? 220 : i * 10), actions[i], x[i], 500, 0);
+      try {
+        session.canvas.touch(event);
+        if (i == 1) {
+          paint();
+          assertEquals(0, session.canvas.currentPage());
+          assertTrue(session.wants.stream().anyMatch(w -> w.page() == 1 && !w.visible()));
+          assertTrue(session.wants.size() <= 8);
+        }
+      } finally { event.recycle(); }
+    }
+    assertEquals(0, session.canvas.currentPage());
+    for (int i = 0; i < actions.length; i++) {
+      MotionEvent event = MotionEvent.obtain(1000, 1000 + i * 10, actions[i], 500, 200 + i * 700, 0);
+      try { session.canvas.touch(event); } finally { event.recycle(); }
+    }
+    assertEquals(0, session.canvas.currentPage());
   }
 
   @Test
@@ -129,6 +160,292 @@ public class ImageReaderTest {
   }
 
   @Test
+  public void pinchThumbnailEntryCanBeReversedAndRetainsTheSelectedFrameInHugeAlbum() {
+    album(100000);
+    session.canvas.setMode(PdfReadMode.PAGED);
+    session.canvas.go(89999);
+    paint();
+    float fit = session.canvas.metrics(89999).factor(PageZoom.Mode.FIT);
+    session.canvas.beginPinch(540, 960);
+    session.canvas.setZoom(fit * .6f, 540, 960);
+    assertFalse(session.canvas.grid());
+    session.canvas.setZoom(fit * .95f, 540, 960);
+    RectF returningFrom = session.canvas.thumbnailTransition.rect();
+    int returningAlpha = session.canvas.thumbnailTransition.getBackgroundAlpha();
+    session.canvas.endPinch(540, 960);
+    assertTrue(session.canvas.thumbnailTransition.getReturning());
+    assertEquals(returningFrom, session.canvas.thumbnailTransition.rect());
+    assertEquals(returningAlpha, session.canvas.thumbnailTransition.getBackgroundAlpha());
+    session.canvas.zoomTransition.animator.setCurrentFraction(.25f);
+    paint();
+    ThumbnailTransition returning = session.canvas.thumbnailTransition;
+    RectF visible = returning.rect();
+    RectF targetBeforeMetadata = new RectF(returning.getTo());
+    session.canvas.dataChanged();
+    assertEquals(targetBeforeMetadata, returning.getTo());
+    assertEquals(visible.left, returning.rect().left, .001f);
+    assertEquals(visible.top, returning.rect().top, .001f);
+    assertEquals(visible.right, returning.rect().right, .001f);
+    assertEquals(visible.bottom, returning.rect().bottom, .001f);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    paint();
+    assertFalse(session.canvas.grid());
+    assertEquals(89999, session.canvas.currentPage());
+    session.canvas.beginPinch(540, 960);
+    session.canvas.setZoom(fit * .6f, 540, 960);
+    ThumbnailTransition held = session.canvas.thumbnailTransition;
+    RectF heldRect = held.rect();
+    int alpha = held.getBackgroundAlpha();
+    float progress = held.getProgress();
+    session.canvas.endPinch(540, 960);
+    assertTrue(session.canvas.grid());
+    assertSame(held, session.canvas.thumbnailTransition);
+    assertEquals(heldRect, held.rect());
+    assertEquals(alpha, held.getBackgroundAlpha());
+    assertEquals(progress, held.getProgress(), 0);
+    RectF target = session.canvas.thumbnailTransition.getTo();
+    assertTrue(target.left >= 0 && target.top >= 0 && target.right <= 1080 && target.bottom <= 1920);
+    paint();
+    assertEquals(89999, session.canvas.currentPage());
+    assertTrue(session.wants.size() <= 128);
+    assertTrue(session.rows.size() <= 512);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    paint();
+    assertEquals(89999, session.canvas.currentPage());
+    assertNull(session.canvas.thumbnailTransition);
+  }
+
+  @Test
+  public void translatingThePinchDoesNotMoveTheFrameAndAClosingFlickCanFinishEarly() {
+    album(100000);
+    session.canvas.setMode(PdfReadMode.PAGED);
+    session.canvas.go(89999); paint();
+    float fit = session.canvas.metrics(89999).factor(PageZoom.Mode.FIT);
+    RectF original = new RectF(session.canvas.cells.get(0).content());
+    session.canvas.beginPinch(400, 800);
+    session.canvas.setZoom(fit * .8f, 400, 800);
+    ThumbnailTransition path = session.canvas.thumbnailTransition;
+    RectF held = path.rect();
+    assertEquals(original, path.getFrom());
+    session.canvas.setZoom(fit * .8f, 700, 1100);
+    assertEquals(held, path.rect());
+    assertEquals(original, path.getFrom());
+    session.canvas.setZoom(fit * .95f, 700, 1100);
+    session.canvas.endPinch(700, 1100);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    pinchTouch(100, MotionEvent.ACTION_DOWN, 900, 1);
+    pinchTouch(120, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 900, 2);
+    pinchTouch(140, MotionEvent.ACTION_MOVE, 700, 2);
+    pinchTouch(160, MotionEvent.ACTION_MOVE, 600, 2);
+    pinchTouch(180, MotionEvent.ACTION_MOVE, 530, 2);
+    assertTrue(session.canvas.zoom > fit * .72f);
+    assertFalse(session.canvas.grid());
+    pinchTouch(190, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 530, 2);
+    pinchTouch(200, MotionEvent.ACTION_UP, 530, 1);
+    assertTrue(session.canvas.grid());
+  }
+
+  @Test
+  public void heldPinchCanReverseAtMinimumSpanAndDisabledAnimationsCommitImmediately() throws Exception {
+    var durationScale = android.animation.ValueAnimator.class.getDeclaredMethod("setDurationScale", float.class);
+    durationScale.invoke(null, 0f);
+    try {
+      album(100000);
+      session.canvas.setMode(PdfReadMode.PAGED);
+      session.canvas.go(89999);
+      session.canvas.zoomTo(PageZoom.Mode.FIT);
+      paint();
+      float fit = session.canvas.zoom;
+      pinchTouch(100, MotionEvent.ACTION_DOWN, 900, 1);
+      pinchTouch(120, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 900, 2);
+      pinchTouch(140, MotionEvent.ACTION_MOVE, 700, 2);
+      pinchTouch(160, MotionEvent.ACTION_MOVE, 10, 2);
+      assertTrue(session.canvas.scaling);
+      assertFalse(session.canvas.grid());
+      assertNotNull(session.canvas.thumbnailTransition);
+      assertEquals(.5f, session.canvas.thumbnailTransition.getProgress(), .0001f);
+      assertEquals(127, session.canvas.thumbnailTransition.getBackgroundAlpha());
+      paint();
+      assertEquals(89999, session.canvas.currentPage());
+      pinchTouch(180, MotionEvent.ACTION_MOVE, 700, 2);
+      assertEquals(fit, session.canvas.zoom, .0001f);
+      pinchTouch(200, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 700, 2);
+      pinchTouch(220, MotionEvent.ACTION_UP, 700, 1);
+      assertFalse(session.canvas.grid());
+      assertFalse(session.canvas.scaling);
+      session.canvas.beginPinch(540, 960);
+      session.canvas.setZoom(fit * .6f, 540, 960);
+      assertFalse(session.canvas.grid());
+      session.canvas.endPinch(540, 960);
+      assertTrue(session.canvas.grid());
+      assertNull(session.canvas.thumbnailTransition);
+      assertFalse(session.canvas.getPageMotionActive());
+      paint();
+      assertEquals(89999, session.canvas.currentPage());
+    } finally { durationScale.invoke(null, 1f); }
+  }
+
+  @Test
+  public void hugeAlbumGridScrollClampsBothEndsWithoutWalkingEveryRow() {
+    album(100000);
+    session.canvas.thumbnails();
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    session.canvas.move(100000000);
+    paint();
+    RectF last = session.canvas.gridContentRect(99999);
+    assertTrue(last.top >= 0 && last.bottom <= 1920);
+    assertTrue(session.canvas.top <= 0);
+    assertTrue(session.canvas.anchor > 99900);
+    assertTrue(session.canvas.cells.size() <= 64);
+    session.canvas.move(-100000000);
+    paint();
+    assertEquals(0, session.canvas.anchor);
+    assertEquals(0, session.canvas.top, 0);
+  }
+
+  private void pinchTouch(long time, int action, float span, int count) {
+    MotionEvent.PointerProperties[] properties = new MotionEvent.PointerProperties[count];
+    MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[count];
+    for (int p = 0; p < count; p++) {
+      properties[p] = new MotionEvent.PointerProperties();
+      properties[p].id = p;
+      properties[p].toolType = MotionEvent.TOOL_TYPE_FINGER;
+      coords[p] = new MotionEvent.PointerCoords();
+      coords[p].x = 540 + (p == 0 ? -span / 2 : span / 2);
+      coords[p].y = 960;
+      coords[p].pressure = 1;
+      coords[p].size = 1;
+    }
+    MotionEvent event = MotionEvent.obtain(100, time, action, count, properties, coords,
+        0, 0, 1, 1, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0);
+    try { session.canvas.touch(event); } finally { event.recycle(); }
+  }
+
+  @Test
+  public void landscapeThumbnailCellsFitOnScreenAndKeepColumnCount() {
+    album(100);
+    session.canvas.resize(1920, 1080);
+    session.canvas.setMode(PdfReadMode.PAGED);
+    paint();
+    for (int columns = 2; columns <= 6; columns++) {
+      session.canvas.columns = columns;
+      session.canvas.zoomTo(PageZoom.Mode.FIT);
+      org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+      paint();
+      session.canvas.thumbnails();
+      RectF target = session.canvas.thumbnailTransition.getTo();
+      assertTrue(target.left >= 0 && target.top >= 0 && target.right <= 1920 && target.bottom <= 1080);
+      paint();
+      assertEquals(columns, session.canvas.step());
+    }
+  }
+
+  @Test
+  public void gridEntryFillsNeighborsAroundTheRequestedSlotAndKeepsScrollingInOrder() {
+    album(100000);
+    session.canvas.setMode(PdfReadMode.PAGED);
+    for (int columns : new int[] {2, 3}) {
+      for (int page : new int[] {89998, 89999, 90000}) {
+        session.canvas.zoomTo(PageZoom.Mode.FIT);
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        session.canvas.columns = columns;
+        session.canvas.go(page);
+        paint();
+        session.canvas.thumbnails();
+        paint();
+        var cells = session.canvas.cells;
+        int first = Math.max(0, page / columns - (columns == 3 ? 1 : 0)) * columns;
+        assertEquals(first, cells.get(0).page());
+        for (int i = 0; i < cells.size(); i++) assertEquals(first + i, cells.get(i).page());
+        var selected = cells.stream().filter(c -> c.page() == page).findFirst().orElseThrow();
+        assertEquals((page % columns + .5f) * 1080 / columns, selected.rect().centerX(), .01f);
+        assertEquals(columns == 3 ? session.canvas.rowHeight(page) + session.canvas.gap() : 0,
+            selected.rect().top, .01f);
+        assertEquals(page, session.canvas.currentPage());
+        assertTrue(session.wants.size() <= 128);
+        assertTrue(session.rows.size() <= 512);
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        // Returning to the start keeps the same numbered grid.
+        session.canvas.go(0);
+        paint();
+        assertEquals(0, cells.get(0).page());
+        for (int i = 0; i < cells.size(); i++) assertEquals(i, cells.get(i).page());
+      }
+    }
+  }
+
+  @Test
+  public void gridEntryAtAlbumEndsFillsTheViewportAndKeepsLastFrameVisible() {
+    album(100000);
+    session.canvas.setMode(PdfReadMode.PAGED);
+    for (int columns : new int[] {2, 3}) {
+      for (int page : new int[] {0, 1, 99998, 99999}) {
+        session.canvas.zoomTo(PageZoom.Mode.FIT);
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+        session.canvas.columns = columns;
+        session.canvas.go(page);
+        paint();
+        session.canvas.thumbnails();
+        paint();
+        var cells = session.canvas.cells;
+        var selected = cells.stream().filter(c -> c.page() == page).findFirst().orElseThrow();
+        assertTrue(selected.content().left >= 0 && selected.content().top >= 0
+            && selected.content().right <= 1080 && selected.content().bottom <= 1920);
+        int first = cells.get(0).page();
+        for (int i = 0; i < cells.size(); i++) assertEquals(first + i, cells.get(i).page());
+        if (page == 0) assertEquals(0, first);
+        if (page >= 99998) {
+          var last = cells.get(cells.size() - 1);
+          assertEquals(99999, last.page());
+          assertEquals(1920 - session.canvas.gap(), last.rect().bottom, .01f);
+          assertEquals((99999 % columns + .5f) * 1080 / columns, last.rect().centerX(), .01f);
+        }
+        assertEquals(page, session.canvas.currentPage());
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+      }
+    }
+  }
+
+  @Test
+  public void pinchPreparesNeighborPostersBeforeTheGridWithoutChangingPlaybackOrReadingPage() {
+    album(100000);
+    session.canvas.setMode(PdfReadMode.PAGED);
+    session.canvas.go(89999);
+    paint();
+    String identity = a.current.id();
+    session.canvas.beginPinch(540, 960);
+    paint();
+    assertFalse(session.canvas.grid());
+    assertEquals(89999, session.canvas.currentPage());
+    assertEquals(89999, session.animationPage);
+    assertEquals(identity, a.current.id());
+    assertFalse(session.canvas.thumbnailPages.isEmpty());
+    assertTrue(session.canvas.thumbnailPages.getFirst() <= 89995);
+    assertTrue(session.canvas.thumbnailPages.getLast() > 90000);
+    assertTrue(session.canvas.thumbnailPages.getLast() - session.canvas.thumbnailPages.getFirst() < 64);
+    for (int p = session.canvas.thumbnailPages.getFirst(); p <= session.canvas.thumbnailPages.getLast(); p++) {
+      final int page = p;
+      var want = session.wants.stream().filter(w -> w.page() == page).findFirst().orElseThrow();
+      if (page != 89999) {
+        assertFalse(want.visible());
+        assertTrue(want.pixels() <= 60000);
+      }
+    }
+    session.canvas.detach();
+    assertTrue(session.canvas.thumbnailPages.isEmpty());
+    assertTrue(session.wants.stream().allMatch(w -> w.visible()));
+    session.canvas.setMode(PdfReadMode.CONTINUOUS);
+    session.canvas.go(42);
+    paint();
+    assertEquals(43, session.canvas.at(540, 1800).page());
+    session.canvas.beginPinch(540, 1800);
+    assertEquals(39, session.canvas.thumbnailPages.getFirst());
+    paint();
+    assertFalse(session.canvas.thumbnailPages.isEmpty());
+    assertEquals(43, session.canvas.currentPage());
+  }
+
+  @Test
   public void pinchOverviewHasTwoToSixColumnsAndPagedReadingReturnsToOnePage() {
     album(100);
     session.canvas.columns = 6;
@@ -142,6 +459,27 @@ public class ImageReaderTest {
     paint();
     assertFalse(session.canvas.grid());
     assertEquals(1, session.canvas.cells.size());
+  }
+
+  @Test
+  public void halfWidthStripKeepsOneContinuousColumnAndCanScrollBeforeTheNextPinch() {
+    album(100000);
+    session.canvas.setMode(PdfReadMode.CONTINUOUS);
+    session.canvas.go(50);
+    paint();
+    session.canvas.zoomTo(PageZoom.Mode.STRIP_50);
+    org.robolectric.shadows.ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+    paint();
+    assertEquals(.5f, session.canvas.zoom, .0001f);
+    assertFalse(session.canvas.grid());
+    assertEquals(1, session.canvas.step());
+    assertTrue(session.canvas.cells.size() > 1);
+    session.canvas.move(2000); paint();
+    assertTrue(session.canvas.currentPage() > 50);
+    session.canvas.beginPinch(540, 960);
+    session.canvas.setZoom(.2f, 540, 960);
+    session.canvas.endPinch(540, 960);
+    assertTrue(session.canvas.grid());
   }
 
   @Test

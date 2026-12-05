@@ -44,9 +44,8 @@ internal object ChmLayoutUi {
             labels,
             values.indexOf(mode(reader.app, reader.book)),
         ) { which ->
-            reader.withPosition {
+            ViewerSettingsUi.changeReading(reader.app) {
                 reader.app.prefs.edit().putString(ChmLayout.key(reader.book), values[which]).apply()
-                reader.reloadReading()
             }
         }
     }

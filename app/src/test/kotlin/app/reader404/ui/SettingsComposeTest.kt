@@ -44,7 +44,6 @@ class SettingsComposeTest {
                         selected = it
                         calls++
                     },
-                    onPreload = {},
                     onToggle = { _, _ -> },
                     onAction = {},
                 )
@@ -61,7 +60,7 @@ class SettingsComposeTest {
     }
 
     @Test
-    fun networkToggleRequestsReloadWhileVideoAutoplayDoesNot() {
+    fun rootGroupsBothThemesBeforeTheFormatsSubmenuAndHidesExplanationsBehindHelp() {
         var changed: SettingToggle? = null
         var enabled = false
         val state = snapshot()
@@ -71,7 +70,6 @@ class SettingsComposeTest {
                     state,
                     "404reader test",
                     {},
-                    {},
                     { toggle, value ->
                         changed = toggle
                         enabled = value
@@ -80,36 +78,38 @@ class SettingsComposeTest {
                 )
             }
         }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text(R.string.network)))
-        compose.onNodeWithText(text(R.string.network)).performClick()
+        compose.onNodeWithTag("setting-chevron:${R.string.format_settings}", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("setting-chevron:${R.string.theme}", useUnmergedTree = true).assertDoesNotExist()
+        val theme = compose.onNodeWithTag("setting:${R.string.theme}").fetchSemanticsNode().boundsInRoot
+        val pages = compose.onNodeWithTag("setting:${R.string.reading_theme}").fetchSemanticsNode().boundsInRoot
+        val formats = compose.onNodeWithTag("setting:${R.string.format_settings}").fetchSemanticsNode().boundsInRoot
+        assertTrue(theme.bottom <= pages.top && pages.bottom <= formats.top)
+        compose.onNodeWithTag("setting-chevron:${R.string.reading_theme}", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.network)).assertDoesNotExist()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text(R.string.autohide)))
+        compose.onNodeWithText(text(R.string.autohide_desc)).assertDoesNotExist()
+        compose.onNodeWithTag("setting-help:${R.string.autohide_desc}").performClick()
+        compose.onNodeWithText(text(R.string.autohide_desc)).assertIsDisplayed()
+        compose.runOnIdle { assertNull(changed) }
+        compose.onNodeWithText(context.getString(android.R.string.ok)).performClick()
+        compose.onNodeWithText(text(R.string.autohide)).performClick()
         compose.runOnIdle {
-            assertEquals("network", changed?.key)
-            assertTrue(enabled)
-            assertTrue(changed!!.reload)
-        }
-        compose
-            .onNode(hasScrollAction())
-            .performScrollToNode(hasText(text(R.string.video_autoplay)))
-        compose.onNodeWithText(text(R.string.video_autoplay)).performClick()
-        compose.runOnIdle {
-            assertEquals(ImageSettings.AUTO_VIDEO, changed?.key)
+            assertEquals("autohide", changed?.key)
             assertTrue(enabled)
             assertFalse(changed!!.reload)
         }
     }
 
     @Test
-    fun preloadChoicesPreserveTheZeroThroughThreeScreenRange() {
-        var selected = -1
+    fun formatsRowRequestsNavigationInsteadOfOpeningAChoiceDialog() {
+        var selected: SettingsAction? = null
         val state = snapshot()
         compose.setContent {
             ReaderTheme(AppPalette.forMode(true)) {
-                SettingsContent(state, "404reader test", {}, { selected = it }, { _, _ -> }, {})
+                SettingsContent(state, "404reader test", {}, { _, _ -> }, { selected = it })
             }
         }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText(text(R.string.image_preload)))
-        compose.onNodeWithText(text(R.string.image_preload)).performClick()
-        compose.onNodeWithText(context.getString(R.string.image_preload_screens, 3)).performClick()
-        compose.runOnIdle { assertEquals(3, selected) }
+        compose.onNodeWithText(text(R.string.format_settings)).performClick()
+        compose.runOnIdle { assertEquals(SettingsAction.FORMATS, selected) }
     }
 }

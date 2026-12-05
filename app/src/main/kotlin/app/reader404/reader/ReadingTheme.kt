@@ -102,6 +102,7 @@ internal enum class ReadingTheme(
 
     companion object {
         const val KEY = "reading_theme"
+        const val WEB = "reading_theme_web"
 
         @JvmStatic
         fun selected(prefs: SharedPreferences): ReadingTheme {
@@ -122,14 +123,9 @@ internal enum class ReadingTheme(
                 else -> ""
             }
 
-        @JvmStatic fun key(group: String): String = "reading_override_$group"
-
-        @JvmStatic
-        fun defaultOverride(group: String): Boolean = group == "ebooks" || group == "office"
-
         @JvmStatic
         fun override(prefs: SharedPreferences, group: String): Boolean =
-            group.isEmpty() || prefs.getBoolean(key(group), defaultOverride(group))
+            group !in listOf("html", "chm") || prefs.getBoolean(WEB, false)
 
 
     }

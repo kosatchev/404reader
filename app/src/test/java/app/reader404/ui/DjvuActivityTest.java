@@ -102,8 +102,10 @@ public class DjvuActivityTest {
     assertTrue(ReaderToolEntry.find(tools, 13).activate());
     assertTrue(r.canvas.cropEnabled);
     tools = r.tools();
-    ViewerSettingsUi.INSTANCE.columns(a, true);
-    readerUi.choose("4");
+    ZoomSettingsUi.INSTANCE.layouts(a);
+    readerUi.choose(a.getString(R.string.zoom_thumbnail_columns, 3));
+    readerUi.choose(a.getString(R.string.zoom_thumbnail_columns, 4));
+    readerUi.choose(a.getString(android.R.string.ok));
     assertEquals(4, r.canvas.thumbnailColumns);
     tools = r.tools();
     assertTrue(ReaderToolEntry.find(tools, 21).activate());

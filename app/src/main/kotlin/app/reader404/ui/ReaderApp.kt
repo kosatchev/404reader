@@ -61,10 +61,7 @@ internal fun ReaderApp(app: MainActivity, chrome: ChromeState, actions: ChromeAc
     Column(
         Modifier.fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .then(
-                if (chrome.fullscreen) Modifier.displayCutoutPadding()
-                else Modifier.safeDrawingPadding()
-            )
+            .then(if (chrome.fullscreen) Modifier else Modifier.safeDrawingPadding())
             .imePadding()
     ) {
         MotionVisibility(state.showChrome) {
@@ -101,7 +98,8 @@ internal fun ReaderApp(app: MainActivity, chrome: ChromeState, actions: ChromeAc
 @Composable
 private fun ReadingWorkspace(app: MainActivity, state: ReaderWorkspaceState, fullscreen: Boolean) {
     Box(Modifier.fillMaxSize().then(readerFade(state.sourceVisible)).testTag("reading-workspace")) {
-        Column(Modifier.fillMaxSize().padding(bottom = if (fullscreen) 24.dp else 0.dp)) {
+        val brightness = app.screenControls.gesturePercent
+        Column(Modifier.fillMaxSize()) {
             if (app.hintVisible && !fullscreen)
                 DependencyHint(app, state.session is ImageReaderSession)
             Column(Modifier.weight(1f)) {
@@ -173,6 +171,16 @@ private fun ReadingWorkspace(app: MainActivity, state: ReaderWorkspaceState, ful
                 Text(stringResource(R.string.show_panels))
             }
         ReaderOverlay(app.display.overlayState(), app.palette) { app.display.set(false) }
+        if (brightness != null) Surface(
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 32.dp).testTag("brightness-indicator"),
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                ReaderGlyph("brightness", stringResource(R.string.screen_controls))
+                Text("$brightness%", Modifier.padding(start = 8.dp))
+            }
+        }
     }
 }
 

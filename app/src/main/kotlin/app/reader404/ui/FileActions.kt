@@ -13,12 +13,38 @@ import androidx.lifecycle.repeatOnLifecycle
 import java.io.Closeable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 
 /** UI bindings only. Commands, leases and progress belong to ReaderViewModel. */
 internal class FileActions(private val app: MainActivity) : Closeable {
     private var observer: Job? = null
+    private var sharing by mutableStateOf(false)
     val busy
-        get() = app.libraryState.files.busy
+        get() = app.libraryState.files.busy || sharing
+
+    fun shareSelection() {
+        if (busy) return
+        sharing = true
+        app.updateHeader()
+        app.lifecycleScope.launch {
+            try {
+                val documents = app.libraryState.folders.shareSelection()
+                if (documents.isNotEmpty()) DocumentTools.share(app, documents)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                app.toast(if (error.message == "share_selection_large") R.string.file_share_limit else R.string.open_error)
+            } finally { sharing = false; app.updateHeader() }
+        }
+    }
+
+    fun moveSelection() {
+        if (busy) return
+        app.libraryState.fileWorkflow.transferSelection(app.libraryState.folders.selectedDirectories(), true,
+            app.navigation.entries.mapTo(HashSet()) { it.id() }.apply { app.current?.let { add(it.id()) } })
+    }
 
     fun attach() {
         close()
@@ -60,7 +86,7 @@ internal class FileActions(private val app: MainActivity) : Closeable {
             return
         }
         val page = app.libraryState.folders.current ?: return
-        if (page.directory != null) app.libraryState.fileWorkflow.menu(page)
+        if (page.directory != null) app.libraryState.fileWorkflow.menu(page, app.libraryState.folders.selectedDirectories())
     }
 
     fun documentMenu() {

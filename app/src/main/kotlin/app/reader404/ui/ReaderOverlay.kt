@@ -60,7 +60,8 @@ internal fun ReaderOverlay(
         AnimatedVisibility(
             visible = state.captionVisible,
             modifier =
-                Modifier.align(Alignment.TopCenter).padding(horizontal = 24.dp, vertical = 16.dp),
+                Modifier.align(Alignment.TopCenter).displayCutoutPadding()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
             enter = fadeIn(tween(duration)),
             exit = fadeOut(tween(duration)),
         ) {
@@ -81,7 +82,9 @@ internal fun ReaderOverlay(
         }
         AnimatedVisibility(
             visible = state.showExit,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 32.dp),
+            modifier = Modifier.align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(end = 20.dp, bottom = 32.dp),
             enter = fadeIn(tween(duration)),
             exit = fadeOut(tween(duration)),
         ) {

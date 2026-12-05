@@ -3,6 +3,7 @@ package app.reader404.ui
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.formats.ComicTest
+import app.reader404.formats.BookContent
 import app.reader404.formats.EbookTest
 import app.reader404.formats.OcrTest
 import app.reader404.reader.DocumentLoader
@@ -118,7 +119,7 @@ internal class ReadingLifecycleComposeTest {
         compose.runOnIdle {
             original.intercept(Uri.parse(original.view.url))
             original.view.webViewClient.onPageFinished(original.view, original.view.url)
-            original.step(1)
+            original.open(BookContent.Target(original.book.chapters[1], ""), "")
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
         }
         await { app.current!!.chmPath != firstPath && !original.chapterPending }

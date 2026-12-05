@@ -33,9 +33,7 @@ internal fun FileDialogs(
     val task by tasks.changes.collectAsStateWithLifecycle()
     when (val current = dialog) {
         is FileDialog.FolderMenu -> {
-            val selected =
-                current.page.directory?.progress?.collectAsStateWithLifecycle()?.value?.selected
-                    ?: 0
+            val selected = current.sources.sumOf { it.progress.collectAsStateWithLifecycle().value.selected }
             FileMenuDialog(
                 listOf(
                     FileMenuItem("create", R.string.file_create_folder),

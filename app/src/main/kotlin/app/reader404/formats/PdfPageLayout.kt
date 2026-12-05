@@ -13,12 +13,14 @@ constructor(
     paged: Boolean = false,
     activePage: Int = 0,
     labelHeight: Float = 0f,
+    maxPageHeight: Float = Float.MAX_VALUE,
 ) {
     @JvmField val top: FloatArray
     @JvmField val left: FloatArray
     @JvmField val height: FloatArray
     @JvmField val fullWidth: FloatArray
     @JvmField val fullHeight: FloatArray
+    @JvmField val pageWidth: FloatArray
     @JvmField val rowTop: FloatArray
     @JvmField val crops: Array<PdfMargins.Bounds>
     @JvmField val width: Float
@@ -44,12 +46,18 @@ constructor(
         height = FloatArray(count)
         fullWidth = FloatArray(count)
         fullHeight = FloatArray(count)
+        pageWidth = FloatArray(count)
         this.crops = Array(count) { crops?.get(it) ?: PdfMargins.Bounds.FULL }
         for (p in 0 until count) {
             fullWidth[p] = this.width / this.crops[p].width()
             fullHeight[p] = fullWidth[p] * pages.get(p).height / pages.get(p).width
             height[p] = fullHeight[p] * this.crops[p].height()
-            left[p] = (p % this.columns) * (this.width + gap)
+            val scale = min(1f, max(1f, maxPageHeight) / height[p].coerceAtLeast(1f))
+            fullWidth[p] *= scale
+            fullHeight[p] *= scale
+            height[p] *= scale
+            pageWidth[p] = this.width * scale
+            left[p] = (p % this.columns) * (this.width + gap) + (this.width - pageWidth[p]) / 2f
         }
         if (paged) {
             rowTop = floatArrayOf(gap)
@@ -93,12 +101,13 @@ constructor(
         if (paged) return activePage
         val column: Int =
             PdfPageLayout.clamp(floor(x / (width + gap)), 0f, (columns - 1).toFloat()).toInt()
-        return min(top.size - 1, pageAt(y) + column)
+        return min(lastAt(y), pageAt(y) + column)
     }
 
     fun hit(x: Float, y: Float): Int {
         val p: Int = closest(x, y)
-        return if (x >= left[p] && x <= left[p] + width && y >= top[p] && y <= top[p] + height[p]) p
+        val cellLeft = (p % columns) * (width + gap)
+        return if (x >= cellLeft && x <= cellLeft + width && y >= top[p] && y <= top[p] + height[p]) p
         else -1
     }
 

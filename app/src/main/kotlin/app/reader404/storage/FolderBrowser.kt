@@ -85,8 +85,17 @@ internal class FolderBrowser(
     var current: Page? = null
         private set
 
-    inner class Page
-    internal constructor(val location: FolderLocation, val storage: StorageAccess) : Closeable {
+    class Page internal constructor(
+        scope: CoroutineScope,
+        context: Context,
+        library: LibraryRepository,
+        cacheReady: Deferred<Unit>,
+        directoriesOnly: Boolean,
+        memory: ScopedListMemory,
+        root: WindowedSource<FolderRow>,
+        val location: FolderLocation,
+        val storage: StorageAccess,
+    ) : Closeable {
         private val owner = SupervisorJob(scope.coroutineContext[Job])
         private val lifetime = CoroutineScope(scope.coroutineContext + owner)
         val directory =
@@ -131,7 +140,7 @@ internal class FolderBrowser(
 
                     override suspend fun close() = files.close()
                 }
-            } ?: RootSource(location.tree == DeviceStorage.ROOT)
+            } ?: root
         val rows = WindowedList(lifetime, source)
 
         init {
@@ -169,10 +178,56 @@ internal class FolderBrowser(
     private var treeModel: WindowedTree<FolderRow>? = null
     private var treeStorage: StorageAccess? = null
     val treeScroll = memory.forLocation("tree")
+    private val selection = MutableStateFlow(0)
+    val selectedCount = selection.asStateFlow()
+
+    private fun page(location: FolderLocation, storage: StorageAccess) =
+        Page(scope, context, library, cacheReady, directoriesOnly, memory,
+            RootSource(location.tree == DeviceStorage.ROOT), location, storage)
+
+    fun selectedDirectories(): List<DirectorySource> = treeModel?.sources().orEmpty()
+        .mapNotNull { (it as TreeBranch).page.directory }
+        .filter { it.progress.value.selected > 0 }
+
+    private fun selectionChanged() {
+        selection.value = selectedDirectories().sumOf { it.progress.value.selected }
+    }
+
+    fun clearSelection() = scope.launch {
+        selectedDirectories().forEach { it.clearSelection() }
+        selectionChanged()
+        treeModel?.refresh()
+    }
+
+    /** Android shares use a bounded payload; directory indexes remain on disk. */
+    suspend fun shareSelection(): List<DocRef> {
+        val indexes = ArrayList<DirectoryIndex>()
+        try {
+            for (directory in selectedDirectories()) indexes.add(directory.retainSelection())
+            return withContext(Dispatchers.IO) {
+                val result = ArrayList<DocRef>()
+                var characters = 0
+                for (index in indexes) index.selectedRows().use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val ref = FileTasks.rowRef(index, DirectoryIndex.row(cursor))
+                        characters += ref.uri.length + ref.name.length
+                        require(result.size < 500 && characters <= 100_000) { "share_selection_large" }
+                        result.add(ref)
+                    }
+                }
+                result
+            }
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { indexes.forEach { it.close() } }
+        }
+    }
 
     inner class TreeBranch internal constructor(val page: Page) : TreeSource<FolderRow> {
         private val selectionObserver = page.directory?.let { directory -> scope.launch {
-            directory.progress.map { it.selected }.distinctUntilChanged().drop(1).collect { treeModel?.refresh() }
+            directory.progress.map { it.selected }.distinctUntilChanged().drop(1).collect {
+                selectionChanged()
+                treeModel?.refresh(keepRows = true)
+            }
         } }
         override fun key(row: FolderRow) = row.id
         override fun childrenType(row: FolderRow) = row.kind != FolderRowKind.FILE
@@ -205,9 +260,11 @@ internal class FolderBrowser(
                 FolderRowKind.DIRECTORY -> FolderLocation(page.location.tree,
                     if (page.location.path.isEmpty()) row.title else page.location.path + "/" + row.title)
             }
-            return TreeBranch(Page(location, page.storage))
+            return TreeBranch(this@FolderBrowser.page(location, page.storage))
         }
-        override suspend fun close() { selectionObserver?.cancelAndJoin(); page.close(); page.awaitClosed() }
+        override suspend fun close() {
+            selectionObserver?.cancelAndJoin(); page.close(); page.awaitClosed(); selectionChanged()
+        }
     }
 
     fun tree(storage: StorageAccess, query: String): WindowedTree<FolderRow> {
@@ -219,11 +276,12 @@ internal class FolderBrowser(
                 retired.add(job); job.invokeOnCompletion { retired.remove(job) }
             }
             treeStorage = storage
-            treeModel = WindowedTree(scope) { TreeBranch(Page(FolderLocation(), storage)) }
+            treeModel = WindowedTree(scope) { TreeBranch(page(FolderLocation(), storage)) }
         }
         val model = requireNotNull(treeModel)
         model.select(query)
         model.refresh(rebuild = invalidated)
+        selectionChanged()
         invalidated = false
         if (current == null || model.sources().none { (it as TreeBranch).page === current })
             current = (model.sources().first() as TreeBranch).page
@@ -299,7 +357,7 @@ internal class FolderBrowser(
         ) {
             retire()
             invalidated = false
-            current = Page(location, storage)
+            current = page(location, storage)
         }
         return requireNotNull(current).also {
             it.rows.select(

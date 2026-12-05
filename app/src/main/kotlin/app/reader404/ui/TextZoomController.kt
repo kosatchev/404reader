@@ -125,9 +125,9 @@ internal class TextZoomController(
     fun touch(event: MotionEvent): Boolean {
         if (closed) return false
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            generation++
             doubleSequence = false
             if (transition.running()) {
-                generation++
                 transition.cancel()
                 persist()
             }
@@ -160,12 +160,11 @@ internal class TextZoomController(
         if (closed) return
         val bounded = ZoomSettings.clamp(value, prefs)
         if (view.settings.textZoom != bounded) view.settings.textZoom = bounded
-        layoutChanged.run()
         restore()
     }
 
     fun restore() {
-        if (!closed) view.evaluateJavascript(RESTORE, null)
+        if (!closed) view.evaluateJavascript(RESTORE) { if (!closed) layoutChanged.run() }
     }
 
     fun animateTo(value: Int) {
@@ -225,11 +224,11 @@ internal class TextZoomController(
         const val REFLOW =
             "html,body{width:auto!important;max-width:100%!important;min-width:0!important}p,li,td,th{overflow-wrap:anywhere}pre{white-space:pre-wrap!important;overflow-wrap:anywhere!important}img,svg{max-width:100%;height:auto}table{display:table!important;width:100%!important;max-width:100%!important;table-layout:fixed!important}td,th{min-width:0}"
         const val CAPTURE =
-            "(function(){if(window.ReaderScroll){ReaderScroll.captureZoom();return}var" +
+            "(function(){if(window.ReaderPages){ReaderPages.captureZoom();return}if(window.ReaderScroll){ReaderScroll.captureZoom();return}var" +
                 " y=12,e=document.elementFromPoint(innerWidth*.5,y);if(e&&e.closest)e=e.closest('[data-reader-anchor]')||e;var" +
                 " r=e?e.getBoundingClientRect():null;window.__readerTextZoom={node:e,fraction:r?(y-r.top)/Math.max(1,r.height):0,y:y}})()"
         const val RESTORE =
-            "(function(){if(window.ReaderScroll){ReaderScroll.restoreZoom();return}var" +
+            "(function(){if(window.ReaderPages){ReaderPages.restoreZoom();return}if(window.ReaderScroll){ReaderScroll.restoreZoom();return}var" +
                 " a=window.__readerTextZoom;if(!a||!a.node||!a.node.isConnected)return;requestAnimationFrame(function(){var" +
                 " r=a.node.getBoundingClientRect();window.scrollTo(window.scrollX,window.scrollY+r.top+a.fraction*r.height-a.y)})})()"
     }

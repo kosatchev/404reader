@@ -46,18 +46,18 @@ internal object DocumentTools {
         val view = mutableListOf<ReaderToolEntry>()
         val instruments = mutableListOf<ReaderToolEntry>()
         if (!app.standalone) {
+            view.add(ReaderToolEntry(R.string.book_read_mode, app.s(R.string.book_read_mode),
+                enabled = app.page?.settings?.javaScriptEnabled == true, action = { (app.readerSession as? WebReaderSession)?.readingMode() }))
+            (app.readerSession as? WebReaderSession)?.textPages?.takeIf { it.active }?.let { pages ->
+                view.add(ReaderToolEntry(R.string.zoom_thumbnails, app.s(R.string.zoom_thumbnails),
+                    action = { PageZoomCommands.thumbnails(app, pages.columns, pages::thumbnails) }))
+            }
             view.add(ReaderToolEntry(8, app.s(R.string.chm_text_size), action = {
                 val session = app.readerSession as? WebReaderSession
                 if (session != null) ViewerSettingsUi.textSize(app, session.textZoom)
             }))
             view.add(ReaderToolEntry(10, app.s(R.string.reading_theme),
                 action = { ReadingThemeUi.choose(app) }))
-            view.add(ReaderToolEntry(11, app.s(R.string.reading_override),
-                checked = ReadingTheme.override(app.prefs, "html"), action = {
-                    app.prefs.edit().putBoolean(ReadingTheme.key("html"),
-                        !ReadingTheme.override(app.prefs, "html")).apply()
-                    ReadingThemeUi.refresh(app)
-                }))
         } else instruments.add(ReaderToolEntry(R.string.copy, app.s(R.string.copy),
             enabled = app.sourceReady, action = { app.copySource() }))
         return menu(app,
@@ -79,6 +79,34 @@ internal object DocumentTools {
                     clipData = ClipData.newRawUri(ref.name, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
+            }
+            app.startActivity(Intent.createChooser(intent, app.s(R.string.share_document)))
+        } catch (_: android.content.ActivityNotFoundException) { app.toast(R.string.no_handler) }
+        catch (_: IllegalArgumentException) { app.toast(R.string.open_error) }
+        catch (_: SecurityException) { app.toast(R.string.open_error) }
+    }
+
+    fun share(app: MainActivity, documents: List<app.reader404.storage.DocRef>) {
+        if (documents.size == 1) { share(app, documents.first()); return }
+        try {
+            val uris = ArrayList<Uri>(documents.size)
+            for (ref in documents) {
+                val original = Uri.parse(ref.uri)
+                uris.add(if (original.scheme == "file") FileProvider.getUriForFile(app,
+                    app.packageName + ".files", File(requireNotNull(original.path))) else original)
+            }
+            val types = documents.map { it.mime.ifEmpty { DocumentKind.mime(it.name) } }.distinct()
+            val mime = if (types.size == 1) types.first() else {
+                val families = types.map { it.substringBefore('/') }.distinct()
+                if (families.size == 1) families.first() + "/*" else "*/*"
+            }
+            val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = mime
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                clipData = ClipData.newRawUri(documents.first().name, uris.first()).apply {
+                    uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+                }
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             app.startActivity(Intent.createChooser(intent, app.s(R.string.share_document)))
         } catch (_: android.content.ActivityNotFoundException) { app.toast(R.string.no_handler) }

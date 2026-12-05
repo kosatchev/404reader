@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Generate native palettes and vector launcher assets from the design constants."""
+"""Generate native palettes and launcher layers from the canonical art/icon.svg."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from pathlib import Path
 import subprocess
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[2]
 RES = ROOT / 'app/src/main/res'
@@ -45,16 +46,24 @@ for name, mode, parent, light in [('AppTheme', 'day', 'Theme.Material.Light.NoAc
         styles += f'        <item name="android:{attr}">@color/{mode}_{field}</item>\n'
     styles += f'        <item name="android:windowLightStatusBar">{light}</item>\n        <item name="android:windowActionModeOverlay">true</item>\n    </style>\n'
 (RES / 'values/styles.xml').write_text(styles + '</resources>\n')
-digits = 'M12,0 H18 V15 H21 V20 H18 V26 H12 V20 H0 V14 Z M12,7 L6,15 H12 Z M30,0 H36 Q44,0 44,8 V18 Q44,26 36,26 H30 Q22,26 22,18 V8 Q22,0 30,0 Z M58,0 H64 V15 H67 V20 H64 V26 H58 V20 H46 V14 Z M58,7 L52,15 H58 Z M27,7 H39 V9 H27 Z M27,12 H39 V14 H27 Z M27,17 H35 V19 H27 Z'
-# Zero is the document: retain its external contour and fold; text rows are transparent holes.
-fold = 'M37,25 Q42,24 44,18 Q39,18 37,22 Z'
+art = ROOT / 'art'
+source = ET.parse(art / 'icon.svg').getroot()
+assert source.attrib['viewBox'] == '0 0 512 512'
+paths = source.findall('.//{http://www.w3.org/2000/svg}path')
+assert len(paths) == 3 and paths[0].attrib['fill'].lower() == '#' + LAUNCHER.lower()
+# The SVG is a complete 512px icon. Adaptive foregrounds place its artwork inside
+# the central 72dp of a 108dp layer; Android supplies the background and outer mask.
 header = '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n'
-group = '<group android:translateX="23.85" android:translateY="42.3" android:scaleX="0.9" android:scaleY="0.9">\n'
+group = '<group android:translateX="18" android:translateY="18" android:scaleX="0.140625" android:scaleY="0.140625">\n'
 foreground = header + group
-for color, path in [('FFF1DB',digits), ('C9B295',fold)]:
-    foreground += f'    <path android:fillColor="#{color}" android:fillType="evenOdd" android:pathData="{path}"/>\n'
+monochrome = header + group
+for path in paths[1:]:
+    shape = path.attrib['d']
+    fill = 'evenOdd' if path.attrib.get('fill-rule') == 'evenodd' else 'nonZero'
+    foreground += f'    <path android:fillColor="{path.attrib["fill"]}" android:fillType="{fill}" android:pathData="{shape}"/>\n'
+    monochrome += f'    <path android:fillColor="#FFFFFF" android:fillType="{fill}" android:pathData="{shape}"/>\n'
 (RES / 'drawable/ic_launcher_foreground.xml').write_text(foreground + '</group>\n</vector>\n')
-(RES / 'drawable/ic_launcher_monochrome.xml').write_text(header + group + f'    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="{digits}"/>\n</group>\n</vector>\n')
+(RES / 'drawable/ic_launcher_monochrome.xml').write_text(monochrome + '</group>\n</vector>\n')
 (RES / 'drawable/ic_launcher.xml').unlink(missing_ok=True)
 # minSdk is already 26; one adaptive resource can expose all three layers.
 for old in ['mipmap-anydpi-v26', 'mipmap-anydpi-v33']:
@@ -65,12 +74,5 @@ directory = RES / 'mipmap-anydpi'
 directory.mkdir(exist_ok=True)
 xml = '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/launcher_background"/>\n    <foreground android:drawable="@drawable/ic_launcher_foreground"/>\n    <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>\n</adaptive-icon>\n'
 (directory / 'ic_launcher.xml').write_text(xml)
-art = ROOT / 'art'
-art.mkdir(exist_ok=True)
-svg = '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="18 18 72 72">\n'
-svg += f'<rect x="18" y="18" width="72" height="72" rx="17" fill="#{LAUNCHER}"/>\n<g transform="translate(23.85 42.3) scale(.9)">\n'
-for color,path in [('FFF1DB',digits),('C9B295',fold)]:
-    svg += f'<path fill="#{color}" fill-rule="evenodd" d="{path}"/>\n'
-(art/'icon.svg').write_text(svg+'</g></svg>\n')
 subprocess.run(['convert','-background','none',str(art/'icon.svg'),str(art/'icon-512.png')],check=True)
 print('Generated palettes, warm brown 404/page adaptive icon, monochrome icon, SVG and PNG.')

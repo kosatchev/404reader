@@ -106,6 +106,12 @@ public class ImageStorageTest {
       assertEquals(100000, scanned.get());
       assertEquals(100002, index.count);
       assertEquals(100000, index.images);
+      assertEquals(50000, index.videos);
+      assertEquals(Integer.valueOf(1), index.nextVideo(-1, false));
+      assertEquals(Integer.valueOf(3), index.nextVideo(1, false));
+      assertNull(index.nextVideo(99999, false));
+      assertEquals(Integer.valueOf(1), index.nextVideo(99999, true));
+      assertEquals(100000, scanned.get());
       assertEquals("page2.mp4", index.image(1).name());
       assertEquals("page11.jpg", index.image(10).name());
       assertEquals(99999, index.imagePosition("file:///synthetic-100k/page100000.mp4"));

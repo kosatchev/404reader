@@ -1,6 +1,7 @@
 package app.reader404.ui
 
 import app.reader404.MainActivity
+import app.reader404.reader.PageLayouts
 import app.reader404.R
 import app.reader404.formats.ComicTest
 import app.reader404.formats.PdfReadMode
@@ -50,11 +51,10 @@ internal class GalleryControlsComposeTest {
         val archive = reader.comic
         compose.onNodeWithTag("reader-tools").performClick()
         compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
-        compose.onNodeWithTag("reader-tool:${R.string.page_colors}").performClick()
-        compose.onNodeWithTag("reader-tools").performClick()
-        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
         compose.onNodeWithTag("reader-tool:${R.string.reading_theme}").performClick()
-        compose.onNodeWithText(app.getString(R.string.reading_theme_paper_blue)).performClick()
+        compose.onNodeWithText(app.getString(R.string.reading_theme_paper_blue)).performScrollTo().performClick()
+        compose.onNodeWithTag("theme-images:MONOCHROME").performScrollTo().performClick()
+        compose.onNodeWithTag("theme-save").performClick()
         compose.runOnIdle {
             assertSame(reader, app.readerSession)
             assertSame(archive, reader.comic)
@@ -97,13 +97,16 @@ internal class GalleryControlsComposeTest {
         compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
         compose.onNodeWithTag("reader-tool:3").performClick()
         compose.runOnIdle { assertTrue(reader.canvas.crop) }
-        compose.runOnIdle { ViewerSettingsUi.columns(app, false) }
-        compose.onNodeWithText("6").performClick()
+        compose.runOnIdle { ZoomSettingsUi.layouts(app) }
+        compose.onNodeWithTag("layout-step:grid3").performScrollTo().performClick()
+        compose.onNodeWithTag("layout-step:grid5").performScrollTo().performClick()
+        compose.onNodeWithText(app.getString(android.R.string.ok)).performClick()
         compose.runOnIdle {
-            assertEquals(6, reader.canvas.columns)
-            assertEquals(6, app.prefs.getInt("image_thumbnail_columns", 0))
+            assertEquals(5, reader.canvas.columns)
+            assertEquals(listOf(5), PageLayouts.columns(app.prefs))
         }
         compose.runOnIdle { app.openAux("settings") }
+        compose.onNodeWithText(app.s(R.string.format_settings)).performClick()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.video_autoplay)))
         compose.onNodeWithText(app.s(R.string.video_autoplay)).performClick()
         compose.runOnIdle { assertTrue(app.prefs.getBoolean(ImageSettings.AUTO_VIDEO, false)) }

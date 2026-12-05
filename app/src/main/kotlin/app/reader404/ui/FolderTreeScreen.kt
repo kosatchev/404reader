@@ -25,6 +25,7 @@ internal fun FolderTreeScreen(
     tree: WindowedTree<FolderRow>, scroll: ListScrollMemory,
     open: (TreeRow<FolderRow>) -> Unit, hold: (TreeRow<FolderRow>) -> Unit,
     remove: (FolderRow) -> Unit, add: () -> Unit, retry: () -> Unit,
+    selecting: Boolean = false,
 ) {
     val expanded by tree.expanded.collectAsStateWithLifecycle()
     val data by tree.rows.changes.collectAsStateWithLifecycle()
@@ -44,13 +45,11 @@ internal fun FolderTreeScreen(
                             }
                     })
             } else {
-                val directory = (tree.source(node) as FolderBrowser.TreeBranch).page.directory
-                val progress = directory?.progress?.collectAsStateWithLifecycle()?.value
                 val selected = row.entry?.selected == true
                 ListItem(
                     headlineContent = { Text(row.title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
                     leadingContent = {
-                        if ((progress?.selected ?: 0) > 0) Checkbox(selected, { open(node) })
+                        if (selecting) Checkbox(selected, { open(node) })
                         else ReaderGlyph(if (row.entry?.row?.let { VideoKinds.gallery(it.name, it.mime) } == true)
                             "image" else "file")
                     },
@@ -63,7 +62,7 @@ internal fun FolderTreeScreen(
             }
         }
         if (data.loading) LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth())
-        ReaderTooltip(stringResource(R.string.add_folder), Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
+        if (!selecting) ReaderTooltip(stringResource(R.string.add_folder), Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
             FloatingActionButton(add, Modifier.testTag("add-folder")) {
                 ReaderGlyph("plus", stringResource(R.string.add_folder))
             }

@@ -8,7 +8,7 @@ import org.json.JSONTokener
 /** A paragraph position is independent of the reader's current typography. */
 internal object ReaderPosition {
     const val CAPTURE: String =
-        "(function(){var a=document.querySelectorAll('[data-reader-anchor]'),e=null;for(var i=0;i<a.length;i++){var r=a[i].getBoundingClientRect();if(r.height>0&&r.bottom>12){e=a[i];break}}var y=window.scrollY||0,m=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);return JSON.stringify({anchor:e?e.getAttribute('data-reader-anchor'):'',offset:e?(12-e.getBoundingClientRect().top)/Math.max(1,e.getBoundingClientRect().height):0,ratio:m?y/m:0})})()"
+        "(function(){if(window.ReaderPages)return JSON.stringify(ReaderPages.capture());var a=document.querySelectorAll('[data-reader-anchor]'),e=null;for(var i=0;i<a.length;i++){var r=a[i].getBoundingClientRect();if(r.height>0&&r.bottom>12){e=a[i];break}}var y=window.scrollY||0,m=Math.max(0,document.documentElement.scrollHeight-window.innerHeight);return JSON.stringify({anchor:e?e.getAttribute('data-reader-anchor'):'',offset:e?(12-e.getBoundingClientRect().top)/Math.max(1,e.getBoundingClientRect().height):0,ratio:m?y/m:0})})()"
 
     @JvmStatic
     fun clamp(value: Double): Float =
@@ -32,7 +32,8 @@ internal object ReaderPosition {
     @JvmStatic
     fun restore(ref: DocRef): String {
         val anchor = ref.bookAnchor.takeIf { it.matches(Regex("[0-9]{1,8}")) } ?: ""
-        return "(function(){var e=document.querySelector('[data-reader-anchor=\"" +
+        val position = JSONObject().put("anchor", anchor).put("offset", ref.bookOffset).put("ratio", ref.bookProgress)
+        return "(function(){if(window.ReaderPages){ReaderPages.restore($position);return}var e=document.querySelector('[data-reader-anchor=\"" +
             anchor +
             "\"]');var y=e?e.getBoundingClientRect().top+window.scrollY+" +
             clamp(ref.bookOffset.toDouble()) +

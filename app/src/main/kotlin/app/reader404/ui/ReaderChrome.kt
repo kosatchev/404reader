@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.SolidColor
 
 internal data class ChromeState(
     val palette: AppPalette = AppPalette.forMode(false),
@@ -43,11 +44,12 @@ internal data class ChromeState(
     val documentSearch: Boolean = false,
     val documentQuery: String = "",
     val documentSearchFocus: Int = 0,
+    val selectedCount: Int = 0,
+    val selectionEnabled: Boolean = true,
 )
 
 internal class ChromeActions(
     val up: () -> Unit,
-    val fullscreen: () -> Unit,
     val previous: () -> Unit,
     val next: () -> Unit,
     val filter: () -> Unit,
@@ -57,6 +59,9 @@ internal class ChromeActions(
     val search: () -> Unit = {},
     val searchChange: (String) -> Unit = {},
     val closeSearch: () -> Unit = {},
+    val clearSelection: () -> Unit = {},
+    val shareSelection: () -> Unit = {},
+    val moveSelection: () -> Unit = {},
 )
 
 @Composable
@@ -65,6 +70,24 @@ internal fun ChromeHeader(
     actions: ChromeActions,
     menu: @Composable () -> Unit = {},
 ) {
+    if (state.screen == "folders" && state.selectedCount > 0) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                ChromeButton("close", R.string.file_selection_cancel, "selection-cancel", actions.clearSelection)
+                Text(stringResource(R.string.file_selected_count, state.selectedCount),
+                    Modifier.weight(1f).padding(horizontal = 8.dp).testTag("selection-count"),
+                    style = MaterialTheme.typography.titleMedium)
+                ChromeButton("share", R.string.share_document, "selection-share", actions.shareSelection, state.selectionEnabled)
+                ChromeButton("move", R.string.file_move, "selection-move", actions.moveSelection, state.selectionEnabled)
+                Box {
+                    ChromeButton("more", R.string.application_menu, "application-menu", actions.menu)
+                    menu()
+                }
+            }
+        }
+        return
+    }
     Surface(color = MaterialTheme.colorScheme.surface) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp)
@@ -104,13 +127,6 @@ internal fun ChromeHeader(
                     )
                 if (state.screen == "home") {
                     ChromeButton(
-                        if (state.fullscreen) "fullscreen-exit" else "fullscreen",
-                        if (state.fullscreen) R.string.exit_fullscreen else R.string.fullscreen,
-                        "document-fullscreen",
-                        actions.fullscreen,
-                        state.ready,
-                    )
-                    ChromeButton(
                         "back",
                         R.string.document_back,
                         "document-back",
@@ -139,7 +155,7 @@ internal fun ChromeHeader(
                         ReaderGlyph("search", stringResource(R.string.filter_current_list))
                     }
                 }
-            Box {
+            if (state.screen != "settings") Box {
                 ChromeButton("more", R.string.application_menu, "application-menu", actions.menu)
                 menu()
             }
@@ -174,6 +190,7 @@ internal fun HeaderSearchInput(query: String, request: Int, change: (String) -> 
         textStyle =
             MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface),
         singleLine = true,
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(imeAction = if (labelRes == R.string.filter_current_list) ImeAction.Done else ImeAction.Search, autoCorrectEnabled = false),
         keyboardActions =
             KeyboardActions(

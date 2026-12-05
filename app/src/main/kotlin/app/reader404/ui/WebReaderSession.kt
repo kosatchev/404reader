@@ -5,7 +5,7 @@ import app.reader404.R
 import app.reader404.library.ReadingBookmark
 import app.reader404.reader.FindController
 import app.reader404.reader.ReadingStyle
-import app.reader404.reader.ReadingSwipe
+import app.reader404.reader.ReaderPosition
 import app.reader404.reader.ReadingTheme
 import app.reader404.reader.TextSearch
 import app.reader404.storage.DocRef
@@ -21,16 +21,21 @@ import java.util.function.IntConsumer
 
 internal class WebReaderSession(private val view: WebView) : ReaderSession {
     @JvmField val textZoom: TextZoomController
-    @JvmField val swipes: ReadingSwipe
+    private val app get() = view.context as MainActivity
+    private val paged get() = view.settings.javaScriptEnabled && !app.standalone && app.prefs.getBoolean("book_paged", false) && !app.prefs.getBoolean("book_scroll", false)
+    val textPages: TextPages
     var footer by mutableStateOf(ReaderFooterState(toolsLabel = R.string.document_menu))
         private set
 
     init {
-        swipes =
-            ReadingSwipe(
-                view,
-                IntConsumer(::turn),
-            )
+        textPages = TextPages(view, { paged }, {}, {
+            refreshFooter()
+            app.display.updateProgress()
+            val document = app.current
+            view.evaluateJavascript(ReaderPosition.CAPTURE) { raw ->
+                if (app.readerSession === this && document != null && app.current === document) ReaderPosition.apply(raw, document)
+            }
+        })
         textZoom = TextZoomController(view, (view.context as? MainActivity)?.standalone == true) {}
     }
 
@@ -41,10 +46,26 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
 
     fun owns(target: View): Boolean = target === view
 
+    fun touch(event: android.view.MotionEvent): Boolean {
+        val pages = textPages.touch(event)
+        return if (textPages.overview) pages else textZoom.touch(event) || pages
+    }
+
+    fun ready() {
+        textZoom.ready()
+        applyReadingStyle()
+        app.current?.let { textPages.ready(it.copy()) }
+    }
+
+    fun readingMode() {
+        ViewerSettingsUi.readingMode(app, wholeBook = false)
+    }
+
     fun turn(direction: Int) {
         val app = view.context as? MainActivity ?: return
         if (app.bookmarks.step(direction)) return
-        if (view.canScrollVertically(direction))
+        if (paged) textPages.turn(direction)
+        else if (view.canScrollVertically(direction))
             view.scrollBy(0, direction * (view.height - 24).coerceAtLeast(1))
         refreshFooter()
         app.display.hint(positionLabel())
@@ -54,10 +75,10 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
         val app = view.context as? MainActivity ?: return
         val marks = app.bookmarks.mode()
         footer = footer.copy(
-            title = app.bookmarks.label(app.s(R.string.bookmark_navigation)),
+            title = app.bookmarks.label(if (paged) positionLabel() else app.s(R.string.bookmark_navigation)),
             bookmarks = marks,
-            previous = app.ready && if (marks) app.bookmarks.canStep(-1) else view.canScrollVertically(-1),
-            next = app.ready && if (marks) app.bookmarks.canStep(1) else view.canScrollVertically(1),
+            previous = app.ready && if (marks) app.bookmarks.canStep(-1) else if (paged) textPages.page > 0 else view.canScrollVertically(-1),
+            next = app.ready && if (marks) app.bookmarks.canStep(1) else if (paged) textPages.page < textPages.count - 1 else view.canScrollVertically(1),
             previousLabel = if (marks) R.string.bookmark_previous else R.string.pdf_previous_page,
             nextLabel = if (marks) R.string.bookmark_next else R.string.pdf_next_page,
         )
@@ -82,14 +103,14 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
     }
 
     override fun positionLabel(): String =
-        view.context.getString(
+        if (paged) app.getString(R.string.book_page_count, textPages.page + 1, textPages.count) else view.context.getString(
             R.string.reading_screen,
             1 + view.scrollY.coerceAtLeast(0) / (view.height - 24).coerceAtLeast(1),
         )
 
     @Suppress("DEPRECATION")
     override fun documentProgress(): DocumentProgress = DocumentProgress.percent(
-        (view.scrollY / (view.contentHeight * view.scale - view.height).coerceAtLeast(1f))
+        if (paged) textPages.page.toFloat() / (textPages.count - 1).coerceAtLeast(1) else (view.scrollY / (view.contentHeight * view.scale - view.height).coerceAtLeast(1f))
     )
 
     fun applyReadingStyle() {
@@ -107,6 +128,7 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
 
     @Suppress("DEPRECATION")
     override fun savePosition(ref: DocRef) {
+        if (paged) { textPages.savePosition(ref); ref.pageZoomMode = if (textPages.overview) "grid" else "fit"; ref.x = 0f; ref.y = 0f; return }
         val scale = view.scale
         if (scale > 0) {
             ref.x = view.scrollX / scale
@@ -121,6 +143,13 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
         current.x = mark.ref.x
         current.y = mark.ref.y
         current.codeY = mark.ref.codeY
+        if (paged) {
+            current.bookAnchor = mark.ref.bookAnchor
+            current.bookOffset = mark.ref.bookOffset
+            current.bookProgress = mark.ref.bookProgress
+            view.evaluateJavascript("ReaderPages.cancelThumbnails();" + ReaderPosition.restore(mark.ref), null)
+            return true
+        }
         view.scrollTo(
             Math.round(current.x * view.scale),
             Math.round(current.y * view.scale),
@@ -131,13 +160,17 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
     override fun sections(): List<BookmarkController.Section> =
         listOf(
             BookmarkController.Section(view.context.getString(R.string.home), "", 0) {
-                view.scrollTo(0, 0)
+                if (paged) view.evaluateJavascript("ReaderPages.cancelThumbnails();ReaderPages.go(0)", null)
+                else view.scrollTo(0, 0)
             }
         )
 
     override fun find(result: TextSearch.Result): TextSearch = FindController(view, result, (view.context as MainActivity).palette.accent)
 
+    override fun dismissOverview(): Boolean = textPages.leaveThumbnails()
+
     override fun close() {
+        textPages.close()
         textZoom.close()
         view.stopLoading()
         view.destroy()

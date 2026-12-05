@@ -31,6 +31,10 @@ internal interface ReaderSession : AutoCloseable {
 
     fun dismissTransientUI(): Boolean = false
 
+    fun dismissOverview(): Boolean = false
+
+    fun cancelNavigation(): Boolean = false
+
     fun sourceAvailable(): Boolean = true
 
     fun canNavigate(direction: Int): Boolean = false

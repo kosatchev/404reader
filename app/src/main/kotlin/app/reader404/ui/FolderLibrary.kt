@@ -14,6 +14,7 @@ import app.reader404.storage.FolderRowKind
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 
@@ -22,6 +23,8 @@ internal class FolderLibrary(private val app: MainActivity) {
     private var tree: app.reader404.library.WindowedTree<FolderRow>? = null
     val data get() = tree?.rows?.changes?.value ?: WindowedState<app.reader404.library.TreeRow<FolderRow>>()
     val directory get() = page?.directory
+    val selectedCount get() = app.libraryState.folders.selectedCount.value
+    fun clearSelection() { app.libraryState.folders.clearSelection() }
     fun save() {}
 
     fun show() {
@@ -54,25 +57,23 @@ internal class FolderLibrary(private val app: MainActivity) {
             app.updateHeader()
         } else {
             focus(owner(node))
-            if ((directory?.progress?.value?.selected ?: 0) > 0) toggle(node, false)
+            if (selectedCount > 0) toggle(node)
             else app.openEntry(requireNotNull(row.entry).row.entry())
         }
     }
 
     fun hold(node: app.reader404.library.TreeRow<FolderRow>) {
-        if (node.value.kind == FolderRowKind.FILE) { focus(owner(node)); toggle(node, true) }
+        if (node.value.kind == FolderRowKind.FILE) { focus(owner(node)); toggle(node) }
     }
 
-    private fun toggle(node: app.reader404.library.TreeRow<FolderRow>, menu: Boolean) {
+    private fun toggle(node: app.reader404.library.TreeRow<FolderRow>) {
         if (app.fileActions.busy) return
         val current = owner(node)
         val source = current.directory ?: return
         app.lifecycleScope.launch {
             source.toggle(requireNotNull(node.value.entry).row)
             if (app.screen != "folders" || app.libraryState.folders.current !== current) return@launch
-            tree?.refresh()
             app.updateHeader()
-            if (menu) app.fileActions.folderMenu()
         }
     }
 
@@ -120,7 +121,9 @@ internal class FolderLibrary(private val app: MainActivity) {
     @androidx.compose.runtime.Composable
     fun Content() {
         val model = tree ?: return
+        val selected = app.libraryState.folders.selectedCount.collectAsStateWithLifecycle()
+        androidx.compose.runtime.LaunchedEffect(selected.value) { app.updateHeader() }
         FolderTreeScreen(model, app.libraryState.folders.treeScroll, ::open, ::hold, ::remove,
-            { app.pickTree(false) }, { app.invalidateFolders(); show() })
+            { app.pickTree(false) }, { app.invalidateFolders(); show() }, selected.value > 0)
     }
 }

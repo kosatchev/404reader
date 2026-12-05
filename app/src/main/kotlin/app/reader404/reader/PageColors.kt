@@ -2,22 +2,32 @@ package app.reader404.reader
 
 import android.graphics.Color
 import android.graphics.ColorMatrixColorFilter
-import app.reader404.storage.DocRef
-import app.reader404.storage.SafePaths
+import android.graphics.Bitmap
 
 /** Display-only luminance mapping. Original pixels remain available to crop, OCR and caches. */
-internal class PageColors(palette: AppPalette) {
+internal class PageColors @JvmOverloads constructor(palette: AppPalette, val scope: PageThemeScope = PageThemeScope.ALL) {
     val background = palette.background
     val foreground = palette.foreground
     val filter = ColorMatrixColorFilter(matrix(background, foreground))
+    fun accepts(monochrome: Boolean?) = scope.accepts(monochrome)
 
     companion object {
-        /** Gallery siblings share a choice; archives and individually opened files own theirs. */
         @JvmStatic
-        fun key(ref: DocRef, folder: Boolean = false): String =
-            "page_colors:" + if (folder && ref.tree.isNotEmpty())
-                "folder:${ref.tree}\n${SafePaths.parent(ref.path)}"
-            else "document:${ref.id()}"
+        fun monochrome(bitmap: Bitmap): Boolean {
+            var samples = 0
+            var colored = 0
+            val columns = minOf(32, bitmap.width)
+            val rows = minOf(32, bitmap.height)
+            for (row in 0 until rows) for (column in 0 until columns) {
+                val pixel = bitmap.getPixel((column + .5f).times(bitmap.width / columns.toFloat()).toInt().coerceAtMost(bitmap.width - 1),
+                    (row + .5f).times(bitmap.height / rows.toFloat()).toInt().coerceAtMost(bitmap.height - 1))
+                if (Color.alpha(pixel) < 128) continue
+                val red = Color.red(pixel); val green = Color.green(pixel); val blue = Color.blue(pixel)
+                if (maxOf(red, green, blue) - minOf(red, green, blue) > 36) colored++
+                samples++
+            }
+            return samples == 0 || colored <= samples * .025f
+        }
 
         internal fun matrix(background: Int, foreground: Int): FloatArray {
             val matrix = FloatArray(20)

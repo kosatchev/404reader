@@ -5,7 +5,6 @@ import app.reader404.R;
 import app.reader404.formats.BookContent;
 import app.reader404.formats.EbookTest;
 import app.reader404.library.BookmarkStore;
-import app.reader404.reader.ReadingSwipe;
 import app.reader404.storage.DocRef;
 
 import static org.junit.Assert.*;
@@ -116,7 +115,7 @@ public class ReaderInteractionTest {
     a.moveInDocument(1);
     assertEquals(epoch, a.loadEpoch);
     assertEquals(id, a.current.id());
-    reader.step(1);
+    reader.open(new BookContent.Target(reader.book.chapters.get(1), ""), "");
     idle();
     finish();
     assertTrue(a.canMoveInDocument(-1));
@@ -136,9 +135,9 @@ public class ReaderInteractionTest {
   }
 
   @Test
-  public void bookmarkModeOnlyChangesTheLowerArrowsAndSwipes() {
+  public void bookmarkModeOnlyChangesTheLowerArrows() {
     String first = a.current.chmPath;
-    reader.step(1);
+    reader.open(new BookContent.Target(reader.book.chapters.get(1), ""), "");
     idle();
     finish();
     a.bookmarks.mode(true);
@@ -154,7 +153,7 @@ public class ReaderInteractionTest {
 
   @Test
   public void headerHistoryIgnoresClicksDuringChapterLoading() {
-    reader.step(1);
+    reader.open(new BookContent.Target(reader.book.chapters.get(1), ""), "");
     idle();
     assertFalse(a.ready);
     int index = reader.getNavIndex();
@@ -162,6 +161,43 @@ public class ReaderInteractionTest {
     assertEquals(index, reader.getNavIndex());
     finish();
     assertTrue(a.canMoveInDocument(-1));
+  }
+
+  @Test
+  public void ordinaryChapterTurnsDoNotCreateJumpHistory() {
+    reader.step(1);
+    idle();
+    finish();
+    assertEquals(reader.book.chapters.get(1), a.current.chmPath);
+    assertFalse(a.canMoveInDocument(-1));
+    assertFalse(a.canMoveInDocument(1));
+    reader.step(-1);
+    idle();
+    finish();
+    assertEquals(reader.book.chapters.get(0), a.current.chmPath);
+    assertFalse(a.canMoveInDocument(-1));
+  }
+
+  @Test
+  public void systemBackReturnsToTheOriginWithoutReplayingEitherHistory() {
+    reader.open(new BookContent.Target(reader.book.chapters.get(1), ""), "");
+    idle();
+    finish();
+    a.getNavigation().entries.add(0, new DocRef("file:///earlier.pdf"));
+    a.getNavigation().index++;
+    a.returnScreen = "history";
+    String chapter = a.current.chmPath;
+    String id = a.current.id();
+    int route = reader.getNavIndex();
+    assertTrue(a.canMoveInDocument(-1));
+    a.getOnBackPressedDispatcher().onBackPressed();
+    assertEquals("history", a.screen);
+    assertEquals(id, a.current.id());
+    assertEquals(chapter, a.current.chmPath);
+    assertEquals(route, reader.getNavIndex());
+    assertEquals("", a.returnScreen);
+    a.getOnBackPressedDispatcher().onBackPressed();
+    assertTrue(a.isFinishing());
   }
 
   @Test
@@ -248,28 +284,11 @@ public class ReaderInteractionTest {
   }
 
   @Test
-  public void horizontalSwipeHonorsNestedPanAndTurnsOnlyWithSufficientDistance() {
-    int[] turns = {0};
-    ReadingSwipe swipe = new ReadingSwipe(reader.view, turnsValue -> turns[0] += turnsValue);
-    long t = android.os.SystemClock.uptimeMillis();
-    float d = a.getResources().getDisplayMetrics().density;
-    MotionEvent down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 200 * d, 100 * d, 0);
-    swipe.touch(down);
-    down.recycle();
-    var callback = Shadows.shadowOf(reader.view).getLastEvaluatedJavascriptCallback();
-    callback.onReceiveValue("true");
-    MotionEvent up = MotionEvent.obtain(t, t + 180, MotionEvent.ACTION_UP, 40 * d, 110 * d, 0);
-    swipe.touch(up);
-    up.recycle();
-    assertEquals(0, turns[0]);
-    down = MotionEvent.obtain(t + 800, t + 800, MotionEvent.ACTION_DOWN, 200 * d, 100 * d, 0);
-    swipe.touch(down);
-    down.recycle();
-    Shadows.shadowOf(reader.view).getLastEvaluatedJavascriptCallback().onReceiveValue("false");
-    up = MotionEvent.obtain(t + 800, t + 980, MotionEvent.ACTION_UP, 40 * d, 110 * d, 0);
-    swipe.touch(up);
-    up.recycle();
-    assertEquals(1, turns[0]);
+  public void continuousTextDoesNotNavigateChaptersByHorizontalSwipe() {
+    assertFalse(reader.getTextPages().getActive());
+    String chapter = a.current.chmPath;
+    reader.getTextPages().turn(1);
+    assertEquals(chapter, a.current.chmPath);
   }
 
   @Test

@@ -75,7 +75,7 @@ internal class FileTasksTest {
         assertTrue(
             tasks.transfer(
                 StorageAccess(context),
-                null,
+                emptyList(),
                 DocumentSnapshot.capture(ref),
                 destination,
                 true,
@@ -123,7 +123,7 @@ internal class FileTasksTest {
             assertTrue(
                 tasks.transfer(
                     storage,
-                    null,
+                    emptyList(),
                     DocumentSnapshot.capture(ref),
                     FileDestination(Uri.fromFile(target).toString(), "", Uri.fromFile(target)),
                     true,
@@ -168,4 +168,25 @@ internal class FileTasksTest {
             tasks.acknowledge(state.id)
             assertEquals(0L, tasks.changes.value.id)
         }
+    @Test
+    fun oneMoveStreamsSelectionsFromSeveralDirectoriesAndClosesEveryLease() = runBlocking {
+        val storage = StorageAccess(context)
+        val roots = listOf("left", "right").map { name -> File(scratch, name).apply { mkdir() } }
+        val inputs = roots.mapIndexed { index, root -> File(root, "planet$index.txt").apply { writeText("Venus $index") } }
+        val indexes = roots.map { root ->
+            DirectoryIndex.build(context, storage, Uri.fromFile(root).toString(), "", android.os.CancellationSignal(), DirectoryIndex.Progress {}).apply {
+                select(window(0, 1, false, "", null).single(), true)
+            }
+        }
+        val target = File(scratch, "collected").apply { mkdir() }
+        assertTrue(tasks.transfer(storage, indexes, null,
+            FileDestination(Uri.fromFile(target).toString(), "", Uri.fromFile(target)), true,
+            FileOperations.Collision.KEEP_BOTH, emptySet()))
+        val result = completed()
+        assertNull(result.failure)
+        assertEquals(2, result.completed)
+        inputs.forEach { assertFalse(it.exists()); assertTrue(File(target, it.name).exists()) }
+        indexes.forEach { assertEquals(0, it.owners.get()); assertFalse(it.db.isOpen) }
+    }
+
 }

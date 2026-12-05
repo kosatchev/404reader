@@ -8,7 +8,7 @@
     if (observed) observed.disconnect();
     observed = null;
     if (state) { state.win.removeEventListener('scroll', schedule, true); state.win.removeEventListener('resize', schedule); }
-    removeEventListener('scroll', schedule, true); removeEventListener('resize', schedule);
+    removeEventListener('scroll', schedule, true); removeEventListener('resize', schedule); removeEventListener('reader-page', schedule);
     if (canvas) canvas.remove();
     canvas = state = null;
   }
@@ -24,7 +24,7 @@
     };
     while ((node = walker.nextNode()) && length < limit) {
       const parent = node.parentElement;
-      if (!parent || parent.closest('script,style,noscript,object,[hidden],[aria-hidden="true"]') ||
+      if (!parent || parent.closest('script,style,noscript,object,[hidden],[aria-hidden="true"],[data-reader-ui]') ||
           !parent.getClientRects().length || win.getComputedStyle(parent).visibility === 'hidden') continue;
       const nextBlock = block(parent);
       if (length && !lastSpace && (previousBlock !== nextBlock ||
@@ -79,15 +79,17 @@
     canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
     const ctx = canvas.getContext('2d'), offset = frameOffset();
     ctx.scale(scale, scale); ctx.fillStyle = state.color; ctx.strokeStyle = state.color;
+    const paged = !!window.ReaderPages && state.win === window;
     let a = 0, b = state.matches.length;
     while (a < b) {
       const m = (a + b) >> 1, range = rangeAt(m);
       const rect = range && range.getBoundingClientRect();
-      if (!rect || rect.bottom + offset.top < 0) a = m + 1; else b = m;
+      if (!rect || (paged ? rect.right + offset.left < 0 : rect.bottom + offset.top < 0)) a = m + 1; else b = m;
     }
     for (let i = a, drawn = 0; i < state.matches.length && drawn < 2048; i++) {
       const range = rangeAt(i); if (!range) continue;
-      if (range.getBoundingClientRect().top + offset.top > height) break;
+      const bounds = range.getBoundingClientRect();
+      if (paged ? bounds.left + offset.left > width : bounds.top + offset.top > height) break;
       for (const r of range.getClientRects()) {
         const left = Math.max(0, r.left + offset.left), top = Math.max(0, r.top + offset.top);
         const right = Math.min(width, r.right + offset.left), bottom = Math.min(height, r.bottom + offset.top);
@@ -107,14 +109,15 @@
     canvas.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none;z-index:2147483647';
     document.documentElement.appendChild(canvas);
     state.win.addEventListener('scroll', schedule, true); state.win.addEventListener('resize', schedule);
-    addEventListener('scroll', schedule, true); addEventListener('resize', schedule);
+    addEventListener('scroll', schedule, true); addEventListener('resize', schedule); addEventListener('reader-page', schedule);
     observed = new ResizeObserver(schedule); observed.observe(state.doc.body);
   }
   function reveal() {
     const range = state && state.selected >= 0 && rangeAt(state.selected);
     if (range) {
       const r = range.getBoundingClientRect();
-      if (window.ReaderScroll) ReaderScroll.revealFind(state.path, r.top);
+      if (window.ReaderPages) ReaderPages.reveal(range);
+      else if (window.ReaderScroll) ReaderScroll.revealFind(state.path, r.top);
       else state.win.scrollBy(0, r.top - state.win.innerHeight / 3);
     }
     schedule();
@@ -123,11 +126,13 @@
   function query(text, color) {
     clear(); text = text.trim().replace(/\s+/g, ' ');
     if (!text || !document.body) return { current: 0, total: 0 };
+    if (window.ReaderPages && ReaderPages.state().overview) ReaderPages.cancelThumbnails();
     install(index(document, text, 2 * 1024 * 1024), color);
     return reveal();
   }
   function show(path, query, ordinal, color) {
     if (!query) { clear(); return true; }
+    if (window.ReaderPages && ReaderPages.state().overview) ReaderPages.cancelThumbnails();
     const doc = window.ReaderScroll ? ReaderScroll.findDocument(path) : document;
     if (!doc || !doc.body) return false;
     install(index(doc, query, 300000), color);
