@@ -37,10 +37,11 @@ internal class FileDialogsComposeTest {
         compose.runOnIdle {
             app.store.folder(Uri.fromFile(source).toString(), "Source")
             app.store.folder(Uri.fromFile(target).toString(), "Target")
-            app.folderTree = Uri.fromFile(source).toString()
             app.showScreen("folders")
         }
-        await { app.folderLibrary.data.row(0) != null }
+        await { LibraryTreeTestAccess.folders(app).row(0) != null }
+        compose.onNodeWithText("Source").performClick()
+        await { app.folderLibrary.directory != null && !LibraryTreeTestAccess.folders(app).loading && LibraryTreeTestAccess.folders(app).count == 3 }
         return source to target
     }
 
@@ -64,7 +65,7 @@ internal class FileDialogsComposeTest {
                 !it.loading && it.row(1) != null
             } == true
         }
-        compose.onNodeWithText("Target").performClick()
+        compose.onNode(hasText("Target") and hasAnyAncestor(isDialog())).performClick()
         await {
             app.libraryState.fileWorkflow.destinations.current?.let {
                 it.location.tree == Uri.fromFile(target).toString() &&
@@ -124,7 +125,7 @@ internal class FileDialogsComposeTest {
             assertSame(workflow, compose.activity.libraryState.fileWorkflow)
             assertTrue(index.db.isOpen)
         }
-        compose.onNodeWithText("Target").assertIsDisplayed()
+        compose.onNode(hasText("Target") and hasAnyAncestor(isDialog())).assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.cancel)).performClick()
         await { workflow.changes.value == null }
     }

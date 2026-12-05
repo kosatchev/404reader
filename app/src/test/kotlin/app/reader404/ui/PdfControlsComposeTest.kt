@@ -90,9 +90,16 @@ internal class PdfControlsComposeTest {
     fun pageTextIsSelectableAndCopyUsesTheCompleteOriginalText() {
         val pdf = open()
         compose.runOnIdle { pdf.textDialog(0) }
-        compose.onNodeWithTag("reader-page-text").assertIsDisplayed()
-        compose.onNodeWithText("Поиск needle first").assertIsDisplayed()
-        compose.onNodeWithTag("reader-copy-text").performClick()
+        await { app.code != null }
+        compose.runOnIdle {
+            app.code!!.let {
+                it.webViewClient.shouldInterceptRequest(it, ActivityTest.sourceRequest(SourceViewClient.DOCUMENT_URL))
+                it.webViewClient.onPageFinished(it, SourceViewClient.DOCUMENT_URL)
+            }
+        }
+        await { app.sourceReady }
+        compose.onNodeWithTag("reader-source").assertIsOn()
+        compose.runOnIdle { assertEquals("Поиск needle first", app.sourceText); app.copySource() }
         compose.runOnIdle {
             val clipboard =
                 app.getSystemService(android.content.Context.CLIPBOARD_SERVICE)

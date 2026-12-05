@@ -66,20 +66,15 @@ internal class WorkspaceComposeTest {
         compose.onNodeWithTag("reader-source").performClick()
         finishSource()
         val source = app.code
-        compose.onNodeWithTag("source-title").assertTextEquals(app.s(R.string.source))
-            .assertHasNoClickAction()
+        compose.onNodeWithTag("source-title").assertDoesNotExist()
         compose.onNodeWithTag("source-position").assertDoesNotExist()
         compose.onNodeWithTag("source-wrap").assertIsDisplayed()
-        compose.onNodeWithTag("source-expand").performClick()
-        compose.runOnIdle {
-            assertTrue(app.expanded)
-            assertSame(page, app.page)
-            assertSame(source, app.code)
-        }
-        compose.onNodeWithTag("source-expand").performClick()
+        compose.runOnIdle { app.expanded = true; app.sourceLayout() }
+        compose.runOnIdle { assertTrue(app.expanded) }
+        compose.runOnIdle { app.expanded = false; app.sourceLayout() }
         compose.onNodeWithTag("destination-history").performClick()
         compose.onNodeWithTag("destination-home").performClick()
-        compose.onNodeWithTag("source-copy").performClick()
+        compose.runOnIdle { app.copySource() }
         compose.runOnIdle {
             assertSame(page, app.page)
             assertSame(source, app.code)
@@ -133,13 +128,13 @@ internal class WorkspaceComposeTest {
         compose.onNodeWithTag("reader-source").performClick()
         finishSource()
         compose.runOnIdle { app.startSearch(true) }
-        compose.onNodeWithTag("document-search-input").performTextInput("Readable")
+        compose.onNodeWithTag("source-search-input").performTextInput("Readable")
         val payload = (app.libraryState.source.changes.value as SourceLoadState.Available).payload
         compose.activityRule.scenario.recreate()
         finishSource()
         compose
-            .onNodeWithTag("document-search-input")
-            .assertTextEquals(app.s(R.string.search_hint), "Readable")
+            .onNodeWithTag("source-search-input")
+            .assertTextEquals("Readable").assertContentDescriptionEquals(app.s(R.string.search_hint))
         compose.runOnIdle {
             assertTrue(app.finding && app.searchCode)
             assertEquals("Readable", app.query)

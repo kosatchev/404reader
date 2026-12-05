@@ -283,8 +283,8 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
             val revision: Int = imageRevision
             try {
                 for (want in batch) {
-                    if (closed || !foreground || batchEpoch != dataEpoch || !wantedNow(want.page))
-                        break
+                    if (closed || !foreground || batchEpoch != dataEpoch || revision != imageRevision) break
+                    if (!wantedNow(want.page)) continue
                     var row: DirectoryIndex.Row?
                     synchronized(this@ImageReaderSession) {
                         if (batchEpoch != dataEpoch) break
@@ -320,7 +320,10 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                             ) {
                                 val result: VideoCodec.Result =
                                     VideoCodec.inspect(a, uri, want.pixels)
-                                if (closed || batchEpoch != dataEpoch) break
+                                if (!accepts(want.page, batchEpoch, revision)) {
+                                    result.poster?.bitmap?.recycle()
+                                    continue
+                                }
                                 photos.put(
                                     entry.uri,
                                     ImageReaderSession.Photo(
@@ -359,6 +362,10 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                                     android.graphics.RectF(0f, 0f, 1f, 1f),
                                     java.lang.Math.min(120000, want.pixels),
                                 )
+                            if (!accepts(want.page, batchEpoch, revision)) {
+                                poster.bitmap.recycle()
+                                continue
+                            }
                             photo =
                                 ImageReaderSession.Photo(meta, PdfMargins.detect(poster.bitmap), "")
                             photos.put(entry.uri, photo)
@@ -381,14 +388,18 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                                     want.pixels,
                                     revision,
                                 )
+                            if (!regionWanted(want.page, key)) continue
                             if (regions.get(key) == null && failedRegions.get(key) == null) {
                                 if (comic != null) uri = comic.extract(want.page)
-                                regions.put(
-                                    key,
-                                    codec.decode(uri, photo.metadata, key.area(), key.pixels),
-                                )
+                                if (!accepts(want.page, batchEpoch, revision) || !regionWanted(want.page, key)) continue
+                                val raster = codec.decode(uri, photo.metadata, key.area(), key.pixels)
+                                if (!accepts(want.page, batchEpoch, revision) || !regionWanted(want.page, key)) {
+                                    raster.bitmap.recycle()
+                                    continue
+                                }
+                                regions.put(key, raster)
                             }
-                            display.put(entry.uri, key)
+                            if (regionWanted(want.page, key)) display.put(entry.uri, key)
                         }
                     } catch (failure: java.lang.Exception) {
                         if (photo != null && posters.get(entry.uri) != null)
@@ -469,6 +480,15 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                 })
             }
         })
+    }
+
+    private fun accepts(page: Int, epoch: Int, revision: Int) =
+        !closed && foreground && dataEpoch == epoch && imageRevision == revision && wantedNow(page)
+
+    fun regionWanted(page: Int, region: Key): Boolean {
+        if (closed || !foreground || region.version != imageRevision) return false
+        return wants.any { it.page == page && it.visible && it.pixels > 160000 &&
+            key(region.uri, it.area, it.pixels) == region }
     }
 
     fun wantedNow(page: Int): Boolean {

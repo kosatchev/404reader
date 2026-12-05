@@ -413,4 +413,26 @@ public class ImageReaderTest {
     assertFalse(session.canvas.grid());
     assertEquals(1, session.canvas.cells.size());
   }
+  @Test
+  public void changedZoomAndViewportRejectObsoleteRegionsOnTheSamePage() {
+    album(1);
+    session.foreground = true;
+    String uri = a.current.uri;
+    RectF initial = new RectF(0, 0, 1, 1);
+    session.wants = List.of(new ImageReaderSession.Want(0, initial, 640000, true));
+    var old = session.key(uri, initial, 640000);
+    assertTrue(session.regionWanted(0, old));
+    RectF zoomed = new RectF(.25f, .25f, .75f, .75f);
+    session.wants = List.of(new ImageReaderSession.Want(0, zoomed, 2000000, true));
+    assertFalse(session.regionWanted(0, old));
+    var current = session.key(uri, zoomed, 2000000);
+    assertTrue(session.regionWanted(0, current));
+    session.wants = List.of(new ImageReaderSession.Want(0, zoomed, 2000000, false));
+    assertFalse(session.regionWanted(0, current));
+    session.wants = List.of(new ImageReaderSession.Want(0, zoomed, 2000000, true));
+    session.imageRevision++;
+    assertFalse(session.regionWanted(0, current));
+    session.foreground = false;
+  }
+
 }

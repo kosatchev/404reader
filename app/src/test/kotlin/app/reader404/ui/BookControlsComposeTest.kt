@@ -57,14 +57,16 @@ internal class BookControlsComposeTest {
         compose.onNodeWithTag("reader-tool:4").assertDoesNotExist()
         compose.runOnIdle { app.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithTag("reader-tools").performClick()
-        compose.onNodeWithTag("reader-tool:${R.string.search}").performClick()
-        compose.onNodeWithTag("reader-tool:4").assertTextEquals(app.s(R.string.chm_search_book))
+        compose.onNodeWithTag("reader-tool:${R.string.document_view}").assertIsDisplayed()
+        compose.onNodeWithTag("reader-tool:4").assertDoesNotExist()
         compose.onNodeWithTag("reader-tool:7").assertDoesNotExist()
         compose.runOnIdle {
-            assertTrue(app.documentTools().any { it.id == R.string.document_file })
-            assertFalse(app.documentTools().any { it.id == R.string.fullscreen })
+            assertTrue(app.tools().any { it.id == R.string.open_with })
+            assertTrue(app.tools().any { it.id == R.string.share_document })
+            assertFalse(app.documentTools().any { it.id == R.string.document_file })
             assertFalse(app.tools().any { it.title == app.s(R.string.reading_theme) })
         }
+
     }
 
     @Test
@@ -90,29 +92,17 @@ internal class BookControlsComposeTest {
     @Test
     fun searchFindsAndOpensTheChapterThroughComposeAndCancelsOnDismissal() {
         val reader = open()
-        compose.onNodeWithTag("reader-tools").performClick()
-        compose.onNodeWithTag("reader-tool:${R.string.search}").performClick()
-        compose.onNodeWithTag("reader-tool:4").performClick()
-        compose.onNodeWithTag("book-search-query").performTextInput("ORCHID505")
+        compose.onNodeWithTag("document-search").performClick()
+        compose.onNodeWithTag("document-search-input").performTextInput("ORCHID505")
+        await { !app.busySearch && app.searchTotal == 2 }
         compose.runOnIdle {
-            Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
-        }
-        await { !reader.indexing && reader.results.size == 2 }
-        val result = reader.results[1]
-        compose.onNodeWithTag("book-search-result:${result.path}").performScrollTo().performClick()
-        finish(reader)
-        compose.onNodeWithTag("book-search-query").assertDoesNotExist()
-        compose.runOnIdle {
-            assertEquals(result.path, app.current!!.chmPath)
-            assertTrue(app.finding)
+            assertTrue(app.finding && app.searchWholeDocument)
             assertEquals("ORCHID505", app.query)
         }
-        compose.runOnIdle { reader.searchDialog() }
-        compose.onNodeWithText(app.getString(R.string.close)).performClick()
-        compose.runOnIdle {
-            assertFalse(reader.searchVisible)
-            assertFalse(reader.indexing)
-        }
+        compose.onNodeWithTag("document-search").performClick()
+        compose.onNodeWithTag("document-search-input").assertDoesNotExist()
+        compose.runOnIdle { assertFalse(app.finding); assertFalse(reader.indexing) }
+
     }
 
     @Test

@@ -108,7 +108,8 @@ public class PdfViewportTest {
   public void oldRenderedPixelsRemainVisibleWhileReplacementTilesArePending() {
     int w = view.rasterWidth(0), h = view.rasterHeight(0, w);
     PdfCanvas.Tile tile = view.tile(0, w, h, 0, 0, Math.min(512, w), 512);
-    view.tileReady(tile, image(tile.w(), tile.h(), Color.BLUE));
+    // Seed an already cached raster, independently of the next viewport's demand.
+    view.tiles.put(tile, image(tile.w(), tile.h(), Color.BLUE));
     assertEquals(Color.BLUE, frame().getPixel(180, 180));
     for (float zoom : new float[] {1.1f, 1.7f, 2.4f, 3.1f, 1.25f}) {
       view.setZoom(zoom, 180, 180);
@@ -123,7 +124,7 @@ public class PdfViewportTest {
     view.go(0, 0);
     int w = view.rasterWidth(0), h = view.rasterHeight(0, w);
     PdfCanvas.Tile full = view.tile(0, w, h, 0, 0, w, h);
-    view.tileReady(full, image(w, h, Color.BLUE));
+    view.tiles.put(full, image(w, h, Color.BLUE));
     frame();
     assertFalse(host.previews.contains(0));
     assertEquals(

@@ -144,7 +144,7 @@ internal class BookReaderSession(
         this.app = app
         this.book = book
         this.visit = visit
-        view = android.webkit.WebView(app)
+        view = if (book.format == "chm") android.webkit.WebView(app) else EnergyWebView(app, app.webPower)
         app.configure(view, false)
         view.setBackgroundColor(app.palette.background)
         // Source scripts remain governed by CSP; trusted positioning/layout scripts need
@@ -827,7 +827,7 @@ internal class BookReaderSession(
                 )
             var mime = book.mime(target.path)
             var encoding: String? = null
-            val data: java.io.InputStream
+            var data: java.io.InputStream
             if (book.isPage(target.path) && !DocumentKind.extension(target.path).equals("txt")) {
                 mime = "text/html"
                 encoding = "UTF-8"
@@ -851,6 +851,11 @@ internal class BookReaderSession(
                             .toByteArray(java.nio.charset.StandardCharsets.UTF_8)
                     )
             } else data = book.stream(target.path)
+            if (view is EnergyWebView && mime.startsWith("image/")) {
+                val image = book.inspectImage(target.path, data)
+                data = image.stream
+                view.imageMotion(uri.toString().substringBefore('#'), image.kind.code)
+            }
             val headers = java.util.HashMap<String, String>()
             headers.put("Cache-Control", "no-store")
             headers.put("X-Content-Type-Options", "nosniff")

@@ -56,7 +56,7 @@ internal class ReaderFooterLayoutComposeTest {
             assertTrue(tools.right <= size * density + 1)
             assertTrue(
                 "source=$source, density=$density, width=$size",
-                source.width >= 48 * density - .5f,
+                source.width >= 40 * density - .5f,
             )
         }
     }

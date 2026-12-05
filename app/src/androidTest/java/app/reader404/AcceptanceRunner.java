@@ -735,10 +735,7 @@ public final class AcceptanceRunner extends Instrumentation {
           () -> {
             ui(
                 () -> {
-                  a.folderTree = tree;
-                  a.folderPath = "";
                   a.invalidateFolders();
-                  a.showScreen("folders");
                 });
             until(
                 () ->
@@ -746,8 +743,10 @@ public final class AcceptanceRunner extends Instrumentation {
                         () ->
                             !a.folderLibrary.getData().getLoading()
                                 && a.folderLibrary.getData().row(0) != null));
+            browseFolder(tree);
+            until(() -> state(() -> !loadedFolderChildren().isEmpty()));
             check(
-                state(() -> a.folderLibrary.getData().row(0).getKind() == FolderRowKind.DIRECTORY),
+                state(() -> loadedFolderChildren().get(0).getKind() == FolderRowKind.DIRECTORY),
                 "directories first");
             ui(
                 () -> {
@@ -760,7 +759,7 @@ public final class AcceptanceRunner extends Instrumentation {
                         () ->
                             !a.folderLibrary.getData().getLoading()
                                 && a.folderLibrary.getData().getQuery().equals("unknown.bin")
-                                && a.folderLibrary.getData().getCount() == 1));
+                                && a.folderLibrary.getData().getCount() == 2));
             ui(
                 () -> {
                   a.listFilter.open();
@@ -772,7 +771,7 @@ public final class AcceptanceRunner extends Instrumentation {
                         () ->
                             !a.folderLibrary.getData().getLoading()
                                 && a.folderLibrary.getData().getQuery().equals("INDEX")
-                                && a.folderLibrary.getData().getCount() == 1));
+                                && a.folderLibrary.getData().getCount() == 2));
             ui(
                 () -> {
                   a.getOnBackPressedDispatcher().onBackPressed();
@@ -1432,23 +1431,46 @@ public final class AcceptanceRunner extends Instrumentation {
                         && a.current.name.equals(name)));
   }
 
+  private String folderBranchKey = "";
+  private int folderRootRows;
+
+  private java.util.List<app.reader404.storage.FolderRow> loadedFolderChildren() {
+    return new java.util.TreeMap<>(a.folderLibrary.getData().getWindows()).values().stream()
+        .flatMap(java.util.Collection::stream)
+        .filter(node -> node.getOwner().equals(folderBranchKey))
+        .map(node -> node.getValue()).toList();
+  }
+
+  /** Open the actual tree branch; assigning a location does not expand it. */
+  public void browseFolder(String tree) throws Exception {
+    ui(() -> {
+      a.store.folder(tree, "QA " + Uri.decode(tree.substring(tree.lastIndexOf('/') + 1)));
+      a.listFilter.back();
+      a.showScreen("folders");
+      var model = a.getLibraryState().getFolders().tree(a.storage, "");
+      while (model.collapseLast()) {}
+      a.showScreen("folders");
+    });
+    until(() -> state(() -> !a.folderLibrary.getData().getLoading()
+        && a.folderLibrary.getData().getWindows().values().stream().flatMap(java.util.Collection::stream)
+            .anyMatch(node -> node.getValue().getId().equals(tree))));
+    ui(() -> {
+      var node = a.folderLibrary.getData().getWindows().values().stream()
+          .flatMap(java.util.Collection::stream).filter(row -> row.getValue().getId().equals(tree))
+          .findFirst().orElseThrow();
+      folderRootRows = a.folderLibrary.getData().getCount();
+      folderBranchKey = node.getKey();
+      a.folderLibrary.open(node);
+    });
+    until(() -> state(() -> a.folderLibrary.getDirectory() != null && !a.folderLibrary.getData().getLoading()));
+  }
+
   public void resumeBook(String name) throws Exception {
     AtomicReference<ReaderSession> previous = new AtomicReference<>();
-    ui(
-        () -> {
-          previous.set(a.readerSession);
-          a.folderTree = "content://" + fixtureAuthority + "/tree/root%2Fbooks";
-          a.folderPath = "";
-          a.showScreen("folders");
-          a.listFilter.open();
-          a.listFilter.change(name.toUpperCase(java.util.Locale.ROOT));
-        });
-    until(
-        () ->
-            state(
-                () ->
-                    !a.folderLibrary.getData().getLoading()
-                        && a.folderLibrary.getData().row(0) != null));
+    ui(() -> previous.set(a.readerSession));
+    browseFolder("content://" + fixtureAuthority + "/tree/root%2Fbooks");
+    ui(() -> { a.listFilter.open(); a.listFilter.change(name.toUpperCase(java.util.Locale.ROOT)); });
+    until(() -> state(() -> !loadedFolderChildren().isEmpty()));
     until(() -> clickAccessibleDescription(name));
     until(
         () ->
@@ -2017,20 +2039,18 @@ public final class AcceptanceRunner extends Instrumentation {
                         throw new IOException("Directory listing must not decode media");
                       }
                     };
-                a.folderTree = huge;
-                a.folderPath = "";
                 a.invalidateFolders();
-                a.showScreen("folders");
               });
+          browseFolder(huge);
           until(
               () ->
                   state(
                       () ->
                           !a.folderLibrary.getData().getLoading()
-                              && a.folderLibrary.getData().getCount() == 50000
+                              && a.folderLibrary.getData().getCount() == folderRootRows + 50000
                               && a.folderLibrary.getData().row(0) != null));
           check(
-              state(() -> a.folderLibrary.getData().row(0).getTitle().equals("Page 0.jpg")),
+              state(() -> loadedFolderChildren().get(0).getTitle().equals("Page 0.jpg")),
               "natural order");
           check(
               state(
@@ -2053,20 +2073,20 @@ public final class AcceptanceRunner extends Instrumentation {
                       () ->
                           !a.folderLibrary.getData().getLoading()
                               && a.folderLibrary.getData().getQuery().equals("Page 49999.jpg")
-                              && a.folderLibrary.getData().getCount() == 1
+                              && a.folderLibrary.getData().getCount() == 2
                               && a.folderLibrary.getData().row(0) != null));
           check(
-              state(() -> a.folderLibrary.getData().row(0).getTitle().equals("Page 49999.jpg")),
+              state(() -> loadedFolderChildren().get(0).getTitle().equals("Page 49999.jpg")),
               "correct row");
-          until(() -> clickAccessibleDescription(a.s(R.string.clear_filter)));
+          ui(() -> a.listFilter.change(""));
           until(
               () ->
                   state(
                       () ->
                           !a.folderLibrary.getData().getLoading()
                               && a.folderLibrary.getData().getQuery().isEmpty()
-                              && a.folderLibrary.getData().getCount() == 50000));
-          until(() -> clickAccessibleDescription(a.s(R.string.close_list_filter)));
+                              && a.folderLibrary.getData().getCount() == folderRootRows + 50000));
+          until(() -> clickAccessibleDescription(a.s(R.string.filter_current_list)));
           check(scans.get() == 1 && opens.get() == 0, "filter reuses disk snapshot");
         });
     ui(() -> a.storage = original);
@@ -2086,11 +2106,9 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(
               () -> {
                 a.store.folder(Uri.fromFile(target).toString(), destinationLabel);
-                a.folderTree = Uri.fromFile(source).toString();
-                a.folderPath = "";
                 a.invalidateFolders();
-                a.showScreen("folders");
               });
+          browseFolder(Uri.fromFile(source).toString());
           until(
               () ->
                   state(

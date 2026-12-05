@@ -32,12 +32,12 @@ internal class FolderComposeTest {
     }
 
     private fun loaded(count: Int) =
-        compose.activity.folderLibrary.data.let {
+        LibraryTreeTestAccess.folders(compose.activity).let {
             !it.loading && it.count == count && (count == 0 || it.windows.isNotEmpty())
         }
 
     @Test
-    fun filteredFavoriteOpensAndBackRestoresItsOwnFilter() {
+    fun filteredFavoriteExpandsAndCollapsesWithoutReplacingTheSharedFilter() {
         val app = compose.activity
         val books = File(app.filesDir, "favorite-books").apply { mkdirs() }
         val work = File(app.filesDir, "favorite-work").apply { mkdirs() }
@@ -50,16 +50,18 @@ internal class FolderComposeTest {
         compose.onNodeWithTag("list-filter-input").performTextInput("WORK")
         await { loaded(1) }
         compose.onNodeWithText("Work").performClick()
-        await { loaded(0) }
+        await { app.folderTree == Uri.fromFile(work).toString() }
         compose.runOnIdle {
             assertEquals(Uri.fromFile(work).toString(), app.folderTree)
-            assertFalse(app.listFilter.active())
-            app.onBackPressedDispatcher.onBackPressed()
+            assertTrue(app.listFilter.active())
         }
+        compose.onNodeWithText("Work").performClick()
         await { loaded(1) }
+        compose.runOnIdle { assertEquals("", app.folderTree) }
         compose.onNodeWithTag("list-filter-input").assertTextEquals("WORK")
         compose.onNodeWithText("Work").assertIsDisplayed()
         compose.onNodeWithText("Books").assertDoesNotExist()
+
     }
 
     private class LargeStorage(context: Context) : StorageAccess(context) {
@@ -89,19 +91,21 @@ internal class FolderComposeTest {
         val storage = LargeStorage(app)
         compose.runOnIdle {
             app.storage = storage
-            app.folderTree = "file:///compose-folder-${System.nanoTime()}"
+            app.store.folder("file:///compose-folder-${System.nanoTime()}", "Album")
             app.showScreen("folders")
         }
-        await { loaded(2000) }
-        compose.onNodeWithTag("folder-items").performScrollToIndex(1400)
-        await { app.folderLibrary.data.row(1400) != null }
+        await { loaded(1) }
+        compose.onNodeWithText("Album").performClick()
+        await { loaded(2001) }
+        compose.onNodeWithTag("folder-items").performScrollToIndex(1401)
+        await { LibraryTreeTestAccess.folders(app).row(1401) != null }
         compose.onNodeWithText("Page 1400.jpg").assertIsDisplayed()
         compose.onNodeWithTag("destination-history").performClick()
         compose.onNodeWithTag("destination-folders").performClick()
-        await { app.folderLibrary.data.row(1400) != null }
+        await { LibraryTreeTestAccess.folders(app).row(1401) != null }
         compose.onNodeWithText("Page 1400.jpg").assertIsDisplayed()
         compose.runOnIdle {
-            assertTrue(app.folderLibrary.data.windows.values.sumOf { it.size } <= 256)
+            assertTrue(LibraryTreeTestAccess.folders(app).windows.values.sumOf { it.size } <= 256)
             assertEquals(1, storage.scans.get())
         }
     }
@@ -111,12 +115,15 @@ internal class FolderComposeTest {
         val app = compose.activity
         compose.runOnIdle {
             app.storage = LargeStorage(app)
-            app.folderTree = "file:///compose-selection-${System.nanoTime()}"
+            app.store.folder("file:///compose-selection-${System.nanoTime()}", "Album")
             app.showScreen("folders")
         }
+        await { loaded(1) }
+        compose.onNodeWithText("Album").performClick()
+        await { loaded(2001) }
         compose.onNodeWithTag("list-filter-action").performClick()
         compose.onNodeWithTag("list-filter-input").performTextInput("Page 111.jpg")
-        await { loaded(1) }
+        await { loaded(2) }
         compose
             .onNodeWithTag("folder-row:${app.folderTree}/page111.jpg")
             .assertIsDisplayed()

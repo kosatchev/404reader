@@ -115,16 +115,16 @@ internal class ChromeComposeTest {
             assertEquals(1, compose.activity.historyList.data.count)
         }
         compose.onNodeWithTag("list-filter-action").performClick()
-        field.assertTextEquals("")
+        field.assertDoesNotExist()
         awaitHistory("", 1)
-        field.performTextReplacement("missing")
+        compose.onNodeWithTag("list-filter-action").performClick()
+        compose.onNodeWithTag("list-filter-input").performTextReplacement("missing")
         awaitHistory("missing", 0)
         compose
             .onNodeWithText(compose.activity.getString(R.string.no_list_results))
             .assertIsDisplayed()
         compose.onNodeWithTag("list-filter-action").performClick()
         awaitHistory("", 1)
-        compose.onNodeWithTag("list-filter-action").performClick()
         field.assertDoesNotExist()
     }
 

@@ -28,9 +28,7 @@ internal class DocumentToolsTest {
                 mime = "text/plain"
             }
             app.ready = true
-            assertTrue(requireNotNull(ReaderToolEntry.find(app.documentTools(), R.string.document_file)).activate())
-            val menu = app.libraryState.fileWorkflow.changes.value as app.reader404.storage.FileDialog.DocumentMenu
-            DocumentTools.openWith(app, menu.document.restore())
+            assertTrue(requireNotNull(ReaderToolEntry.find(app.tools(), R.string.open_with)).activate())
             val chooser = Shadows.shadowOf(app).nextStartedActivity
             assertEquals(Intent.ACTION_CHOOSER, chooser.action)
             val request = requireNotNull(chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))

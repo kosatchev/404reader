@@ -74,4 +74,49 @@ internal class MarkdownInspectorComposeTest {
             assertEquals(position, compose.activity.current!!.y, 0f)
         }
     }
+    @Test
+    fun showingDialogRegistersItsWebViewsBeforeAnyToolbarInteraction() {
+        compose.runOnIdle {
+            val file = File(compose.activity.filesDir, "inspector-power.md").apply { writeText("# Idle document") }
+            compose.activity.openUri(Uri.fromFile(file), "text/markdown")
+        }
+        compose.waitUntil(6000) {
+            var ready = false
+            compose.runOnIdle { ready = compose.activity.readerSession is BookReaderSession }
+            ready
+        }
+        val app = compose.activity
+        class Browser : android.webkit.WebView(app) {
+            var resumes = 0
+            var pauses = 0
+            override fun onResume() { resumes++ }
+            override fun onPause() { pauses++ }
+        }
+        lateinit var shown: Browser
+        lateinit var hidden: Browser
+        lateinit var dialog: MarkdownInspectorDialog
+        compose.runOnIdle {
+            val reader = app.readerSession as BookReaderSession
+            app.webPower.idle(reader.view, true)
+            shown = Browser(); hidden = Browser()
+            dialog = MarkdownInspectorDialog(app, shown, hidden, "")
+            reader.inspector = dialog
+            dialog.show()
+        }
+        compose.waitUntil(3000) {
+            var ready = false
+            compose.runOnIdle { ready = shown.resumes > 0 }
+            ready
+        }
+        compose.runOnIdle {
+            assertTrue(dialog.isShowing)
+            assertTrue(hidden.pauses > 0)
+            app.webPower.idle(shown, true)
+            dialog.toggleSource()
+            assertTrue(hidden.resumes > 0)
+            assertTrue(shown.pauses > 0)
+            dialog.dismiss()
+        }
+    }
+
 }

@@ -281,7 +281,7 @@ internal class PdfReaderSession(
                     )
                 main.post({
                     canvas.tileReady(tile, bitmap)
-                    if (!closed && !links.containsKey(tile.page)) loadLinks(tile.page)
+                    if (!closed && canvas.wanted(tile) && !links.containsKey(tile.page)) loadLinks(tile.page)
                 })
             } catch (e: java.lang.RuntimeException) {
                 main.post({

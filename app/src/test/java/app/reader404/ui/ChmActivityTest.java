@@ -150,14 +150,14 @@ public class ChmActivityTest {
   @Test
   public void bookSearchBuildsShowsRussianMatchesAndHighlightsChosenChapter() throws Exception {
     BookReaderSession r = open();
-    r.searchDialog();
-    r.searchQuery("МОСКВА");
-    await(() -> !r.getIndexing() && r.getResults().size() == 2);
-    r.openSearchResult(r.getResults().get(0));
-    finish();
+    a.startSearch(false);
+    a.changeSearch("МОСКВА");
+    await(() -> !a.busySearch && a.searchTotal == 2);
     assertTrue(a.finding);
     assertEquals("МОСКВА", a.query);
-    await(() -> !r.getSearchVisible());
+    a.closeSearch();
+    assertFalse(a.finding);
+    assertFalse(r.getSearchVisible());
   }
 
   @Test

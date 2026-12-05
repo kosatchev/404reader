@@ -2,6 +2,8 @@ package app.reader404.ui
 
 import app.reader404.MainActivity
 
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import org.junit.rules.TestRule
 import org.junit.runner.Description
@@ -12,6 +14,8 @@ internal class ReaderUiRule : TestRule {
     private val compose = createEmptyComposeRule()
 
     fun idle() = compose.waitForIdle()
+
+    fun choose(label: String) = compose.onNodeWithText(label).performClick()
 
     fun awaitChapter(reader: BookReaderSession) =
         compose.waitUntil(timeoutMillis = 9000) {

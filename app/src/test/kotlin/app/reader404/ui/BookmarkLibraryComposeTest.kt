@@ -49,7 +49,7 @@ internal class BookmarkLibraryComposeTest {
     }
 
     @Test
-    fun booksAndTheirPlacesHaveSeparateFiltersAndBackRestoresTheParentQuery() {
+    fun expandedBooksKeepTheSharedFilterAndAncestorsOfMatchingPlaces() {
         val app = compose.activity
         val orbit = book("Orbits", "Kepler")
         compose.runOnIdle {
@@ -58,34 +58,27 @@ internal class BookmarkLibraryComposeTest {
             mark(book("Curves", "Newton"), 1, "Invisible place")
             app.showScreen("bookmarks")
         }
-        await { !app.bookmarkLibrary.groupData.loading && app.bookmarkLibrary.groupData.count == 2 }
+        await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 2 }
         compose.onNodeWithTag("list-filter-action").performClick()
         val field = compose.onNodeWithTag("list-filter-input")
         field.performTextInput("Invisible place")
-        await { !app.bookmarkLibrary.groupData.loading && app.bookmarkLibrary.groupData.count == 0 }
+        await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 0 }
         compose.onNodeWithText(app.getString(R.string.no_list_results)).assertIsDisplayed()
         field.performTextReplacement("Kepler")
-        await { !app.bookmarkLibrary.groupData.loading && app.bookmarkLibrary.groupData.count == 1 }
+        await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 1 }
         compose.onNodeWithText("Orbits").performClick()
-        await { !app.bookmarkLibrary.placeData.loading && app.bookmarkLibrary.placeData.count == 2 }
-        compose.onNodeWithTag("list-filter-input").assertDoesNotExist()
-        compose.onNodeWithTag("screen-title").assertTextEquals("Orbits")
-        compose.onNodeWithTag("list-filter-action").performClick()
-        compose.onNodeWithTag("list-filter-input").performTextInput("period")
-        await { !app.bookmarkLibrary.placeData.loading && app.bookmarkLibrary.placeData.count == 1 }
-        compose.onNodeWithText("Orbital period").assertIsDisplayed()
-        compose.runOnIdle { app.onBackPressedDispatcher.onBackPressed() }
-        await { !app.bookmarkLibrary.placeData.loading && app.bookmarkLibrary.placeData.count == 2 }
-        compose.runOnIdle {
-            assertEquals(orbit.id(), app.bookmarkLibrary.document)
-            app.onBackPressedDispatcher.onBackPressed()
-        }
-        await {
-            app.bookmarkLibrary.document.isEmpty() &&
-                !app.bookmarkLibrary.groupData.loading &&
-                app.bookmarkLibrary.groupData.count == 1
-        }
+        await { !LibraryTreeTestAccess.expandedBooks(app).isEmpty() }
         compose.onNodeWithTag("list-filter-input").assertTextEquals("Kepler")
+        field.performTextReplacement("period")
+        await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 2 }
+        compose.onNodeWithText("Orbits").assertIsDisplayed()
+        compose.onNodeWithText("Orbital period").assertIsDisplayed()
+        compose.onNodeWithText("Perihelion").assertDoesNotExist()
+        compose.runOnIdle { app.onBackPressedDispatcher.onBackPressed() }
+        await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 4 }
+        compose.onNodeWithText("Orbits").performClick()
+        await { LibraryTreeTestAccess.expandedBooks(app).isEmpty() && LibraryTreeTestAccess.bookmarks(app).count == 2 }
+
     }
 
     @Test
@@ -98,14 +91,14 @@ internal class BookmarkLibraryComposeTest {
             mark(ref, 11, "Second place")
             app.showScreen("bookmarks")
         }
-        await { !app.bookmarkLibrary.groupData.loading && app.bookmarkLibrary.groupData.count == 1 }
+        await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 1 }
         compose.onNodeWithText("Navigation").performClick()
-        await { !app.bookmarkLibrary.placeData.loading && app.bookmarkLibrary.placeData.count == 2 }
+        await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 3 }
         compose.onNodeWithTag("remove-bookmark:${first.id}").performClick()
         compose.runOnIdle {
             ReaderTestDialogs.positive(compose.activity)
         }
-        await { !app.bookmarkLibrary.placeData.loading && app.bookmarkLibrary.placeData.count == 1 }
+        await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 2 }
         compose.onNodeWithText("Second place").assertIsDisplayed()
         compose.onNodeWithText("First place").assertDoesNotExist()
         compose.runOnIdle {

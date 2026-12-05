@@ -2,6 +2,7 @@ package app.reader404.ui
 
 import app.reader404.MainActivity
 import app.reader404.R
+import app.reader404.formats.BookContent
 import app.reader404.formats.CodeRenderer
 import app.reader404.formats.CodeStyles
 import app.reader404.formats.MarkdownAssets
@@ -145,9 +146,10 @@ internal object MarkdownInspector {
                         )
                 } catch (_: NumberFormatException) {}
         }
-        val web = WebView(app)
+        BookContent.prepareImageMotion(safe)
+        val web = EnergyWebView(app, app.webPower)
         web.settings.apply {
-            javaScriptEnabled = false
+            javaScriptEnabled = true
             allowFileAccess = false
             allowContentAccess = false
             blockNetworkLoads = true
@@ -156,6 +158,11 @@ internal object MarkdownInspector {
             displayZoomControls = false
             useWideViewPort = true
             loadWithOverviewMode = false
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, progress: Int) { web.progress(progress) }
+            override fun onJsPrompt(view: WebView, url: String, message: String,
+                defaultValue: String, result: JsPromptResult): Boolean = web.prompt(message, defaultValue, result)
         }
         web.setBackgroundColor(ReadingThemeUi.palette(app).background)
         web.webViewClient =
@@ -170,7 +177,7 @@ internal object MarkdownInspector {
                     request: WebResourceRequest,
                 ): Boolean = true
             }
-        val raw = WebView(app)
+        val raw = EnergyWebView(app, app.webPower)
         app.configure(raw, true)
         val codeDocument =
             try {

@@ -92,11 +92,16 @@ internal class MarkdownInspectorDialog(
                 }
             }
         )
+        // Dialog.onStart runs before isShowing becomes true.
+        setOnShowListener { app.syncWebActivity() }
         setOnDismissListener { release() }
     }
 
+    fun powerViews(): List<WebView> = if (isShowing && !released) listOf(rendered, source) else emptyList()
+
     fun toggleSource() {
         showingSource = !showingSource
+        app.syncWebActivity()
     }
 
     fun copySource() {
@@ -109,6 +114,7 @@ internal class MarkdownInspectorDialog(
     private fun release() {
         if (released) return
         released = true
+        app.syncWebActivity()
         for (view in listOf(rendered, source)) {
             WrapTransition.cancel(view)
             view.stopLoading()

@@ -931,8 +931,10 @@ internal class PdfCanvas(
 
     fun tileReady(tile: Tile, bitmap: Bitmap?) {
         pending.remove(tile)
-        if (closed) {
-            if (bitmap != null) bitmap.recycle()
+        if (!wanted(tile)) {
+            bitmap?.recycle()
+            // Freeing an obsolete slot must let the current viewport enqueue its tiles.
+            if (!closed && wantedTiles.any { it !in pending && tiles.get(it) == null }) invalidate()
             return
         }
         if (bitmap != null) tiles.put(tile, bitmap)
@@ -941,8 +943,8 @@ internal class PdfCanvas(
 
     fun previewReady(page: Int, bitmap: Bitmap?, failed: Boolean) {
         previewPending.remove(page)
-        if (closed) {
-            if (bitmap != null) bitmap.recycle()
+        if (!pageWanted(page)) {
+            bitmap?.recycle()
             return
         }
         if (bitmap != null) previews.put(page, bitmap)

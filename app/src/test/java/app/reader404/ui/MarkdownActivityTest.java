@@ -100,7 +100,7 @@ public class MarkdownActivityTest {
     assertTrue(d.isShowing());
     MarkdownInspectorDialog inspector = (MarkdownInspectorDialog) d;
     WebView web = inspector.getRendered();
-    assertFalse(web.getSettings().getJavaScriptEnabled());
+    assertTrue(web.getSettings().getJavaScriptEnabled());
     assertTrue(web.getSettings().supportZoom());
     assertFalse(web.getSettings().getAllowFileAccess());
     assertTrue(web.getSettings().getBlockNetworkLoads());

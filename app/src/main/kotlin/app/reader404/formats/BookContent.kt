@@ -59,6 +59,18 @@ constructor(
         forcedEncoding = ChmTextCodec.option(preference.apply(fingerprint))
     }
 
+    private val imageMotion = object : LinkedHashMap<String, app.reader404.media.ImageMotion.Kind>(32, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, app.reader404.media.ImageMotion.Kind>?) = size > 256
+    }
+
+    fun inspectImage(path: String, input: InputStream): app.reader404.media.ImageMotion.Probe {
+        val known = synchronized(imageMotion) { imageMotion[path] }
+        if (known != null) return app.reader404.media.ImageMotion.Probe(input, known)
+        return app.reader404.media.ImageMotion.probe(input).also {
+            synchronized(imageMotion) { imageMotion[path] = it.kind }
+        }
+    }
+
     @Throws(IOException::class) abstract fun read(path: String, limit: Int): ByteArray
 
     @Throws(IOException::class)
@@ -214,6 +226,7 @@ constructor(
             }
         }
         decorate(doc, path)
+        if (format != "chm") prepareImageMotion(doc)
         for ((anchor, element) in
             doc.select("p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,img,.md-block").withIndex()) {
             element.attr("data-reader-anchor", anchor.toString())
@@ -225,6 +238,14 @@ constructor(
     }
 
     companion object {
+        fun prepareImageMotion(doc: Document) {
+            for (img in doc.select("img")) {
+                img.removeAttr("data-reader-motion")
+                val kind = app.reader404.media.ImageMotion.dataUri(img.attr("src"))
+                if (kind != app.reader404.media.ImageMotion.Kind.UNKNOWN)
+                    img.attr("data-reader-motion", kind.code.toString())
+            }
+        }
         const val MEMBER_LIMIT = 32 * 1024 * 1024
         const val HTML_LIMIT = 4 * 1024 * 1024
 

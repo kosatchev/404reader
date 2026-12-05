@@ -176,13 +176,10 @@ internal class ImageCodec(@JvmField val context: Context, @JvmField val storage:
             }
         var animated: Boolean = false
         if (mutableListOf<String>("gif", "webp", "png", "apng").contains(kind)) {
-            val head: ByteArray
-            storage.open(uri).use { `in` ->
-                head = DocumentLoader.readHead(`in`, 65536)
-            }
-            val ascii = String(head, java.nio.charset.StandardCharsets.ISO_8859_1)
-            animated = kind.equals("gif") || ascii.contains("ANIM") || ascii.contains("acTL")
-            if (ascii.contains("acTL")) kind = "apng"
+            val motion = storage.open(uri).use { ImageMotion.probe(it).kind }
+            animated = motion == ImageMotion.Kind.ANIMATED ||
+                motion == ImageMotion.Kind.UNKNOWN && kind == "gif"
+            if (kind == "png" && motion == ImageMotion.Kind.ANIMATED) kind = "apng"
         }
         return valid(
             if (orientation >= 5) options.outHeight else options.outWidth,

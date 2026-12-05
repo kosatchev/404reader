@@ -1137,6 +1137,9 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         )
         view.setWebChromeClient(
             object : WebChromeClient() {
+                override fun onProgressChanged(web: WebView, progress: Int) {
+                    (web as? app.reader404.ui.EnergyWebView)?.progress(progress)
+                }
                 override fun onPermissionRequest(r: PermissionRequest) {
                     r.deny()
                 }
@@ -1148,6 +1151,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     defaultValue: String,
                     result: JsPromptResult,
                 ): Boolean {
+                    if ((web as? app.reader404.ui.EnergyWebView)?.prompt(message, defaultValue, result) == true) return true
                     if (
                         readerSession is BookReaderSession &&
                             (readerSession as BookReaderSession).view === web &&
@@ -1516,7 +1520,23 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         }
     }
 
+    internal val webPower = app.reader404.ui.WebViewPower()
+
+    fun syncWebActivity() {
+        val inspector = (readerSession as? BookReaderSession)?.inspector
+        val inspectorViews = inspector?.powerViews().orEmpty()
+        val views = listOfNotNull(page, code) + inspectorViews
+        val active = if (!resumed || screen != "home") emptySet() else if (inspectorViews.isNotEmpty()) {
+            setOf(if (inspector!!.showingSource) inspector.source else inspector.rendered)
+        } else buildSet {
+            if (!sourceOpen || !expanded) page?.let { add(it) }
+            if (standalone || sourceOpen) code?.let { add(it) }
+        }
+        webPower.update(views, active)
+    }
+
     fun sourceLayout() {
+        syncWebActivity()
         (readerSession as? WebReaderSession)?.refreshFooter()
         val visible = readerSession !is ImageReaderSession && (standalone || sourceOpen)
         workspace.value =
@@ -1624,7 +1644,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         sourceHtml = payload.html
         sourceReady = false
         code?.destroy()
-        val sourceView = WebView(this)
+        val sourceView = app.reader404.ui.EnergyWebView(this, webPower)
         code = sourceView
         configure(sourceView, true)
         sourceView.webViewClient =
@@ -2125,6 +2145,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        syncWebActivity()
         val grant: Boolean = DeviceStorage.granted(this)
         if (grant != deviceAccess) {
             deviceAccess = grant
@@ -2145,6 +2166,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
 
     override fun onPause() {
         resumed = false
+        syncWebActivity()
         if (readerSession is ImageReaderSession) (readerSession as ImageReaderSession).active(false)
         super.onPause()
     }

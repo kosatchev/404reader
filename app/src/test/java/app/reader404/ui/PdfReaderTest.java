@@ -165,8 +165,14 @@ public class PdfReaderTest {
     assertEquals(1, a.store.documents(true).size());
     assertFalse(a.standalone);
     a.toggleSource();
-    assertFalse(a.sourceOpen);
-    assertFalse(pdf.sourceAvailable());
+    assertTrue(a.sourceOpen);
+    assertTrue(pdf.sourceAvailable());
+    await(() -> a.code != null);
+    a.code.getWebViewClient().shouldInterceptRequest(a.code, ActivityTest.sourceRequest(SourceViewClient.DOCUMENT_URL));
+    a.code.getWebViewClient().onPageFinished(a.code, SourceViewClient.DOCUMENT_URL);
+    await(() -> a.sourceReady);
+    assertEquals("Поиск needle first", a.sourceText);
+    a.closeSource();
     pdf.go(2);
     a.savePosition();
     assertEquals(2, committed(a.current.id()).pdfPage);
@@ -214,7 +220,7 @@ public class PdfReaderTest {
     assertEquals("Поиск", a.query);
     a.changeSearch("");
     await(() -> a.searchTotal == 0);
-    assertEquals("", a.searchCounter().toString());
+    assertEquals(a.getString(R.string.matches, 0, 0), a.searchCounter());
   }
 
   @Test
@@ -326,13 +332,16 @@ public class PdfReaderTest {
     PdfReaderSession pdf = openPdf();
     var menu = pdf.tools();
     assertNull(ReaderToolEntry.find(menu, 2));
-    assertEquals(2, ReaderToolEntry.find(menu, 11).getChildren().size());
+    assertNotNull(ReaderToolEntry.find(menu, 20));
+    assertNotNull(ReaderToolEntry.find(menu, 21));
+    assertNull(ReaderToolEntry.find(menu, 104));
     assertFalse(ReaderToolEntry.find(menu, 13).getChecked());
     assertTrue(ReaderToolEntry.find(menu, 13).activate());
     assertTrue(pdf.canvas.cropEnabled);
     assertTrue(a.prefs.getBoolean("pdf_crop_margins", false));
     menu = pdf.tools();
-    assertTrue(ReaderToolEntry.find(menu, 104).activate());
+    ViewerSettingsUi.INSTANCE.columns(a, true);
+    readerUi.choose("4");
     assertEquals(4, pdf.canvas.thumbnailColumns);
     assertEquals(4, a.prefs.getInt("pdf_thumbnail_columns", 0));
     menu = pdf.tools();

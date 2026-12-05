@@ -84,7 +84,7 @@ public class DjvuActivityTest {
     for (String name : Arrays.asList("book.djvu", "book.djv")) {
       PdfReaderSession r = open(name);
       assertTrue(r.engine instanceof DjvuEngine);
-      assertFalse(r.sourceAvailable());
+      assertTrue(r.sourceAvailable());
       assertFalse(a.getWorkspace().getValue().getSourceVisible());
       assertNull(a.page);
       assertFalse(a.standalone);
@@ -102,7 +102,8 @@ public class DjvuActivityTest {
     assertTrue(ReaderToolEntry.find(tools, 13).activate());
     assertTrue(r.canvas.cropEnabled);
     tools = r.tools();
-    assertTrue(ReaderToolEntry.find(tools, 104).activate());
+    ViewerSettingsUi.INSTANCE.columns(a, true);
+    readerUi.choose("4");
     assertEquals(4, r.canvas.thumbnailColumns);
     tools = r.tools();
     assertTrue(ReaderToolEntry.find(tools, 21).activate());
