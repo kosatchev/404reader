@@ -417,16 +417,20 @@ public class PdfReaderTest {
   }
 
   @Test
-  public void pdfNightModeIsIndependentOfApplicationTheme() throws Exception {
+  public void pageColorsArePerDocumentAndIndependentOfApplicationTheme() throws Exception {
     PdfReaderSession pdf = openPdf();
-    assertFalse(pdf.canvas.night);
-    pdf.nightPages(true);
+    assertNull(pdf.canvas.pageColors);
+    pdf.themePages(true);
     assertFalse(a.dark);
-    assertTrue(a.prefs.getBoolean("pdf_night", false));
+    assertNotNull(pdf.canvas.pageColors);
+    assertTrue(a.prefs.getBoolean(app.reader404.reader.PageColors.key(a.current, false), false));
+    DocRef other = a.current.copy();
+    other.uri += "-other";
+    assertFalse(a.prefs.getBoolean(app.reader404.reader.PageColors.key(other, false), false));
     a.prefs.edit().putInt("theme", 2).apply();
     a.applyTheme();
     await(() -> a.ready && a.readerSession != pdf);
-    assertTrue(((PdfReaderSession) a.readerSession).canvas.night);
+    assertNotNull(((PdfReaderSession) a.readerSession).canvas.pageColors);
     assertTrue(a.dark);
   }
 

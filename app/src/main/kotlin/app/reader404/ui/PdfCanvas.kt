@@ -7,6 +7,7 @@ import app.reader404.formats.PdfPageLayout
 import app.reader404.formats.PdfReadMode
 import app.reader404.reader.AppPalette
 import app.reader404.reader.PageZoom
+import app.reader404.reader.PageColors
 import app.reader404.storage.DocRef
 
 import android.content.Context
@@ -108,7 +109,7 @@ internal class PdfCanvas(
     @JvmField var sourceDpi = IntToDoubleFunction { 160.0 }
     @JvmField val zoomTransition = ZoomTransition()
     @JvmField var cropEnabled: Boolean
-    @JvmField var night = false
+    @JvmField var pageColors: PageColors? = null
     @JvmField var scaling = false
     @JvmField var draggingSelection = false
     @JvmField var anchor: Int? = null
@@ -755,11 +756,11 @@ internal class PdfCanvas(
             if (cropEnabled && margins[p] == null && cropPending.size < 32 && cropPending.add(p))
                 cropRequests.add(p)
             paint.setColorFilter(null)
-            paint.setColor(if (night) palette.codeBackground else Color.WHITE)
+            paint.setColor(pageColors?.background ?: Color.WHITE)
             canvas.drawRect(visible, paint)
             val saved: Int = canvas.save()
             canvas.clipRect(visible)
-            paint.setColorFilter(if (night) NIGHT_FILTER else null)
+            paint.setColorFilter(pageColors?.filter)
             if (preview != null && !preview.isRecycled)
                 canvas.drawBitmap(
                     preview,
@@ -1104,33 +1105,13 @@ internal class PdfCanvas(
         clearSelection()
     }
 
+    fun colors(value: PageColors?) {
+        pageColors = value
+        cancelPageTransition()
+        invalidate()
+    }
+
     companion object {
-        @JvmField
-        val NIGHT_FILTER =
-            ColorMatrixColorFilter(
-                floatArrayOf(
-                    -.7882353f,
-                    0f,
-                    0f,
-                    0f,
-                    222f,
-                    0f,
-                    -.7921569f,
-                    0f,
-                    0f,
-                    229f,
-                    0f,
-                    0f,
-                    -.7960784f,
-                    0f,
-                    242f,
-                    0f,
-                    0f,
-                    0f,
-                    1f,
-                    0f,
-                )
-            )
         const val TILE: Int = 512
     }
 }

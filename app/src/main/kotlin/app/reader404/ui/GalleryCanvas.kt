@@ -7,6 +7,7 @@ import app.reader404.media.ImageCodec
 import app.reader404.media.ImageSettings
 import app.reader404.media.VideoKinds
 import app.reader404.reader.PageZoom
+import app.reader404.reader.PageColors
 import app.reader404.storage.DirectoryIndex
 import app.reader404.storage.DocRef
 
@@ -48,6 +49,7 @@ internal class GalleryCanvas(
     @JvmField var touching = false
     @JvmField var restoring = true
     @JvmField var mode: PdfReadMode
+    @JvmField var pageColors: PageColors? = null
 
     init {
         zoom = PageZoom.clamp(initial.pdfZoom)
@@ -567,14 +569,22 @@ internal class GalleryCanvas(
                         closest = distance
                         center = page
                     }
+                    paint.colorFilter = null
                     paint.setColor(host.a.surface)
                     canvas.drawRect(rect, paint)
-                    paint.setColor(host.a.muted)
                     val photo: ImageReaderSession.Photo? = host.photo(page)
+                    val colors = pageColors.takeIf { !host.isVideo(page) && photo?.metadata?.animated == false }
+                    if (colors != null) {
+                        paint.color = colors.background
+                        canvas.drawRect(content, paint)
+                    }
+                    paint.setColor(host.a.muted)
                     val poster: ImageCodec.Raster? = host.poster(page)
                     val region: ImageCodec.Raster? = host.region(page)
+                    paint.colorFilter = colors?.filter
                     if (poster != null) draw(canvas, poster, content, bounds(page))
                     if (region != null && !grid) draw(canvas, region, content, bounds(page))
+                    paint.colorFilter = null
                     if (photo != null && !photo.error.isEmpty()) {
                         paint.setTextSize(host.a.dp(14f).toFloat())
                         canvas.drawText(
@@ -723,6 +733,12 @@ internal class GalleryCanvas(
             budget += cost
         }
         host.wanted(bounded, center)
+    }
+
+    fun colors(value: PageColors?) {
+        pageColors = value
+        cancelPageTransition()
+        invalidate()
     }
 
     fun draw(canvas: Canvas, raster: ImageCodec.Raster, content: RectF, crop: PdfMargins.Bounds) {

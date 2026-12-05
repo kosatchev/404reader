@@ -6,6 +6,7 @@ import app.reader404.formats.OcrTest
 import app.reader404.formats.PdfEngine
 import app.reader404.formats.PdfReadMode
 import app.reader404.reader.DocumentLoader
+import app.reader404.reader.ReadingTheme
 
 import android.net.Uri
 import androidx.compose.ui.test.*
@@ -42,6 +43,38 @@ internal class PdfControlsComposeTest {
         }
         await { app.ready && app.readerSession is PdfReaderSession }
         return app.readerSession as PdfReaderSession
+    }
+
+    @Test
+    fun pageThemeMenuRefreshesTheExistingPdfAndPersistsItsCheckbox() {
+        val pdf = open()
+        compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.page_colors}").performClick()
+        compose.runOnIdle { assertNotNull(pdf.canvas.pageColors) }
+        compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.reading_theme}").performClick()
+        compose.onNodeWithText(app.getString(R.string.reading_theme_night_blue)).performClick()
+        compose.runOnIdle {
+            assertSame(pdf, app.readerSession)
+            assertEquals(0xff142132.toInt(), pdf.canvas.pageColors!!.background)
+            assertFalse(app.dark)
+        }
+        compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.page_colors}").performClick()
+        compose.runOnIdle {
+            assertNull(pdf.canvas.pageColors)
+            pdf.themePages(true)
+            app.openAux("settings")
+            app.prefs.edit().putString(ReadingTheme.KEY, "paper_brown").apply()
+            ReadingThemeUi.refresh(app)
+            assertFalse(app.settingsReload)
+            app.applySettings()
+            assertSame(pdf, app.readerSession)
+            assertEquals(0xffFAF3E7.toInt(), pdf.canvas.pageColors!!.background)
+        }
     }
 
     @Test

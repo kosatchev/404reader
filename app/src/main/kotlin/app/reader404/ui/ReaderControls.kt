@@ -206,7 +206,7 @@ private fun menuGlyph(entry: ReaderToolEntry): String {
         R.string.add_reading_bookmark to "bookmark", R.string.copy to "copy",
         R.string.chm_copy_text to "copy", R.string.chm_text_size to "text",
         R.string.book_read_mode to "chapters", R.string.reading_theme to "theme",
-        R.string.reading_override to "theme", R.string.pdf_night to "theme",
+        R.string.reading_override to "theme", R.string.page_colors to "theme",
         R.string.pdf_crop_margins to "crop", R.string.zoom_menu to "search",
         R.string.book_reading_settings to "settings", R.string.zoom_text_settings to "text",
         R.string.chm_encoding to "text", R.string.pdf_page_text to "text",

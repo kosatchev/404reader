@@ -12,6 +12,8 @@ import app.reader404.library.LibraryBookmark
 import app.reader404.library.LibraryRepository
 import app.reader404.library.ReadingBookmark
 import app.reader404.reader.AppPalette
+import app.reader404.reader.PageColors
+import app.reader404.reader.ReadingTheme
 import app.reader404.reader.DocumentKind
 import app.reader404.reader.DocumentLocations
 import app.reader404.reader.DocumentOcr
@@ -106,7 +108,7 @@ internal class PdfReaderSession(
         if (engine is DjvuEngine)
             canvas.sourceDpi =
                 java.util.function.IntToDoubleFunction { page: Int -> engine.dpi(page).toDouble() }
-        canvas.night = preferences().getBoolean("pdf_night", false)
+        refreshPageTheme()
 
         host.route.update(host.ref)
         pageChanged(host.ref.pdfPage)
@@ -431,8 +433,12 @@ internal class PdfReaderSession(
         view.add(ReaderToolEntry(6000, s(R.string.zoom_menu), action = {
             PageZoomCommands.choose(host.activity, canvas.rasterUnits, canvas::zoomTo, canvas::thumbnails)
         }))
-        view.add(ReaderToolEntry(7, s(R.string.pdf_night), checked = canvas.night,
-            action = { nightPages(!canvas.night) }))
+        view.add(ReaderToolEntry(R.string.page_colors, s(R.string.page_colors), checked = canvas.pageColors != null,
+            action = { themePages(canvas.pageColors == null) }))
+        (host.activity as? MainActivity)?.let { app ->
+            view.add(ReaderToolEntry(R.string.reading_theme, s(R.string.reading_theme),
+                action = { ReadingThemeUi.choose(app) }))
+        }
         val instruments = mutableListOf(
             ReaderToolEntry(R.string.pdf_go_page, s(R.string.pdf_go_page), action = ::pageDialog),
             ReaderToolEntry(6, s(R.string.pdf_page_text), action = { textDialog(canvas.currentPage()) }),
@@ -573,10 +579,14 @@ internal class PdfReaderSession(
         (host.activity as? MainActivity)?.let { if (it.sourceOpen) it.loadSource(false, false, false) }
     }
 
-    fun nightPages(enabled: Boolean) {
-        canvas.night = enabled
-        preferences().edit().putBoolean("pdf_night", enabled).apply()
-        canvas.invalidate()
+    fun themePages(enabled: Boolean) {
+        preferences().edit().putBoolean(PageColors.key(host.ref), enabled).apply()
+        refreshPageTheme()
+    }
+
+    fun refreshPageTheme() {
+        canvas.colors(if (preferences().getBoolean(PageColors.key(host.ref), false))
+            PageColors(ReadingTheme.selected(preferences()).palette(host.palette)) else null)
     }
 
     fun navigationDialog(selected: Boolean) {

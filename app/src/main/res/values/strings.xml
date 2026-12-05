@@ -117,7 +117,7 @@
     <string name="pdf_fit">Fit whole page</string>
     <string name="pdf_page_bookmarks">Bookmarked pages</string>
     <string name="pdf_page_text">Page text</string>
-    <string name="pdf_night">Night mode for PDF pages</string>
+    <string name="page_colors">Use page theme colors</string>
     <string name="pdf_no_outline">This PDF has no contents. Pinch out to see the page grid.</string>
     <string name="pdf_no_text">No text was found. Use Recognize this page in PDF tools, or try Best quality.</string>
     <string name="pdf_copy_text">Copy text</string>

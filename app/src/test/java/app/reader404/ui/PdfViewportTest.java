@@ -83,6 +83,38 @@ public class PdfViewportTest {
   }
 
   @Test
+  public void pageThemeRecolorsCachedTilesAndPreviewsWithoutChangingGeometryOrPixels() {
+    Bitmap preview = image(60, 120, Color.WHITE);
+    int w = view.rasterWidth(0), h = view.rasterHeight(0, w);
+    PdfCanvas.Tile tile = view.tile(0, w, h, 0, 0, Math.min(512, w), 512);
+    Bitmap pixels = image(tile.w(), tile.h(), Color.BLACK);
+    view.previews.put(0, preview);
+    view.tiles.put(tile, pixels);
+    float x = view.sx, y = view.sy, zoom = view.zoom;
+    for (var theme : app.reader404.reader.ReadingTheme.values()) {
+      var palette = theme.palette(view.palette);
+      view.colors(new app.reader404.reader.PageColors(palette));
+      Bitmap output = frame();
+      assertEquals(palette.foreground(), output.getPixel(180, 180));
+      assertEquals(palette.background(), output.getPixel(180, 600));
+      output.recycle();
+      assertSame(pixels, view.tiles.get(tile));
+      assertSame(preview, view.previews.get(0));
+      assertEquals(Color.BLACK, pixels.getPixel(0, 0));
+      assertEquals(Color.WHITE, preview.getPixel(0, 0));
+      assertEquals(x, view.sx, 0);
+      assertEquals(y, view.sy, 0);
+      assertEquals(zoom, view.zoom, 0);
+      assertNull(view.paint.getColorFilter());
+    }
+    view.colors(null);
+    Bitmap original = frame();
+    assertEquals(Color.BLACK, original.getPixel(180, 180));
+    assertEquals(Color.WHITE, original.getPixel(180, 600));
+    original.recycle();
+  }
+
+  @Test
   public void findingNearThePageHeadKeepsTheFoundPageActiveAtEachViewportHeight() {
     for (int height : new int[] {240, 480, 640, 900}) {
       view.resize(360, height);

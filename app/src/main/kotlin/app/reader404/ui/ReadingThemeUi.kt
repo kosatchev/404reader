@@ -12,11 +12,16 @@ internal object ReadingThemeUi {
     @JvmStatic
     fun refresh(app: MainActivity) {
         app.savePosition()
+        val session = app.readerSession
+        when (session) {
+            is PdfReaderSession -> session.refreshPageTheme()
+            is ImageReaderSession -> session.refreshPageTheme()
+        }
         if (app.screen == "settings") {
-            app.settingsReload = true
+            if (session !is PdfReaderSession && session !is ImageReaderSession) app.settingsReload = true
             app.showScreen("settings")
         } else
-            when (val session = app.readerSession) {
+            when (session) {
                 is BookReaderSession -> session.withPosition(session::reloadReading)
                 is WebReaderSession ->
                     app.current?.let { app.open(it.copy(), false, false, true) }

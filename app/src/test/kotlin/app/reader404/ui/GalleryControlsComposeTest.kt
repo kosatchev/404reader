@@ -45,6 +45,27 @@ internal class GalleryControlsComposeTest {
     }
 
     @Test
+    fun comicPageThemeChangesWithoutReopeningTheArchiveAndSurvivesReopening() {
+        val reader = comic()
+        val archive = reader.comic
+        compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.page_colors}").performClick()
+        compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.reading_theme}").performClick()
+        compose.onNodeWithText(app.getString(R.string.reading_theme_paper_blue)).performClick()
+        compose.runOnIdle {
+            assertSame(reader, app.readerSession)
+            assertSame(archive, reader.comic)
+            assertEquals(0xffFAF3E7.toInt(), reader.canvas.pageColors!!.background)
+            app.open(app.current!!.copy(), false, false, false)
+        }
+        await { app.ready && app.readerSession is ImageReaderSession && app.readerSession !== reader }
+        compose.runOnIdle { assertNotNull((app.readerSession as ImageReaderSession).canvas.pageColors) }
+    }
+
+    @Test
     fun comicUsesTheSharedFooterAndValidatesPageEntryWithoutLosingTheArchive() {
         val reader = comic()
         val archive = reader.comic

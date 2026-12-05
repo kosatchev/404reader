@@ -71,6 +71,50 @@ public class ImageReaderTest {
   }
 
   @Test
+  @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+  public void pageColorsReuseStaticPostersAndLeaveAnimationAndVideoPostersOriginal() {
+    album(1);
+    var ref = a.current;
+    session.photos.put(ref.uri, new ImageReaderSession.Photo(
+        new ImageCodec.Metadata(360, 540, 1, false, "png"), PdfMargins.Bounds.FULL, ""));
+    Bitmap pixels = Bitmap.createBitmap(64, 96, Bitmap.Config.ARGB_8888);
+    pixels.eraseColor(Color.WHITE);
+    var raster = new ImageCodec.Raster(pixels, new RectF(0, 0, 1, 1));
+    session.posters.put(ref.uri, raster);
+    paint();
+    float top = session.canvas.top, zoom = session.canvas.zoom;
+    int chrome = a.bg;
+    session.themePages(true);
+    for (var theme : app.reader404.reader.ReadingTheme.values()) {
+      a.prefs.edit().putString(app.reader404.reader.ReadingTheme.KEY, theme.id).apply();
+      ReadingThemeUi.refresh(a);
+      Bitmap output = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888);
+      session.canvas.draw(new Canvas(output));
+      assertEquals(ReadingThemeUi.palette(a).background(), output.getPixel(540, 960));
+      assertEquals(chrome, a.bg);
+      assertEquals(top, session.canvas.top, 0);
+      assertEquals(zoom, session.canvas.zoom, 0);
+      assertSame(raster, session.poster(0));
+      assertEquals(Color.WHITE, pixels.getPixel(0, 0));
+      assertNull(session.canvas.paint.getColorFilter());
+      output.recycle();
+    }
+    session.photos.put(ref.uri, new ImageReaderSession.Photo(
+        new ImageCodec.Metadata(360, 540, 1, true, "gif"), PdfMargins.Bounds.FULL, ""));
+    Bitmap original = Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888);
+    session.canvas.draw(new Canvas(original));
+    assertEquals(Color.WHITE, original.getPixel(540, 960));
+    session.rows.put(0, new DirectoryIndex.Row(0, 0, "clip.mp4", "video/mp4", ref.uri, false, -1));
+    session.photos.put(ref.uri, new ImageReaderSession.Photo(
+        new ImageCodec.Metadata(360, 540, 1, false, "mp4"), PdfMargins.Bounds.FULL, ""));
+    session.canvas.draw(new Canvas(original));
+    assertEquals(Color.WHITE, original.getPixel(540, 960));
+    original.recycle();
+    session.themePages(false);
+    assertNull(session.canvas.pageColors);
+  }
+
+  @Test
   public void hundredThousandPageAlbumLaysOutOnlyNearbyRows() {
     album(100000);
     session.canvas.reindex(90000, 100000, false);

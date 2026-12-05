@@ -43,6 +43,7 @@ import app.reader404.ui.WebReaderSession;
 import app.reader404.ui.WorkspaceAcceptance;
 import app.reader404.ui.CompactMenuAcceptance;
 import app.reader404.ui.ReadingFlowAcceptance;
+import app.reader404.ui.PageColorsAcceptance;
 
 import android.app.*;
 import android.content.*;
@@ -448,6 +449,14 @@ public final class AcceptanceRunner extends Instrumentation {
               + "; WebView "
               + (web == null ? "unknown" : web.versionName)
               + "\n");
+      if ("page-colors".equals(suite)) {
+        PageColorsAcceptance.run(this);
+        report.append("Completed " + passed + " page theme scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("document-menu".equals(suite)) {
         CompactMenuAcceptance.run(this);
         report.append("Completed " + passed + " compact document menu scenarios.\n");
@@ -2792,7 +2801,6 @@ public final class AcceptanceRunner extends Instrumentation {
             a.prefs
                 .edit()
                 .putBoolean("pdf_crop_margins", false)
-                .putBoolean("pdf_night", false)
                 .putInt("pdf_thumbnail_columns", 3)
                 .putString("pdf_read_mode", "continuous")
                 .apply());
@@ -2878,12 +2886,12 @@ public final class AcceptanceRunner extends Instrumentation {
                 menu = reader.tools();
                 check(ReaderToolEntry.find(menu, 21).activate(), "tool 21");
                 menu = reader.tools();
-                check(ReaderToolEntry.find(menu, 7).activate(), "tool 7");
+                check(ReaderToolEntry.find(menu, R.string.page_colors).activate(), "page colors");
                 check(
                     reader.canvas.cropEnabled
                         && reader.canvas.thumbnailColumns == 4
                         && reader.canvas.readMode == PdfReadMode.PAGED
-                        && reader.canvas.night,
+                        && reader.canvas.pageColors != null,
                     "page controls");
               });
         });
@@ -3160,8 +3168,8 @@ public final class AcceptanceRunner extends Instrumentation {
                 a.savePosition();
                 check(a.store.places.pages(a.current).contains(2), "page bookmark");
                 check(a.store.get(a.current.id()).pdfPage == 2, "saved page");
-                pdf.nightPages(true);
-                check(pdf.canvas.night, "independent PDF night mode");
+                pdf.themePages(true);
+                check(pdf.canvas.pageColors != null, "independent PDF page colors");
               });
         });
     step(
@@ -3177,7 +3185,7 @@ public final class AcceptanceRunner extends Instrumentation {
               () -> {
                 PdfReaderSession pdf = (PdfReaderSession) a.readerSession;
                 check(pdf.canvas.currentPage() == 2, "PDF page restored");
-                check(pdf.canvas.night, "PDF page theme retained");
+                check(pdf.canvas.pageColors != null, "PDF page theme retained");
               });
         });
     step(

@@ -11,6 +11,7 @@ import app.reader404.media.ImageSettings
 import app.reader404.media.VideoCodec
 import app.reader404.media.VideoKinds
 import app.reader404.reader.PageZoom
+import app.reader404.reader.PageColors
 import app.reader404.reader.TextSearch
 import app.reader404.storage.DirectoryIndex
 import app.reader404.storage.DocRef
@@ -74,6 +75,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     @JvmField val tree: String
     @JvmField val path: String
     @JvmField val comic: ComicArchive?
+    private val pageColorsKey: String
     @JvmField
     val decoder: java.util.concurrent.ExecutorService =
         java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -161,6 +163,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         codec = ImageCodec(a, a.storage)
         tree = initial.tree
         path = if (initial.tree.isEmpty()) "" else SafePaths.parent(initial.path)
+        pageColorsKey = PageColors.key(initial, archive == null)
         if (comic == null)
             rows.put(
                 0,
@@ -172,6 +175,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
             rows.put(focused, comic.row(focused))
         }
         canvas = GalleryCanvas(this, initial)
+        refreshPageTheme()
         video = GalleryVideo(this)
         animationsEnabled = a.prefs.getBoolean(ImageSettings.AUTO_ANIMATION, true)
 
@@ -733,10 +737,23 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         view.add(ReaderToolEntry(6000, a.s(R.string.zoom_menu), action = {
             PageZoomCommands.choose(a, true, canvas::zoomTo, canvas::thumbnails)
         }))
+        view.add(ReaderToolEntry(R.string.page_colors, a.s(R.string.page_colors),
+            checked = canvas.pageColors != null, action = { themePages(canvas.pageColors == null) }))
+        view.add(ReaderToolEntry(R.string.reading_theme, a.s(R.string.reading_theme),
+            action = { ReadingThemeUi.choose(a) }))
         return DocumentTools.menu(a,
             ReaderToolEntry(9, a.s(R.string.add_reading_bookmark), action = { a.bookmarks.add(null) }),
             view, listOf(ReaderToolEntry(R.string.pdf_go_page, a.s(R.string.pdf_go_page),
                 enabled = count > 0, action = ::pageDialog)))
+    }
+
+    fun themePages(enabled: Boolean) {
+        a.prefs.edit().putBoolean(pageColorsKey, enabled).apply()
+        refreshPageTheme()
+    }
+
+    fun refreshPageTheme() {
+        canvas.colors(if (a.prefs.getBoolean(pageColorsKey, false)) PageColors(ReadingThemeUi.palette(a)) else null)
     }
 
     fun comicBookmarks() {

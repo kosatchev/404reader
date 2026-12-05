@@ -117,7 +117,7 @@
     <string name="pdf_fit">Вписать целиком</string>
     <string name="pdf_page_bookmarks">Закладки страниц</string>
     <string name="pdf_page_text">Текст страницы</string>
-    <string name="pdf_night">Ночной режим страниц PDF</string>
+    <string name="page_colors">Цвета страницы по теме</string>
     <string name="pdf_no_outline">В PDF нет оглавления. Уменьшите масштаб щипком, чтобы увидеть сетку страниц.</string>
     <string name="pdf_no_text">Текст не найден. Выберите «Распознать эту страницу» в инструментах PDF или попробуйте качество Best.</string>
     <string name="pdf_copy_text">Копировать текст</string>
