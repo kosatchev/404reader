@@ -27,6 +27,7 @@ internal data class FileTaskState(
     val bytes: Long = 0,
     val cancelled: Boolean = false,
     val failure: Int? = null,
+    val failureName: String = "",
     val relocated: Map<String, DocumentSnapshot> = emptyMap(),
 )
 
@@ -59,18 +60,21 @@ internal class FileTasks(
                 // first.
                 withContext(NonCancellable) {
                     var failure: Int? = null
+                    var failureName = ""
                     try {
                         withContext(Dispatchers.IO) { operation(cancel) }
                     } catch (_: OperationCanceledException) {
                         cancel.cancel()
                     } catch (error: Exception) {
                         failure = message(error)
+                        failureName = (error as? FileNameConflict)?.fileName.orEmpty()
                     } finally {
                         state.update {
                             it.copy(
                                 running = false,
                                 cancelled = cancel.isCanceled,
                                 failure = failure,
+                                failureName = failureName,
                             )
                         }
                     }
@@ -95,7 +99,10 @@ internal class FileTasks(
         start(R.string.file_rename) { cancel ->
             cancel.throwIfCanceled()
             val ref = source.restore()
-            val target = FileOperations(storage).rename(Uri.parse(ref.uri), name)
+            val sourceUri = Uri.parse(ref.uri)
+            val parent = if (ref.tree.isNotEmpty()) storage.resolve(ref.tree, SafePaths.parent(ref.path))
+                else if (sourceUri.scheme == "file") java.io.File(sourceUri.path!!).parentFile?.let(Uri::fromFile) else null
+            val target = FileOperations(storage).renameChecked(sourceUri, parent, name)
             val next =
                 ref.copy().apply {
                     uri = target.toString()
@@ -209,9 +216,11 @@ internal class FileTasks(
             }
 
         fun message(error: Exception): Int =
-            if (error is SecurityException) R.string.file_access_error
+            if (error is java.nio.file.FileAlreadyExistsException) R.string.file_exists_error
+            else if (error is SecurityException) R.string.file_access_error
             else
                 when (error.message) {
+                    "file_exists" -> R.string.file_exists_error
                     "file_same" -> R.string.file_same_error
                     "file_name_invalid" -> R.string.file_name_error
                     "file_source_changed" -> R.string.file_changed_error

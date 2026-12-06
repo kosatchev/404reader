@@ -448,5 +448,4 @@
     <string name="file_exists_named">The name “%1$s” is already in use. Choose another name.</string>
     <string name="file_move_here">Move here</string>
     <string name="file_copy_here">Copy here</string>
-    <string name="file_choose_folder">Use this folder</string>
 </resources>

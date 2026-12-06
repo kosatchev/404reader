@@ -9,6 +9,8 @@ import java.security.MessageDigest
 import java.security.NoSuchAlgorithmException
 import java.util.UUID
 
+internal class FileNameConflict(val fileName: String) : IOException("file_exists")
+
 /** A move deletes the source only after independent destination and source verification. */
 internal open class FileOperations(private val storage: StorageAccess) {
     enum class Collision {
@@ -69,12 +71,29 @@ internal open class FileOperations(private val storage: StorageAccess) {
         if (local(parent)) {
             val file = File(parent.path, name)
             if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-                if (!file.mkdir()) throw IOException("file_create_failed")
-            } else if (!file.createNewFile()) throw IOException("file_exists")
+                if (!file.mkdir()) {
+                    if (file.exists()) throw FileNameConflict(name)
+                    throw IOException("file_create_failed")
+                }
+            } else if (!file.createNewFile()) throw FileNameConflict(name)
             return Uri.fromFile(file)
         }
+        if (mime == DocumentsContract.Document.MIME_TYPE_DIR && find(parent, name, CancellationSignal()) != null)
+            throw FileNameConflict(name)
         return DocumentsContract.createDocument(storage.resolver, parent, mime, name)
             ?: throw IOException("file_create_failed")
+    }
+
+    @Throws(IOException::class)
+    fun renameChecked(source: Uri, parent: Uri?, name: String): Uri {
+        validName(name)
+        if (parent != null) {
+            val existing = find(parent, name, CancellationSignal())
+            if (existing != null && DocRef(existing.toString()).id() != DocRef(source.toString()).id())
+                throw FileNameConflict(name)
+        }
+        return try { rename(source, name) }
+        catch (_: java.nio.file.FileAlreadyExistsException) { throw FileNameConflict(name) }
     }
 
     @Throws(IOException::class)
@@ -180,7 +199,7 @@ internal open class FileOperations(private val storage: StorageAccess) {
             cancel.throwIfCanceled()
             if (existing != null)
                 backup = rename(existing, ".404reader-backup-" + UUID.randomUUID())
-            else if (find(parent, name, cancel) != null) throw IOException("file_exists")
+            else if (find(parent, name, cancel) != null) throw FileNameConflict(name)
             val destination = rename(staging, name)
             committed = destination
             stage = null

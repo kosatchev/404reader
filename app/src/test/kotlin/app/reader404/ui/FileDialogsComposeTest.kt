@@ -67,16 +67,14 @@ internal class FileDialogsComposeTest {
         await { app.libraryState.fileWorkflow.changes.value is FileDialog.Collision }
         compose.onNodeWithTag("file-collision:0").performClick()
         await {
-            app.libraryState.fileWorkflow.destinations.current?.rows?.changes?.value?.let {
+            app.libraryState.fileWorkflow.destinationTree?.rows?.changes?.value?.let {
                 !it.loading && it.row(1) != null
             } == true
         }
         compose.onNode(hasText("Target") and hasAnyAncestor(isDialog())).performClick()
         await {
-            app.libraryState.fileWorkflow.destinations.current?.let {
-                it.location.tree == Uri.fromFile(target).toString() &&
-                    !it.rows.changes.value.loading
-            } == true
+            (app.libraryState.fileWorkflow.changes.value as? FileDialog.Destination)?.location?.tree == Uri.fromFile(target).toString()
+                && app.libraryState.fileWorkflow.destinationTree?.rows?.changes?.value?.loading == false
         }
         compose.onNodeWithTag("file-destination-confirm").assertIsEnabled().performClick()
         await { app.libraryState.files.changes.value.let { it.id != 0L && !it.running } }
@@ -92,6 +90,84 @@ internal class FileDialogsComposeTest {
         }
         compose.onNodeWithTag("file-task-close").performClick()
         await { app.libraryState.files.changes.value.id == 0L }
+    }
+
+    @Test
+    fun destinationTreeSeparatesExpansionFromSelectionAndMovesIntoANestedFolder() {
+        val app = compose.activity
+        val (source, target) = folders()
+        val child = File(target, "Nested").apply { mkdir() }
+        select(source)
+        compose.onNodeWithTag("file-action:move").performClick()
+        compose.onNodeWithTag("file-collision:0").performClick()
+        val uri = Uri.fromFile(target).toString()
+        await { app.libraryState.fileWorkflow.destinationTree?.rows?.changes?.value?.loading == false }
+        compose.onNodeWithTag("file-destination-confirm").assertIsNotEnabled()
+        compose.onNodeWithTag("file-destination-expand:$uri").performClick()
+        await { app.libraryState.fileWorkflow.destinationTree?.rows?.changes?.value?.windows?.values?.flatten()?.any { it.value.id == Uri.fromFile(child).toString() } == true }
+        compose.runOnIdle { assertTrue((app.libraryState.fileWorkflow.changes.value as FileDialog.Destination).location.tree.isEmpty()) }
+        compose.onNodeWithTag("file-destination:${Uri.fromFile(child)}").performClick()
+        compose.onNodeWithTag("file-destination:$uri").assertIsDisplayed()
+        compose.onNodeWithTag("file-destination:${Uri.fromFile(child)}").assertIsSelected()
+        compose.onNodeWithTag("file-destination-expand:$uri").performClick()
+        await { app.libraryState.fileWorkflow.destinationTree?.rows?.changes?.value?.loading == false }
+        compose.onNodeWithTag("file-destination:${Uri.fromFile(child)}").assertDoesNotExist()
+        compose.onNodeWithTag("file-destination-confirm").assertIsEnabled()
+        compose.onNodeWithTag("file-destination-expand:$uri").performClick()
+        await { app.libraryState.fileWorkflow.destinationTree?.rows?.changes?.value?.windows?.values?.flatten()?.any { it.value.id == Uri.fromFile(child).toString() } == true }
+        compose.onNodeWithTag("file-destination:${Uri.fromFile(child)}").assertIsSelected()
+        compose.onNodeWithTag("file-destination-confirm").assertIsEnabled().performClick()
+        await { app.libraryState.files.changes.value.let { it.id != 0L && !it.running } }
+        compose.runOnIdle {
+            assertNull(app.libraryState.files.changes.value.failure)
+            assertFalse(File(source, "readme.txt").exists())
+            assertTrue(File(child, "readme.txt").readText().contains("Venus"))
+        }
+    }
+
+    @Test
+    fun occupiedRenameKeepsTheInputAndBothFilesUntilTheNameIsCorrected() {
+        val app = compose.activity
+        val (source, _) = folders()
+        val occupied = File(source, "occupied.txt").apply { writeText("Keep this file.") }
+        select(source)
+        compose.onNodeWithTag("file-action:rename").performClick()
+        compose.onNodeWithTag("file-name").performTextReplacement(occupied.name)
+        compose.onNodeWithTag("file-name-confirm").performClick()
+        await { (app.libraryState.fileWorkflow.changes.value as? FileDialog.Input)?.failure == R.string.file_exists_error }
+        compose.onNodeWithTag("file-name").assert(SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString(occupied.name)))
+        compose.onNodeWithText(app.getString(R.string.file_exists_named, occupied.name)).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals("Keep this file.", occupied.readText())
+            assertTrue(File(source, "readme.txt").exists())
+            assertEquals(0L, app.libraryState.files.changes.value.id)
+        }
+        compose.onNodeWithTag("file-name").performTextReplacement("renamed.txt")
+        compose.onNodeWithTag("file-name-confirm").performClick()
+        await { app.libraryState.fileWorkflow.changes.value == null }
+        compose.runOnIdle {
+            assertFalse(File(source, "readme.txt").exists())
+            assertTrue(File(source, "renamed.txt").readText().contains("Venus"))
+        }
+    }
+
+    @Test
+    fun occupiedFolderNameCanBeCorrectedWithoutReopeningTheDialog() {
+        val app = compose.activity
+        val (source, _) = folders()
+        File(source, "Existing").mkdir()
+        compose.runOnIdle { app.fileActions.folderMenu() }
+        compose.onNodeWithTag("file-action:create").performClick()
+        compose.onNodeWithTag("file-name").performTextReplacement("Existing")
+        compose.onNodeWithTag("file-name-confirm").performClick()
+        await { (app.libraryState.fileWorkflow.changes.value as? FileDialog.Input)?.failure == R.string.file_exists_error }
+        compose.onNodeWithTag("file-name").assert(SemanticsMatcher.expectValue(
+            androidx.compose.ui.semantics.SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("Existing")))
+        compose.onNodeWithTag("file-name").performTextReplacement("New folder")
+        compose.onNodeWithTag("file-name-confirm").performClick()
+        await { app.libraryState.fileWorkflow.changes.value == null }
+        compose.runOnIdle { assertTrue(File(source, "Existing").isDirectory); assertTrue(File(source, "New folder").isDirectory) }
     }
 
     @Test
@@ -124,7 +200,7 @@ internal class FileDialogsComposeTest {
         val workflow = app.libraryState.fileWorkflow
         val index = (workflow.changes.value as FileDialog.Collision).plan.indexes.single()
         compose.onNodeWithTag("file-collision:0").performClick()
-        await { workflow.destinations.current?.rows?.changes?.value?.loading == false }
+        await { workflow.destinationTree?.rows?.changes?.value?.loading == false }
         compose.activityRule.scenario.recreate()
         compose.runOnIdle {
             assertNotSame(app, compose.activity)

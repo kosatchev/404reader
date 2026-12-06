@@ -64,30 +64,31 @@ internal fun FileDialogs(
                 workflow::dismiss,
             )
         is FileDialog.Input -> {
-            var name by
-                remember(current) { mutableStateOf(current.document?.restore()?.name.orEmpty()) }
             AlertDialog(
-                onDismissRequest = workflow::dismiss,
+                onDismissRequest = { if (!current.submitting) workflow.dismiss() },
                 title = { Text(stringResource(current.title)) },
                 text = {
                     OutlinedTextField(
-                        name,
-                        { name = it },
+                        current.value,
+                        workflow::inputName,
+                        enabled = !current.submitting,
+                        isError = current.failure != null,
+                        supportingText = current.failure?.let { failure -> { Text(fileFailure(failure, current.failureName)) } },
                         singleLine = true,
                         modifier = Modifier.testTag("file-name"),
                     )
                 },
                 confirmButton = {
                     TextButton(
-                        { workflow.input(storage, name) },
-                        enabled = name.isNotBlank(),
+                        { workflow.input(storage, current.value) },
+                        enabled = !current.submitting && current.value.isNotBlank(),
                         modifier = Modifier.testTag("file-name-confirm"),
                     ) {
                         Text(stringResource(android.R.string.ok))
                     }
                 },
                 dismissButton = {
-                    TextButton(workflow::dismiss) { Text(stringResource(R.string.cancel)) }
+                    TextButton(workflow::dismiss, enabled = !current.submitting) { Text(stringResource(R.string.cancel)) }
                 },
             )
         }
@@ -110,7 +111,7 @@ internal fun FileDialogs(
             )
         null -> Unit
     }
-    if (task.id != 0L)
+    if (task.id != 0L && dialog !is FileDialog.Input)
         AlertDialog(
             onDismissRequest = {},
             properties =
@@ -123,7 +124,7 @@ internal fun FileDialogs(
                     Text(stringResource(R.string.file_completed, task.completed, task.skipped))
                     if (task.running) Text("${task.bytes / 1024} KiB")
                     if (task.cancelled) Text(stringResource(R.string.file_cancelled))
-                    task.failure?.let { Text(stringResource(it)) }
+                    task.failure?.let { Text(fileFailure(it, task.failureName)) }
                 }
             },
             confirmButton = {
@@ -161,6 +162,10 @@ private fun FileMenuDialog(
                         enabled = item.enabled,
                         modifier = Modifier.fillMaxWidth().testTag("file-action:${item.id}"),
                     ) {
+                        if (item.id == "move") {
+                            ReaderGlyph("move", modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                        }
                         Text(
                             if (item.count == null) stringResource(item.label)
                             else stringResource(item.label, item.count)
@@ -179,49 +184,37 @@ private fun DestinationDialog(
     workflow: FileWorkflow,
     storage: StorageAccess,
 ) {
-    val page =
-        remember(current.location, current.retry, storage) {
-            workflow.destinations.present(current.location, storage, "")
-        }
-    val data by page.rows.changes.collectAsStateWithLifecycle()
+    val tree = remember(workflow, storage, current.retry) { workflow.destinationTree(storage) }
+    val data by tree.rows.changes.collectAsStateWithLifecycle()
     AlertDialog(
         onDismissRequest = workflow::dismiss,
         title = { Text(stringResource(R.string.file_destination)) },
         text = {
-            Box(Modifier.fillMaxWidth().height(360.dp)) {
-                FolderListScreen(
-                    page,
-                    workflow::browse,
-                    {},
-                    {},
-                    {},
-                    workflow::retry,
-                    { _, _ -> },
-                    {},
-                    showAdd = false,
-                )
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 360.dp)) {
+                    DestinationFolderTree(tree, workflow.destinations.treeScroll, current.location,
+                        workflow::selectDestination, workflow::expandDestination, workflow::retry)
+                }
+                if (current.label.isNotEmpty()) Text(current.label, style = MaterialTheme.typography.bodySmall)
+                current.failure?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             TextButton(
                 { workflow.choose(storage) },
-                enabled = page.directory != null && !data.loading && data.failure == null,
+                enabled = current.location.tree.isNotEmpty() && current.location.tree != app.reader404.storage.DeviceStorage.ROOT &&
+                    !data.loading && data.failure == null,
                 modifier = Modifier.testTag("file-destination-confirm"),
-            ) {
-                Text(stringResource(R.string.file_choose_folder))
-            }
+            ) { Text(stringResource(if (current.plan.move) R.string.file_move_here else R.string.file_copy_here)) }
         },
-        dismissButton = {
-            Row {
-                if (current.location.tree.isNotEmpty())
-                    TextButton(workflow::up, Modifier.testTag("file-destination-up")) {
-                        Text(stringResource(R.string.up_folder))
-                    }
-                TextButton(workflow::dismiss) { Text(stringResource(R.string.cancel)) }
-            }
-        },
+        dismissButton = { TextButton(workflow::dismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+@Composable
+private fun fileFailure(message: Int, name: String): String =
+    if (message == R.string.file_exists_error && name.isNotEmpty()) stringResource(R.string.file_exists_named, name)
+    else stringResource(message)
 
 @Composable
 private fun FileChoiceDialog(

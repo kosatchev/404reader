@@ -11,6 +11,9 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import app.reader404.library.TreeRow
+import app.reader404.library.WindowedTree
 
 internal data class FileTransferPlan(
     val indexes: List<DirectoryIndex>,
@@ -28,6 +31,10 @@ internal sealed interface FileDialog {
         val title: Int,
         val location: FolderLocation? = null,
         val document: DocumentSnapshot? = null,
+        val value: String = document?.restore()?.name.orEmpty(),
+        val submitting: Boolean = false,
+        val failure: Int? = null,
+        val failureName: String = "",
     ) : FileDialog
 
     data class Collision(val plan: FileTransferPlan) : FileDialog
@@ -37,6 +44,8 @@ internal sealed interface FileDialog {
         val policy: FileOperations.Collision,
         val location: FolderLocation = FolderLocation(),
         val retry: Int = 0,
+        val label: String = "",
+        val failure: Int? = null,
     ) : FileDialog
 
     data class Error(val message: Int) : FileDialog
@@ -74,6 +83,7 @@ internal class FileWorkflow(
         ++epoch
         state.value = null
         destinations.close()
+        destinationTree = null
         retireSelection()
     }
 
@@ -175,49 +185,65 @@ internal class FileWorkflow(
         state.value = FileDialog.Destination(current.plan, policy)
     }
 
-    fun browse(row: FolderRow) {
+    fun selectDestination(node: TreeRow<FolderRow>) {
         val current = state.value as? FileDialog.Destination ?: return
-        val location =
-            when (row.kind) {
-                FolderRowKind.DEVICE -> FolderLocation(DeviceStorage.ROOT)
-                FolderRowKind.ROOT -> FolderLocation(row.id)
-                FolderRowKind.DIRECTORY ->
-                    FolderLocation(
-                        current.location.tree,
-                        if (current.location.path.isEmpty()) row.title
-                        else current.location.path + "/" + row.title,
-                    )
-                else -> return
-            }
-        state.value = current.copy(location = location)
+        val tree = destinationTree ?: return
+        val branch = (if (node.owner.isEmpty()) tree.source(node) else tree.childSource(node.owner))
+            as? FolderBrowser.TreeBranch ?: return
+        val owner = branch.page
+        val row = node.value
+        val location = when (row.kind) {
+            FolderRowKind.ROOT -> FolderLocation(row.id)
+            FolderRowKind.DIRECTORY -> FolderLocation(owner.location.tree,
+                if (owner.location.path.isEmpty()) row.title else owner.location.path + "/" + row.title)
+            else -> return
+        }
+        state.value = current.copy(location = location,
+            label = if (row.kind == FolderRowKind.ROOT) row.title else owner.breadcrumb.value + " › " + row.title,
+            failure = null)
+    }
+
+    var destinationTree: WindowedTree<FolderRow>? = null
+        private set
+
+    fun destinationTree(storage: StorageAccess): WindowedTree<FolderRow> =
+        destinations.tree(storage, "").also { destinationTree = it }
+
+    fun expandDestination(node: TreeRow<FolderRow>) {
+        val current = state.value as? FileDialog.Destination ?: return
+        val tree = destinationTree ?: return
+        if (node.owner.isNotEmpty() && tree.childSource(node.owner) == null) return
+        if (!tree.toggle(node))
+            state.value = current.copy(failure = R.string.tree_branch_limit)
     }
 
     fun retry() {
         val current = state.value as? FileDialog.Destination ?: return
         destinations.invalidate()
-        state.value = current.copy(retry = current.retry + 1)
+        state.value = current.copy(retry = current.retry + 1, failure = null)
     }
 
-    fun up() {
-        val current = state.value as? FileDialog.Destination ?: return
-        val location = current.location
-        state.value =
-            current.copy(
-                location =
-                    when {
-                        location.path.isNotEmpty() ->
-                            location.copy(path = SafePaths.parent(location.path))
-                        location.tree.startsWith("file:") -> FolderLocation(DeviceStorage.ROOT)
-                        else -> FolderLocation()
-                    }
-            )
+    fun inputName(value: String) {
+        val current = state.value as? FileDialog.Input ?: return
+        if (!current.submitting) state.value = current.copy(value = value, failure = null, failureName = "")
     }
 
     fun input(storage: StorageAccess, name: String) {
         val current = state.value as? FileDialog.Input ?: return
-        state.value = null
-        if (current.document != null) tasks.rename(storage, current.document, name)
-        else tasks.create(storage, requireNotNull(current.location), name)
+        if (current.submitting || tasks.busy) return
+        val token = epoch
+        state.value = current.copy(value = name, submitting = true, failure = null)
+        val accepted = if (current.document != null) tasks.rename(storage, current.document, name)
+            else tasks.create(storage, requireNotNull(current.location), name)
+        if (!accepted) { state.value = current; return }
+        val id = tasks.changes.value.id
+        lifetime.launch {
+            val result = tasks.changes.first { it.id == id && !it.running }
+            if (token != epoch || closed) return@launch
+            tasks.acknowledge(id)
+            state.value = if (result.failure == null) null else current.copy(value = name,
+                failure = result.failure, failureName = result.failureName)
+        }
     }
 
     fun choose(storage: StorageAccess) {

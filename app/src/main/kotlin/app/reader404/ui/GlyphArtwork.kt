@@ -83,8 +83,18 @@ internal class GlyphArtwork {
             "text" -> { line(c, 4f, 20f, 10f, 4f, 16f, 20f); line(c, 6f, 14f, 14f, 14f) }
             "settings" -> { p.style = Paint.Style.FILL; c.drawPath(gear, p) }
             "move" -> {
-                line(c, 3f, 20f, 3f, 5f, 9f, 5f, 11f, 8f, 21f, 8f, 21f, 20f, 3f, 20f)
-                line(c, 8f, 14f, 16f, 14f); line(c, 13f, 11f, 16f, 14f, 13f, 17f)
+                val shape = Path().apply {
+                    fillType = Path.FillType.EVEN_ODD
+                    moveTo(4f, 3.5f); lineTo(10f, 3.5f); lineTo(12.5f, 6.5f); lineTo(20f, 6.5f)
+                    quadTo(22f, 6.5f, 22f, 8.5f); lineTo(22f, 18.5f)
+                    quadTo(22f, 20.5f, 20f, 20.5f); lineTo(4f, 20.5f)
+                    quadTo(2f, 20.5f, 2f, 18.5f); lineTo(2f, 5.5f); quadTo(2f, 3.5f, 4f, 3.5f); close()
+                    moveTo(12.5f, 9f); lineTo(8f, 13.5f); lineTo(12.5f, 18f)
+                    lineTo(12.5f, 14.5f); lineTo(18f, 14.5f); lineTo(18f, 12.5f)
+                    lineTo(12.5f, 12.5f); close()
+                }
+                p.style = Paint.Style.FILL
+                c.drawPath(shape, p)
             }
             "document-tools" -> {
                 line(c, 4f, 2f, 14f, 2f, 20f, 8f, 20f, 22f, 4f, 22f, 4f, 2f)

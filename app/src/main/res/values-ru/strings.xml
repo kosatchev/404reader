@@ -448,5 +448,4 @@
     <string name="file_exists_named">Имя «%1$s» уже занято. Выберите другое имя.</string>
     <string name="file_move_here">Переместить сюда</string>
     <string name="file_copy_here">Копировать сюда</string>
-    <string name="file_choose_folder">Выбрать эту папку</string>
 </resources>
