@@ -3,6 +3,7 @@ package app.reader404.ui
 import android.os.Handler
 import android.os.Looper
 import app.reader404.media.ImageSettings
+import app.reader404.reader.PageSequence
 
 /** Playback follows the disk index; only one displayed item and one deadline are retained. */
 internal class GalleryPlayback(private val host: ImageReaderSession) : AutoCloseable {
@@ -49,6 +50,30 @@ internal class GalleryPlayback(private val host: ImageReaderSession) : AutoClose
 
     fun indexReady() {
         if (running && !repeatOnly && target < 0) { expected = host.canvas.currentPage(); findNext() }
+    }
+
+    /** A decoded animation can collapse a predicted pair while continuation is active. */
+    fun reindex(before: PageSequence, after: PageSequence): Boolean {
+        if (!running || closed) return false
+        val position = before.part(expected)
+        expected = after.index(position.source, position.half)
+        if (target >= 0) {
+            val destination = before.part(target)
+            target = after.index(destination.source, destination.half)
+        }
+        ++generation
+        handler.removeCallbacks(advance)
+        lookup = false
+        waiting = true
+        host.canvas.cancelPlaybackCenter()
+        return true
+    }
+
+    fun projectionReady() {
+        if (!running || closed) return
+        if (repeatOnly) host.video.playFromStart()
+        else if (target < 0) findNext()
+        else host.canvas.centerForPlayback(expected)
     }
 
     private fun findNext() {

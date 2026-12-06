@@ -1,5 +1,11 @@
 package app.reader404.ui
 
+import app.reader404.formats.SpreadPdfEngine
+
+import app.reader404.reader.SpreadSettings
+
+import app.reader404.reader.PageSequence
+
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.formats.DjvuEngine
@@ -52,6 +58,8 @@ internal class PdfReaderSession(
     @JvmField val host: PdfReaderSession.Host
     @JvmField val engine: PdfEngine
     @JvmField val canvas: PdfCanvas
+    @Volatile @JvmField var sequence: PageSequence
+    @Volatile @JvmField var pageEngine: PdfEngine
     var footer by mutableStateOf(ReaderFooterState())
         private set
 
@@ -89,36 +97,96 @@ internal class PdfReaderSession(
     @JvmField var cropErrorShown: Boolean = false
     @JvmField var selectionMode: android.view.ActionMode? = null
     @JvmField var search: PdfReaderSession.PdfSearch? = null
+    private val spreadConfig = SpreadSettings.configuration(host.activity.getSharedPreferences("preferences", 0), SpreadSettings.DOCUMENTS, host.ref.id())
+    private val analyzer = app.reader404.reader.SpreadAnalyzer(host.activity)
+    private val analyzed = java.util.BitSet()
+    private val pendingAnalysis = LinkedHashMap<Int, Float?>()
+    private val publishAnalysis = Runnable { publishSpreads() }
     private val ocrScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     init {
         this.host = host
         this.engine = engine
+        val identity = host.ref.id()
+        val mode = spreadConfig.mode
+        val whole = SpreadSettings.exceptions(preferences(), identity)
+        val forced = SpreadSettings.forced(preferences(), identity)
+        sequence = PageSequence.create(engine.sizes().size, mode) {
+            it.toString() in whole || spreadConfig.method == SpreadSettings.Method.AUTO && it.toString() !in forced
+        }
+        pageEngine = if (mode == PageSequence.Mode.OFF) engine
+            else SpreadPdfEngine(engine, sequence)
         canvas =
             PdfCanvas(
                 host.activity,
-                engine.sizes(),
+                pageEngine.sizes(),
                 host.ref,
                 host.palette,
                 this,
                 app.reader404.reader.PageLayouts.initialColumns(preferences()),
                 preferences().getBoolean("pdf_crop_margins", false),
                 PdfReadMode.from(preferences().getString("pdf_read_mode", "continuous")),
+                sequence,
             )
         canvas.rasterUnits = DocumentKind.djvu(host.ref.name, host.ref.mime)
         if (engine is DjvuEngine)
             canvas.sourceDpi =
-                java.util.function.IntToDoubleFunction { page: Int -> engine.dpi(page).toDouble() }
+                java.util.function.IntToDoubleFunction { page: Int -> engine.dpi(sequence.part(page).source).toDouble() }
         refreshPageTheme()
 
         host.route.update(host.ref)
-        pageChanged(host.ref.pdfPage)
+        pageChanged(canvas.focusedPage)
         observeOcr()
+    }
+
+    private fun analyzeSpread(view: PdfEngine, page: Int) {
+        if (spreadConfig.method != SpreadSettings.Method.AUTO) return
+        val projection = (view as? SpreadPdfEngine)?.sequence ?: return
+        val source = projection.part(page).source
+        if (analyzed[source] || SpreadSettings.rule(preferences(), host.ref.id(), source.toString()) != SpreadSettings.Rule.DEFAULT) return
+        val dimensions = rasterSize(engine.sizes()[source], 640, 260000)
+        val image = engine.render(source, dimensions[0], dimensions[1], 0, 0, dimensions[0], dimensions[1])
+        try {
+            val result = analyzer.analyze(image)
+            analyzed.set(source)
+            main.post {
+                if (!closed) { pendingAnalysis[source] = result.cut; publishSpreads() }
+            }
+        } finally { image.recycle() }
+    }
+
+    private fun publishSpreads() {
+        if (closed || pendingAnalysis.isEmpty()) return
+        main.removeCallbacks(publishAnalysis)
+        if ((host.activity as? MainActivity)?.resumed == false) return
+        if (search?.active == true) return
+        if (!canvas.projectionIdle()) {
+            // A single pending callback only while there is an unfinished projection update.
+            main.postDelayed(publishAnalysis, 100)
+            return
+        }
+        var next = sequence
+        pendingAnalysis.forEach { (page, cut) -> next = next.withCut(page, cut) }
+        pendingAnalysis.clear()
+        if (next === sequence) return
+        sequence = next
+        pageEngine = SpreadPdfEngine(engine, next)
+        links.clear(); failedTiles.clear(); textPage = -1
+        canvas.reproject(next, pageEngine.sizes())
+        pageChanged(canvas.currentPage())
     }
 
     @androidx.compose.runtime.Composable
     override fun Content() {
-
+        val lifecycle = (host.activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle
+        DisposableEffect(lifecycle) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) main.post(publishAnalysis)
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) main.removeCallbacks(publishAnalysis)
+            }
+            lifecycle?.addObserver(observer)
+            onDispose { lifecycle?.removeObserver(observer) }
+        }
         Column(Modifier.fillMaxSize()) {
             OcrProgressBar(ocr, ::cancelOcr, { host.ocr?.dismiss() })
             Box(Modifier.weight(1f)) { ReaderCanvas(canvas) }
@@ -148,7 +216,8 @@ internal class PdfReaderSession(
     }
 
     override fun documentProgress(): DocumentProgress? =
-        DocumentProgress.pages(canvas.currentPage(), engine.sizes().size)
+        if (spreadConfig.method == SpreadSettings.Method.AUTO) SpreadUi.progress(host.activity, sequence, canvas.currentPage())
+        else DocumentProgress.pages(canvas.currentPage(), pageEngine.sizes().size)
 
     fun preferences(): android.content.SharedPreferences {
         return host.activity.getSharedPreferences(
@@ -207,42 +276,46 @@ internal class PdfReaderSession(
     }
 
     override fun preview(page: Int) {
+        val view = pageEngine
         val pixels = canvas.previewPixels(page)
         task({
-            if (closed || !canvas.pageWanted(page)) {
-                main.post({ canvas.previewReady(page, null, false) })
+            if (closed || view !== pageEngine || !canvas.pageWanted(page)) {
+                main.post({ if (view === pageEngine) canvas.previewReady(page, null, false) })
                 return@task
             }
             try {
+                analyzeSpread(view, page)
                 val size: IntArray =
-                    PdfReaderSession.Companion.rasterSize(engine.sizes().get(page), 256, pixels)
+                    PdfReaderSession.Companion.rasterSize(view.sizes().get(page), 256, pixels)
                 val image: android.graphics.Bitmap =
-                    engine.render(page, size[0], size[1], 0, 0, size[0], size[1])
+                    view.render(page, size[0], size[1], 0, 0, size[0], size[1])
                 val monochrome = PageColors.monochrome(image)
-                main.post({ canvas.previewReady(page, image, false, monochrome) })
+                main.post({ if (view === pageEngine) canvas.previewReady(page, image, false, monochrome) else image.recycle() })
             } catch (e: java.lang.RuntimeException) {
-                main.post({ canvas.previewReady(page, null, true) })
+                main.post({ if (view === pageEngine) canvas.previewReady(page, null, true) })
             } catch (e: java.lang.OutOfMemoryError) {
-                main.post({ canvas.previewReady(page, null, true) })
+                main.post({ if (view === pageEngine) canvas.previewReady(page, null, true) })
             }
         })
     }
 
     override fun crop(page: Int) {
+        val view = pageEngine
         task({
-            if (closed || !canvas.pageWanted(page)) {
-                main.post({ canvas.cropReady(page, null) })
+            if (closed || view !== pageEngine || !canvas.pageWanted(page)) {
+                main.post({ if (view === pageEngine) canvas.cropReady(page, null) })
                 return@task
             }
             var image: android.graphics.Bitmap? = null
             try {
                 val size: IntArray =
-                    PdfReaderSession.Companion.rasterSize(engine.sizes().get(page), 1100, 700000)
-                image = engine.render(page, size[0], size[1], 0, 0, size[0], size[1])
+                    PdfReaderSession.Companion.rasterSize(view.sizes().get(page), 1100, 700000)
+                image = view.render(page, size[0], size[1], 0, 0, size[0], size[1])
                 val bounds: PdfMargins.Bounds = PdfMargins.detect(image)
-                main.post({ canvas.cropReady(page, bounds) })
+                main.post({ if (view === pageEngine) canvas.cropReady(page, bounds) })
             } catch (e: java.lang.RuntimeException) {
                 main.post({
+                    if (view !== pageEngine) return@post
                     canvas.cropReady(page, PdfMargins.Bounds.FULL)
                     if (!closed && !cropErrorShown) {
                         cropErrorShown = true
@@ -251,6 +324,7 @@ internal class PdfReaderSession(
                 })
             } catch (e: java.lang.OutOfMemoryError) {
                 main.post({
+                    if (view !== pageEngine) return@post
                     canvas.cropReady(page, PdfMargins.Bounds.FULL)
                     if (!closed && !cropErrorShown) {
                         cropErrorShown = true
@@ -264,18 +338,19 @@ internal class PdfReaderSession(
     }
 
     override fun tile(tile: PdfCanvas.Tile) {
+        val view = pageEngine
         if (failedTiles.contains(tile)) {
             canvas.pending.remove(tile)
             return
         }
         task({
-            if (closed || !canvas.wanted(tile)) {
-                main.post({ canvas.tileReady(tile, null) })
+            if (closed || view !== pageEngine || !canvas.wanted(tile)) {
+                main.post({ if (view === pageEngine) canvas.tileReady(tile, null) })
                 return@task
             }
             try {
                 val bitmap: android.graphics.Bitmap =
-                    engine.render(
+                    view.render(
                         tile.page,
                         tile.width,
                         tile.height,
@@ -285,11 +360,13 @@ internal class PdfReaderSession(
                         tile.h,
                     )
                 main.post({
+                    if (view !== pageEngine) { bitmap.recycle(); return@post }
                     canvas.tileReady(tile, bitmap)
                     if (!closed && canvas.wanted(tile) && !links.containsKey(tile.page)) loadLinks(tile.page)
                 })
             } catch (e: java.lang.RuntimeException) {
                 main.post({
+                    if (view !== pageEngine) return@post
                     canvas.pending.remove(tile)
                     failedTiles.add(tile)
                     if (!renderErrorShown) {
@@ -299,6 +376,7 @@ internal class PdfReaderSession(
                 })
             } catch (e: java.lang.OutOfMemoryError) {
                 main.post({
+                    if (view !== pageEngine) return@post
                     canvas.pending.remove(tile)
                     failedTiles.add(tile)
                     if (!renderErrorShown) {
@@ -311,24 +389,25 @@ internal class PdfReaderSession(
     }
 
     fun loadLinks(page: Int) {
+        val view = pageEngine
         links.put(page, mutableListOf<PdfEngine.Link>())
         task({
             try {
-                val result: List<PdfEngine.Link> = engine.links(page)
+                val result: List<PdfEngine.Link> = view.links(page)
                 main.post({
-                    if (!closed) links.put(page, result)
+                    if (!closed && view === pageEngine) links.put(page, result)
                 })
             } catch (ignored: java.lang.RuntimeException) {}
         })
     }
 
-    private var textPage = -1
+    @Volatile private var textPage = -1
     override fun pageChanged(page: Int) {
         var page: Int = page
         if (closed) return
-        page = max(0, min(engine.sizes().size - 1, page))
+        page = max(0, min(pageEngine.sizes().size - 1, page))
         val label: String =
-            host.activity.getString(R.string.pdf_page_of, page + 1, engine.sizes().size)
+            pageLabel(page, true) ?: host.activity.getString(R.string.pdf_page_of, page + 1, pageEngine.sizes().size)
         val app = host.activity as? MainActivity
         val marks = app?.bookmarks?.mode() == true
         footer =
@@ -336,7 +415,7 @@ internal class PdfReaderSession(
                 title = app?.bookmarks?.label(label) ?: label,
                 bookmarks = marks,
                 previous = if (marks) app!!.bookmarks.canStep(-1) else page > 0,
-                next = if (marks) app!!.bookmarks.canStep(1) else page < engine.sizes().size - 1,
+                next = if (marks) app!!.bookmarks.canStep(1) else page < pageEngine.sizes().size - 1,
                 previousLabel =
                     if (marks) R.string.bookmark_previous else R.string.pdf_previous_page,
                 nextLabel = if (marks) R.string.bookmark_next else R.string.pdf_next_page,
@@ -345,7 +424,7 @@ internal class PdfReaderSession(
         host.changed.run()
         if (app?.sourceOpen == true && textPage != page) {
             textPage = page
-            host.ref.pdfPage = page
+            canvas.save(host.ref)
             host.ref.codeY = 0f
             app.loadSource(false, false, false)
         }
@@ -364,7 +443,7 @@ internal class PdfReaderSession(
 
     @JvmOverloads
     fun go(page: Int, record: Boolean = true) {
-        if (closed || page < 0 || page >= engine.sizes().size) return
+        if (closed || page < 0 || page >= pageEngine.sizes().size) return
         savePosition(navigation.get(navIndex))
         canvas.clearSelection()
         if (selectionMode != null) selectionMode!!.finish()
@@ -408,13 +487,17 @@ internal class PdfReaderSession(
         return PdfSearch(result, if (wholeDocument) null else canvas.currentPage()).also { search = it }
     }
 
+    override fun pageLabel(page: Int, total: Boolean): String? =
+        if (spreadConfig.method == SpreadSettings.Method.AUTO) SpreadUi.pageLabel(host.activity, sequence, page, total) else null
+
     fun pageDialog() {
+        val automatic = spreadConfig.method == SpreadSettings.Method.AUTO
         modal =
             ReaderModal.Number(
                 s(R.string.pdf_go_page),
-                canvas.currentPage() + 1,
-                engine.sizes().size,
-                ::go,
+                (if (automatic) sequence.part(canvas.currentPage()).source else canvas.currentPage()) + 1,
+                if (automatic) sequence.sources else pageEngine.sizes().size,
+                { go(if (automatic) sequence.index(it) else it) },
             )
     }
 
@@ -437,6 +520,13 @@ internal class PdfReaderSession(
                 canvas::zoomTo, canvas::thumbnails)
         }))
         (host.activity as? MainActivity)?.let { app ->
+            view.add(ReaderToolEntry(R.string.spread_pages, s(R.string.spread_pages),
+                action = { SpreadUi.document(app, false, host.ref.id()) }))
+            if (sequence.mode != PageSequence.Mode.OFF) {
+                val source = sequence.part(canvas.currentPage()).source.toString()
+                view.add(ReaderToolEntry(R.string.spread_page_rule, s(R.string.spread_page_rule),
+                    action = { SpreadUi.exception(app, host.ref.id(), source) }))
+            }
             view.add(ReaderToolEntry(R.string.reading_theme, s(R.string.reading_theme),
                 action = { ReadingThemeUi.choose(app) }))
         }
@@ -472,7 +562,10 @@ internal class PdfReaderSession(
 
     fun startOcr(wholeDocument: Boolean) {
         if (engine !is OcrPdfEngine || closed || engine.busy()) return
-        if (!wholeDocument) beginOcr(canvas.currentPage(), canvas.currentPage(), false)
+        if (!wholeDocument) {
+            val source = sequence.part(canvas.currentPage()).source
+            beginOcr(source, source, false)
+        }
         else
             modal =
                 ReaderModal.Ocr(
@@ -607,14 +700,14 @@ internal class PdfReaderSession(
     }
 
     override fun sections(): MutableList<BookmarkController.Section> {
-        val outline: List<PdfEngine.Outline> = engine.outline()
+        val outline: List<PdfEngine.Outline> = pageEngine.outline()
         if (!outline.isEmpty()) {
             val items: MutableList<BookmarkController.Section> =
                 java.util.ArrayList<BookmarkController.Section>()
             for (entry in outline) items.add(
                 BookmarkController.Section(
                     entry.title,
-                    host.activity.getString(R.string.reading_screen, entry.page + 1),
+                    pageLabel(entry.page, false) ?: host.activity.getString(R.string.reading_screen, entry.page + 1),
                     entry.depth,
                     { go(entry.page) },
                 )
@@ -624,12 +717,12 @@ internal class PdfReaderSession(
         return object : java.util.AbstractList<BookmarkController.Section>() {
             override val size: Int
                 get() {
-                    return engine.sizes().size
+                    return pageEngine.sizes().size
                 }
 
             override fun get(page: Int): BookmarkController.Section {
                 return BookmarkController.Section(
-                    host.activity.getString(R.string.reading_screen, page + 1),
+                    pageLabel(page, false) ?: host.activity.getString(R.string.reading_screen, page + 1),
                     "",
                     0,
                     { go(page) },
@@ -639,7 +732,7 @@ internal class PdfReaderSession(
     }
 
     override fun sectionTitle(): Int {
-        return if (engine.outline().isEmpty()) R.string.bookmark_pages else R.string.chm_chapters
+        return if (pageEngine.outline().isEmpty()) R.string.bookmark_pages else R.string.chm_chapters
     }
 
     override fun bookmarksChanged() {
@@ -669,11 +762,12 @@ internal class PdfReaderSession(
     }
 
     override fun select(page: Int, x: Float, y: Float, anchor: Int?) {
+        val view = pageEngine
         val token: Int = selectionEpoch.incrementAndGet()
         if (anchor != null && canvas.selection != null && canvas.selection?.page != page) return
         task({
             try {
-                val selected: PdfEngine.Selection? = engine.select(page, x, y, anchor)
+                val selected: PdfEngine.Selection? = view.select(page, x, y, anchor)
                 main.post({
                     if (
                         closed ||
@@ -751,19 +845,20 @@ internal class PdfReaderSession(
 
     fun pageText(result: (app.reader404.reader.SourcePayload?, Int) -> Unit) {
         val page = canvas.currentPage()
+        val view = pageEngine
         textPage = page
         val palette = host.palette
         task {
-            if (closed || textPage != page) return@task
+            if (closed || textPage != page || view !== pageEngine) return@task
             try {
-                val text = engine.text(page).ifEmpty { s(R.string.pdf_no_text) }
+                val text = view.text(page, java.util.function.BooleanSupplier { closed || textPage != page || view !== pageEngine }).ifEmpty { s(R.string.pdf_no_text) }
                 if (text.toByteArray(Charsets.UTF_8).size > app.reader404.formats.TextCodec.SOURCE_LIMIT)
                     throw IllegalArgumentException("text limit")
                 val html = app.reader404.formats.CodeRenderer.pageText(text, palette)
                 val payload = app.reader404.reader.SourcePayload(text, html, html.toByteArray(Charsets.UTF_8), false)
-                main.post { if (!closed && textPage == page) result(payload, 0) }
+                main.post { if (!closed && textPage == page && view === pageEngine) result(payload, 0) }
             } catch (_: Exception) {
-                main.post { if (!closed && textPage == page) result(null, R.string.pdf_text_limit) }
+                main.post { if (!closed && textPage == page && view === pageEngine) result(null, R.string.pdf_text_limit) }
             }
         }
     }
@@ -813,7 +908,7 @@ internal class PdfReaderSession(
                 if (stale(token)) return@task
                 try {
                     for (match in
-                        engine.search(
+                        pageEngine.search(
                             page,
                             query,
                             java.util.function.BooleanSupplier { stale(token) },
@@ -822,7 +917,7 @@ internal class PdfReaderSession(
                         found.add(match)
                     }
                     if (stale(token)) return@task
-                    val done: Boolean = onlyPage != null || page + 1 >= engine.sizes().size || found.size >= 100000
+                    val done: Boolean = onlyPage != null || page + 1 >= pageEngine.sizes().size || found.size >= 100000
                     if (done) {
                         main.post({
                             if (stale(token)) return@post
@@ -857,7 +952,7 @@ internal class PdfReaderSession(
             val match: PdfEngine.Match = matches.get(index)
             task({
                 try {
-                    val bounds: List<android.graphics.RectF> = engine.bounds(match)
+                    val bounds: List<android.graphics.RectF> = pageEngine.bounds(match)
                     main.post({
                         if (!stale(token)) canvas.highlight(match.page, bounds)
                     })
@@ -877,6 +972,7 @@ internal class PdfReaderSession(
 
         override fun close() {
             active = false
+            main.post(publishAnalysis)
             epoch.incrementAndGet()
             matches = mutableListOf<PdfEngine.Match>()
             canvas.highlight(-1, mutableListOf<android.graphics.RectF>())
@@ -886,6 +982,7 @@ internal class PdfReaderSession(
     override fun close() {
         if (closed) return
         closed = true
+        main.removeCallbacks(publishAnalysis)
         ocrScope.cancel()
         if (search != null) search!!.close()
         selectionEpoch.incrementAndGet()
@@ -894,7 +991,7 @@ internal class PdfReaderSession(
         menuExpanded = false
         canvas.close()
         val signal = releaseSignal
-        worker.execute { signal.complete(Unit) }
+        worker.execute { analyzer.close(); signal.complete(Unit) }
         worker.shutdown()
     }
 

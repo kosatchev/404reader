@@ -52,5 +52,14 @@ internal interface PdfEngine : AutoCloseable {
 
     fun text(page: Int): String
 
+    fun text(page: Int, cancelled: BooleanSupplier): String {
+        if (cancelled.asBoolean) throw java.util.concurrent.CancellationException()
+        return text(page)
+    }
+
+    fun textRegion(page: Int, area: RectF, start: Int = 0, end: Int = Int.MAX_VALUE,
+        cancelled: BooleanSupplier = BooleanSupplier { false }): String =
+        PdfTextRegion.extract(text(page, cancelled), area, start, end, cancelled) { at, count -> bounds(Match(page, at, count)) }
+
     override fun close()
 }

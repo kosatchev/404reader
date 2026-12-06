@@ -90,6 +90,12 @@ internal class OcrPdfEngine(
     override fun text(page: Int): String =
         layer(page)?.takeIf { it.text.isNotEmpty() }?.text ?: nativePdf.text(page)
 
+    override fun textRegion(page: Int, area: RectF, start: Int, end: Int, cancelled: BooleanSupplier): String {
+        val ocr = layer(page)?.takeIf { it.text.isNotEmpty() }
+        return if (ocr == null) nativePdf.textRegion(page, area, start, end, cancelled)
+        else PdfTextRegion.extract(ocr.text, area, start, end, cancelled, ocr::bounds)
+    }
+
     override fun search(
         page: Int,
         query: String,

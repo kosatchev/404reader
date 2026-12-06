@@ -173,6 +173,13 @@ internal class PdfiumEngine @Throws(IOException::class) constructor(file: File, 
     override fun text(page: Int): String = page(page).use { p -> p.openTextPage().use { text(it) } }
 
     @Synchronized
+    override fun textRegion(page: Int, area: RectF, start: Int, end: Int, cancelled: BooleanSupplier): String = page(page).use { p ->
+        p.openTextPage().use { value ->
+            PdfTextRegion.extract(text(value), area, start, end, cancelled) { at, count -> boxes(p, value, at, count) }
+        }
+    }
+
+    @Synchronized
     override fun select(page: Int, x: Float, y: Float, anchor: Int?): Selection? =
         page(page).use { p ->
             p.openTextPage().use { text ->

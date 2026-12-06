@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import app.reader404.reader.PageSequence
+
 import app.reader404.R
 import app.reader404.formats.PdfEngine
 import app.reader404.formats.PdfMargins
@@ -24,15 +26,16 @@ import java.util.function.*
 import kotlin.math.*
 
 /** Virtual PDF/DjVu geometry, gestures and bounded tile cache; rendered by Compose Canvas. */
-internal class PdfCanvas(
+internal class PdfCanvas @JvmOverloads constructor(
     context: Context,
-    @JvmField val pages: List<PdfEngine.PageSize>,
+    @JvmField var pages: List<PdfEngine.PageSize>,
     initial: DocRef,
     @JvmField val palette: AppPalette,
     @JvmField val host: Host,
     columns: Int,
     crop: Boolean,
     mode: PdfReadMode,
+    @JvmField var sequence: PageSequence = PageSequence.create(pages.size, PageSequence.Mode.OFF),
 ) : ReaderCanvasController(context) {
     @JvmRecord
     data class Tile(
@@ -56,6 +59,8 @@ internal class PdfCanvas(
 
     interface Host {
         fun tile(tile: Tile)
+
+        fun pageLabel(page: Int, total: Boolean): String? = null
 
         fun preview(page: Int)
 
@@ -87,7 +92,7 @@ internal class PdfCanvas(
     @JvmField val cropPending = HashSet<Int>()
     @JvmField val tiles: LruCache<Tile, Bitmap>
     @JvmField val previews: LruCache<Int, Bitmap>
-    @JvmField val margins = arrayOfNulls<PdfMargins.Bounds>(pages.size)
+    @JvmField var margins = arrayOfNulls<PdfMargins.Bounds>(pages.size)
     @JvmField val fling: OverScroller
     @JvmField val scale: ScaleGestureDetector
     @JvmField val gestures: GestureDetector
@@ -146,6 +151,7 @@ internal class PdfCanvas(
         if (!closed && !overview() && !touching && !scaling && fling.isFinished && !pageMotionActive &&
             (context as? app.reader404.MainActivity)?.resumed != false) prepareThumbnailWindow()
     }
+    private var unresolvedHalf: DocRef? = initial.copy().takeIf { it.pageHalf != 0 && sequence.sources > 0 && sequence.isWhole(it.pdfPage.coerceIn(0, sequence.sources - 1)) }
     private var initial: DocRef? = initial.copy()
     private var lastSelection = 0L
 
@@ -153,7 +159,7 @@ internal class PdfCanvas(
         thumbnailColumns = max(2, min(6, columns))
         cropEnabled = crop
         readMode = mode
-        focusedPage = max(0, min(pages.size - 1, initial.pdfPage))
+        focusedPage = sequence.index(initial.pdfPage, initial.pageHalf)
 
         zoom = PageZoom.clamp(initial.pdfZoom)
         zoomMode = if (initial.pageZoomMode.isEmpty()) "free" else initial.pageZoomMode
@@ -363,7 +369,7 @@ internal class PdfCanvas(
     }
 
     fun restore(ref: DocRef) {
-        focusedPage = max(0, min(pages.size - 1, ref.pdfPage))
+        focusedPage = sequence.index(ref.pdfPage, ref.pageHalf)
         if (layout.paged && layout.activePage != focusedPage) rebuild()
         val crop: PdfMargins.Bounds = layout.crops[focusedPage]
         sy =
@@ -371,16 +377,17 @@ internal class PdfCanvas(
                 (PdfPageLayout.clamp(ref.pdfOffset, crop.top, crop.bottom) - crop.top) *
                     layout.fullHeight[focusedPage])
         sx =
-            ((PdfPageLayout.clamp(ref.pdfX, crop.left, crop.right) - crop.left) *
+            ((PdfPageLayout.clamp((ref.pdfX - sequence.part(focusedPage).left) / sequence.part(focusedPage).width, crop.left, crop.right) - crop.left) *
                 layout.fullWidth[focusedPage])
         constrain()
     }
 
     fun position(ref: DocRef) {
+        unresolvedHalf = ref.copy().takeIf { it.pageHalf != 0 && sequence.isWhole(it.pdfPage.coerceIn(0, sequence.sources - 1)) }
         cancelZoom()
         zoom = PageZoom.clamp(ref.pdfZoom)
         zoomMode = if (ref.pageZoomMode.isEmpty()) "free" else ref.pageZoomMode
-        focusedPage = max(0, min(pages.size - 1, ref.pdfPage))
+        focusedPage = sequence.index(ref.pdfPage, ref.pageHalf)
         if (!hasLayout) {
             initial = ref.copy()
             return
@@ -397,14 +404,17 @@ internal class PdfCanvas(
         ref.pageZoomMode = zoomMode
         if (hasLayout) {
             val p: Int = currentPage()
-            ref.pdfPage = p
+            val part = sequence.part(p)
+            ref.pdfPage = part.source
+            ref.pageHalf = part.half
+            ref.pageHalfOrder = p - sequence.index(part.source)
             ref.pdfOffset =
                 PdfPageLayout.clamp(
                     layout.crops[p].top + (sy - layout.top[p]) / layout.fullHeight[p],
                     0f,
                     1f,
                 )
-            ref.pdfX = PdfPageLayout.clamp(layout.crops[p].left + sx / layout.fullWidth[p], 0f, 1f)
+            ref.pdfX = part.left + part.width * PdfPageLayout.clamp(layout.crops[p].left + sx / layout.fullWidth[p], 0f, 1f)
         }
     }
 
@@ -809,7 +819,7 @@ internal class PdfCanvas(
         for (cell in motion.grid) if (cell.page != motion.page) {
             drawCachedPage(canvas, cell.page, cell.content)
             labelPaint.color = palette.foreground
-            canvas.drawText((cell.page + 1).toString(), cell.content.centerX(),
+            canvas.drawText(host.pageLabel(cell.page, false) ?: (cell.page + 1).toString(), cell.content.centerX(),
                 cell.content.bottom + gap() * .25f - labelPaint.fontMetrics.ascent, labelPaint)
         }
         canvas.drawColor((palette.background and 0x00ffffff) or (motion.backgroundAlpha shl 24))
@@ -887,7 +897,10 @@ internal class PdfCanvas(
         focusedPage = page
         overviewFocus = if (overview()) page else -1
         if (!hasLayout) {
-            initial!!.pdfPage = page
+            val part = sequence.part(page)
+            initial!!.pdfPage = part.source
+            initial!!.pageHalf = part.half
+            initial!!.pageHalfOrder = page - sequence.index(part.source)
             initial!!.pdfOffset = fraction
             return
         }
@@ -966,7 +979,7 @@ internal class PdfCanvas(
         if (p != visiblePage) {
             visiblePage = p
             setContentDescription(
-                context.resources.getString(R.string.pdf_page_of, p + 1, pages.size)
+                host.pageLabel(p, true) ?: context.resources.getString(R.string.pdf_page_of, p + 1, pages.size)
             )
             host.pageChanged(p)
         }
@@ -1130,7 +1143,7 @@ internal class PdfCanvas(
             if (overview()) {
                 labelPaint.setColor(palette.foreground)
                 canvas.drawText(
-                    (p + 1).toString(),
+                    host.pageLabel(p, false) ?: (p + 1).toString(),
                     x + layout.pageWidth[p] / 2,
                     visible.bottom + gap() * .25f - labelPaint.getFontMetrics().ascent,
                     labelPaint,
@@ -1518,6 +1531,82 @@ internal class PdfCanvas(
         previewPending.clear()
         cropPending.clear()
         clearSelection()
+    }
+
+    fun projectionIdle(): Boolean = !closed && !touching && !scaling && fling.isFinished &&
+        !pageMotionActive && thumbnailTransition == null && !zoomTransition.running()
+
+    /** Rebase demanded geometry without losing the source point or unchanged cached pages. */
+    fun reproject(next: PageSequence, sizes: List<PdfEngine.PageSize>) {
+        val before = sequence
+        val gridAnchor = if (hasLayout && overview()) pageRect(currentPage()).let { anchorAt(it.centerX(), it.centerY()) } else null
+        val saved = DocRef("")
+        if (hasLayout) save(saved) else initial?.let(saved::copyProgress)
+        unresolvedHalf?.let { original ->
+            if (original.pdfPage == saved.pdfPage && saved.pageHalf == 0 && !next.isWhole(saved.pdfPage)) {
+                saved.pageHalf = original.pageHalf
+                saved.pdfX = original.pdfX
+            }
+            if (!next.isWhole(original.pdfPage) || original.pdfPage != saved.pdfPage) unresolvedHalf = null
+        }
+        fun mapped(page: Int): Int? {
+            if (page !in 0 until before.size) return null
+            val part = before.part(page)
+            val index = next.index(part.source, part.half)
+            val changed = next.part(index)
+            return index.takeIf { changed.half == part.half && kotlin.math.abs(changed.cut - part.cut) < .00002f }
+        }
+        val oldPreviews = previews.snapshot()
+        val oldTiles = tiles.snapshot()
+        val oldColors = pageMonochrome.snapshot()
+        val oldMargins = margins
+        cancelZoom()
+        cancelPageTransition()
+        clearSelection()
+        sequence = next
+        pages = sizes
+        margins = arrayOfNulls(sizes.size)
+        for (page in oldMargins.indices) mapped(page)?.let { margins[it] = oldMargins[page] }
+        previews.evictAll(); tiles.evictAll(); tileKeys.clear(); pageMonochrome.evictAll()
+        pending.clear(); previewPending.clear(); previewFailed.clear(); cropPending.clear()
+        oldPreviews.forEach { (page, bitmap) ->
+            mapped(page)?.let { previews.put(it, bitmap) }
+            // A new pair can immediately use the already displayed whole-page preview.
+            if (mapped(page) == null && before.part(page).half == 0) {
+                val source = before.part(page).source
+                if (!next.isWhole(source)) for (half in 1..2) {
+                    val index = next.index(source, half)
+                    val part = next.part(index)
+                    val left = (part.left * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+                    val right = ((part.left + part.width) * bitmap.width).toInt().coerceIn(left + 1, bitmap.width)
+                    val preview = Bitmap.createBitmap(bitmap, left, 0, right - left, bitmap.height)
+                    previews.put(index, preview)
+                    pageMonochrome.put(index, PageColors.monochrome(preview))
+                }
+            }
+        }
+        oldTiles.forEach { (tile, image) -> mapped(tile.page)?.let { tiles.put(tile.copy(page = it), image) } }
+        oldColors.forEach { (page, color) -> mapped(page)?.let { pageMonochrome.put(it, color) } }
+        focusedPage = next.index(saved.pdfPage, saved.pageHalf)
+        overviewFocus = if (overview()) focusedPage else -1
+        refreshPreset()
+        thumbnailPages = emptySet(); thumbnailKey = null
+        if (hasLayout) {
+            rebuild()
+            if (gridAnchor != null) {
+                val old = before.part(gridAnchor.page)
+                val globalX = old.left + old.width * gridAnchor.x
+                val side = if (old.half != 0) old.half else if (globalX < next.cut(old.source)) 1 else 2
+                val page = next.index(old.source, side)
+                val part = next.part(page)
+                restoreAnchor(Anchor(page, ((globalX - part.left) / part.width).coerceIn(0f, 1f), gridAnchor.y,
+                    gridAnchor.screenX, gridAnchor.screenY))
+            } else restore(saved)
+            if (overview()) overviewFocus = focusedPage
+            visiblePage = -1
+            notifyPage()
+        } else initial = saved
+        invalidate()
     }
 
     fun colors(value: PageColors?) {

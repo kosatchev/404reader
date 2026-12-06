@@ -94,6 +94,10 @@ internal class BookmarkStore(@JvmField val library: LibraryStore) {
         val clauses = ArrayList<String>()
         val args = arrayListOf(ref.id(), kind, if (source) "1" else "0")
         clauses.add("uri=? AND kind=? AND source=?")
+        if (source && kind != "page" && BookmarkStore.kind(ref) == "page") {
+            clauses.add("page=?")
+            args.add(ref.pdfPage.toString())
+        }
         when (kind) {
             "page" -> {
                 clauses.add("page=?")
@@ -127,14 +131,21 @@ internal class BookmarkStore(@JvmField val library: LibraryStore) {
         val id =
             library.readableDatabase
                 .rawQuery(
-                    "SELECT id FROM reading_bookmarks WHERE " +
+                    "SELECT id,data FROM reading_bookmarks WHERE " +
                         clauses.joinToString(" AND ") +
-                        " ORDER BY order_key,id LIMIT 1",
+                        " ORDER BY order_key,id",
                     args.toTypedArray(),
                     cancel,
                 )
                 .use {
-                    if (it.moveToFirst()) it.getString(0) else null
+                    var selected: String? = null
+                    while (it.moveToNext()) {
+                        if (org.json.JSONObject(it.getString(1)).optInt("pageHalf", 0) == ref.pageHalf) {
+                            selected = it.getString(0)
+                            break
+                        }
+                    }
+                    selected
                 } ?: return null
         return byId(ref, id, cancel)
     }

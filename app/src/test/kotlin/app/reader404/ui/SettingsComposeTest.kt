@@ -87,11 +87,12 @@ class SettingsComposeTest {
         compose.onNodeWithTag("setting-chevron:${R.string.reading_theme}", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText(text(R.string.network)).assertDoesNotExist()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(text(R.string.autohide)))
-        compose.onNodeWithText(text(R.string.autohide_desc)).assertDoesNotExist()
-        compose.onNodeWithTag("setting-help:${R.string.autohide_desc}").performClick()
-        compose.onNodeWithText(text(R.string.autohide_desc)).assertIsDisplayed()
-        compose.runOnIdle { assertNull(changed) }
-        compose.onNodeWithText(context.getString(android.R.string.ok)).performClick()
+        compose.onNodeWithTag("setting-help:0").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(0, state.toggles.first { it.key == "autohide" }.description)
+            assertEquals(0, state.toggles.first { it.key == ReaderDisplay.EXIT_FAB }.description)
+            assertNull(changed)
+        }
         compose.onNodeWithText(text(R.string.autohide)).performClick()
         compose.runOnIdle {
             assertEquals("autohide", changed?.key)

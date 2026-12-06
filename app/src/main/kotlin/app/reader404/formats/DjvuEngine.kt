@@ -155,6 +155,12 @@ constructor(
     @Synchronized override fun links(page: Int) = data(page).links
 
     @Synchronized
+    override fun textRegion(page: Int, area: RectF, start: Int, end: Int, cancelled: BooleanSupplier): String {
+        val text = data(page).text
+        return PdfTextRegion.extract(text.text, area, start, end, cancelled, text::bounds)
+    }
+
+    @Synchronized
     override fun search(
         page: Int,
         query: String,

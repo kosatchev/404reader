@@ -13,14 +13,15 @@ internal class PageColors @JvmOverloads constructor(palette: AppPalette, val sco
 
     companion object {
         @JvmStatic
-        fun monochrome(bitmap: Bitmap): Boolean {
+        @JvmOverloads
+        fun monochrome(bitmap: Bitmap, area: android.graphics.RectF = android.graphics.RectF(0f, 0f, 1f, 1f)): Boolean {
             var samples = 0
             var colored = 0
             val columns = minOf(32, bitmap.width)
             val rows = minOf(32, bitmap.height)
             for (row in 0 until rows) for (column in 0 until columns) {
-                val pixel = bitmap.getPixel((column + .5f).times(bitmap.width / columns.toFloat()).toInt().coerceAtMost(bitmap.width - 1),
-                    (row + .5f).times(bitmap.height / rows.toFloat()).toInt().coerceAtMost(bitmap.height - 1))
+                val pixel = bitmap.getPixel(((area.left + (column + .5f) * area.width() / columns) * bitmap.width).toInt().coerceIn(0, bitmap.width - 1),
+                    ((area.top + (row + .5f) * area.height() / rows) * bitmap.height).toInt().coerceIn(0, bitmap.height - 1))
                 if (Color.alpha(pixel) < 128) continue
                 val red = Color.red(pixel); val green = Color.green(pixel); val blue = Color.blue(pixel)
                 if (maxOf(red, green, blue) - minOf(red, green, blue) > 36) colored++

@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import app.reader404.reader.SpreadSettings
+
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.formats.ChmTextCodec
@@ -23,6 +25,7 @@ internal data class FormatSettingsSnapshot(
     val preload: Int, val ocr: Int, val stillTime: Int, val animationTime: Int,
     val toggles: List<SettingToggle>, val pdfScale: String?, val imageScale: String?,
     val encoding: String?, val chmLayout: String?,
+    val documentSpread: Int, val imageSpread: Int,
 ) {
     companion object {
         fun read(app: MainActivity): FormatSettingsSnapshot {
@@ -58,6 +61,8 @@ internal data class FormatSettingsSnapshot(
                 (reader as? PdfReaderSession)?.takeIf { app.ready }?.let { scale(it.canvas.zoomMode, it.canvas.zoom, it.canvas.overview(), it.canvas.thumbnailColumns) },
                 (reader as? ImageReaderSession)?.takeIf { app.ready }?.let { scale(it.canvas.zoomMode, it.canvas.zoom, it.canvas.grid(), it.canvas.columns) },
                 encoding, layout,
+                SpreadSettings.defaults(prefs, SpreadSettings.DOCUMENTS).method.label,
+                SpreadSettings.defaults(prefs, SpreadSettings.IMAGES).method.label,
             )
         }
 
@@ -103,6 +108,7 @@ internal fun FormatSettingsContent(state: FormatSettingsSnapshot,
         }
         item("pdf") {
             SettingsGroup(R.string.format_documents) {
+                SettingAction(R.string.spread_pages, stringResource(state.documentSpread), help = R.string.spread_help) { onAction(SettingsAction.SPREAD_DOCUMENTS) }
                 SettingAction(R.string.book_read_mode, stringResource(state.pdfMode), help = R.string.setting_help_page_mode) { onAction(SettingsAction.PDF_MODE) }
                 val crop = toggle("pdf_crop_margins")
                 SettingSwitch(crop) { onToggle(crop, it) }
@@ -114,6 +120,7 @@ internal fun FormatSettingsContent(state: FormatSettingsSnapshot,
         }
         item("images") {
             SettingsGroup(R.string.format_images) {
+                SettingAction(R.string.spread_pages, stringResource(state.imageSpread), help = R.string.spread_help) { onAction(SettingsAction.SPREAD_IMAGES) }
                 SettingAction(R.string.book_read_mode, stringResource(state.imageMode), help = R.string.setting_help_page_mode) { onAction(SettingsAction.IMAGE_MODE) }
                 val crop = toggle("image_crop_margins")
                 SettingSwitch(crop) { onToggle(crop, it) }

@@ -11,6 +11,8 @@ import app.reader404.media.ImageSettings
 import app.reader404.media.VideoCodec
 import app.reader404.media.VideoKinds
 import app.reader404.reader.PageZoom
+import app.reader404.reader.PageSequence
+import app.reader404.reader.SpreadSettings
 import app.reader404.reader.PageColors
 import app.reader404.reader.PageThemeScope
 import app.reader404.reader.TextSearch
@@ -39,6 +41,11 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         val error: String,
         val duration: Long = 0,
         val monochrome: Boolean = false,
+        val leftMargins: PdfMargins.Bounds? = null,
+        val rightMargins: PdfMargins.Bounds? = null,
+        val leftMonochrome: Boolean = monochrome,
+        val rightMonochrome: Boolean = monochrome,
+        val split: Float? = .5f,
     )
 
     @JvmRecord
@@ -78,6 +85,18 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     @JvmField val tree: String
     @JvmField val path: String
     @JvmField val comic: ComicArchive?
+    val spreadIdentity: String
+    private val spreadConfig: SpreadSettings.Configuration
+    private val spreadMode: PageSequence.Mode
+    private val analyzer by lazy { app.reader404.reader.SpreadAnalyzer(a) }
+    private var analyzerUsed = false
+    private val spreadForced: Set<String>
+    private val spreadExceptions: Set<String>
+    @Volatile @JvmField var sequence = PageSequence.create(1, PageSequence.Mode.OFF)
+    private var restoreHalf = initial.pageHalf
+    private var restoreSource = initial.pdfPage
+    private var restoreUri = initial.uri
+    private var singleRow: DirectoryIndex.Row? = null
     @JvmField
     val decoder: java.util.concurrent.ExecutorService =
         java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -165,23 +184,35 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         codec = ImageCodec(a, a.storage)
         tree = initial.tree
         path = if (initial.tree.isEmpty()) "" else SafePaths.parent(initial.path)
+        spreadIdentity = if (comic != null || tree.isEmpty()) initial.id() else "folder\n$tree\n$path"
+        spreadConfig = SpreadSettings.configuration(a.prefs, SpreadSettings.IMAGES, spreadIdentity)
+        spreadMode = spreadConfig.mode
+        spreadForced = SpreadSettings.forced(a.prefs, spreadIdentity)
+        spreadExceptions = SpreadSettings.exceptions(a.prefs, spreadIdentity)
+        sequence = PageSequence.create(comic?.pages?.size ?: 1, spreadMode) { source ->
+            val key = if (comic == null) initial.uri else source.toString()
+            (comic == null && VideoKinds.supported(initial.name, initial.mime)) || key in spreadExceptions ||
+                spreadConfig.method == SpreadSettings.Method.AUTO && key !in spreadForced
+        }
+        count = sequence.size
+        focused = sequence.index(if (comic == null) 0 else initial.pdfPage, initial.pageHalf)
         if (comic == null)
             rows.put(
-                0,
+                focused,
                 DirectoryIndex.Row(0, 0, initial.name, initial.mime, initial.uri, false, -1),
             )
         else {
-            count = comic.pages.size
-            focused = max(0, min(count - 1, initial.pdfPage))
-            rows.put(focused, comic.row(focused))
+            rows.put(focused, comic.row(sequence.part(focused).source))
         }
+        if (comic == null) singleRow = rows.get(focused)
         canvas = GalleryCanvas(this, initial)
         refreshPageTheme()
         video = GalleryVideo(this)
         animationsEnabled = a.prefs.getBoolean(ImageSettings.AUTO_ANIMATION, true)
 
         updateLabel()
-        if (comic == null) scan(false) else canvas.reindex(focused, count, false)
+        canvas.reindex(focused, count, false)
+        if (comic == null) scan(false)
     }
 
     @androidx.compose.runtime.Composable
@@ -218,7 +249,8 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     }
 
     override fun documentProgress(): DocumentProgress? =
-        DocumentProgress.pages(canvas.currentPage(), count)
+        if (spreadConfig.method == SpreadSettings.Method.AUTO) SpreadUi.progress(a, sequence, canvas.currentPage())
+        else DocumentProgress.pages(canvas.currentPage(), count)
 
     fun row(page: Int): DirectoryIndex.Row? {
         return rows.get(page)
@@ -226,10 +258,11 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
 
     fun findNextVideo(after: Int, wrap: Boolean, found: (Int?) -> Unit) {
         val source = index ?: return
+        val projection = sequence
         if (closed) return
         decoder.execute {
-            val next = try { source.nextVideo(after, wrap) } catch (_: Exception) { null }
-            ui.post { if (!closed && source === index) found(next) }
+            val next = try { source.nextVideo(projection.part(after).source, wrap)?.let { projection.index(it) } } catch (_: Exception) { null }
+            ui.post { if (!closed && source === index && projection === sequence) found(next) }
         }
     }
 
@@ -243,15 +276,122 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         return if (r == null) null else posters.get(r.uri)
     }
 
+    private fun displayKey(page: Int, uri: String): String {
+        val projection = sequence
+        val half = if (page in 0 until projection.size) projection.part(page).half else 0
+        return if (half == 0) uri else "$uri\nhalf:$half"
+    }
+
+    fun pageBounds(page: Int, crop: Boolean): PdfMargins.Bounds {
+        val part = sequence.part(page)
+        val area = PdfMargins.Bounds(part.left, 0f, part.left + part.width, 1f)
+        val photo = photo(page) ?: return area
+        if (!crop || isVideo(page)) return area
+        return when (part.half) {
+            1 -> photo.leftMargins ?: area
+            2 -> photo.rightMargins ?: area
+            else -> photo.margins
+        }
+    }
+
+    fun pageMonochrome(page: Int, photo: Photo): Boolean = when (sequence.part(page).half) {
+        1 -> photo.leftMonochrome
+        2 -> photo.rightMonochrome
+        else -> photo.monochrome
+    }
+
+    private fun makePhoto(meta: ImageCodec.Metadata, bitmap: android.graphics.Bitmap, source: String): Photo {
+        val full = PdfMargins.detect(bitmap)
+        val mono = PageColors.monochrome(bitmap)
+        if (spreadMode == PageSequence.Mode.OFF || meta.animated) return Photo(meta, full, "", monochrome = mono)
+        val cut = when {
+            source in spreadExceptions -> null
+            source in spreadForced -> .5f
+            spreadConfig.method == SpreadSettings.Method.AUTO -> { analyzerUsed = true; analyzer.analyze(bitmap).cut }
+            else -> .5f
+        } ?: return Photo(meta, full, "", monochrome = mono, split = null)
+        val left = PdfMargins.Bounds(0f, 0f, cut, 1f)
+        val right = PdfMargins.Bounds(cut, 0f, 1f, 1f)
+        return Photo(meta, full, "", monochrome = mono,
+            leftMargins = PdfMargins.detect(bitmap, left), rightMargins = PdfMargins.detect(bitmap, right),
+            leftMonochrome = PageColors.monochrome(bitmap, android.graphics.RectF(0f, 0f, cut, 1f)),
+            rightMonochrome = PageColors.monochrome(bitmap, android.graphics.RectF(cut, 0f, 1f, 1f)), split = cut)
+    }
+
+    /** Unknown animated WebP/APNG is resolved when decoded; the visible source stays anchored. */
+    private fun eligibility(page: Int, photo: Photo): Boolean {
+        val projection = sequence
+        if (spreadMode == PageSequence.Mode.OFF || page !in 0 until projection.size) return false
+        if (canvas.touching || canvas.scaling || canvas.pageMotionActive || canvas.thumbnailTransition != null ||
+            canvas.playbackMoving || !canvas.scroller.isFinished()) return false
+        val row = row(page) ?: return false
+        val part = projection.part(page)
+        val current = projection.part(canvas.currentPage())
+        if (playback.running && part.source != current.source) return false
+        val excluded = (if (comic == null) row.uri else part.source.toString()) in spreadExceptions
+        val next = projection.withCut(part.source, if (excluded || photo.metadata.animated || VideoKinds.supported(row.name, row.mime)) null else photo.split)
+        if (next === projection) return false
+        val currentRow = row(canvas.currentPage())
+        val saved = document.copy()
+        val gridTop = if (canvas.grid()) canvas.cells.firstOrNull { it.page == canvas.currentPage() }?.rect?.top?.minus(canvas.gap() / 2) else null
+        canvas.save(saved)
+        val continuing = playback.reindex(projection, next)
+        val side = if (current.half == 0 && (if (comic == null) currentRow?.uri == restoreUri else current.source == restoreSource) && restoreHalf != 0) restoreHalf else current.half
+        val target = next.index(current.source, side)
+        if (!next.isWhole(current.source)) restoreHalf = 0
+        synchronized(this) {
+            sequence = next
+            ++dataEpoch
+            wants = emptyList()
+            rows.evictAll()
+            if (currentRow != null) rows.put(target, currentRow)
+            count = next.size
+            focused = target
+            animationPage = if (canvas.grid()) -1 else target
+        }
+        canvas.reindex(target, count, true)
+        if (gridTop != null) canvas.restoreGridRow(gridTop) else canvas.restorePosition(saved.pdfOffset)
+        updateLabel()
+        if (continuing) playback.projectionReady()
+        return true
+    }
+
+    private fun projection(source: DirectoryIndex): PageSequence {
+        if (spreadMode == PageSequence.Mode.OFF) return PageSequence.create(source.images, spreadMode)
+        return PageSequence.build(source.images, spreadMode) { builder ->
+            if (spreadConfig.method == SpreadSettings.Method.AUTO) {
+                builder.allWhole()
+                for (uri in spreadForced) {
+                    val page = source.imagePosition(uri)
+                    if (page >= 0) builder.split(page)
+                }
+            }
+            source.spreadSingles().use { cursor ->
+                while (cursor.moveToNext()) {
+                    scanning.throwIfCanceled()
+                    builder.whole(cursor.getInt(0))
+                }
+            }
+            for (uri in spreadExceptions) {
+                val page = source.imagePosition(uri)
+                if (page >= 0) builder.whole(page)
+            }
+        }
+    }
+
     fun region(page: Int): ImageCodec.Raster? {
         val r: DirectoryIndex.Row? = row(page)
         if (r == null) return null
-        val key: ImageReaderSession.Key? = display.get(r.uri)
+        val key: ImageReaderSession.Key? = display.get(displayKey(page, r.uri))
         return if (key == null) null else regions.get(key)
     }
 
     fun wanted(requests: List<ImageReaderSession.Want>, center: Int) {
         if (closed || relocating) return
+        for (request in requests) {
+            val photo = photo(request.page)
+            if (photo != null && photo.error.isEmpty() && eligibility(request.page, photo)) return
+        }
         animationPage = if (canvas.grid()) -1 else center
         focus(center)
         val focusedRow: DirectoryIndex.Row? = row(center)
@@ -305,6 +445,9 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                 for (want in batch) {
                     if (closed || !foreground || batchEpoch != dataEpoch || revision != imageRevision) break
                     if (!wantedNow(want.page)) continue
+                    val projection = sequence
+                    if (want.page !in 0 until projection.size) break
+                    val sourcePage = projection.part(want.page).source
                     var row: DirectoryIndex.Row?
                     synchronized(this@ImageReaderSession) {
                         if (batchEpoch != dataEpoch) break
@@ -313,17 +456,25 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                         if (row == null && source != null) {
                             for (entry in
                                 source.window(
-                                    java.lang.Math.max(0, want.page - 16),
+                                    java.lang.Math.max(0, sourcePage - 16),
                                     64,
                                     true,
                                     "",
                                     null,
-                                )) rows.put(entry.imagePosition, entry)
+                                )) {
+                                val first = sequence.index(entry.imagePosition)
+                                rows.put(first, entry)
+                                if (!sequence.isWhole(entry.imagePosition)) rows.put(first + 1, entry)
+                            }
                             row = rows.get(want.page)
                         }
                     }
                     if (row == null && comic != null) {
-                        row = comic.row(want.page)
+                        row = comic.row(sourcePage)
+                        if (row != null) rows.put(want.page, row)
+                    }
+                    if (row == null && index == null && comic == null) {
+                        row = singleRow
                         if (row != null) rows.put(want.page, row)
                     }
                     val entry = row ?: continue
@@ -370,7 +521,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                                 refreshing ||
                                 photo.error.isEmpty() && posters.get(entry.uri) == null
                         ) {
-                            if (comic != null) uri = comic.extract(want.page)
+                            if (comic != null) uri = comic.extract(sourcePage)
                             val meta: ImageCodec.Metadata =
                                 if (photo == null || refreshing) codec.inspect(uri, entry.name)
                                 else photo.metadata
@@ -387,12 +538,14 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                                 continue
                             }
                             photo =
-                                ImageReaderSession.Photo(meta, PdfMargins.detect(poster.bitmap), "", monochrome = PageColors.monochrome(poster.bitmap))
+                                makePhoto(meta, poster.bitmap, if (comic == null) entry.uri else sourcePage.toString())
                             photos.put(entry.uri, photo)
                             revisions.put(entry.uri, revision)
                             posters.put(entry.uri, poster)
                             ui.post({
-                                if (!closed && batchEpoch == dataEpoch) canvas.dataChanged()
+                                if (!closed && batchEpoch == dataEpoch) {
+                                    if (!eligibility(want.page, photo)) canvas.dataChanged()
+                                }
                             })
                         }
                         if (
@@ -410,7 +563,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                                 )
                             if (!regionWanted(want.page, key)) continue
                             if (regions.get(key) == null && failedRegions.get(key) == null) {
-                                if (comic != null) uri = comic.extract(want.page)
+                                if (comic != null) uri = comic.extract(sourcePage)
                                 if (!accepts(want.page, batchEpoch, revision) || !regionWanted(want.page, key)) continue
                                 val raster = codec.decode(uri, photo.metadata, key.area(), key.pixels)
                                 if (!accepts(want.page, batchEpoch, revision) || !regionWanted(want.page, key)) {
@@ -419,7 +572,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                                 }
                                 regions.put(key, raster)
                             }
-                            if (regionWanted(want.page, key)) display.put(entry.uri, key)
+                            if (regionWanted(want.page, key)) display.put(displayKey(want.page, entry.uri), key)
                         }
                     } catch (failure: java.lang.Exception) {
                         if (photo != null && posters.get(entry.uri) != null)
@@ -567,7 +720,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         try {
             val next: ImageCodec.Animation? =
                 codec.animation(
-                    if (comic == null) android.net.Uri.parse(row.uri) else comic.extract(page),
+                    if (comic == null) android.net.Uri.parse(row.uri) else comic.extract(sequence.part(page).source),
                     photo.metadata,
                 )
             ui.post({
@@ -576,7 +729,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                         revision != imageRevision ||
                         !foreground ||
                         !animationsEnabled ||
-                        animationPage != page ||
+                        animationPage < 0 ||
                         !row.uri.equals(animationIdentity) ||
                         next == null
                 ) {
@@ -653,7 +806,10 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         if (comic != null) {
             val changed: Boolean = focused != page
             focused = page
-            document.pdfPage = page
+            val part = sequence.part(page)
+            document.pdfPage = part.source
+            document.pageHalf = part.half
+            document.pageHalfOrder = page - sequence.index(part.source)
             updateLabel()
             if (changed) positionChanged()
             return
@@ -661,12 +817,17 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         val r: DirectoryIndex.Row? = rows.get(page)
         if (r == null) return
         if (document.uri.equals(r.uri)) {
+            val changed = focused != page
             focused = page
+            val part = sequence.part(page)
+            document.pageHalf = part.half
+            document.pageHalfOrder = page - sequence.index(part.source)
             if (!document.name.equals(r.name)) {
                 document.name = r.name
                 a.updateHeader()
             }
             updateLabel()
+            if (changed) positionChanged()
             return
         }
         if (!skipPreviousSave) {
@@ -685,6 +846,9 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         next.path = if (path.isEmpty()) r.name else path + "/" + r.name
         next.pdfZoom = canvas.zoom
         next.pageZoomMode = canvas.zoomMode
+        val part = sequence.part(page)
+        next.pageHalf = part.half
+        next.pageHalfOrder = page - sequence.index(part.source)
         a.current = next
         a.libraryState.remember(next)
         positionLookup?.cancel()
@@ -714,7 +878,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
             footer.copy(
                 title =
                     a.bookmarks.label(
-                        "${r?.name ?: document.name} · ${canvas.currentPage() + 1} / $count"
+                        "${r?.name ?: document.name} · ${pageLabel(canvas.currentPage(), true)}"
                     ),
                 bookmarks = marks,
                 previous = if (marks) a.bookmarks.canStep(-1) else canvas.currentPage() > 0,
@@ -734,10 +898,18 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         updateLabel()
     }
 
+    fun pageLabel(page: Int, total: Boolean): String =
+        if (page !in 0 until sequence.size) a.getString(R.string.spread_number_total, "0", 0)
+        else if (spreadConfig.method == SpreadSettings.Method.AUTO) SpreadUi.pageLabel(a, sequence, page, total)
+        else if (total) "${page + 1} / $count" else (page + 1).toString()
+
     fun pageDialog() {
-        if (count > 0)
-            modal =
-                ReaderModal.Number(a.s(R.string.pdf_go_page), canvas.currentPage() + 1, count, ::go)
+        if (count > 0) {
+            val automatic = spreadConfig.method == SpreadSettings.Method.AUTO
+            modal = ReaderModal.Number(a.s(R.string.pdf_go_page),
+                (if (automatic) sequence.part(canvas.currentPage()).source else canvas.currentPage()) + 1,
+                if (automatic) sequence.sources else count, { go(if (automatic) sequence.index(it) else it) })
+        }
     }
 
     fun tools(): List<ReaderToolEntry> {
@@ -758,6 +930,15 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         }))
         view.add(ReaderToolEntry(R.string.reading_theme, a.s(R.string.reading_theme),
             action = { ReadingThemeUi.choose(a) }))
+        view.add(ReaderToolEntry(R.string.spread_pages, a.s(R.string.spread_pages),
+            action = { SpreadUi.document(a, true, spreadIdentity) }))
+        if (sequence.mode != PageSequence.Mode.OFF && count > 0) {
+            val current = canvas.currentPage()
+            val source = if (comic == null) row(current)?.uri ?: document.uri else sequence.part(current).source.toString()
+            view.add(ReaderToolEntry(R.string.spread_page_rule, a.s(R.string.spread_page_rule),
+                enabled = !isVideo(current) && photo(current)?.metadata?.animated != true,
+                action = { SpreadUi.exception(a, spreadIdentity, source) }))
+        }
         if (index?.videos?.let { it > 0 } == true || VideoKinds.supported(document.name, document.mime)) {
             view.add(ReaderToolEntry(R.string.media_loop, a.s(R.string.media_loop), dividerBefore = true,
                 checked = a.prefs.getBoolean(ImageSettings.LOOP, false), action = {
@@ -820,7 +1001,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
 
             override fun get(page: Int): BookmarkController.Section {
                 return BookmarkController.Section(
-                    a.getString(R.string.reading_screen, page + 1),
+                    pageLabel(page, false),
                     "",
                     0,
                     { go(page) },
@@ -830,15 +1011,20 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     }
 
     override fun openBookmark(mark: ReadingBookmark): Boolean {
+        restoreHalf = mark.ref.pageHalf
+        restoreSource = mark.ref.pdfPage
+        restoreUri = if (comic == null) mark.ref.uri else row(sequence.index(mark.ref.pdfPage, mark.ref.pageHalf))?.uri.orEmpty()
         playback.cancel()
         if (comic == null && !document.id().equals(mark.ref.id())) return false
-        if (comic != null) canvas.go(mark.ref.pdfPage)
+        canvas.go(sequence.index(if (comic == null) sequence.part(canvas.currentPage()).source else mark.ref.pdfPage, mark.ref.pageHalf))
         canvas.zoom = mark.ref.pdfZoom
         canvas.zoomMode = mark.ref.pageZoomMode
         canvas.startOffset = mark.ref.pdfOffset
         canvas.panX = mark.ref.pdfX * max(1, canvas.getWidth())
         canvas.restoring = true
         document.pdfPage = if (comic == null) 0 else mark.ref.pdfPage
+        document.pageHalf = mark.ref.pageHalf
+        document.pageHalfOrder = mark.ref.pageHalfOrder
         document.pdfZoom = mark.ref.pdfZoom
         document.pageZoomMode = mark.ref.pageZoomMode
         document.pdfOffset = mark.ref.pdfOffset
@@ -856,6 +1042,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         if (refresh) playback.cancel()
         val epoch: Int = ++scanEpoch
         val selected: String = document.uri
+        val fallbackSource = if (sequence.size > 0) sequence.part(canvas.currentPage()).source else 0
         a.io.execute({
             try {
                 var built: DirectoryIndex =
@@ -888,34 +1075,40 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                         )
                 }
                 val next: DirectoryIndex = built
+                val projected = projection(next)
+                val selectedSource = next.imagePosition(selected)
+                val fallback = fallbackSource.coerceIn(0, max(0, next.images - 1))
+                val sourcePosition = if (selectedSource >= 0) selectedSource else fallback
+                val selectedRow = if (next.images == 0) null else next.image(sourcePosition)
                 ui.post({
                     if (closed || epoch != scanEpoch) {
                         next.close()
                         return@post
                     }
-                    val selectedPage: Int = next.imagePosition(document.uri)
-                    if (!refresh && selectedPage < 0) {
+                    if (document.uri != selected) {
+                        next.close()
+                        scan(refresh)
+                        return@post
+                    }
+                    if (!refresh && selectedSource < 0) {
                         next.close()
                         updateLabel()
                         return@post
                     }
-                    val position: Int =
-                        if (selectedPage >= 0) selectedPage
-                        else min(max(0, next.images - 1), canvas.currentPage())
                     val saved: DocRef = document.copy()
                     canvas.save(saved)
-                    val selectedRow: DirectoryIndex.Row? =
-                        if (next.images == 0) null else next.image(position)
+                    val position = projected.index(sourcePosition, saved.pageHalf)
                     val previous: DirectoryIndex?
                     synchronized(this@ImageReaderSession) {
                         previous = index
                         index = next
+                        sequence = projected
                         ++dataEpoch
                         rows.evictAll()
                         if (selectedRow != null) rows.put(position, selectedRow)
-                        count = next.images
+                        count = projected.size
                         relocating = false
-                        if (selectedPage >= 0) skipPreviousSave = false
+                        if (selectedSource >= 0) skipPreviousSave = false
                     }
                     if (previous != null) decoder.execute({ previous.close() })
                     // Publishing the sorted index can change the ordinal while the same URI is
@@ -928,7 +1121,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                     animationAttempt = ""
                     canvas.reindex(position, count, refresh)
                     playback.indexReady()
-                    if (refresh && selectedPage >= 0) canvas.restorePosition(saved.pdfOffset)
+                    if (refresh && selectedSource >= 0) canvas.restorePosition(saved.pdfOffset)
                     updateLabel()
                     if (count == 0) footer = footer.copy(title = a.s(R.string.empty_directory))
                 })
@@ -1017,6 +1210,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         decoder.execute {
             try {
                 index?.close()
+                if (analyzerUsed) analyzer.close()
                 rows.evictAll()
                 photos.evictAll()
                 posters.evictAll()

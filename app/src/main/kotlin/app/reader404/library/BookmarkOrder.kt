@@ -17,7 +17,8 @@ internal object BookmarkOrder {
             if (mark.sequence >= 0) out.number(mark.sequence)
             out.natural(ref.chmPath)
             out.number(ref.pdfPage)
-            out.writeBoolean(mark.source)
+            val part = if (ref.pageHalf == 0) 0 else 1 + ref.pageHalfOrder
+            out.writeByte(part * 2 + if (mark.source) 1 else 0)
             when {
                 mark.kind == "media" -> out.writeLong(ref.videoPosition xor Long.MIN_VALUE)
                 mark.source -> {

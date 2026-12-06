@@ -479,6 +479,27 @@ public final class AcceptanceRunner extends Instrumentation {
         finish(Activity.RESULT_OK, result);
         return;
       }
+      if ("file-dialogs".equals(suite)) {
+        app.reader404.ui.FileDialogsAcceptance.run(this);
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("spread-samples".equals(suite)) {
+        app.reader404.ui.SpreadSamples.create(this);
+        result.putString("stream", "Created searchable spread samples\n");
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("spreads".equals(suite)) {
+        app.reader404.ui.SpreadAcceptance.run(this);
+        report.append("Completed " + passed + " split-spread scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("document-menu".equals(suite)) {
         CompactMenuAcceptance.run(this);
         report.append("Completed " + passed + " compact document menu scenarios.\n");
@@ -2182,7 +2203,7 @@ public final class AcceptanceRunner extends Instrumentation {
           until(() -> clickAccessibleDescription(a.s(R.string.file_copy)));
           until(() -> clickAccessibleDescription(a.s(R.string.file_keep_both)));
           until(() -> clickAccessibleDescriptionOrScroll(destinationLabel));
-          until(() -> clickAccessibleDescription(a.s(R.string.file_choose_folder)));
+          until(() -> clickAccessibleDescription(a.s(R.string.file_copy_here)));
           until(
               () ->
                   state(

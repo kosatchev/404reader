@@ -19,6 +19,8 @@ internal data class ReadingBookmark(
 ) {
     fun matches(position: DocRef, type: String, inSource: Boolean, currentLine: Int): Boolean {
         if (kind != type || source != inSource || ref.id() != position.id()) return false
+        if (ref.pageHalf != position.pageHalf) return false
+        if (source && BookmarkStore.kind(ref) == "page" && ref.pdfPage != position.pdfPage) return false
         if (kind == "page") return ref.pdfPage == position.pdfPage
         if (kind == "media") return abs(ref.videoPosition - position.videoPosition) < 1000
         if (ref.chmPath != position.chmPath) return false

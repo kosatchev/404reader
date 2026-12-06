@@ -203,6 +203,7 @@ private fun menuGlyph(entry: ReaderToolEntry): String {
     val labels = listOf(
         R.string.fullscreen_exit_button to "fullscreen-exit", R.string.open_file to "open", R.string.settings to "settings", R.string.help to "info",
         R.string.screen_controls to "brightness",
+        R.string.spread_pages to "chapters", R.string.spread_page_rule to "file",
         R.string.fullscreen to "fullscreen", R.string.exit_fullscreen to "fullscreen-exit",
         R.string.rate_app to "thumb-up", R.string.feedback to "feedback",
         R.string.media_loop to "repeat", R.string.media_continue to "play-next",

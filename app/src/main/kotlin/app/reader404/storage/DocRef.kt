@@ -26,6 +26,8 @@ internal class DocRef(@JvmField var uri: String) {
     @JvmField var y = 0f
     @JvmField var codeY = 0f
     @JvmField var pdfPage = 0
+    @JvmField var pageHalf = 0
+    @JvmField var pageHalfOrder = 0
     @JvmField var videoPosition = 0L
     @JvmField var pdfZoom = 1f
     @JvmField var pdfOffset = 0f
@@ -56,6 +58,8 @@ internal class DocRef(@JvmField var uri: String) {
         y = saved.y
         codeY = saved.codeY
         pdfPage = saved.pdfPage
+        pageHalf = saved.pageHalf
+        pageHalfOrder = saved.pageHalfOrder
         pdfZoom = saved.pdfZoom
         pageZoomMode = saved.pageZoomMode
         pdfOffset = saved.pdfOffset
@@ -80,6 +84,8 @@ internal class DocRef(@JvmField var uri: String) {
         pdfOffset = 0f
         pdfX = 0f
         pdfPage = 0
+        pageHalf = 0
+        pageHalfOrder = 0
         videoPosition = 0L
     }
 
@@ -109,6 +115,8 @@ internal class DocRef(@JvmField var uri: String) {
                 put("cover", cover)
                 put("videoPosition", videoPosition)
                 put("pdfPage", pdfPage)
+                put("pageHalf", pageHalf)
+                put("pageHalfOrder", pageHalfOrder)
                 put("pdfZoom", pdfZoom.toDouble())
                 put("pageZoomMode", pageZoomMode)
                 put("pdfOffset", pdfOffset.toDouble())
@@ -137,6 +145,8 @@ internal class DocRef(@JvmField var uri: String) {
                 cover = data.optString("cover")
                 videoPosition = maxOf(0L, data.optLong("videoPosition", 0))
                 pdfPage = data.optInt("pdfPage", 0)
+                pageHalf = data.optInt("pageHalf", 0).coerceIn(0, 2)
+                pageHalfOrder = data.optInt("pageHalfOrder", 0).coerceIn(0, 1)
                 pdfZoom = data.optDouble("pdfZoom", 1.0).toFloat()
                 pageZoomMode = data.optString("pageZoomMode")
                 pdfOffset = data.optDouble("pdfOffset", 0.0).toFloat()

@@ -60,7 +60,14 @@ internal class OcrPage(text: String, words: List<Word>) {
 
     fun bounds(start: Int, count: Int): List<RectF> {
         val result = ArrayList<RectF>()
-        for (word in words) {
+        var lo = 0
+        var hi = words.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (words[mid].end <= start) lo = mid + 1 else hi = mid
+        }
+        for (i in lo until words.size) {
+            val word = words[i]
             if (word.start >= start + count) break
             if (word.end > start) result.add(RectF(word.bounds))
         }

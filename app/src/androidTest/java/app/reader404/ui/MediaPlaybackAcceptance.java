@@ -4,6 +4,7 @@ import app.reader404.AcceptanceRunner;
 import app.reader404.R;
 import app.reader404.formats.PdfReadMode;
 import app.reader404.media.ImageSettings;
+import app.reader404.reader.SpreadSettings;
 import app.reader404.storage.DocRef;
 import android.net.Uri;
 import android.os.SystemClock;
@@ -13,6 +14,7 @@ import java.io.*;
 /** Actual Media3 completion, centring and image deadlines in the isolated QA package. */
 public final class MediaPlaybackAcceptance {
   public static void run(AcceptanceRunner r) throws Exception {
+    int spread = r.a.prefs.getInt(SpreadSettings.IMAGES, 0);
     File folder = new File(r.a.getFilesDir(), "media-playback");
     folder.mkdirs();
     String[] assets = {"video/2.mp4", "images/1.png", "images/15.gif", "video/2.mp4"};
@@ -28,6 +30,7 @@ public final class MediaPlaybackAcceptance {
     ReaderSession[] previous = {null};
     r.ui(() -> {
       r.a.prefs.edit().putBoolean(ImageSettings.AUTO_VIDEO, false)
+          .putInt(SpreadSettings.IMAGES, 0)
           .putBoolean(ImageSettings.AUTO_ANIMATION, true)
           .putBoolean(ImageSettings.CONTINUE, true).putBoolean(ImageSettings.LOOP, false)
           .putInt(ImageSettings.STILL_TIME, 1000).putInt(ImageSettings.ANIMATION_TIME, 2000)
@@ -45,6 +48,8 @@ public final class MediaPlaybackAcceptance {
     ImageReaderSession reader = (ImageReaderSession) r.a.readerSession;
     r.until(() -> r.state(() -> reader.index != null && reader.index.images == 4 && reader.index.videos == 2
         && reader.video.getViewState().getVisible()));
+    r.check(reader.sequence.getMode() == app.reader404.reader.PageSequence.Mode.OFF && reader.count == 4,
+        "playback scenario uses one item per source file");
     try {
       r.step("Gallery view uses radio modes and separate playback checkboxes", () -> {
         r.ui(() -> {
@@ -107,6 +112,7 @@ public final class MediaPlaybackAcceptance {
             .remove(ImageSettings.STILL_TIME).remove(ImageSettings.ANIMATION_TIME).apply();
         reader.settingsChanged();
       });
+      r.check(r.a.prefs.edit().putInt(SpreadSettings.IMAGES, spread).commit(), "QA gallery default restored");
     }
   }
 

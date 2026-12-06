@@ -239,8 +239,7 @@ internal class GalleryCanvas(
     }
 
     fun bounds(page: Int): PdfMargins.Bounds {
-        val p: ImageReaderSession.Photo? = host.photo(page)
-        return if (crop && p != null && !host.isVideo(page)) p.margins else PdfMargins.Bounds.FULL
+        return host.pageBounds(page, crop)
     }
 
     fun ratio(page: Int): Float {
@@ -271,6 +270,13 @@ internal class GalleryCanvas(
             top = 0f
             restoring = false
         }
+        invalidate()
+    }
+
+    fun restoreGridRow(y: Float) {
+        if (!grid()) return
+        top = y
+        restoring = false
         invalidate()
     }
 
@@ -833,7 +839,7 @@ internal class GalleryCanvas(
             drawCachedPage(canvas, cell.page, cell.content)
             paint.color = host.a.muted
             paint.textSize = host.a.dp(12f).toFloat()
-            canvas.drawText((cell.page + 1).toString(), cell.frame.left + host.a.dp(4f),
+            canvas.drawText(host.pageLabel(cell.page, false), cell.frame.left + host.a.dp(4f),
                 cell.frame.bottom - host.a.dp(4f), paint)
         }
         canvas.drawColor((host.a.bg and 0x00ffffff) or (motion.backgroundAlpha shl 24))
@@ -984,7 +990,7 @@ internal class GalleryCanvas(
                         paint.setColor(host.a.surface)
                         canvas.drawRect(rect, paint)
                         val photo: ImageReaderSession.Photo? = host.photo(page)
-                        val colors = pageColors?.takeIf { !host.isVideo(page) && photo?.metadata?.animated == false && it.accepts(photo.monochrome) }
+                        val colors = pageColors?.takeIf { !host.isVideo(page) && photo?.metadata?.animated == false && it.accepts(host.pageMonochrome(page, photo)) }
                         if (colors != null) {
                             paint.color = colors.background
                             canvas.drawRect(content, paint)
@@ -1030,7 +1036,7 @@ internal class GalleryCanvas(
                             paint.setTextSize(host.a.dp(12f).toFloat())
                             paint.setColor(host.a.muted)
                             canvas.drawText(
-                                (page + 1).toString(),
+                                host.pageLabel(page, false),
                                 rect.left + host.a.dp(4f),
                                 rect.bottom - host.a.dp(4f),
                                 paint,
@@ -1166,7 +1172,10 @@ internal class GalleryCanvas(
     fun save(ref: DocRef, page: Int = focused) {
         ref.pdfZoom = zoom
         ref.pageZoomMode = zoomMode
-        ref.pdfPage = if (host.comic == null) 0 else page
+        val part = host.sequence.part(page)
+        ref.pdfPage = if (host.comic == null) 0 else part.source
+        ref.pageHalf = part.half
+        ref.pageHalfOrder = page - host.sequence.index(part.source)
         ref.pdfX = panX / max(1, getWidth())
         for (c in cells) if (c.page == page) {
             ref.pdfOffset = max(0f, -c.rect.top / max(1f, c.rect.height()))

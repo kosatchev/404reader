@@ -95,6 +95,11 @@ constructor(
 
     fun image(position: Int): Row? = window(position, 1, true, "", null).firstOrNull()
 
+    /** Only metadata is inspected; media files remain unopened during projection setup. */
+    fun spreadSingles(): Cursor = db.rawQuery(
+        "SELECT image_position FROM entries WHERE image_position IS NOT NULL AND " +
+            "(video=1 OR mime IN ('image/gif','image/apng') OR folded LIKE '%.gif' OR folded LIKE '%.apng')", null)
+
     fun nextVideo(after: Int, wrap: Boolean): Int? {
         db.rawQuery("SELECT image_position FROM entries WHERE video=1 AND image_position>? ORDER BY image_position LIMIT 1",
             arrayOf(after.toString())).use { if (it.moveToFirst()) return it.getInt(0) }

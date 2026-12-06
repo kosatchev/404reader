@@ -8,12 +8,15 @@ import kotlin.math.*
 
 internal object PdfMargins {
     @JvmStatic
-    fun detect(image: Bitmap): PdfMargins.Bounds {
-        val w: Int = image.getWidth()
-        val h: Int = image.getHeight()
-        if (w < 16 || h < 16) return PdfMargins.Bounds.FULL
+    @JvmOverloads
+    fun detect(image: Bitmap, area: Bounds = Bounds.FULL): PdfMargins.Bounds {
+        val x0 = (area.left * image.width).toInt().coerceIn(0, image.width - 1)
+        val y0 = (area.top * image.height).toInt().coerceIn(0, image.height - 1)
+        val w = (area.right * image.width).toInt().coerceIn(x0 + 1, image.width) - x0
+        val h = (area.bottom * image.height).toInt().coerceIn(y0 + 1, image.height) - y0
+        if (w < 16 || h < 16) return area
         val pixels: IntArray = IntArray(w * h)
-        image.getPixels(pixels, 0, w, 0, 0, w, h)
+        image.getPixels(pixels, 0, w, x0, y0, w, h)
         val red: IntArray = IntArray(36)
         val green: IntArray = IntArray(36)
         val blue: IntArray = IntArray(36)
@@ -39,7 +42,7 @@ internal object PdfMargins {
                 green[n - 1] - green[0] > 32 ||
                 blue[n - 1] - blue[0] > 32
         )
-            return PdfMargins.Bounds.FULL
+            return area
         var left: Int = w
         var right: Int = -1
         var top: Int = h
@@ -61,7 +64,7 @@ internal object PdfMargins {
             bottom = max(bottom, y)
             ink++
         }
-        if (ink < 4 || right < left || bottom < top) return PdfMargins.Bounds.FULL
+        if (ink < 4 || right < left || bottom < top) return area
         val padX: Int = max(2, Math.round(w * .012f))
         val padY: Int = max(2, Math.round(h * .008f))
         left = max(0, left - padX)
@@ -80,10 +83,10 @@ internal object PdfMargins {
             bottom = min(h, top + Math.round(h * .1f))
         }
         return PdfMargins.Bounds(
-            left / w.toFloat(),
-            top / h.toFloat(),
-            right / w.toFloat(),
-            bottom / h.toFloat(),
+            max(area.left, (x0 + left) / image.width.toFloat()),
+            max(area.top, (y0 + top) / image.height.toFloat()),
+            min(area.right, (x0 + right) / image.width.toFloat()),
+            min(area.bottom, (y0 + bottom) / image.height.toFloat()),
         )
     }
 

@@ -140,7 +140,8 @@ internal class BookmarkController(@JvmField val app: MainActivity) {
 
     fun detail(ref: DocRef, kind: String, line: Int): String =
         when {
-            kind == "page" -> app.getString(R.string.reading_screen, ref.pdfPage + 1)
+            kind == "page" -> app.getString(R.string.reading_screen, ref.pdfPage + 1) +
+                if (ref.pageHalf == 0) "" else " · " + app.s(if (ref.pageHalf == 1) R.string.spread_left else R.string.spread_right)
             line > 0 -> app.getString(R.string.bookmark_line, line)
             kind == "media" -> ref.name
             else ->

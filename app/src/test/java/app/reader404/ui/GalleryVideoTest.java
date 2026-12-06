@@ -128,6 +128,7 @@ public class GalleryVideoTest {
     a.ready = true;
     session.active(false); // The fake player is tested without opening synthetic media files.
     session.count = count;
+    session.sequence = app.reader404.reader.PageSequence.Companion.create(count, app.reader404.reader.PageSequence.Mode.OFF, null);
     session.canvas.reindex(0, count, false);
     for (int i = 0; i < Math.min(count, 128); i++) row(i, true, 900, 2000);
     sizeViewport();

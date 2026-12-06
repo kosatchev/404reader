@@ -30,8 +30,8 @@ internal data class SettingsSnapshot(val theme: Int, val readingTheme: Int, val 
     companion object {
         fun read(prefs: SharedPreferences, deviceAccess: Boolean) = SettingsSnapshot(
             prefs.getInt("theme", 0), ReadingTheme.selected(prefs).label, deviceAccess, listOf(
-                SettingToggle(R.string.autohide, R.string.autohide_desc, "autohide", prefs.getBoolean("autohide", false), false),
-                SettingToggle(R.string.fullscreen_exit_button, R.string.fullscreen_exit_button_desc,
+                SettingToggle(R.string.autohide, 0, "autohide", prefs.getBoolean("autohide", false), false),
+                SettingToggle(R.string.fullscreen_exit_button, 0,
                     ReaderDisplay.EXIT_FAB, prefs.getBoolean(ReaderDisplay.EXIT_FAB, true), false),
             ))
     }
@@ -42,6 +42,7 @@ internal enum class SettingsAction {
     OCR_QUALITY, CLEAR_OCR, CLEAR_PROGRESS, LICENSES, STILL_TIME, ANIMATION_TIME, PRELOAD,
     TEXT_MODE, PDF_MODE, IMAGE_MODE, TEXT_SIZE, PDF_SCALE, IMAGE_SCALE, ENCODING, CHM_LAYOUT,
     SCREEN, RATE, HELP, FEEDBACK,
+    SPREAD_DOCUMENTS, SPREAD_IMAGES,
 }
 
 @Composable
@@ -163,6 +164,7 @@ private fun settingGlyph(title: Int): String = when (title) {
     R.string.reading_theme, R.string.theme -> "theme"
     R.string.zoom_text_settings, R.string.book_typography, R.string.chm_text_size -> "text"
     R.string.zoom_page_settings, R.string.zoom_pinch_settings, R.string.image_preload -> "image"
+    R.string.spread_pages -> "chapters"
     R.string.device_access -> "phone"
     R.string.reset_all_progress -> "bookmark"
     R.string.pdf_licenses, R.string.help -> "info"
@@ -228,6 +230,8 @@ internal object SettingsUi {
             SettingsAction.CLEAR_PROGRESS -> app.confirmResetProgress(true)
             SettingsAction.LICENSES -> app.showLicenses()
             SettingsAction.SCREEN -> ScreenSettingsUi.show(app)
+            SettingsAction.SPREAD_DOCUMENTS -> SpreadUi.chooseDefault(app, false)
+            SettingsAction.SPREAD_IMAGES -> SpreadUi.chooseDefault(app, true)
             SettingsAction.RATE -> AppSupport.rate(app)
             SettingsAction.HELP -> app.openAux("help")
             SettingsAction.FEEDBACK -> AppSupport.feedback(app)

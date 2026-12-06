@@ -57,6 +57,7 @@ public class ImageReaderTest {
     a.ready = true;
     session.active(false);
     session.count = count;
+    session.sequence = app.reader404.reader.PageSequence.Companion.create(count, app.reader404.reader.PageSequence.Mode.OFF, null);
     session.canvas.reindex(0, count, false);
     session.canvas.resize(1080, 1920);
     return session;
