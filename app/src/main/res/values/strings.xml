@@ -107,6 +107,10 @@
     <string name="no_handler">No app is available to open this link.</string>
     <string name="no_downloads">Saving downloads is not supported.</string>
     <string name="appearance">Appearance</string>
+    <string name="navigation_mode">Navigation</string>
+    <string name="navigation_compact">Compact</string>
+    <string name="navigation_normal">Normal</string>
+    <string name="navigation_labels">With button labels</string>
     <string name="theme">App theme</string>
     <string name="system">System</string>
     <string name="light">Light</string>

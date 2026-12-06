@@ -107,6 +107,10 @@
     <string name="no_handler">Нет приложения для открытия этой ссылки.</string>
     <string name="no_downloads">Сохранение загрузок не поддерживается.</string>
     <string name="appearance">Оформление</string>
+    <string name="navigation_mode">Навигация</string>
+    <string name="navigation_compact">Компактный</string>
+    <string name="navigation_normal">Обычный</string>
+    <string name="navigation_labels">С подписями кнопок</string>
     <string name="theme">Тема приложения</string>
     <string name="system">Системная</string>
     <string name="light">Светлая</string>

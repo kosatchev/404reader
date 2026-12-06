@@ -3,6 +3,7 @@ package app.reader404.ui
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.reader.ReaderViewModel
+import app.reader404.reader.NavigationMode
 
 import android.webkit.WebView
 import androidx.compose.foundation.selection.toggleable
@@ -88,7 +89,9 @@ internal fun ReaderApp(app: MainActivity, chrome: ChromeState, actions: ChromeAc
                 }
         }
 
-        MotionVisibility(state.showChrome) { ChromeNavigation(chrome, actions) }
+        MotionVisibility(state.showChrome && chrome.navigationMode != NavigationMode.COMPACT) {
+            ChromeNavigation(chrome, actions)
+        }
     }
     app.fileActions.Content()
     app.dialogs.Content()

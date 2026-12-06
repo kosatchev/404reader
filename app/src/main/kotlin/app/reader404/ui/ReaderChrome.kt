@@ -2,6 +2,7 @@ package app.reader404.ui
 
 import app.reader404.R
 import app.reader404.reader.AppPalette
+import app.reader404.reader.NavigationMode
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
@@ -22,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.SolidColor
 
@@ -46,7 +48,15 @@ internal data class ChromeState(
     val documentSearchFocus: Int = 0,
     val selectedCount: Int = 0,
     val selectionEnabled: Boolean = true,
+    val navigationMode: NavigationMode = NavigationMode.NORMAL,
 )
+
+internal enum class ReaderDestination(val screen: String, val icon: String, val label: Int) {
+    DOCUMENT("home", "file", R.string.home),
+    FOLDERS("folders", "folder", R.string.folders),
+    BOOKMARKS("bookmarks", "bookmark", R.string.bookmarks),
+    HISTORY("history", "history", R.string.history),
+}
 
 internal class ChromeActions(
     val up: () -> Unit,
@@ -232,26 +242,22 @@ private fun ChromeButton(
 
 @Composable
 internal fun ChromeNavigation(state: ChromeState, actions: ChromeActions) {
-    val destinations =
-        listOf(
-            Triple("home", "file", R.string.home),
-            Triple("folders", "folder", R.string.folders),
-            Triple("bookmarks", "bookmark", R.string.bookmarks),
-            Triple("history", "history", R.string.history),
-        )
+    val labels = state.navigationMode == NavigationMode.LABELS
     NavigationBar(
-        Modifier.height(72.dp).testTag("main-navigation"),
+        Modifier.height(if (labels) 88.dp else 72.dp).testTag("main-navigation"),
         windowInsets = WindowInsets(0),
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        for ((screen, icon, name) in destinations) ReaderTooltip(stringResource(name), Modifier.weight(1f)) {
+        for (destination in ReaderDestination.entries) ReaderTooltip(stringResource(destination.label), Modifier.weight(1f)) {
             Row(Modifier.fillMaxWidth()) {
                 NavigationBarItem(
-                    selected = state.screen == screen,
-                    onClick = { actions.destination(screen) },
-                    icon = { ReaderGlyph(icon, stringResource(name)) },
-                    label = null,
-                    modifier = Modifier.testTag("destination-$screen"),
+                    selected = state.screen == destination.screen,
+                    onClick = { actions.destination(destination.screen) },
+                    icon = { ReaderGlyph(destination.icon, if (labels) null else stringResource(destination.label)) },
+                    label = if (labels) {{ Text(stringResource(destination.label), maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center) }} else null,
+                    alwaysShowLabel = true,
+                    modifier = Modifier.testTag("destination-${destination.screen}"),
                 )
             }
         }

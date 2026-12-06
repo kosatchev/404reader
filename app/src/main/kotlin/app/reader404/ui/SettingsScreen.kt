@@ -5,6 +5,7 @@ import app.reader404.R
 import app.reader404.media.ImageSettings
 import app.reader404.reader.ReadingTheme
 import app.reader404.reader.ReadingHintOptions
+import app.reader404.reader.NavigationMode
 import app.reader404.storage.DeviceStorage
 import app.reader404.library.ReaderDataLocation
 import androidx.lifecycle.lifecycleScope
@@ -31,14 +32,16 @@ internal data class SettingToggle(
 )
 
 internal data class SettingsSnapshot(val theme: Int, val readingTheme: Int, val deviceAccess: Boolean, val toggles: List<SettingToggle>,
-    val dataLocation: ReaderDataLocation = ReaderDataLocation.FOLDERS, val hintEnabled: Boolean = false) {
+    val dataLocation: ReaderDataLocation = ReaderDataLocation.FOLDERS, val hintEnabled: Boolean = false,
+    val navigationMode: NavigationMode = NavigationMode.NORMAL) {
     companion object {
         fun read(prefs: SharedPreferences, deviceAccess: Boolean) = SettingsSnapshot(
             prefs.getInt("theme", 0), ReadingTheme.selected(prefs).label, deviceAccess, listOf(
                 SettingToggle(R.string.autohide, 0, "autohide", prefs.getBoolean("autohide", false), false),
                 SettingToggle(R.string.fullscreen_exit_button, 0,
                     ReaderDisplay.EXIT_FAB, prefs.getBoolean(ReaderDisplay.EXIT_FAB, true), false),
-            ),ReaderDataLocation.selected(prefs),prefs.getBoolean(ReadingHintOptions.ENABLED, false))
+            ),ReaderDataLocation.selected(prefs),prefs.getBoolean(ReadingHintOptions.ENABLED, false),
+            NavigationMode.selected(prefs))
     }
 }
 
@@ -47,7 +50,7 @@ internal enum class SettingsAction {
     OCR_QUALITY, CLEAR_OCR, CLEAR_PROGRESS, LICENSES, STILL_TIME, ANIMATION_TIME, PRELOAD,
     TEXT_MODE, PDF_MODE, IMAGE_MODE, TEXT_SIZE, PDF_SCALE, IMAGE_SCALE, ENCODING, CHM_LAYOUT,
     SCREEN, RATE, HELP, FEEDBACK, FULLSCREEN_HINT,
-    SPREAD_DOCUMENTS, SPREAD_IMAGES, PORTABLE_FOLDER, DATA_LOCATION,
+    SPREAD_DOCUMENTS, SPREAD_IMAGES, PORTABLE_FOLDER, DATA_LOCATION, NAVIGATION,
 }
 
 @Composable
@@ -68,6 +71,9 @@ internal fun SettingsContent(
                 SettingAction(R.string.reading_theme, stringResource(state.readingTheme),
                     help = R.string.setting_help_page_theme) { onAction(SettingsAction.READING_THEME) }
                 SettingAction(R.string.format_settings, submenu = true) { onAction(SettingsAction.FORMATS) }
+                SettingAction(R.string.navigation_mode, stringResource(state.navigationMode.label)) {
+                    onAction(SettingsAction.NAVIGATION)
+                }
             }
         }
         item("zoom") { ZoomSettingsGroup(onAction) }
@@ -186,6 +192,7 @@ internal fun SettingHelpButton(title: Int, help: Int) {
 
 private fun settingGlyph(title: Int): String = when (title) {
     R.string.reading_theme, R.string.theme -> "theme"
+    R.string.navigation_mode -> "chapters"
     R.string.zoom_text_settings, R.string.book_typography, R.string.chm_text_size -> "text"
     R.string.zoom_page_settings, R.string.zoom_pinch_settings, R.string.image_preload -> "image"
     R.string.spread_pages -> "chapters"
@@ -242,6 +249,12 @@ internal object SettingsUi {
 
     private fun perform(app: MainActivity, action: SettingsAction) {
         when (action) {
+            SettingsAction.NAVIGATION -> ReaderChoices.show(app, R.string.navigation_mode,
+                NavigationMode.entries.map { app.s(it.label) }.toTypedArray(),
+                NavigationMode.selected(app.prefs).ordinal) { selected ->
+                app.prefs.edit().putString(NavigationMode.KEY, NavigationMode.entries[selected].id).apply()
+                app.updateHeader()
+            }
             SettingsAction.FORMATS -> app.openFormatSettings()
             SettingsAction.PAGE_ZOOM -> ZoomSettingsUi.pages(app)
             SettingsAction.TEXT_ZOOM -> ZoomSettingsUi.text(app)

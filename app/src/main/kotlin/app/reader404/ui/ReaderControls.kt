@@ -201,6 +201,8 @@ internal fun ReaderToolsMenu(
 @Composable
 private fun menuGlyph(entry: ReaderToolEntry): String {
     val labels = listOf(
+        R.string.home to "file", R.string.folders to "folder",
+        R.string.bookmarks to "bookmark", R.string.history to "history",
         R.string.fullscreen_exit_button to "fullscreen-exit", R.string.open_file to "open", R.string.settings to "settings", R.string.help to "info",
         R.string.screen_controls to "brightness",
         R.string.spread_pages to "chapters", R.string.spread_page_rule to "file",

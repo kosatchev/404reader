@@ -33,6 +33,8 @@ import app.reader404.ui.AppSupport
 import app.reader404.ui.BookmarkController
 import app.reader404.ui.BookmarkLibrary
 import app.reader404.ui.ChromeActions
+import app.reader404.ui.ReaderDestination
+import app.reader404.reader.NavigationMode
 import app.reader404.ui.ChromeState
 import app.reader404.ui.CodeLayout
 import app.reader404.ui.DocumentTools
@@ -553,6 +555,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 documentSearchFocus = searchFocusRequest,
                 selectedCount = if (screen == "folders") folderLibrary.selectedCount else 0,
                 selectionEnabled = !fileActions.busy,
+                navigationMode = NavigationMode.selected(prefs),
             )
         sourceLayout()
         display.refresh()
@@ -593,7 +596,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         ) {
             add(ReaderToolEntry(id, s(label), enabled, checked, action = action, dividerBefore = dividerBefore))
         }
-        entry(12, R.string.open_file, action = ::pickFile)
+        val compact = NavigationMode.selected(prefs) == NavigationMode.COMPACT
+        if (compact) for (destination in ReaderDestination.entries)
+            entry(destination.label, destination.label) { chromeActions.destination(destination.screen) }
+        entry(12, R.string.open_file, dividerBefore = compact, action = ::pickFile)
         if (current != null) {
             entry(R.string.open_with, R.string.open_with, ready) {
                 current?.let { DocumentTools.openWith(this@MainActivity, it.copy()) }

@@ -517,6 +517,13 @@ public final class AcceptanceRunner extends Instrumentation {
         finish(Activity.RESULT_OK, result);
         return;
       }
+      if ("navigation-mode".equals(suite)) {
+        app.reader404.ui.NavigationModeAcceptance.run(this);
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("text-pinch".equals(suite)) {
         app.reader404.ui.TextPinchAcceptance.run(this);
         result.putString("stream", report.toString());
