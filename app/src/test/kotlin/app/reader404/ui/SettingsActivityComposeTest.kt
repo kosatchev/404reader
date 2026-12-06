@@ -1,6 +1,7 @@
 package app.reader404.ui
 
 import app.reader404.MainActivity
+import app.reader404.library.ReaderDataLocation
 import app.reader404.R
 import app.reader404.formats.OcrProfile
 import app.reader404.media.ImageSettings
@@ -23,7 +24,20 @@ import org.robolectric.annotation.Config
 internal class SettingsActivityComposeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun dataStorageChoiceIsOnTheRootSettingsScreenAndPersists() {
+        val app=compose.activity
+        compose.runOnIdle {app.openAux("settings")}
+        compose.onNodeWithTag("app-settings").performScrollToNode(hasText(app.s(R.string.reader_data_location)))
+        compose.onNodeWithText(app.s(R.string.reader_data_location)).performClick()
+        compose.onNodeWithText(app.s(R.string.reader_data_internal)).performClick()
+        compose.waitUntil(10000) {ReaderDataLocation.selected(app.prefs)==ReaderDataLocation.INTERNAL}
+        compose.onNodeWithTag("setting:${R.string.reader_data_location}").assertTextContains(app.s(R.string.reader_data_internal))
+        compose.onNodeWithTag("setting-chevron:${R.string.reader_data_location}",useUnmergedTree=true).assertDoesNotExist()
+    }
+
+
     private fun formats() {
+        compose.onNodeWithTag("app-settings").performScrollToNode(hasText(compose.activity.s(R.string.format_settings)))
         compose.onNodeWithText(compose.activity.s(R.string.format_settings)).performClick()
         compose.onNodeWithTag("format-settings").assertExists()
     }
@@ -34,16 +48,36 @@ internal class SettingsActivityComposeTest {
     }
 
     @Test
+    fun applyingFolderProfileUpdatesLiveScreenControlsAfterConfirmation() {
+        val app=compose.activity
+        val folder=java.io.File(app.cacheDir,"portable-profile-${System.nanoTime()}").apply {mkdirs()}
+        val profile=org.json.JSONObject().put("application",org.json.JSONObject()
+            .put(ReaderScreen.SYSTEM,false).put(ReaderScreen.PERCENT,37).put(ReaderScreen.GESTURE,true).put(ReaderScreen.AWAKE,10))
+        java.io.File(folder,".404reader").writeText(org.json.JSONObject().put("format","404reader").put("version",1).put("profile",profile).toString())
+        kotlinx.coroutines.runBlocking {app.libraryState.library.prepareFolder(android.net.Uri.fromFile(folder).toString(),"")}
+        compose.runOnIdle {app.openAux("settings")}
+        compose.onNodeWithTag("app-settings").performScrollToNode(hasText(app.s(R.string.portable_folder)))
+        compose.onNodeWithText(app.s(R.string.portable_folder)).performClick()
+        compose.waitUntil(10000) {compose.onAllNodesWithText(app.s(R.string.portable_apply_profile)).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText(app.s(R.string.portable_apply_profile)).performClick()
+        compose.runOnIdle {assertTrue(app.screenControls.options.system)}
+        compose.onNodeWithText(app.s(R.string.spread_apply)).performClick()
+        compose.waitUntil(10000) {!app.screenControls.options.system}
+        compose.runOnIdle {
+            assertEquals(ReaderScreen.Options(false,37,true,10),app.screenControls.options)
+            assertEquals(-1f,app.window.attributes.screenBrightness)
+        }
+    }
+
+    @Test
     fun viewerPreferencesAreEditableWithoutOpeningADocument() {
         val app = compose.activity
         compose.runOnIdle { app.showScreen("settings") }
-        formats()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.zoom_pinch_settings)))
         compose.onNodeWithText(app.s(R.string.zoom_pinch_settings)).performClick()
         compose.onNodeWithTag("layout-step:grid4").performScrollTo().performClick()
         compose.onNodeWithText(app.getString(android.R.string.ok)).performClick()
         compose.runOnIdle { assertEquals(listOf(3, 4), PageLayouts.columns(app.prefs)) }
-        compose.runOnIdle { app.leaveAux() }
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(app.s(R.string.fullscreen_exit_button)))
         compose.onNodeWithText(app.s(R.string.fullscreen_exit_button)).performClick()
         compose.runOnIdle { assertEquals(false, app.prefs.getBoolean(ReaderDisplay.EXIT_FAB, true)) }
@@ -250,14 +284,15 @@ internal class SettingsActivityComposeTest {
     fun helpButtonsExplainAnOptionWithoutChangingItOrOpeningItsPicker() {
         val app = compose.activity
         compose.runOnIdle { app.openAux("settings") }
-        formats()
-        setting(hasTestTag("setting-help:${R.string.setting_help_text_steps}")).performClick()
+        compose.onNodeWithTag("app-settings").performScrollToNode(hasTestTag("setting-help:${R.string.setting_help_text_steps}"))
+        compose.onNodeWithTag("setting-help:${R.string.setting_help_text_steps}").performClick()
         compose.onNodeWithText(app.s(R.string.setting_help_text_steps)).assertIsDisplayed()
         compose.runOnIdle {
-            assertTrue(app.formatSettings)
+            assertFalse(app.formatSettings)
             assertEquals(null, app.prefs.getString("text_zoom_cycle", null))
         }
         compose.onNodeWithText(app.getString(android.R.string.ok)).performClick()
+        compose.runOnIdle { app.openFormatSettings() }
         setting(hasTestTag("setting-help:${R.string.setting_help_loop}")).performClick()
         compose.onNodeWithText(app.s(R.string.setting_help_loop)).assertIsDisplayed()
         compose.runOnIdle { assertFalse(app.prefs.getBoolean(ImageSettings.LOOP, false)) }

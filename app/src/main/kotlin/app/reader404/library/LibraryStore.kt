@@ -18,6 +18,19 @@ import org.json.JSONObject
 /** Current library storage. LibraryRepository provides serialized asynchronous access. */
 internal class LibraryStore(context: Context) :
     SQLiteOpenHelper(context.applicationContext, DATABASE, null, SCHEMA) {
+    internal val appContext = context.applicationContext
+
+    fun bookmarkDocument(id: String): DocRef? = readableDatabase.rawQuery(
+        "SELECT uri FROM reading_bookmarks WHERE id=?",arrayOf(id)).use { if(it.moveToFirst()) get(it.getString(0)) else null }
+
+    internal fun saveChapter(ref: DocRef) {
+        writableDatabase.insertWithOnConflict("chapter_progress",null,ContentValues().apply {
+            put("uri",ref.id());put("path",ref.chmPath);put("data",ref.json().toString())
+        },SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    internal fun historyTime(id: String): Long = readableDatabase.rawQuery(
+        "SELECT time FROM history WHERE uri=?",arrayOf(id)).use {if(it.moveToFirst()) it.getLong(0) else 0}
     companion object {
         const val DATABASE = "reader-library.db"
         const val SCHEMA = 1
@@ -173,6 +186,7 @@ internal class LibraryStore(context: Context) :
                 }
             for (ref in reset) {
                 ref.clearProgress()
+                ref.progressUpdatedAt=System.currentTimeMillis()
                 val value = ContentValues().apply { put("data", ref.json().toString()) }
                 db.update("docs", value, "uri=?", arrayOf(ref.id()))
                 db.delete("chapter_progress", "uri=?", arrayOf(ref.id()))

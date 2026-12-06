@@ -49,6 +49,18 @@ internal class OcrPdfEngine(
     @Volatile private var profile = profile
     @Volatile private var currentJob: Job? = null
     @Volatile private var closed = false
+    fun interface PortableRead { fun get(profile: OcrProfile, revision: String, page: Int): OcrPage? }
+    fun interface PortableWrite { fun put(profile: OcrProfile, revision: String, page: Int, result: String, epoch: Long) }
+    @Volatile private var portableRead: PortableRead? = null
+    @Volatile private var portableWrite: PortableWrite? = null
+    @Volatile private var portableFlush: (() -> Unit)? = null
+    fun portable(read: PortableRead, write: PortableWrite,flush: () -> Unit = {}) { portableRead=read;portableWrite=write;portableFlush=flush }
+    fun eachSaved(action: (OcrProfile,String,Int,String)->Unit) {cache.each(fingerprint,action)}
+    fun fingerprint(): String = fingerprint
+    private fun cached(selected: OcrProfile,page: Int): OcrPage? {
+        val model=revision.apply(selected)
+        return cache.get(fingerprint,selected,model,page) ?: portableRead?.get(selected,model,page)
+    }
 
     fun profile(): OcrProfile = profile
 
@@ -63,7 +75,7 @@ internal class OcrPdfEngine(
         if (closed) return null
         return try {
             val selected = profile
-            cache.get(fingerprint, selected, revision.apply(selected), page)
+            cached(selected, page)
         } catch (_: SQLiteException) {
             null
         }
@@ -164,7 +176,7 @@ internal class OcrPdfEngine(
                     OcrModels.check(::cancelled)
                     val finished = completed
                     listener.progress(completed, total, page, 0)
-                    var ready = cache.get(fingerprint, selected, modelRevision, page) != null
+                    var ready = cached(selected, page) != null
                     if (skipReady && !ready) {
                         try {
                             ready = nativePdf.text(page).trim().isNotEmpty()
@@ -216,6 +228,7 @@ internal class OcrPdfEngine(
                             }
                         OcrModels.check(::cancelled)
                         cache.put(fingerprint, selected, modelRevision, page, text, cacheEpoch)
+                        portableWrite?.put(selected,modelRevision,page,text.json(),cacheEpoch)
                         recognized++
                     } catch (failure: CancellationException) {
                         throw failure
@@ -249,6 +262,7 @@ internal class OcrPdfEngine(
                 active?.close()
                 active = null
                 done = true
+                portableFlush?.invoke()
                 listener.finished(Outcome(recognized, skipped, failed, cancelled(), lastError))
             }
         }

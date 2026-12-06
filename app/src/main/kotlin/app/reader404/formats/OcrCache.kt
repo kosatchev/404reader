@@ -159,6 +159,12 @@ internal class OcrCache(context: Context) :
         }
     }
 
+    fun each(doc: String,action: (OcrProfile,String,Int,String)->Unit) = synchronized(LOCK) {
+        readableDatabase.rawQuery("SELECT profile,revision,page,data FROM pages WHERE doc=? ORDER BY profile,page",arrayOf(doc)).use {cursor ->
+            while(cursor.moveToNext()) action(OcrProfile.from(cursor.getString(0)),cursor.getString(1),cursor.getInt(2),cursor.getString(3))
+        }
+    }
+
     companion object {
         const val MAX_BYTES = 64L * 1024 * 1024
         const val MAX_PAGE_BYTES = 1500000

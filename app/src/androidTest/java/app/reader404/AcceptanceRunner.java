@@ -479,6 +479,13 @@ public final class AcceptanceRunner extends Instrumentation {
         finish(Activity.RESULT_OK, result);
         return;
       }
+      if ("portable-data".equals(suite)) {
+        app.reader404.ui.PortableAcceptance.run(this);
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("file-dialogs".equals(suite)) {
         app.reader404.ui.FileDialogsAcceptance.run(this);
         result.putString("stream", report.toString());
@@ -1663,9 +1670,23 @@ public final class AcceptanceRunner extends Instrumentation {
         description, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null);
   }
 
+  private String scrollTarget = "";
+  private boolean scrollBackward;
+
   public boolean clickAccessibleDescriptionOrScroll(String description) {
-    if (clickAccessibleDescription(description)) return true;
-    accessibleAction(null, android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null);
+    if (clickAccessibleDescription(description)) {
+      scrollTarget = "";
+      scrollBackward = false;
+      return true;
+    }
+    if (!description.equals(scrollTarget)) { scrollTarget = description; scrollBackward = false; }
+    int action = scrollBackward ? android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+        : android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+    if (!accessibleAction(null, action, null)) {
+      scrollBackward = !scrollBackward;
+      accessibleAction(null, scrollBackward ? android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+          : android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null);
+    }
     return false;
   }
 

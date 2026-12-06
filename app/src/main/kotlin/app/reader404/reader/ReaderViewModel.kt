@@ -111,8 +111,25 @@ internal class ReaderViewModel(application: Application, private val saved: Save
         DocumentOpening(
             viewModelScope,
             { request, token ->
-                DocumentLoader(application, storage, store, pdfFactory)
-                    .prepare(request.document.restore(), token, request.password)
+                runBlocking { library.preparePortable(request.document) }
+                val prepared=DocumentLoader(application, storage, store, pdfFactory) { ref,logical,key ->
+                    runBlocking { library.portablePreference(DocumentSnapshot.capture(ref),logical,key) }
+                }.prepare(request.document.restore(), token, request.password)
+                try {
+                (prepared.pdf as? OcrPdfEngine)?.let { engine ->
+                    val snapshot=DocumentSnapshot.capture(prepared.ref)
+                    engine.portable({ profile,revision,page -> library.portable.ocrRead(snapshot.restore(),engine.fingerprint(),profile,revision,page) },
+                        { profile,revision,page,result,epoch -> library.portable.ocrWrite(snapshot,engine.fingerprint(),profile,revision,page,result,epoch) },
+                        {library.portable.finishOcr()})
+                    runBlocking {library.adoptPortableOcr(snapshot,engine)}
+                }
+                prepared
+                } catch(failure: Throwable) {
+                    val interrupted=Thread.interrupted()
+                    try {prepared.discard()} catch(closing: Throwable) {failure.addSuppressed(closing)}
+                    finally {if(interrupted) Thread.currentThread().interrupt()}
+                    throw failure
+                }
             },
             beforePrepare = { cacheReady.await() },
             locations = library.locations,

@@ -5,6 +5,9 @@ import app.reader404.R
 import app.reader404.media.ImageSettings
 import app.reader404.reader.ReadingTheme
 import app.reader404.storage.DeviceStorage
+import app.reader404.library.ReaderDataLocation
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import android.content.SharedPreferences
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -26,14 +29,15 @@ internal data class SettingToggle(
     val title: Int, val description: Int, val key: String, val enabled: Boolean, val reload: Boolean,
 )
 
-internal data class SettingsSnapshot(val theme: Int, val readingTheme: Int, val deviceAccess: Boolean, val toggles: List<SettingToggle>) {
+internal data class SettingsSnapshot(val theme: Int, val readingTheme: Int, val deviceAccess: Boolean, val toggles: List<SettingToggle>,
+    val dataLocation: ReaderDataLocation = ReaderDataLocation.FOLDERS) {
     companion object {
         fun read(prefs: SharedPreferences, deviceAccess: Boolean) = SettingsSnapshot(
             prefs.getInt("theme", 0), ReadingTheme.selected(prefs).label, deviceAccess, listOf(
                 SettingToggle(R.string.autohide, 0, "autohide", prefs.getBoolean("autohide", false), false),
                 SettingToggle(R.string.fullscreen_exit_button, 0,
                     ReaderDisplay.EXIT_FAB, prefs.getBoolean(ReaderDisplay.EXIT_FAB, true), false),
-            ))
+            ),ReaderDataLocation.selected(prefs))
     }
 }
 
@@ -42,7 +46,7 @@ internal enum class SettingsAction {
     OCR_QUALITY, CLEAR_OCR, CLEAR_PROGRESS, LICENSES, STILL_TIME, ANIMATION_TIME, PRELOAD,
     TEXT_MODE, PDF_MODE, IMAGE_MODE, TEXT_SIZE, PDF_SCALE, IMAGE_SCALE, ENCODING, CHM_LAYOUT,
     SCREEN, RATE, HELP, FEEDBACK,
-    SPREAD_DOCUMENTS, SPREAD_IMAGES,
+    SPREAD_DOCUMENTS, SPREAD_IMAGES, PORTABLE_FOLDER, DATA_LOCATION,
 }
 
 @Composable
@@ -71,8 +75,14 @@ internal fun SettingsContent(
                 state.toggles.forEach { toggle -> SettingSwitch(toggle) { onToggle(toggle, it) } }
             }
         }
+        item("zoom") { ZoomSettingsGroup(onAction) }
         item("files") {
             SettingsGroup(R.string.files_section) {
+                SettingAction(R.string.reader_data_location,stringResource(if(state.dataLocation==ReaderDataLocation.INTERNAL)
+                    R.string.reader_data_internal else R.string.reader_data_folders),help=R.string.reader_data_location_help) {
+                    onAction(SettingsAction.DATA_LOCATION)
+                }
+                SettingAction(R.string.portable_folder,help=R.string.portable_folder_help) {onAction(SettingsAction.PORTABLE_FOLDER)}
                 SettingAction(R.string.device_access, stringResource(
                     if (state.deviceAccess) R.string.device_access_on else R.string.device_access_off),
                     help = R.string.setting_help_device_access) {
@@ -94,6 +104,15 @@ internal fun SettingsContent(
                 SettingAction(R.string.feedback) { onAction(SettingsAction.FEEDBACK) }
             }
         }
+    }
+}
+
+@Composable
+internal fun ZoomSettingsGroup(onAction: (SettingsAction) -> Unit) {
+    SettingsGroup(R.string.zoom_menu) {
+        SettingAction(R.string.zoom_text_settings, help = R.string.setting_help_text_steps) { onAction(SettingsAction.TEXT_ZOOM) }
+        SettingAction(R.string.zoom_page_settings, help = R.string.setting_help_page_steps) { onAction(SettingsAction.PAGE_ZOOM) }
+        SettingAction(R.string.zoom_pinch_settings, help = R.string.setting_help_pinch) { onAction(SettingsAction.PINCH_LAYOUTS) }
     }
 }
 
@@ -232,6 +251,15 @@ internal object SettingsUi {
             SettingsAction.SCREEN -> ScreenSettingsUi.show(app)
             SettingsAction.SPREAD_DOCUMENTS -> SpreadUi.chooseDefault(app, false)
             SettingsAction.SPREAD_IMAGES -> SpreadUi.chooseDefault(app, true)
+            SettingsAction.PORTABLE_FOLDER -> PortableFolderUi.show(app)
+            SettingsAction.DATA_LOCATION -> ReaderChoices.show(app,R.string.reader_data_location,
+                listOf(R.string.reader_data_folders,R.string.reader_data_internal).map(app::s).toTypedArray(),
+                ReaderDataLocation.selected(app.prefs).ordinal) { selected ->
+                app.lifecycleScope.launch {
+                    try {app.libraryState.library.setReaderDataLocation(ReaderDataLocation.entries[selected])}
+                    catch(_:Exception) {app.toast(R.string.portable_error)}
+                }
+            }
             SettingsAction.RATE -> AppSupport.rate(app)
             SettingsAction.HELP -> app.openAux("help")
             SettingsAction.FEEDBACK -> AppSupport.feedback(app)

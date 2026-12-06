@@ -28,12 +28,15 @@ import java.util.concurrent.CancellationException
 import java.util.function.Function
 import java.util.regex.Pattern
 
-internal class DocumentLoader(
+internal class DocumentLoader @JvmOverloads constructor(
     @JvmField val context: Context,
     @JvmField val storage: StorageAccess,
     @JvmField val store: LibraryStore,
     @JvmField val factory: PdfFactory,
+    private val portablePreference: ((DocRef, String, String) -> String?)? = null,
 ) {
+    private fun preference(ref: DocRef, logical: String, key: String): String? =
+        portablePreference?.invoke(ref,logical,key) ?: context.getSharedPreferences("preferences",Context.MODE_PRIVATE).getString(key,"")
     fun interface PdfFactory {
         @Throws(Exception::class) fun open(file: File, password: String?): PdfEngine
     }
@@ -292,12 +295,11 @@ internal class DocumentLoader(
                         file,
                         r.name,
                         Function { fingerprint: String ->
-                            context
-                                .getSharedPreferences("preferences", Context.MODE_PRIVATE)
-                                .getString("chm_encoding_" + fingerprint, "")
+                            preference(r,"encoding","chm_encoding_"+fingerprint)
                         },
                     )
                 r.title = book.title
+                preference(r,"chmLayout","chm_layout_"+book.fingerprint)
                 if (r.chmPath.isEmpty() || book.entry(r.chmPath) == null) {
                     val firstChapter: Boolean = r.chmPath.isEmpty()
                     r.chmPath = book.home
@@ -413,9 +415,7 @@ internal class DocumentLoader(
                         r.name,
                         format,
                         Function { fingerprint: String ->
-                            context
-                                .getSharedPreferences("preferences", Context.MODE_PRIVATE)
-                                .getString("book_encoding_" + fingerprint, "")
+                            preference(r,"encoding","book_encoding_"+fingerprint)
                         },
                         neighbours,
                         originalFingerprint,

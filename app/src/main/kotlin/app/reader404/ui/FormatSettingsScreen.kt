@@ -99,13 +99,6 @@ internal fun FormatSettingsContent(state: FormatSettingsSnapshot,
                     enabled = state.encoding != null, help = R.string.setting_help_encoding) { onAction(SettingsAction.ENCODING) }
             }
         }
-        item("zoom") {
-            SettingsGroup(R.string.zoom_menu) {
-                SettingAction(R.string.zoom_text_settings, help = R.string.setting_help_text_steps) { onAction(SettingsAction.TEXT_ZOOM) }
-                SettingAction(R.string.zoom_page_settings, help = R.string.setting_help_page_steps) { onAction(SettingsAction.PAGE_ZOOM) }
-                SettingAction(R.string.zoom_pinch_settings, help = R.string.setting_help_pinch) { onAction(SettingsAction.PINCH_LAYOUTS) }
-            }
-        }
         item("pdf") {
             SettingsGroup(R.string.format_documents) {
                 SettingAction(R.string.spread_pages, stringResource(state.documentSpread), help = R.string.spread_help) { onAction(SettingsAction.SPREAD_DOCUMENTS) }

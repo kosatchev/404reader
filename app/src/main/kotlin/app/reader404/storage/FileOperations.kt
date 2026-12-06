@@ -203,6 +203,8 @@ internal open class FileOperations(private val storage: StorageAccess) {
             val destination = rename(staging, name)
             committed = destination
             stage = null
+            // Validate provider renaming before deleting the recoverable original.
+            if (storage.name(destination) != name) throw IOException("file_name_changed")
             if (!MessageDigest.isEqual(expected, digest(destination, cancel)))
                 throw IOException("file_verify_failed")
             verifiedCommit = true

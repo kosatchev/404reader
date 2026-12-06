@@ -344,6 +344,21 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             )
         build()
         lifecycleScope.launch {
+            var previous=""
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                readerState.library.portable.status.collect { status ->
+                    if(status.phase=="saved") previous=""
+                    if(status.phase=="error" || status.phase=="unavailable") {
+                        val key=status.folder+"\n"+status.detail
+                        if(key!=previous) {
+                            previous=key
+                            toast(if(status.phase=="error") R.string.portable_error else R.string.portable_unavailable)
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 readerState.opening.changes.collect { event -> receiveOpening(event) }
             }
@@ -736,7 +751,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         val generation = ++lookupGeneration
         val snapshot = DocumentSnapshot.capture(ref)
         positionLookup = lifecycleScope.launch {
-            val stored = readerState.library.document(ref.id())?.restore()
+            val stored = readerState.library.document(snapshot)?.restore()
             if (generation != lookupGeneration || isDestroyed) return@launch
             val next = snapshot.restore()
             if (stored != null) next.copyProgress(stored)
@@ -1922,12 +1937,13 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             Runnable {
                 try {
                     OcrCache.clear(app)
+                    val portableSaved=kotlinx.coroutines.runBlocking {readerState.library.clearPortableOcr()}
                     main.post(
                         Runnable {
                             if (isDestroyed()) return@Runnable
                             if (readerSession is PdfReaderSession)
                                 (readerSession as PdfReaderSession).refreshOcr()
-                            toast(R.string.ocr_cleared)
+                            toast(if(portableSaved) R.string.ocr_cleared else R.string.portable_error)
                         }
                     )
                 } catch (e: RuntimeException) {

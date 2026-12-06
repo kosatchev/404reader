@@ -93,6 +93,7 @@ internal class LibraryRepository(private val store: LibraryStore) : Closeable {
     private val closeSignal = CompletableDeferred<Unit>()
     private val revision = MutableStateFlow(0L)
     val changes: StateFlow<Long> = revision.asStateFlow()
+    val portable by lazy { PortableLibrary(store.appContext, store, commands) { revision.value += 1 } }
 
     private suspend fun <T> read(operation: LibraryStore.() -> T): T =
         withContext(dispatcher) {
@@ -135,7 +136,11 @@ internal class LibraryRepository(private val store: LibraryStore) : Closeable {
             return accept {
                 lease.use {
                     val ref = lease.apply(snapshot).restore()
+                    val previous=get(ref.id())
+                    portable.ensureDocument(ref)
+                    ref.progressUpdatedAt=System.currentTimeMillis()
                     if (visit) visited(ref) else save(ref)
+                    portable.saved(previous,ref,visit)
                 }
             }
         } catch (failure: Throwable) {
@@ -153,6 +158,29 @@ internal class LibraryRepository(private val store: LibraryStore) : Closeable {
     suspend fun document(id: String): DocumentSnapshot? = read {
         get(id)?.let(DocumentSnapshot::capture)
     }
+
+    suspend fun document(snapshot: DocumentSnapshot): DocumentSnapshot? = read {
+        val ref=snapshot.restore()
+        portable.prepare(ref)
+        get(ref.id())?.let(DocumentSnapshot::capture)
+    }
+
+    suspend fun prepareFolder(tree: String,path: String) = read { portable.prepareFolder(tree,path) }
+    suspend fun preparePortable(snapshot: DocumentSnapshot) = read { portable.prepare(snapshot.restore()) }
+    suspend fun prepareFileState(snapshot: DocumentSnapshot) = read { portable.ensureDocument(snapshot.restore()) }
+    suspend fun portablePreference(snapshot: DocumentSnapshot,logical: String,key: String): String? = read {
+        portable.preference(snapshot.restore(),logical,key)
+    }
+    suspend fun flushPortable() = read { portable.flush() }
+    suspend fun retryPortable(snapshot: DocumentSnapshot) = read { portable.retry(snapshot.restore()) }
+    suspend fun portableFolderInfo() = read { portable.folderInfo() }
+    suspend fun savePortableFolder() = write { portable.saveSelected() }
+    suspend fun applyPortableProfile(profile: String) = write { portable.applyProfile(JSONObject(profile)) }
+    suspend fun setReaderDataLocation(value: ReaderDataLocation) = write {portable.setLocation(value)}
+    suspend fun adoptPortableOcr(snapshot: DocumentSnapshot,engine: app.reader404.formats.OcrPdfEngine) = read {
+        portable.adoptOcr(snapshot.restore(),engine)
+    }
+    suspend fun clearPortableOcr(): Boolean = write {portable.clearOcr();portable.flush();!portable.pending()}
 
     suspend fun save(snapshot: DocumentSnapshot) {
         val accepted = persist(snapshot)
@@ -228,7 +256,7 @@ internal class LibraryRepository(private val store: LibraryStore) : Closeable {
         try {
             return write {
                 val mark = position.copy(document = location.apply(position.document)).restore()
-                LibraryBookmark.capture(
+                val result=LibraryBookmark.capture(
                     places.add(
                         mark.ref,
                         mark.title,
@@ -239,15 +267,21 @@ internal class LibraryRepository(private val store: LibraryStore) : Closeable {
                         mark.sequence,
                     )
                 )
+                portable.changed(get(mark.ref.id()) ?: mark.ref)
+                result
             }
         } finally {
             location.close()
         }
     }
 
-    suspend fun removeBookmark(id: String) = write { places.remove(id) }
+    suspend fun removeBookmark(id: String) = write {
+        val ref=bookmarkDocument(id);places.remove(id);ref?.let {portable.changed(it)}
+    }
 
-    suspend fun renameBookmark(id: String, title: String) = write { places.rename(id, title) }
+    suspend fun renameBookmark(id: String, title: String) = write {
+        val ref=bookmarkDocument(id);places.rename(id,title);ref?.let {portable.bookmarkChanged(it,id)}
+    }
 
     suspend fun folderBefore(uri: String, query: String): Int? = readCancellable { signal ->
         folderBefore(uri, query, signal)
@@ -270,24 +304,48 @@ internal class LibraryRepository(private val store: LibraryStore) : Closeable {
 
     suspend fun folders(): List<LibraryStore.Folder> = read { folders() }
 
-    suspend fun addFolder(uri: String, name: String) = write { folder(uri, name) }
+    suspend fun addFolder(uri: String, name: String) = write { folder(uri, name);portable.favorite(uri,name) }
 
-    suspend fun removeFolder(uri: String) = write { remove("folders", uri) }
+    suspend fun removeFolder(uri: String) = write { portable.unfavorite(uri);remove("folders", uri) }
 
     suspend fun forgetFolder(uri: String): Boolean = write {
+        portable.unfavorite(uri)
         remove("folders", uri)
         !folderReferenced(uri)
     }
 
-    suspend fun removeHistory(id: String) = write { remove("history", id) }
+    suspend fun removeHistory(id: String) = write { portable.prepareKnownDocuments(id);remove("history", id);portable.historyCleared(id) }
 
-    suspend fun clearHistory() = write { clearHistory() }
+    suspend fun clearHistory() = write { portable.prepareKnownDocuments();clearHistory();portable.historyCleared(null) }
 
-    suspend fun clearProgress(id: String?) = write { clearProgress(id) }
+    suspend fun clearProgress(id: String?) = write { portable.prepareKnownDocuments(id);clearProgress(id);portable.progressCleared(id) }
 
     suspend fun relocate(old: String, destination: DocumentSnapshot) = write {
+        val source=get(old)
         relocate(old, destination.restore())
         locations.relocate(old, destination)
+        source?.let {portable.transferred(it,destination.restore(),true)}
+    }
+
+    suspend fun copyState(source: DocumentSnapshot,destination: DocumentSnapshot) = write {
+        val prior=get(source.restore().id()) ?: return@write
+        val target=destination.restore()
+        val copied=prior.copy().apply {uri=target.uri;tree=target.tree;path=target.path;name=target.name}
+        save(copied)
+        readableDatabase.rawQuery("SELECT data FROM chapter_progress WHERE uri=?",arrayOf(prior.id())).use {cursor ->
+            while(cursor.moveToNext()) saveChapter(DocRef.fromJson(JSONObject(cursor.getString(0))).apply {
+                uri=target.uri;tree=target.tree;path=target.path;name=target.name
+            })
+        }
+        var offset=0
+        while(true) {
+            val marks=places.window(prior,"",offset,64)
+            for(mark in marks) BookmarkStore.write(writableDatabase,mark.copy(id=java.util.UUID.randomUUID().toString(),ref=
+                mark.ref.copy().apply {uri=target.uri;tree=target.tree;path=target.path;name=target.name}))
+            if(marks.size<64) break
+            offset+=marks.size
+        }
+        portable.transferred(prior,copied,false)
     }
 
     override fun close() =
@@ -295,6 +353,7 @@ internal class LibraryRepository(private val store: LibraryStore) : Closeable {
             if (!closed.compareAndSet(false, true)) return@synchronized
             dispatcher.executor.execute {
                 try {
+                    portable.close()
                     store.close()
                     closeSignal.complete(Unit)
                 } catch (failure: Throwable) {

@@ -124,7 +124,11 @@ internal class FolderBrowser(
         val source: WindowedSource<FolderRow> =
             directory?.let { files ->
                 object : WindowedSource<FolderRow> {
-                    override suspend fun count(query: String) = files.count(query)
+                    override suspend fun count(query: String): Int {
+                        val count=files.count(query)
+                        if(!directoriesOnly) library.prepareFolder(location.tree,location.path)
+                        return count
+                    }
 
                     override suspend fun window(query: String, start: Int, limit: Int) =
                         files.window(query, start, limit).map {

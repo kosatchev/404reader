@@ -42,6 +42,27 @@ internal object SpreadSettings {
         edit.apply()
     }
     fun overridden(prefs: SharedPreferences, identity: String) = prefs.contains(key(identity) + ":method")
+    fun portable(prefs: SharedPreferences, family: String, identity: String, pageName: (String) -> String) = org.json.JSONObject().apply {
+        val value=configuration(prefs,family,identity)
+        put("useGlobal",!overridden(prefs,identity))
+        if(overridden(prefs,identity)) {
+            put("method",value.method.name.lowercase(java.util.Locale.ROOT))
+            put("order",if(value.order==Order.LEFT) "ltr" else "rtl")
+        }
+        put("pageRules",org.json.JSONObject().apply {
+            for(page in exceptions(prefs,identity)) put(pageName(page),"whole")
+            for(page in forced(prefs,identity)) put(pageName(page),"half")
+        })
+    }
+    fun restore(prefs: SharedPreferences, identity: String, data: org.json.JSONObject, pageKey: (String) -> String) {
+        val method=when(data.optString("method")) {"auto"->Method.AUTO;"half"->Method.HALF;else->Method.OFF}
+        choose(prefs,identity,if(data.optBoolean("useGlobal",true)) null else Configuration(method,
+            if(data.optString("order")=="rtl") Order.RIGHT else Order.LEFT))
+        val rules=data.optJSONObject("pageRules") ?: org.json.JSONObject()
+        val whole=mutableSetOf<String>();val half=mutableSetOf<String>()
+        for(name in rules.keys()) when(rules.optString(name)) {"whole"->whole.add(pageKey(name));"half"->half.add(pageKey(name))}
+        prefs.edit().putStringSet(key(identity)+":whole",whole).putStringSet(key(identity)+":half",half).apply()
+    }
     fun exceptions(prefs: SharedPreferences, identity: String): Set<String> =
         prefs.getStringSet(key(identity) + ":whole", emptySet())!!.toSet()
     fun forced(prefs: SharedPreferences, identity: String): Set<String> =

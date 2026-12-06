@@ -1,4 +1,22 @@
 <resources>
+    <string name="reader_data_location">Где хранить данные чтения</string>
+    <string name="reader_data_folders">В папках (.404reader)</string>
+    <string name="reader_data_internal">Внутри приложения</string>
+    <string name="reader_data_location_help">Выберите место для закладок, прогресса, истории, настроек и сохранённого OCR. Внутреннее хранилище не меняет папки документов и не читает их .404reader. При возврате к папкам данные объединяются с локальными. Уже созданные .404reader сохраняются. Выбор действует только на этом устройстве.</string>
+    <string name="reader_data_internal_help">Данные чтения остаются в закрытом хранилище приложения. Папки документов не изменяются. Очистка временного кэша Android не удаляет закладки и прогресс.</string>
+    <string name="reader_data_internal_saved">Сохранено внутри приложения.</string>
+    <string name="reader_data_internal_save">Сохранить внутри приложения</string>
+    <string name="portable_folder">Данные папки</string>
+    <string name="portable_folder_help">.404reader хранит настройки, прогресс чтения, закладки, историю и сохранённый OCR этой папки. Копируйте его вместе с документами. У каждой подпапки свой файл. Восстановимые кэши для переноса не нужны.</string>
+    <string name="portable_ready">Данные папки загружены. Изменения сохраняются автоматически.</string>
+    <string name="portable_saved">Сохранено в .404reader.</string>
+    <string name="portable_pending">Изменения ожидают сохранения.</string>
+    <string name="portable_error">Не удалось сохранить или прочитать .404reader. Изменения остаются на этом устройстве; копия в папке не обновлена. Проверьте доступ к папке и повторите попытку.</string>
+    <string name="portable_unavailable">Нет доступа к содержащей папке. Добавьте её в «Папки», чтобы сохранять переносимые данные.</string>
+    <string name="portable_choose_folder">Сначала откройте документ или папку.</string>
+    <string name="portable_save">Сохранить данные / повторить</string>
+    <string name="portable_apply_profile">Применить сохранённые настройки приложения</string>
+    <string name="portable_apply_question">Заменить настройки приложения, форматов и масштаба на этом устройстве профилем из папки? Закладки и прогресс чтения сохранятся.</string>
     <string name="document_view">Вид</string>
     <string name="document_instruments">Инструменты</string>
     <string name="document_file">Файл</string>

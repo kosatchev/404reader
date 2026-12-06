@@ -67,7 +67,8 @@ internal open class StorageAccess(context: Context) {
         else
             DocumentsContract.buildDocumentUriUsingTree(
                 uri,
-                DocumentsContract.getTreeDocumentId(uri),
+                if (uri.pathSegments.contains("document")) DocumentsContract.getDocumentId(uri)
+                else DocumentsContract.getTreeDocumentId(uri),
             )
     }
 
@@ -143,7 +144,7 @@ internal open class StorageAccess(context: Context) {
             var expectedId = ""
             if (uri.scheme == "file") base = File(requireNotNull(uri.path))
             else if (uri.authority == "com.android.externalstorage.documents") {
-                val id = DocumentsContract.getTreeDocumentId(uri)
+                val id = DocumentsContract.getDocumentId(root(tree))
                 val colon = id.indexOf(':')
                 if (colon < 0) return null
                 val volume = id.substring(0, colon)
@@ -176,7 +177,7 @@ internal open class StorageAccess(context: Context) {
         try {
             val uri = Uri.parse(tree)
             if (uri.authority != document.authority) return null
-            val rootId = DocumentsContract.getTreeDocumentId(uri)
+            val rootId = DocumentsContract.getDocumentId(root(tree))
             val documentId = DocumentsContract.getDocumentId(document)
             if (documentId.startsWith(if (rootId.endsWith(":")) rootId else "$rootId/")) {
                 val path = documentId.substring(rootId.length).removePrefix("/")

@@ -53,6 +53,11 @@ constructor(
     @JvmField var images = 0
     @JvmField var videos = 0
 
+    fun named(name: String): Row? = db.rawQuery(
+        "SELECT position,image_position,name,mime,uri,dir,flags FROM entries WHERE name=? LIMIT 1",arrayOf(name)).use {
+        if(it.moveToFirst()) Row(it.getInt(0),it.getInt(1),it.getString(2),it.getString(3),it.getString(4),it.getInt(5)!=0,it.getInt(6)) else null
+    }
+
     init {
         db.execSQL("PRAGMA temp_store=FILE")
         db.execSQL("PRAGMA cache_size=-2048")
@@ -299,6 +304,7 @@ constructor(
                     source.stream(cancel) { entry ->
                         if (Thread.currentThread().isInterrupted) cancel.cancel()
                         cancel.throwIfCanceled()
+                        if (entry.name.startsWith(".")) return@stream
                         insert.clearBindings()
                         insert.bindString(1, entry.uri.toString())
                         insert.bindString(2, DocRef(entry.uri.toString()).id())
@@ -319,6 +325,7 @@ constructor(
                 }
                 cancel.throwIfCanceled()
                 index.db.execSQL("CREATE INDEX ordering ON entries(dir DESC,sort_key,name,uri)")
+                index.db.execSQL("CREATE INDEX entry_name ON entries(name)")
                 val update =
                     index.db.compileStatement(
                         "UPDATE entries SET position=?,image_position=?,video=? WHERE id=?"

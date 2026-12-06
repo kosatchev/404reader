@@ -99,6 +99,7 @@ internal class FileTasks(
         start(R.string.file_rename) { cancel ->
             cancel.throwIfCanceled()
             val ref = source.restore()
+            library.prepareFileState(source)
             val sourceUri = Uri.parse(ref.uri)
             val parent = if (ref.tree.isNotEmpty()) storage.resolve(ref.tree, SafePaths.parent(ref.path))
                 else if (sourceUri.scheme == "file") java.io.File(sourceUri.path!!).parentFile?.let(Uri::fromFile) else null
@@ -132,6 +133,7 @@ internal class FileTasks(
                     var lastProgress = 0L
                     suspend fun copy(ref: DocRef) {
                         cancel.throwIfCanceled()
+                        library.prepareFileState(DocumentSnapshot.capture(ref))
                         state.update { it.copy(name = ref.name, bytes = 0) }
                         val result =
                             operations.copy(
@@ -149,7 +151,7 @@ internal class FileTasks(
                                     state.update { it.copy(name = ref.name, bytes = bytes) }
                                 }
                             }
-                        if (result.moved) {
+                        if (!result.skipped && result.target!=null) {
                             val next =
                                 ref.copy().apply {
                                     uri = requireNotNull(result.target).toString()
@@ -160,8 +162,9 @@ internal class FileTasks(
                                         else "${destination.path}/$name"
                                 }
                             val snapshot = DocumentSnapshot.capture(next)
-                            library.relocate(ref.uri, snapshot)
-                            if (ref.id() in tracked)
+                            if(result.moved) library.relocate(ref.uri, snapshot)
+                            else library.copyState(DocumentSnapshot.capture(ref),snapshot)
+                            if (result.moved && ref.id() in tracked)
                                 state.update {
                                     it.copy(relocated = it.relocated + (ref.id() to snapshot))
                                 }

@@ -33,6 +33,7 @@ internal class DocRef(@JvmField var uri: String) {
     @JvmField var pdfOffset = 0f
     @JvmField var pdfX = 0f
     @JvmField var pageZoomMode = ""
+    @JvmField var progressUpdatedAt = 0L
 
     fun id(): String {
         val parsed = Uri.parse(uri).buildUpon().fragment(null).build()
@@ -69,6 +70,7 @@ internal class DocRef(@JvmField var uri: String) {
         bookOffset = saved.bookOffset
         bookProgress = saved.bookProgress
         videoPosition = saved.videoPosition
+        progressUpdatedAt = saved.progressUpdatedAt
         if (chmPath.isNotEmpty()) fragment = saved.fragment
     }
 
@@ -121,6 +123,7 @@ internal class DocRef(@JvmField var uri: String) {
                 put("pageZoomMode", pageZoomMode)
                 put("pdfOffset", pdfOffset.toDouble())
                 put("pdfX", pdfX.toDouble())
+                put("progressUpdatedAt", progressUpdatedAt)
             } catch (_: Exception) {}
         }
 
@@ -151,6 +154,7 @@ internal class DocRef(@JvmField var uri: String) {
                 pageZoomMode = data.optString("pageZoomMode")
                 pdfOffset = data.optDouble("pdfOffset", 0.0).toFloat()
                 pdfX = data.optDouble("pdfX", 0.0).toFloat()
+                progressUpdatedAt = data.optLong("progressUpdatedAt").coerceAtLeast(0)
             }
     }
 }

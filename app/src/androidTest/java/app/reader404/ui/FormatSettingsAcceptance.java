@@ -34,9 +34,9 @@ public final class FormatSettingsAcceptance {
   public static void run(AcceptanceRunner r) throws Exception {
     r.step("Format settings use a nested screen and both back actions return one level", () -> {
       formats(r);
-      String help = r.a.getString(R.string.setting_help, r.a.s(R.string.zoom_text_settings));
+      String help = r.a.getString(R.string.setting_help, r.a.s(R.string.spread_pages));
       r.until(() -> r.clickAccessibleDescriptionOrScroll(help));
-      r.until(() -> r.accessibleBounds(r.a.s(R.string.setting_help_text_steps)) != null);
+      r.until(() -> r.accessibleBounds(r.a.s(R.string.spread_help)) != null);
       r.until(() -> r.clickAccessibleDescription(r.a.getString(android.R.string.ok)));
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.back)));
       r.check(r.state(() -> r.a.screen.equals("settings") && !r.a.getFormatSettings()), "toolbar returns to root settings");

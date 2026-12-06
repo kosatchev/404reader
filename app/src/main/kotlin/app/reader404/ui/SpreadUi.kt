@@ -40,13 +40,16 @@ internal object SpreadUi {
             var method by remember { mutableStateOf(initial.method) }
             var order by remember { mutableStateOf(initial.order) }
             var inherited by remember { mutableStateOf(identity != null && !SpreadSettings.overridden(app.prefs, identity)) }
-            val currentMethod = if (inherited) defaults.method else method
-            val currentOrder = if (inherited) defaults.order else order
+            val currentMethod = method
+            val currentOrder = order
             AlertDialog(onDismissRequest = dismiss, title = { Text(stringResource(R.string.spread_pages)) },
                 text = {
                     Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                         if (identity != null) {
-                            Row(Modifier.fillMaxWidth().toggleable(inherited, role = Role.Switch, onValueChange = { inherited = it }), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().toggleable(inherited, role = Role.Switch, onValueChange = {
+                                inherited = it
+                                if (it) { method = defaults.method; order = defaults.order }
+                            }), verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.spread_use_defaults), Modifier.weight(1f))
                                 Switch(inherited, null)
                             }
@@ -56,7 +59,7 @@ internal object SpreadUi {
                             style = MaterialTheme.typography.titleSmall)
                         Column(Modifier.selectableGroup()) {
                             SpreadSettings.Method.entries.forEach { value ->
-                                SpreadRadio(value.label, currentMethod == value, !inherited) { method = value }
+                                SpreadRadio(value.label, currentMethod == value, true) { method = value }
                             }
                         }
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -64,7 +67,7 @@ internal object SpreadUi {
                             style = MaterialTheme.typography.titleSmall)
                         Column(Modifier.selectableGroup()) {
                             SpreadSettings.Order.entries.forEach { value ->
-                                SpreadRadio(value.label, currentOrder == value, !inherited && currentMethod != SpreadSettings.Method.OFF) { order = value }
+                                SpreadRadio(value.label, currentOrder == value, currentMethod != SpreadSettings.Method.OFF) { order = value }
                             }
                         }
                     }
@@ -72,8 +75,8 @@ internal object SpreadUi {
                 confirmButton = { TextButton(onClick = {
                     app.savePosition()
                     val value = SpreadSettings.Configuration(method, order)
-                    if (identity == null) SpreadSettings.saveDefaults(app.prefs, family, value)
-                    else SpreadSettings.choose(app.prefs, identity, if (inherited) null else value)
+                    if (identity == null || inherited) SpreadSettings.saveDefaults(app.prefs, family, value)
+                    if (identity != null) SpreadSettings.choose(app.prefs, identity, if (inherited) null else value)
                     dismiss()
                     val openIdentity = if (images) (app.readerSession as? ImageReaderSession)?.spreadIdentity
                         else (app.readerSession as? PdfReaderSession)?.host?.ref?.id()

@@ -1,4 +1,22 @@
 <resources>
+    <string name="reader_data_location">Reading data storage</string>
+    <string name="reader_data_folders">In folders (.404reader)</string>
+    <string name="reader_data_internal">Inside the app</string>
+    <string name="reader_data_location_help">Choose where to keep bookmarks, progress, history, settings and saved OCR. Internal storage leaves document folders untouched and ignores their .404reader files. Switching back merges folder data with local data. Existing .404reader files are kept. This choice applies only to this device.</string>
+    <string name="reader_data_internal_help">Reading data stays in the app’s private storage. Document folders are not changed. Android’s temporary cache cleanup does not remove bookmarks or progress.</string>
+    <string name="reader_data_internal_saved">Saved inside the app.</string>
+    <string name="reader_data_internal_save">Save inside the app</string>
+    <string name="portable_folder">Folder data</string>
+    <string name="portable_folder_help">.404reader stores this folder’s settings, reading progress, bookmarks, history and saved OCR. Copy it together with the documents. Each subfolder has its own file. Disposable caches are not required for transfer.</string>
+    <string name="portable_ready">Folder data loaded. Changes are saved automatically.</string>
+    <string name="portable_saved">Saved to .404reader.</string>
+    <string name="portable_pending">Changes are waiting to be saved.</string>
+    <string name="portable_error">Could not save or read .404reader. Changes remain on this device; the folder copy is not up to date. Check folder access and try again.</string>
+    <string name="portable_unavailable">The containing folder is not accessible. Add it to Folders to save portable data.</string>
+    <string name="portable_choose_folder">Open a document or a folder first.</string>
+    <string name="portable_save">Save folder data / retry</string>
+    <string name="portable_apply_profile">Apply saved app settings</string>
+    <string name="portable_apply_question">Replace the app, format and zoom settings on this device with the profile saved in this folder? Bookmarks and reading progress will be kept.</string>
     <string name="document_view">View</string>
     <string name="document_instruments">Tools</string>
     <string name="document_file">File</string>

@@ -43,11 +43,14 @@ public final class SpreadAcceptance {
   private static void open(AcceptanceRunner r, File file, String mime) throws Exception {
     ReaderSession[] previous = {null};
     r.ui(() -> { previous[0] = r.a.readerSession; r.a.openUri(Uri.fromFile(file), mime); });
-    r.until(() -> r.state(() -> r.a.ready && r.a.readerSession != previous[0]));
+    r.until(() -> r.state(() -> r.a.ready && r.a.readerSession != previous[0]
+        && (!(r.a.readerSession instanceof PdfReaderSession pdf) || pdf.canvas.getWidth() > 0 && pdf.canvas.getHeight() > 0)
+        && (!(r.a.readerSession instanceof ImageReaderSession images) || images.canvas.getWidth() > 0 && images.canvas.getHeight() > 0)));
   }
 
   private static PdfReaderSession pdfAfter(AcceptanceRunner r, ReaderSession previous) throws Exception {
-    r.until(() -> r.state(() -> r.a.ready && r.a.readerSession != previous && r.a.readerSession instanceof PdfReaderSession));
+    r.until(() -> r.state(() -> r.a.ready && r.a.readerSession != previous && r.a.readerSession instanceof PdfReaderSession pdf
+        && pdf.canvas.getWidth() > 0 && pdf.canvas.getHeight() > 0));
     return (PdfReaderSession) r.a.readerSession;
   }
 
@@ -141,7 +144,7 @@ public final class SpreadAcceptance {
   }
 
   public static void run(AcceptanceRunner r) throws Exception {
-    File folder = new File(r.a.getFilesDir(), "spread-fixtures"); folder.mkdirs();
+    File folder = new File(r.a.getFilesDir(), "spread-fixtures-" + System.nanoTime()); folder.mkdirs();
     File pdfFile = pdf(folder), comicFile = comic(folder);
     int documents = r.a.prefs.getInt(SpreadSettings.DOCUMENTS, 0), images = r.a.prefs.getInt(SpreadSettings.IMAGES, 0);
     int documentOrder = r.a.prefs.getInt(SpreadSettings.DOCUMENTS + ":order", 0), imageOrder = r.a.prefs.getInt(SpreadSettings.IMAGES + ":order", 0);
@@ -167,7 +170,9 @@ public final class SpreadAcceptance {
         open(r, pdfFile, "application/pdf");
         PdfReaderSession pdf = (PdfReaderSession) r.a.readerSession;
         r.check(pdf.pageEngine.sizes().size() == 4, "two source pages become four reading pages");
-        r.ui(() -> { pdf.go(1, false); r.a.savePosition(); });
+        r.ui(() -> pdf.go(1, false));
+        r.until(() -> r.state(() -> pdf.canvas.currentPage() == 1));
+        r.ui(() -> r.a.savePosition());
         r.check(r.state(() -> r.a.current.pdfPage == 0 && r.a.current.pageHalf == 2), "right half retains source page zero");
         AtomicReference<String> text = new AtomicReference<>();
         r.ui(() -> pdf.pageText((payload, error) -> { text.set(payload == null ? "ERROR " + error : payload.getText()); return Unit.INSTANCE; }));

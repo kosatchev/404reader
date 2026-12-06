@@ -112,6 +112,21 @@ internal class SpreadReaderComposeTest {
             assertEquals(SpreadSettings.Order.RIGHT, value.order)
         }
     }
+    @Test fun sharedModeLeavesControlsEditableAndChangesGlobalDefaults() {
+        open()
+        val id=app.current!!.id()
+        compose.runOnIdle {SpreadUi.document(app,false,id)}
+        compose.onNodeWithText(app.s(R.string.spread_use_defaults)).assertIsOn()
+        compose.onNodeWithText(app.s(R.string.spread_auto)).assertIsEnabled().performClick()
+        compose.onNodeWithText(app.s(R.string.spread_right_first)).performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithText(app.s(R.string.spread_right_first)).assertIsSelected()
+        compose.onNodeWithText(app.s(R.string.spread_apply)).performClick()
+        compose.runOnIdle {
+            assertFalse(SpreadSettings.overridden(app.prefs,id))
+            assertEquals(SpreadSettings.Method.AUTO,SpreadSettings.defaults(app.prefs,SpreadSettings.DOCUMENTS).method)
+            assertEquals(SpreadSettings.Order.RIGHT,SpreadSettings.defaults(app.prefs,SpreadSettings.DOCUMENTS).order)
+        }
+    }
     @Test fun formatDefaultsDoNotOverwriteTheExplicitModeOfAnOpenDocument() {
         val pdf = open()
         compose.runOnIdle {

@@ -25,6 +25,7 @@ public final class FileDialogsAcceptance {
         workflow.menu(DocumentSnapshot.Companion.capture(ref)); workflow.action("rename", Collections.emptySet());
       });
       r.until(() -> r.setAccessibleText(source.getName(), occupied.getName()));
+      r.until(() -> r.accessibleBounds(occupied.getName()) != null);
       r.until(() -> r.clickAccessibleDescription(r.a.s(android.R.string.ok)));
       r.until(() -> r.state(() -> workflow.getChanges().getValue() instanceof FileDialog.Input &&
           ((FileDialog.Input) workflow.getChanges().getValue()).getFailure() != null));
@@ -32,6 +33,7 @@ public final class FileDialogsAcceptance {
       r.until(() -> r.accessibleBounds(r.a.getString(R.string.file_exists_named, occupied.getName())) != null);
       r.check(source.exists() && new String(Files.readAllBytes(occupied.toPath()), StandardCharsets.UTF_8).equals("Keep the existing document."), "no file overwritten");
       r.until(() -> r.setAccessibleText(occupied.getName(), "renamed.txt"));
+      r.until(() -> r.accessibleBounds("renamed.txt") != null);
       r.until(() -> r.clickAccessibleDescription(r.a.s(android.R.string.ok)));
       r.until(() -> r.state(() -> workflow.getChanges().getValue() == null));
       r.check(!source.exists() && new File(folder, "renamed.txt").exists(), "rename completes after correction");
@@ -43,11 +45,13 @@ public final class FileDialogsAcceptance {
         workflow.menu(page, Collections.emptyList()); workflow.action("create", Collections.emptySet());
       });
       r.until(() -> r.setAccessibleText("", "Existing"));
+      r.until(() -> r.accessibleBounds("Existing") != null);
       r.until(() -> r.clickAccessibleDescription(r.a.s(android.R.string.ok)));
       r.until(() -> r.state(() -> workflow.getChanges().getValue() instanceof FileDialog.Input &&
           ((FileDialog.Input) workflow.getChanges().getValue()).getFailure() != null));
       r.until(() -> r.accessibleBounds(r.a.getString(R.string.file_exists_named, "Existing")) != null);
       r.until(() -> r.setAccessibleText("Existing", "New folder"));
+      r.until(() -> r.accessibleBounds("New folder") != null);
       r.until(() -> r.clickAccessibleDescription(r.a.s(android.R.string.ok)));
       r.until(() -> r.state(() -> workflow.getChanges().getValue() == null));
       r.check(new File(folder, "Existing").isDirectory() && new File(folder, "New folder").isDirectory(), "both directories retained");
