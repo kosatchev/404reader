@@ -95,6 +95,8 @@ internal class GalleryCanvas(
     private var dragPrevious = -1
     private var dragPreviousRect = RectF()
     @JvmField var thumbnailTransition: ThumbnailTransition? = null
+    internal var thumbnailReflow: ThumbnailReflow? = null
+        private set
     private var pinching = false
     private var pinchPage = -1
     private var pinchFraction = .5f
@@ -259,7 +261,7 @@ internal class GalleryCanvas(
     }
 
     fun reindex(page: Int, n: Int, refresh: Boolean) {
-        if (thumbnailTransition != null) cancelZoom()
+        if (thumbnailTransition != null || thumbnailReflow != null) cancelZoom()
         count = n
         focused = max(0, min(max(0, n - 1), page))
         overviewFocus = if (grid()) focused else -1
@@ -312,7 +314,7 @@ internal class GalleryCanvas(
     }
 
     override fun resized(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
-        if (thumbnailTransition != null) cancelZoom()
+        if (thumbnailTransition != null || thumbnailReflow != null) cancelZoom()
         refreshPreset()
         if (oldWidth > 0 && !restoring) {
             panX = panX * width / oldWidth
@@ -457,18 +459,21 @@ internal class GalleryCanvas(
 
     fun cancelZoom() {
         cancelPlaybackCenter()
+        val reflow = thumbnailReflow
+        thumbnailReflow = null
         val hadTransition = thumbnailTransition != null
         if (zoomTransition.running()) {
-            if (thumbnailTransition == null) zoomMode = "free"
+            if (thumbnailTransition == null && reflow == null) zoomMode = "free"
             zoomTransition.cancel()
         }
+        if (reflow != null) adoptReflow(reflow, reflow.nearest())
         pinching = false
         pinchPage = -1
         pinchPath = null
         pinchVelocity.clear()
         scaling = false
         thumbnailTransition = null
-        if (hadTransition) overviewMotion(false)
+        if (hadTransition || reflow != null) overviewMotion(false)
     }
 
     fun beginPinch(x: Float, y: Float) {
@@ -488,6 +493,16 @@ internal class GalleryCanvas(
         scaling = true
         host.video.motionStarted()
         scroller.forceFinished(true)
+        if (pinchWasGrid && count > 0) {
+            val page = pinchPage
+            val centre = thumbnailCell(page, anchor, top).frame.centerY()
+            focused = page
+            overviewFocus = page
+            thumbnailReflow = ThumbnailReflow(page, columns, PageLayouts.columns(host.a.prefs)) {
+                reflowScene(it, page, centre)
+            }.also { it.update(1f) }
+            overviewMotion(true)
+        }
         prepareThumbnailWindow()
         if (count > 0 && PageZoom.thumbnailOrigin(metrics(pinchPage).factor(PageZoom.Mode.FIT), zoom,
                 mode == PdfReadMode.CONTINUOUS, pinchStrips) == zoom) capturePinchPath()
@@ -532,14 +547,12 @@ internal class GalleryCanvas(
         val page = if (pinchPage >= 0) pinchPage else focused
         if (pinchWasGrid && grid()) {
             pinching = false
-            scaling = false
             val ratio = zoom / pinchStartZoom.coerceAtLeast(PageZoom.MIN)
-            zoom = 1f / columns
-            val outward = ratio > 1.3f
-            val next = PageLayouts.adjacentColumns(PageZoom.preferences(context), columns, outward)
-            if ((outward || ratio < .8f) && next != null) thumbnails(next)
-            else if (outward) zoomTo(pinchStrips.lastOrNull().takeIf { mode == PdfReadMode.CONTINUOUS } ?: PageZoom.Mode.FIT)
-            else invalidate()
+            val reflow = thumbnailReflow
+            if (reflow != null && allowOverview && columns / ratio < reflow.options.first() / 1.3f)
+                zoomTo(pinchStrips.lastOrNull().takeIf { mode == PdfReadMode.CONTINUOUS } ?: PageZoom.Mode.FIT)
+            else if (reflow != null) finishReflow(reflow, if (allowOverview) reflow.nearest() else reflow.initialColumns)
+            else { scaling = false; zoom = 1f / columns; invalidate() }
             pinchVelocity.clear()
             pinchWasGrid = false
             pinchPage = -1
@@ -577,7 +590,12 @@ internal class GalleryCanvas(
         var value: Float = value
         val before: Boolean = grid()
         if (!pinching) overviewFocus = -1
-        if (pinching && pinchWasGrid) { zoom = PageZoom.clamp(value); return }
+        if (pinching && pinchWasGrid) {
+            zoom = PageZoom.clamp(value)
+            thumbnailReflow?.update(zoom / pinchStartZoom.coerceAtLeast(PageZoom.MIN))
+            invalidate()
+            return
+        }
         if (pinching && !before) {
             zoomMode = "free"
             val fit = metrics(pinchPage).factor(PageZoom.Mode.FIT)
@@ -779,6 +797,98 @@ internal class GalleryCanvas(
         return RectF(left, y, left + width, y + height)
     }
 
+    private fun reflowScene(columns: Int, page: Int, centre: Float): ThumbnailReflow.Scene {
+        val gap = host.a.dp(6f).toFloat()
+        val width = getWidth() / columns.toFloat()
+        val height = min(width * 1.25f, max(1f, (getHeight() - gap * 2) * .5f))
+        return ThumbnailReflow.Scene(columns, count, page, centre - (height - gap) / 2,
+            getHeight().toFloat(), 0f, -gap, { p ->
+                val frame = RectF(p % columns * width + gap / 2, 0f,
+                    (p % columns + 1) * width - gap / 2, height - gap)
+                ThumbnailTransition.Cell(p, frame, reflowContent(p, frame))
+            }, { _, _ -> height + gap })
+    }
+
+    private fun reflowContent(page: Int, frame: RectF): RectF {
+        val content = RectF(frame).also { it.bottom = max(it.top + 1f, it.bottom - host.a.dp(22f)) }
+        val ratio = ratio(page)
+        val fit = min(content.width(), content.height() / ratio)
+        val cx = content.centerX(); val cy = content.centerY()
+        content.set(cx - fit / 2, cy - fit * ratio / 2, cx + fit / 2, cy + fit * ratio / 2)
+        return content
+    }
+
+    private fun adoptReflow(motion: ThumbnailReflow, target: Int) {
+        val frame = motion.layout(target).cell(motion.page).frame
+        columns = target
+        zoomMode = "grid"
+        zoom = 1f / target
+        focused = motion.page
+        overviewFocus = motion.page
+        anchor = rowStart(motion.page)
+        top = frame.top
+        panX = 0f
+        restoring = false
+        normalize()
+        PageLayouts.rememberColumns(host.a.prefs, target)
+    }
+
+    private fun finishReflow(motion: ThumbnailReflow, target: Int) {
+        scaling = true
+        zoomTransition.settle(context, motion.columns, target.toFloat(),
+            motion.remaining(target), {
+                motion.move(it)
+                zoom = 1f / motion.columns
+                invalidate()
+            }, {
+                if (thumbnailReflow === motion) {
+                    adoptReflow(motion, target)
+                    thumbnailReflow = null
+                    scaling = false
+                    overviewMotion(false)
+                    if (!host.closed) { host.positionChanged(); invalidate() }
+                }
+            })
+    }
+
+    private fun drawReflow(canvas: Canvas, motion: ThumbnailReflow) {
+        canvas.drawColor(host.a.bg)
+        cells.clear()
+        val frames = motion.frames()
+        for (cell in frames) {
+            if (cell.frame.bottom <= 0f || cell.frame.top >= getHeight()) continue
+            // Metadata may arrive during the gesture. Fit a new poster before its first draw,
+            // while keeping the grid's frozen row geometry and anchor intact.
+            val content = reflowContent(cell.page, cell.frame)
+            cells.add(Cell(cell.page, cell.frame, content))
+            paint.colorFilter = null
+            paint.color = host.a.surface
+            canvas.drawRect(cell.frame, paint)
+            drawCachedPage(canvas, cell.page, content)
+            if (host.isVideo(cell.page)) {
+                paint.color = -0x45000000
+                canvas.drawRect(content.left, content.bottom - host.a.dp(24f),
+                    content.right, content.bottom, paint)
+                paint.color = Color.WHITE
+                paint.textSize = host.a.dp(12f).toFloat()
+                val duration = host.photo(cell.page)?.duration?.takeIf { it > 0 }?.let(GalleryVideo::clock).orEmpty()
+                canvas.drawText("▶ $duration", content.left + host.a.dp(4f), content.bottom - host.a.dp(6f), paint)
+            }
+            paint.color = host.a.muted
+            paint.textSize = host.a.dp(12f).toFloat()
+            canvas.drawText(host.pageLabel(cell.page, false), cell.frame.left + host.a.dp(4f),
+                cell.frame.bottom - host.a.dp(4f), paint)
+        }
+        focused = motion.page
+        val pages = motion.pages()
+        val pixels = min(40000, min(2700000 / max(1, pages.size),
+            max(2048, host.posters.maxSize() / max(1, pages.size + 1) / 8)))
+        val visible = cells.map { it.page }.toSet()
+        val requests = pages.map { ImageReaderSession.Want(it, RectF(0f, 0f, 1f, 1f), pixels, it in visible) }
+            .sortedWith(compareBy<ImageReaderSession.Want> { !it.visible }.thenBy { abs(it.page - motion.page) })
+        host.wanted(requests, motion.page)
+    }
+
     private fun thumbnailHeight(): Float = min(getWidth() / columns.toFloat() * 1.25f,
         max(1f, (getHeight() - host.a.dp(6f) * 2) * .5f))
 
@@ -916,6 +1026,7 @@ internal class GalleryCanvas(
 
     override fun draw(canvas: Canvas) {
         if (count == 0 || getWidth() == 0) { canvas.drawColor(host.a.bg); return }
+        thumbnailReflow?.let { drawReflow(canvas, it); return }
         val motion = thumbnailTransition
         val hidden = if (motion != null) canvas.save().also { canvas.clipRect(0f, 0f, 0f, 0f) } else -1
         canvas.drawColor(host.a.bg)
@@ -1265,6 +1376,7 @@ internal class GalleryCanvas(
     }
 
     override fun close() {
+        cancelZoom()
         cancelPlaybackCenter()
         playbackCenterMotion.close()
         super.close()

@@ -132,6 +132,8 @@ internal class PdfCanvas @JvmOverloads constructor(
     private var dragPrevious = -1
     private var dragPreviousRect = RectF()
     @JvmField var thumbnailTransition: ThumbnailTransition? = null
+    internal var thumbnailReflow: ThumbnailReflow? = null
+        private set
     private var pinching = false
     private var pinchAnchor: Anchor? = null
     private var pinchStartZoom = 1f
@@ -354,7 +356,7 @@ internal class PdfCanvas @JvmOverloads constructor(
     }
 
     override fun resized(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
-        if (thumbnailTransition != null) cancelZoom()
+        if (thumbnailTransition != null || thumbnailReflow != null) cancelZoom()
         var position: DocRef? = initial
         if (position == null && hasLayout) {
             position = DocRef("")
@@ -465,11 +467,14 @@ internal class PdfCanvas @JvmOverloads constructor(
     }
 
     fun cancelZoom() {
+        val reflow = thumbnailReflow
+        thumbnailReflow = null
         val hadTransition = thumbnailTransition != null
         if (zoomTransition.running()) {
-            if (thumbnailTransition == null) zoomMode = "free"
+            if (thumbnailTransition == null && reflow == null) zoomMode = "free"
             zoomTransition.cancel()
         }
+        if (reflow != null) adoptReflow(reflow, reflow.nearest())
         pinching = false
         pinchAnchor = null
         pinchPath = null
@@ -477,7 +482,7 @@ internal class PdfCanvas @JvmOverloads constructor(
         pinchVelocity.clear()
         scaling = false
         thumbnailTransition = null
-        if (hadTransition) overviewMotion(false)
+        if (hadTransition || reflow != null) overviewMotion(false)
     }
 
     fun beginPinch(x: Float, y: Float) {
@@ -497,6 +502,16 @@ internal class PdfCanvas @JvmOverloads constructor(
         clearSelection()
         fling.forceFinished(true)
         wantedTiles = emptySet()
+        if (pinchWasGrid && hasLayout) {
+            val page = pinchAnchor?.page ?: focusedPage
+            val centre = pageRect(page).centerY()
+            val crops = layout.crops
+            focusedPage = page
+            thumbnailReflow = ThumbnailReflow(page, thumbnailColumns, PageLayouts.columns(PageZoom.preferences(context))) {
+                reflowScene(it, page, centre, crops)
+            }.also { it.update(1f) }
+            overviewMotion(true)
+        }
         prepareThumbnailWindow()
         if (hasLayout && PageZoom.thumbnailOrigin(metrics(overviewFocus).factor(PageZoom.Mode.FIT), zoom,
                 readMode == PdfReadMode.CONTINUOUS, pinchStrips) == zoom) capturePinchPath()
@@ -556,14 +571,12 @@ internal class PdfCanvas @JvmOverloads constructor(
         val page = pinchAnchor?.page ?: focusedPage
         if (pinchWasGrid && overview()) {
             pinching = false
-            scaling = false
             val ratio = zoom / pinchStartZoom.coerceAtLeast(PageZoom.MIN)
-            zoom = 1f / thumbnailColumns
-            val outward = ratio > 1.3f
-            val next = PageLayouts.adjacentColumns(PageZoom.preferences(context), thumbnailColumns, outward)
-            if ((outward || ratio < .8f) && next != null) thumbnails(next)
-            else if (outward) zoomTo(pinchStrips.lastOrNull().takeIf { readMode == PdfReadMode.CONTINUOUS } ?: PageZoom.Mode.FIT)
-            else invalidate()
+            val reflow = thumbnailReflow
+            if (reflow != null && allowOverview && thumbnailColumns / ratio < reflow.options.first() / 1.3f)
+                zoomTo(pinchStrips.lastOrNull().takeIf { readMode == PdfReadMode.CONTINUOUS } ?: PageZoom.Mode.FIT)
+            else if (reflow != null) finishReflow(reflow, if (allowOverview) reflow.nearest() else reflow.initialColumns)
+            else { scaling = false; zoom = 1f / thumbnailColumns; invalidate() }
             pinchVelocity.clear()
             pinchWasGrid = false
             pinchAnchor = null
@@ -602,7 +615,12 @@ internal class PdfCanvas @JvmOverloads constructor(
         if (!hasLayout) return
         val grid: Boolean = overview()
         if (!pinching) overviewFocus = -1
-        if (pinching && pinchWasGrid) { zoom = PageZoom.clamp(value); return }
+        if (pinching && pinchWasGrid) {
+            zoom = PageZoom.clamp(value)
+            thumbnailReflow?.update(zoom / pinchStartZoom.coerceAtLeast(PageZoom.MIN))
+            invalidate()
+            return
+        }
         if (pinching && !grid) {
             zoomMode = "free"
             val page = pinchAnchor?.page ?: focusedPage
@@ -797,6 +815,82 @@ internal class PdfCanvas @JvmOverloads constructor(
             row = end
         }
         return cells
+    }
+
+    private fun reflowScene(columns: Int, page: Int, centre: Float,
+        crops: Array<PdfMargins.Bounds>): ThumbnailReflow.Scene {
+        val width = max(1, getWidth() - gap() * 2 - gap() * (columns - 1)) / columns.toFloat()
+        val label = max(gap() * 1.8f, labelPaint.fontSpacing + gap() * .5f)
+        val maximum = min(width * 1.5f, max(1f, (getHeight() - 2 * gap()) * .5f - label))
+        fun local(p: Int): ThumbnailTransition.Cell {
+            val crop = crops[p]
+            val raw = width / crop.width() * pages[p].height / pages[p].width * crop.height()
+            val factor = min(1f, maximum / raw.coerceAtLeast(1f))
+            val w = width * factor
+            val x = gap() + p % columns * (width + gap()) + (width - w) / 2
+            return ThumbnailTransition.Cell(p, RectF(x, 0f, x + w, raw * factor))
+        }
+        return ThumbnailReflow.Scene(columns, pages.size, page, centre - local(page).frame.height() / 2,
+            getHeight().toFloat(), gap().toFloat(), 0f, ::local, { first, end ->
+                var tallest = 0f
+                for (p in first until end) tallest = max(tallest, local(p).frame.height())
+                tallest + label + gap()
+            })
+    }
+
+    private fun adoptReflow(motion: ThumbnailReflow, target: Int) {
+        val scene = motion.layout(target)
+        val frame = scene.cell(motion.page).frame
+        thumbnailColumns = target
+        zoomMode = "grid"
+        zoom = 1f / target
+        focusedPage = motion.page
+        overviewFocus = motion.page
+        rebuild()
+        sx = 0f
+        sy = layout.top[motion.page] - frame.top
+        constrain()
+        thumbnailPages = emptySet()
+        wantedPages = scene.visible.map { it.page }.toSet()
+        PageLayouts.rememberColumns(PageZoom.preferences(context), target)
+    }
+
+    private fun finishReflow(motion: ThumbnailReflow, target: Int) {
+        scaling = true
+        zoomTransition.settle(context, motion.columns, target.toFloat(),
+            motion.remaining(target), {
+                motion.move(it)
+                zoom = 1f / motion.columns
+                invalidate()
+            }, {
+                if (thumbnailReflow === motion) {
+                    adoptReflow(motion, target)
+                    thumbnailReflow = null
+                    scaling = false
+                    overviewMotion(false)
+                    if (!closed) { notifyPage(); host.scaleChanged(); invalidate() }
+                }
+            })
+    }
+
+    private fun drawReflow(canvas: Canvas, motion: ThumbnailReflow) {
+        canvas.drawColor(palette.background)
+        val frames = motion.frames()
+        thumbnailPages = motion.pages().toSet()
+        wantedTiles = emptySet()
+        wantedPages = thumbnailPages
+        val cached = tiles.snapshot().entries.groupBy { it.key.page }
+        for (cell in frames) {
+            if (cell.frame.bottom + layout.labelHeight < 0 || cell.frame.top >= getHeight()) continue
+            drawCachedPage(canvas, cell.page, cell.content, cached = cached[cell.page] ?: emptyList())
+            labelPaint.color = palette.foreground
+            canvas.drawText(host.pageLabel(cell.page, false) ?: (cell.page + 1).toString(), cell.content.centerX(),
+                cell.content.bottom + gap() * .25f - labelPaint.fontMetrics.ascent, labelPaint)
+        }
+        for (page in thumbnailPages.sortedBy { abs(it - motion.page) }) {
+            if (previews.get(page) == null && page !in previewFailed && previewPending.size < 64 && previewPending.add(page))
+                host.preview(page)
+        }
     }
 
     private fun updatePinchTransition() {
@@ -1007,6 +1101,7 @@ internal class PdfCanvas @JvmOverloads constructor(
 
     override fun draw(canvas: Canvas) {
         if (!hasLayout || closed) { canvas.drawColor(palette.background); return }
+        thumbnailReflow?.let { drawReflow(canvas, it); return }
         val motion = thumbnailTransition
         val hidden = if (motion != null) canvas.save().also { canvas.clipRect(0f, 0f, 0f, 0f) } else -1
         val reading = if (motion != null && (pinching || motion.returning)) ArrayList<ThumbnailTransition.Cell>() else null
@@ -1292,7 +1387,8 @@ internal class PdfCanvas @JvmOverloads constructor(
         drawCachedPage(canvas, page, RectF(left, top, left + layout.width, top + height))
     }
 
-    private fun drawCachedPage(canvas: Canvas, page: Int, rect: RectF, alpha: Int = 255) {
+    private fun drawCachedPage(canvas: Canvas, page: Int, rect: RectF, alpha: Int = 255,
+        cached: List<Map.Entry<Tile, Bitmap>>? = null) {
         val previousAlpha = paint.alpha
         val crop = layout.crops[page]
         val fullWidth = rect.width() / crop.width()
@@ -1309,7 +1405,7 @@ internal class PdfCanvas @JvmOverloads constructor(
         previews.get(page)?.takeUnless { it.isRecycled }?.let { image ->
             canvas.drawBitmap(image, null, RectF(x, y, x + fullWidth, y + fullHeight), paint)
         }
-        for ((tile, image) in tiles.snapshot().entries.filter { it.key.page == page }.sortedBy { it.key.width }) {
+        for ((tile, image) in (cached ?: tiles.snapshot().entries.filter { it.key.page == page }).sortedBy { it.key.width }) {
             if (!image.isRecycled) canvas.drawBitmap(image, null, RectF(
                 x + tile.x / tile.width.toFloat() * fullWidth,
                 y + tile.y / tile.height.toFloat() * fullHeight,
@@ -1354,7 +1450,7 @@ internal class PdfCanvas @JvmOverloads constructor(
             val position: Anchor? =
                 if (!hasLayout) null else anchorAt(getWidth() / 2f, getHeight() / 2f)
             margins[page] = bounds
-            if (cropEnabled && position != null) {
+            if (cropEnabled && position != null && thumbnailReflow == null) {
                 if (overview() && overviewFocus in pages.indices) {
                     placeThumbnails(overviewFocus)
                     thumbnailTransition?.let { motion ->
@@ -1518,6 +1614,7 @@ internal class PdfCanvas @JvmOverloads constructor(
     }
 
     override fun close() {
+        cancelZoom()
         super.close()
         closed = true
         zoomTransition.close()
