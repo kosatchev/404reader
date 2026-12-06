@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [29])
+@Config(sdk = [29], qualifiers = "mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 internal class PageDragTest {
     private class Pages : ReaderCanvasController(ApplicationProvider.getApplicationContext()) {
@@ -68,8 +68,8 @@ internal class PageDragTest {
         } finally { image.recycle() }
     }
 
-    @Test fun slowDragFollowsTheFingerAndCommitsOnlyBeyondHalfWidthInBothDirections() {
-        for (direction in intArrayOf(1, -1)) for (distance in intArrayOf(199, 200, 201)) {
+    @Test fun slowDragFollowsTheFingerAndCommitsAtNinetySixDpInBothDirections() {
+        for (direction in intArrayOf(1, -1)) for (distance in intArrayOf(95, 96, 97)) {
             val pages = pages()
             try {
                 val start = if (direction > 0) 350f else 50f
@@ -82,11 +82,29 @@ internal class PageDragTest {
                 sample(pages, if (direction > 0) Color.RED else Color.GREEN,
                     if (direction > 0) Color.BLUE else Color.RED)
                 event(pages, MotionEvent.ACTION_UP, end, 103f, 800)
-                assertEquals(if (distance > 200) 1 + direction else 1, pages.page)
-                assertEquals(if (distance > 200) 1 else 0, pages.commits)
+                assertEquals(if (distance >= 96) 1 + direction else 1, pages.page)
+                assertEquals(if (distance >= 96) 1 else 0, pages.commits)
             } finally { pages.close() }
         }
     }
+
+
+    private fun densityAndWindowSizes() {
+        val density = ApplicationProvider.getApplicationContext<android.content.Context>().resources.displayMetrics.density
+        for (width in listOf(240, 800)) for (distance in listOf(64f, 96f)) {
+            val pages = Pages().apply { attach(); resize((width * density).toInt(), (400 * density).toInt()) }
+            try {
+                val start = 200f * density
+                val end = start - distance * density
+                event(pages, MotionEvent.ACTION_DOWN, start, 100f * density)
+                event(pages, MotionEvent.ACTION_MOVE, end, 100f * density, 600)
+                event(pages, MotionEvent.ACTION_UP, end, 100f * density, 800)
+                assertEquals(if (distance >= 96) 1 else 0, pages.commits)
+            } finally { pages.close() }
+        }
+    }
+    @Test fun phoneAndTabletWidthsUseTheSameDpAtMdpi() = densityAndWindowSizes()
+    @Test @Config(qualifiers = "xhdpi") fun phoneAndTabletWidthsUseTheSameDpAtXhdpi() = densityAndWindowSizes()
 
     @Test fun verticalGestureStaysVerticalEvenWhenItsEndMovesSideways() {
         val pages = pages()
@@ -106,8 +124,8 @@ internal class PageDragTest {
             val pages = pages()
             try {
                 event(pages, MotionEvent.ACTION_DOWN, 350f, 100f)
-                event(pages, MotionEvent.ACTION_MOVE, 220f, 100f, 110)
-                event(pages, action, 220f, 100f, 400)
+                event(pages, MotionEvent.ACTION_MOVE, 286f, 100f, 110)
+                event(pages, action, 286f, 100f, 400)
                 shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
                 sample(pages, Color.RED, Color.RED)
                 assertEquals(0, pages.commits)
@@ -170,7 +188,7 @@ internal class PageDragTest {
         } finally { pages.close() }
     }
 
-    @Test fun briskThirdWidthSwipeTurnsOnePageButAPauseOrReversalCancelsIt() {
+    @Test fun briskSixtyDpSwipeTurnsOnePageButAPauseOrReversalCancelsIt() {
         for (direction in intArrayOf(-1, 1)) for (stop in listOf("fling", "pause", "reverse", "tiny")) {
             val pages = pages()
             try {
@@ -180,8 +198,8 @@ internal class PageDragTest {
                     event(pages, MotionEvent.ACTION_MOVE, start - direction * 20, 100f, 120)
                     event(pages, MotionEvent.ACTION_UP, start - direction * 20, 100f, 130)
                 } else {
-                    for (i in 1..3) event(pages, MotionEvent.ACTION_MOVE, start - direction * i * 44f, 100f, 100L + i * 20)
-                    val end = if (stop == "reverse") start - direction * 100f else start - direction * 132f
+                    for (i in 1..3) event(pages, MotionEvent.ACTION_MOVE, start - direction * i * 20f, 100f, 100L + i * 20)
+                    val end = if (stop == "reverse") start - direction * 40f else start - direction * 60f
                     if (stop == "reverse") event(pages, MotionEvent.ACTION_MOVE, end, 100f, 180)
                     event(pages, MotionEvent.ACTION_UP, end, 100f, if (stop == "pause") 400 else 190)
                 }

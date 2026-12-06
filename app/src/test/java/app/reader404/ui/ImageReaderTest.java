@@ -125,7 +125,8 @@ public class ImageReaderTest {
     session.canvas.setMode(PdfReadMode.PAGED);
     long time = 100;
     int[] actions = {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP};
-    float[] x = {900, 450, 450};
+    float distance = 64f * a.getResources().getDisplayMetrics().density;
+    float[] x = {900, 900 - distance, 900 - distance};
     for (int i = 0; i < actions.length; i++) {
       MotionEvent event = MotionEvent.obtain(time, time + (i == 2 ? 220 : i * 10), actions[i], x[i], 500, 0);
       try {
@@ -167,7 +168,7 @@ public class ImageReaderTest {
     session.canvas.go(89999);
     paint();
     float fit = session.canvas.metrics(89999).factor(PageZoom.Mode.FIT);
-    session.canvas.beginPinch(540, 960);
+    session.canvas.beginPinch(540, 960, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
     session.canvas.setZoom(fit * .6f, 540, 960);
     assertFalse(session.canvas.grid());
     session.canvas.setZoom(fit * .95f, 540, 960);
@@ -192,7 +193,7 @@ public class ImageReaderTest {
     paint();
     assertFalse(session.canvas.grid());
     assertEquals(89999, session.canvas.currentPage());
-    session.canvas.beginPinch(540, 960);
+    session.canvas.beginPinch(540, 960, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
     session.canvas.setZoom(fit * .6f, 540, 960);
     ThumbnailTransition held = session.canvas.thumbnailTransition;
     RectF heldRect = held.rect();
@@ -223,7 +224,7 @@ public class ImageReaderTest {
     session.canvas.go(89999); paint();
     float fit = session.canvas.metrics(89999).factor(PageZoom.Mode.FIT);
     RectF original = new RectF(session.canvas.cells.get(0).content());
-    session.canvas.beginPinch(400, 800);
+    session.canvas.beginPinch(400, 800, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
     session.canvas.setZoom(fit * .8f, 400, 800);
     ThumbnailTransition path = session.canvas.thumbnailTransition;
     RectF held = path.rect();
@@ -237,12 +238,12 @@ public class ImageReaderTest {
     pinchTouch(100, MotionEvent.ACTION_DOWN, 900, 1);
     pinchTouch(120, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 900, 2);
     pinchTouch(140, MotionEvent.ACTION_MOVE, 700, 2);
-    pinchTouch(160, MotionEvent.ACTION_MOVE, 600, 2);
-    pinchTouch(180, MotionEvent.ACTION_MOVE, 530, 2);
-    assertTrue(session.canvas.zoom > fit * .72f);
+    pinchTouch(160, MotionEvent.ACTION_MOVE, 676, 2);
+    pinchTouch(180, MotionEvent.ACTION_MOVE, 652, 2);
+    assertTrue(session.canvas.thumbnailTransition.getProgress() < .5f);
     assertFalse(session.canvas.grid());
-    pinchTouch(190, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 530, 2);
-    pinchTouch(200, MotionEvent.ACTION_UP, 530, 1);
+    pinchTouch(190, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 652, 2);
+    pinchTouch(200, MotionEvent.ACTION_UP, 652, 1);
     assertTrue(session.canvas.grid());
   }
 
@@ -274,7 +275,7 @@ public class ImageReaderTest {
       pinchTouch(220, MotionEvent.ACTION_UP, 700, 1);
       assertFalse(session.canvas.grid());
       assertFalse(session.canvas.scaling);
-      session.canvas.beginPinch(540, 960);
+      session.canvas.beginPinch(540, 960, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
       session.canvas.setZoom(fit * .6f, 540, 960);
       assertFalse(session.canvas.grid());
       session.canvas.endPinch(540, 960);
@@ -414,7 +415,7 @@ public class ImageReaderTest {
     session.canvas.go(89999);
     paint();
     String identity = a.current.id();
-    session.canvas.beginPinch(540, 960);
+    session.canvas.beginPinch(540, 960, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
     paint();
     assertFalse(session.canvas.grid());
     assertEquals(89999, session.canvas.currentPage());
@@ -439,7 +440,7 @@ public class ImageReaderTest {
     session.canvas.go(42);
     paint();
     assertEquals(43, session.canvas.at(540, 1800).page());
-    session.canvas.beginPinch(540, 1800);
+    session.canvas.beginPinch(540, 1800, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
     assertEquals(39, session.canvas.thumbnailPages.getFirst());
     paint();
     assertFalse(session.canvas.thumbnailPages.isEmpty());
@@ -477,7 +478,7 @@ public class ImageReaderTest {
     assertTrue(session.canvas.cells.size() > 1);
     session.canvas.move(2000); paint();
     assertTrue(session.canvas.currentPage() > 50);
-    session.canvas.beginPinch(540, 960);
+    session.canvas.beginPinch(540, 960, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
     session.canvas.setZoom(.2f, 540, 960);
     session.canvas.endPinch(540, 960);
     assertTrue(session.canvas.grid());

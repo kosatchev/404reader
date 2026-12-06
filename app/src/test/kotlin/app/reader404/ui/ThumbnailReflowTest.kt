@@ -21,28 +21,42 @@ class ThumbnailReflowTest {
 
     @Test fun theWholeGridMovesWithThePinchAndCanReturnExactlyToItsStartingPositions() {
         val motion = ThumbnailReflow(44, 3, listOf(2, 3, 4, 5)) { scene(it, 1000, 44, 390f) }
-        motion.update(1f)
+        motion.update(0f)
         val original = motion.frames().associateBy { it.page }
-        motion.update(.85f)
+        motion.update(.6f)
         val moved = motion.frames().associateBy { it.page }
         assertTrue(original.keys.count { moved[it]?.frame != original[it]!!.frame } > 3)
         assertTrue(moved.getValue(44).frame.width() < original.getValue(44).frame.width())
         assertEquals(390f, moved.getValue(44).frame.centerY(), .001f)
-        motion.update(1f)
+        motion.update(0f)
         assertEquals(original, motion.frames().associateBy { it.page })
-        motion.update(1.2f)
+        motion.update(-.6f)
         assertTrue(motion.frames().first { it.page == 44 }.frame.width() > original.getValue(44).frame.width())
     }
 
     @Test fun disabledColumnCountsAreSkippedWithoutIntroducingAnIntermediateLayout() {
         val created = mutableSetOf<Int>()
         val motion = ThumbnailReflow(44, 2, listOf(2, 5)) { created.add(it); scene(it, 1000, 44, 390f) }
-        motion.update(1f)
+        motion.update(0f)
         motion.move(3.5f)
         assertEquals(setOf(2, 5), created)
         assertEquals(5, motion.nearest())
         motion.move(5f)
         for (cell in motion.frames()) assertEquals((cell.page % 5 + .5f) * 96, cell.frame.centerX(), .001f)
+    }
+
+    @Test fun onePinchStaysBetweenTheStartingGridAndItsEnabledNeighbours() {
+        for (enabled in listOf(listOf(2, 3, 4, 5), listOf(2, 4, 5), listOf(2, 5))) {
+            for ((position, start) in enabled.withIndex()) {
+                val motion = ThumbnailReflow(44, start, enabled) { scene(it, 1000, 44, 390f) }
+                motion.update(100f)
+                assertEquals(enabled[minOf(position + 1, enabled.lastIndex)], motion.nearest())
+                motion.update(-100f)
+                assertEquals(enabled[maxOf(0, position - 1)], motion.nearest())
+                motion.update(0f)
+                assertEquals(start, motion.nearest())
+            }
+        }
     }
 
     @Test fun neitherCollectionBoundaryIntroducesWholeEmptyRows() {

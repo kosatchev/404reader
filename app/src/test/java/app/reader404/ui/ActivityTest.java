@@ -91,6 +91,11 @@ public class ActivityTest {
     return detachedInspector;
   }
 
+  public static boolean consumesLongClick(View view) {
+    // ShadowWebView does not dispatch the browser's native long-press callback.
+    return Shadows.shadowOf(view).getOnLongClickListener().onLongClick(view);
+  }
+
   @Before
   public void start() {
     controller = Robolectric.buildActivity(MainActivity.class).setup();
@@ -308,6 +313,15 @@ public class ActivityTest {
       assertNull(a.page);
       assertEquals(original, a.sourceText);
       assertTrue(a.code.getSettings().getJavaScriptEnabled());
+      WebView content = a.code;
+      a.display.set(true);
+      assertTrue(a.display.active());
+      assertSame(content, a.code);
+      assertTrue(a.getWorkspace().getValue().getSourceVisible());
+      assertTrue(consumesLongClick(content));
+      a.display.set(false);
+      assertSame(content, a.code);
+      assertFalse(consumesLongClick(content));
     }
   }
 

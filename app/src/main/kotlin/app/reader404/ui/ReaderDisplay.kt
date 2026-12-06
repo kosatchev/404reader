@@ -2,6 +2,7 @@ package app.reader404.ui
 
 import app.reader404.MainActivity
 import app.reader404.R
+import app.reader404.reader.ReadingHintOptions
 
 import android.view.*
 import androidx.compose.runtime.getValue
@@ -24,22 +25,23 @@ internal class ReaderDisplay(private val app: MainActivity) {
         if (value && app.current == null) return
         full = value
         app.panelsHidden = false
-        if (value) app.dismissKeyboard()
+        if (value) {
+            app.dismissKeyboard()
+            if (active()) app.clearReaderTextSelection()
+        }
         app.updateHeader()
         app.sourceLayout()
         refresh()
-        if (value) app.readerSession?.let { hint(it.positionLabel()) }
+        if (value) hint()
     }
 
     fun refresh() {
         val enabled = active()
+        val hints = ReadingHintOptions.read(app.prefs)
         overlay = overlay.copy(showExit = enabled && app.prefs.getBoolean(EXIT_FAB, true),
-            progress = if (enabled) app.readerSession?.documentProgress() else null)
-        if (!enabled) {
-            app.main.removeCallbacks(clearHint)
-            overlay = overlay.copy(captionVisible = false)
-            lastHint = ""
-        }
+            progress = if (enabled) app.readerSession?.documentProgress() else null,
+            captionOptions = hints)
+        if (!enabled || !hints.enabled) hideHint()
         app.readerSession?.fullscreen(enabled)
         if (enabled != applied) systemBars()
     }
@@ -57,13 +59,23 @@ internal class ReaderDisplay(private val app: MainActivity) {
         applied = enabled
     }
 
-    fun hint(text: String?) {
+    fun hint() {
         updateProgress()
-        if (!active() || text.isNullOrEmpty() || text == lastHint) return
+        val options = ReadingHintOptions.read(app.prefs)
+        if (!active() || !options.enabled) { hideHint(); return }
+        val text = app.readerSession?.hintData()?.text(options.fields).orEmpty()
+        if (text.isEmpty()) { hideHint(); return }
+        if (text == lastHint && options == overlay.captionOptions) return
         lastHint = text
-        overlay = overlay.copy(caption = text, captionVisible = true)
+        overlay = overlay.copy(caption = text, captionVisible = true, captionOptions = options)
         app.main.removeCallbacks(clearHint)
-        app.main.postDelayed(clearHint, 1800)
+        app.main.postDelayed(clearHint, options.durationMs.toLong())
+    }
+
+    private fun hideHint() {
+        app.main.removeCallbacks(clearHint)
+        overlay = overlay.copy(caption = "", captionVisible = false)
+        lastHint = ""
     }
 
     fun updateProgress() {

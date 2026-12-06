@@ -3,10 +3,9 @@ package app.reader404.ui
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import kotlin.math.abs
-import kotlin.math.min
 import kotlin.math.sign
 
-/** A single gesture, measured in fractions of a page or thumbnail transition per second. */
+/** A single gesture, measured in dp and dp per second. */
 internal class GestureVelocity {
     private var tracker: VelocityTracker? = null
     private var down = 0L
@@ -48,14 +47,14 @@ internal class GestureVelocity {
     }
 
     private fun add(time: Long, value: Float, action: Int) {
-        val event = MotionEvent.obtain(down, time, action, value * 1000f, 0f, 0)
+        val event = MotionEvent.obtain(down, time, action, value, 0f, 0)
         try { tracker?.addMovement(event) } finally { event.recycle() }
     }
 
     fun velocity(time: Long): Float {
         if (tracker == null || time - lastMotion > 100) return 0f
         tracker?.computeCurrentVelocity(1000, 16000f)
-        val velocity = (tracker?.xVelocity ?: 0f) / 1000f
+        val velocity = tracker?.xVelocity ?: 0f
         // A stationary release has no new stroke; fade its age instead of fitting a fake reversal.
         val freshness = (1f - (time - lastMotion).coerceAtLeast(0) / 100f).coerceIn(0f, 1f)
         return if (velocity * direction > 0f) velocity * freshness else 0f
@@ -66,15 +65,4 @@ internal class GestureVelocity {
         tracker = null
         direction = 0f
     }
-}
-
-/** Short, bounded braking travel; the prediction does not depend on animation speed. */
-internal object GestureInertia {
-    fun project(position: Float, velocity: Float, minimumVelocity: Float, deceleration: Float, limit: Float): Float {
-        if (!velocity.isFinite() || abs(velocity) < minimumVelocity) return position
-        return position + sign(velocity) * min(limit, velocity * velocity / (2f * deceleration))
-    }
-
-    fun pinch(progress: Float, velocity: Float): Float =
-        if (progress < .06f) progress else project(progress, velocity, .15f, 6f, .16f).coerceIn(0f, .5f)
 }

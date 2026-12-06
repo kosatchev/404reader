@@ -8,27 +8,17 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
-class GestureInertiaTest {
-    @Test fun brakingCanCompleteAThirdWidthStrokeButNotASlowOrReversedOne() {
-        assertTrue(GestureInertia.project(1f / 3, 2.5f, 1f, 15f, .35f) > .5f)
-        assertEquals(1f / 3, GestureInertia.project(1f / 3, .5f, 1f, 15f, .35f), 0f)
-        assertTrue(GestureInertia.project(.6f, -3f, 1f, 15f, .35f) < .5f)
-        assertEquals(.68f, GestureInertia.project(.33f, 100f, 1f, 15f, .35f), .0001f)
-        assertTrue(GestureInertia.pinch(.23f, 1f) > .28f)
-        assertTrue(GestureInertia.pinch(.32f, -1f) < .28f)
-        assertEquals(.03f, GestureInertia.pinch(.03f, 100f), 0f)
-    }
-
+class GestureVelocityTest {
     @Test fun releaseVelocityForgetsAPauseAndThePreviousDirectionAndIsRecycled() {
         val velocity = GestureVelocity()
         try {
             velocity.start(100)
-            velocity.sample(120, .08f)
-            velocity.sample(140, .16f)
-            velocity.sample(160, .24f)
-            assertTrue(velocity.velocity(170) > 1f)
-            velocity.sample(180, .20f)
-            velocity.sample(200, .16f)
+            velocity.sample(120, 16f)
+            velocity.sample(140, 32f)
+            velocity.sample(160, 48f)
+            assertTrue(velocity.velocity(170) > 400f)
+            velocity.sample(180, 40f)
+            velocity.sample(200, 32f)
             assertTrue(velocity.velocity(210) < 0f)
             assertEquals(0f, velocity.velocity(400), 0f)
             velocity.clear()

@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import app.reader404.reader.ReadingHint
+
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.formats.BookContent
@@ -89,7 +91,7 @@ internal class BookReaderSession(
     private val paged: Boolean
         get() = !scrollMode && app.prefs.getBoolean("book_paged", false)
     private val captureScript: String
-        get() = if (scrollMode) "window.ReaderScroll?ReaderScroll.capture():null" else ReaderPosition.CAPTURE
+        get() = if (scrollMode) "window.ReaderPages?JSON.stringify(ReaderPages.capture()):window.ReaderScroll?ReaderScroll.capture():null" else ReaderPosition.CAPTURE
     val indexing
         get() = searchModel.changes.value.indexing
 
@@ -182,6 +184,7 @@ internal class BookReaderSession(
             app.main.removeCallbacks(captureRun)
             app.main.postDelayed(captureRun, 160)
         }
+        textZoom.pages = textPages
         view.setOnTouchListener { _, event ->
             if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
                 WrapTransition.cancel(view)
@@ -189,8 +192,8 @@ internal class BookReaderSession(
             }
             if (event.pointerCount > 1) gestureMultiple = true
             val pageTouch = textPages.touch(event)
-            if (textPages.overview) return@setOnTouchListener pageTouch
             if (textZoom.touch(event)) return@setOnTouchListener true
+            if (textPages.overview) return@setOnTouchListener pageTouch
             if (pageTouch) return@setOnTouchListener true
             if (event.actionMasked == android.view.MotionEvent.ACTION_UP && !gestureMultiple &&
                 !paged && !app.display.active() && app.prefs.getBoolean("autohide", false) &&
@@ -247,7 +250,7 @@ internal class BookReaderSession(
                     if (bookmarkMode) app.bookmarks.canStep(1)
                     else at >= 0 && at < book.chapters.size - 1,
             )
-        app.display.hint(positionLabel())
+        app.display.hint()
     }
 
     @androidx.compose.runtime.Composable
@@ -284,6 +287,14 @@ internal class BookReaderSession(
         return (if (at >= 0) (at + 1).toString() + " / " + book.chapters.size + " · " else "") +
             label
     }
+
+    override fun hintData(): ReadingHint = ReadingHint(
+        file = document.name,
+        chapter = if (document.chmPath in book.chapters) book.label(document.chmPath) else "",
+        page = if (paged && textPages.count > 0)
+            app.getString(R.string.hint_page_in_chapter, textPages.page + 1, textPages.count) else "",
+        progress = documentProgress().label,
+    )
 
     fun progress(): Int {
         if (scrollMode) return (scrollProgress * 100).roundToInt()
@@ -530,6 +541,7 @@ internal class BookReaderSession(
                 if (book.format == "chm") "" else TextZoomController.REFLOW)
             if (jump && inScroll) {
                 view.evaluateJavascript("ReaderScroll.go($position)", null)
+                textPages.ready(document.copy())
                 app.ready = true
                 app.loading = false
                 app.commit(false)
@@ -545,6 +557,7 @@ internal class BookReaderSession(
     }
 
     override fun savePosition(ref: DocRef) {
+        ref.pageZoomMode = if (textPages.overview) "grid" else "fit"
         if (android.net.Uri.parse(view.url ?: "").path == BookScroll.PATH) return
         if (paged) {
             textPages.savePosition(ref)
@@ -672,7 +685,7 @@ internal class BookReaderSession(
                     200,
                 )
             }
-            if (paged) textPages.ready(document.copy())
+            textPages.ready(document.copy())
             restorePosition = false
             app.loading = false
             app.main.removeCallbacks(captureRun)

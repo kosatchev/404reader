@@ -79,7 +79,7 @@
     canvas.style.width = width + 'px'; canvas.style.height = height + 'px';
     const ctx = canvas.getContext('2d'), offset = frameOffset();
     ctx.scale(scale, scale); ctx.fillStyle = state.color; ctx.strokeStyle = state.color;
-    const paged = !!window.ReaderPages && state.win === window;
+    const paged = !!window.ReaderPages && !ReaderPages.vertical && state.win === window;
     let a = 0, b = state.matches.length;
     while (a < b) {
       const m = (a + b) >> 1, range = rangeAt(m);
@@ -116,8 +116,8 @@
     const range = state && state.selected >= 0 && rangeAt(state.selected);
     if (range) {
       const r = range.getBoundingClientRect();
-      if (window.ReaderPages) ReaderPages.reveal(range);
-      else if (window.ReaderScroll) ReaderScroll.revealFind(state.path, r.top);
+      if (window.ReaderScroll && state.win !== window) ReaderScroll.revealFind(state.path, r.top);
+      else if (window.ReaderPages) ReaderPages.reveal(range);
       else state.win.scrollBy(0, r.top - state.win.innerHeight / 3);
     }
     schedule();

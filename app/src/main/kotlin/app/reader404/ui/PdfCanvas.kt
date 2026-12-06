@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import app.reader404.reader.LayoutPinch
+
 import app.reader404.reader.PageSequence
 
 import app.reader404.R
@@ -111,7 +113,7 @@ internal class PdfCanvas @JvmOverloads constructor(
     @JvmField var visiblePage = -1
     @JvmField var highlightPage = -1
     @JvmField var zoom = 1f
-    private var pinchStrips = listOf(PageZoom.Mode.STRIP_50)
+    private var pinchLayout: LayoutPinch? = null
     private var pinchWasGrid = false
     @JvmField var sx = 0f
     @JvmField var sy = 0f
@@ -202,9 +204,8 @@ internal class PdfCanvas @JvmOverloads constructor(
                 object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                     override fun onScaleBegin(d: ScaleGestureDetector): Boolean {
                         if (!pinching) {
-                            beginPinch(d.focusX, d.focusY)
-                            pinchStartSpan = d.currentSpan.coerceAtLeast(1f)
-                            pinchVelocity.start(d.eventTime)
+                            beginPinch(d.focusX, d.focusY, d.currentSpan.coerceAtLeast(1f))
+                            pinchVelocity.start(d.eventTime, pinchLayout?.distance ?: 0f)
                         }
                         return true
                     }
@@ -480,19 +481,19 @@ internal class PdfCanvas @JvmOverloads constructor(
         pinchPath = null
         pinchReadingAnchor = null
         pinchVelocity.clear()
+        pinchLayout = null
         scaling = false
         thumbnailTransition = null
         if (hadTransition || reflow != null) overviewMotion(false)
     }
 
-    fun beginPinch(x: Float, y: Float) {
-        pinchStrips = PageLayouts.strips(PageZoom.preferences(context))
+    fun beginPinch(x: Float, y: Float, span: Float) {
         pinchWasGrid = overview()
         cancelZoom()
         cancelPageTransition()
         pinching = true
         pinchStartZoom = zoom
-        pinchStartSpan = 0f
+        pinchStartSpan = span.coerceAtLeast(1f)
         pinchX = x
         pinchY = y
         pinchAnchor = if (hasLayout) anchorAt(x, y) else null
@@ -502,6 +503,11 @@ internal class PdfCanvas @JvmOverloads constructor(
         clearSelection()
         fling.forceFinished(true)
         wantedTiles = emptySet()
+        val density = context.resources.displayMetrics.density
+        pinchLayout = LayoutPinch(zoom, pinchStartSpan / density,
+            metrics(pinchAnchor?.page ?: focusedPage).factor(PageZoom.Mode.FIT), min(getWidth(), getHeight()) / density,
+            readMode == PdfReadMode.CONTINUOUS, PageLayouts.strips(PageZoom.preferences(context)),
+            PageLayouts.columns(PageZoom.preferences(context)), thumbnailColumns, if (pinchWasGrid) thumbnailColumns else null)
         if (pinchWasGrid && hasLayout) {
             val page = pinchAnchor?.page ?: focusedPage
             val centre = pageRect(page).centerY()
@@ -509,12 +515,13 @@ internal class PdfCanvas @JvmOverloads constructor(
             focusedPage = page
             thumbnailReflow = ThumbnailReflow(page, thumbnailColumns, PageLayouts.columns(PageZoom.preferences(context))) {
                 reflowScene(it, page, centre, crops)
-            }.also { it.update(1f) }
+            }.also { it.update(0f) }
             overviewMotion(true)
         }
+        if (!pinchWasGrid) (pinchLayout?.closing as? LayoutPinch.Target.Grid)?.let { thumbnailColumns = it.columns }
         prepareThumbnailWindow()
-        if (hasLayout && PageZoom.thumbnailOrigin(metrics(overviewFocus).factor(PageZoom.Mode.FIT), zoom,
-                readMode == PdfReadMode.CONTINUOUS, pinchStrips) == zoom) capturePinchPath()
+        if (!pinchWasGrid && pinchLayout?.closing is LayoutPinch.Target.Grid &&
+            pinchLayout?.origin == zoom) capturePinchPath()
     }
 
     private fun capturePinchPath() {
@@ -569,45 +576,45 @@ internal class PdfCanvas @JvmOverloads constructor(
 
     private fun finishPinch(x: Float, y: Float, allowOverview: Boolean, time: Long = android.os.SystemClock.uptimeMillis()) {
         val page = pinchAnchor?.page ?: focusedPage
+        val policy = pinchLayout ?: return
+        val velocity = pinchVelocity.velocity(time)
+        val target = policy.finish(velocity, !allowOverview)
+        val overlayVelocity = policy.overlayVelocity(velocity)
+        pinchVelocity.clear()
         if (pinchWasGrid && overview()) {
             pinching = false
-            val ratio = zoom / pinchStartZoom.coerceAtLeast(PageZoom.MIN)
             val reflow = thumbnailReflow
-            if (reflow != null && allowOverview && thumbnailColumns / ratio < reflow.options.first() / 1.3f)
-                zoomTo(pinchStrips.lastOrNull().takeIf { readMode == PdfReadMode.CONTINUOUS } ?: PageZoom.Mode.FIT)
-            else if (reflow != null) finishReflow(reflow, if (allowOverview) reflow.nearest() else reflow.initialColumns)
+            if (target is LayoutPinch.Target.Scale) zoomTo(target.mode)
+            else if (reflow != null) finishReflow(reflow,
+                (target as? LayoutPinch.Target.Grid)?.columns ?: reflow.initialColumns)
             else { scaling = false; zoom = 1f / thumbnailColumns; invalidate() }
-            pinchVelocity.clear()
             pinchWasGrid = false
             pinchAnchor = null
             pinchPath = null
+            pinchLayout = null
             return
         }
         pinching = false
         pinchAnchor = null
         scaling = false
         focusedPage = page
-        val fit = metrics(page).factor(PageZoom.Mode.FIT)
-        val continuous = readMode == PdfReadMode.CONTINUOUS
-        val stop = PageZoom.pinchStop(zoom, fit, pinchStartZoom, continuous, pinchStrips)
-        val velocity = pinchVelocity.velocity(time)
-        pinchVelocity.clear()
-        val origin = PageZoom.thumbnailOrigin(fit, pinchStartZoom, continuous, pinchStrips)
-        val progress = PageZoom.thumbnailProgress(zoom, fit, pinchStartZoom, continuous, pinchStrips)
-        val predicted = if (origin != null && thumbnailTransition != null) origin - 2f *
-            GestureInertia.pinch(progress, velocity) * (origin - PageZoom.pinchFloor(fit, pinchStartZoom, continuous, pinchStrips)) else zoom
-        val committing = allowOverview && PageLayouts.columns(PageZoom.preferences(context)).isNotEmpty() && PageZoom.pinchOverview(predicted, fit, pinchStartZoom, continuous, pinchStrips)
         val retreat = thumbnailTransition
-        when {
-            overview() -> { zoom = minZoom(); host.scaleChanged(); invalidate() }
-            committing -> openThumbnails(page, velocity)
-            stop != null -> animateZoom(stop, x, y, page, retreat, velocity)
-            else -> {
+        when (target) {
+            is LayoutPinch.Target.Grid -> {
+                thumbnailColumns = target.columns
+                PageLayouts.rememberColumns(PageZoom.preferences(context), target.columns)
+                openThumbnails(page, overlayVelocity)
+            }
+            is LayoutPinch.Target.Scale -> animateZoom(target.mode, x, y, page, null)
+            null -> if (policy.returning) animateZoom(policy.returnMode, x, y, page, retreat,
+                overlayVelocity, policy.origin)
+            else {
                 if (thumbnailTransition != null) { thumbnailTransition = null; overviewMotion(false) }
                 host.scaleChanged(); invalidate()
             }
         }
         pinchPath = null
+        pinchLayout = null
     }
 
     fun setZoom(value: Float, focusX: Float, focusY: Float) {
@@ -616,24 +623,22 @@ internal class PdfCanvas @JvmOverloads constructor(
         val grid: Boolean = overview()
         if (!pinching) overviewFocus = -1
         if (pinching && pinchWasGrid) {
+            pinchLayout?.update(value)
             zoom = PageZoom.clamp(value)
-            thumbnailReflow?.update(zoom / pinchStartZoom.coerceAtLeast(PageZoom.MIN))
+            thumbnailReflow?.update(pinchLayout?.progress ?: 0f)
             invalidate()
             return
         }
         if (pinching && !grid) {
+            val policy = pinchLayout ?: return
             zoomMode = "free"
-            val page = pinchAnchor?.page ?: focusedPage
-            val fit = metrics(page).factor(PageZoom.Mode.FIT)
-            val continuous = readMode == PdfReadMode.CONTINUOUS
-            val floor = PageZoom.pinchFloor(fit, pinchStartZoom, continuous, pinchStrips)
-            val origin = PageZoom.thumbnailOrigin(fit, pinchStartZoom, continuous, pinchStrips)
-            if (origin != null && value < origin && pinchPath == null) {
-                applyZoom(origin, pinchX, pinchY)
+            val next = policy.update(value)
+            if (policy.thumbnailProgress > 0f && pinchPath == null) {
+                applyZoom(policy.origin, pinchX, pinchY)
                 capturePinchPath()
             }
-            val locked = origin != null && value < origin && pinchPath != null
-            applyZoom(max(value, floor), if (locked) pinchX else focusX, if (locked) pinchY else focusY)
+            val locked = policy.returning
+            applyZoom(next, if (locked) pinchX else focusX, if (locked) pinchY else focusY)
             updatePinchTransition()
             return
         }
@@ -668,10 +673,9 @@ internal class PdfCanvas @JvmOverloads constructor(
 
     fun zoomTo(mode: PageZoom.Mode, x: Float, y: Float, page: Int) = animateZoom(mode, x, y, page, null)
 
-    private fun animateZoom(mode: PageZoom.Mode, x: Float, y: Float, page: Int, retreat: ThumbnailTransition?, velocity: Float = 0f) {
+    private fun animateZoom(mode: PageZoom.Mode, x: Float, y: Float, page: Int, retreat: ThumbnailTransition?, velocity: Float = 0f, returnZoom: Float? = null) {
         val readingAnchor = if (retreat != null) pinchReadingAnchor else null
-        val origin = if (retreat != null) PageZoom.thumbnailOrigin(metrics(page).factor(PageZoom.Mode.FIT),
-            pinchStartZoom, readMode == PdfReadMode.CONTINUOUS, pinchStrips) else null
+        val origin = returnZoom ?: if (retreat != null) pinchLayout?.origin else null
         cancelZoom()
         overviewFocus = page
         if (!hasLayout) {
@@ -717,8 +721,7 @@ internal class PdfCanvas @JvmOverloads constructor(
             }
         }
         if (returning != null) zoomTransition.settle(context, from, to, startProgress, frame, finished,
-            -velocity * (to - PageZoom.pinchFloor(metrics(page).factor(PageZoom.Mode.FIT), pinchStartZoom,
-                readMode == PdfReadMode.CONTINUOUS, pinchStrips)) * 2f)
+            -velocity * to)
         else zoomTransition.start(
             context,
             from,
@@ -894,10 +897,7 @@ internal class PdfCanvas @JvmOverloads constructor(
     }
 
     private fun updatePinchTransition() {
-        val page = pinchAnchor?.page ?: return
-        val fit = metrics(page).factor(PageZoom.Mode.FIT)
-        val continuous = readMode == PdfReadMode.CONTINUOUS
-        val progress = PageZoom.thumbnailProgress(zoom, fit, pinchStartZoom, continuous, pinchStrips)
+        val progress = pinchLayout?.thumbnailProgress ?: 0f
         if (progress <= 0f) {
             if (thumbnailTransition != null) { thumbnailTransition = null; overviewMotion(false) }
             return
@@ -1579,9 +1579,7 @@ internal class PdfCanvas @JvmOverloads constructor(
             val span = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1))
             setZoom(pinchStartZoom * span / pinchStartSpan,
                 (event.getX(0) + event.getX(1)) / 2, (event.getY(0) + event.getY(1)) / 2)
-            pinchVelocity.sample(event.eventTime, PageZoom.thumbnailProgress(zoom,
-                metrics(pinchAnchor?.page ?: focusedPage).factor(PageZoom.Mode.FIT), pinchStartZoom,
-                readMode == PdfReadMode.CONTINUOUS, pinchStrips))
+            pinchVelocity.sample(event.eventTime, pinchLayout?.distance ?: 0f)
         }
         // The detector may end below its minimum span while both fingers still touch the screen.
         if (pinching && ((event.actionMasked == MotionEvent.ACTION_POINTER_UP && event.pointerCount <= 2) ||

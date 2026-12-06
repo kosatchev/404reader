@@ -13,7 +13,10 @@ internal class ThumbnailReflow(
     options: List<Int>,
     private val scene: (Int) -> Scene,
 ) {
-    val options = (options.filter { it in 2..5 } + initialColumns).distinct().sorted()
+    val options = (options.filter { it in 2..5 } + initialColumns).distinct().sorted().let { enabled ->
+        val start = enabled.indexOf(initialColumns)
+        enabled.subList(max(0, start - 1), min(enabled.size, start + 2)).toList()
+    }
     private val scenes = HashMap<Int, Scene>()
     var columns = initialColumns.toFloat()
         private set
@@ -21,7 +24,12 @@ internal class ThumbnailReflow(
     private var cells = emptyList<Pair<ThumbnailTransition.Cell, ThumbnailTransition.Cell>>()
     private var fraction = 0f
 
-    fun update(ratio: Float) = move(initialColumns / if (ratio.isFinite() && ratio > 0f) ratio else 1f)
+    /** Signed progress to one frozen neighbour; positive means a denser grid. */
+    fun update(progress: Float) {
+        val target = if (progress >= 0f) options.last() else options.first()
+        val width = 1f / initialColumns + (1f / target - 1f / initialColumns) * abs(progress).coerceIn(0f, 1f)
+        move(1f / width)
+    }
 
     fun move(value: Float) {
         columns = value.coerceIn(options.first().toFloat(), options.last().toFloat())

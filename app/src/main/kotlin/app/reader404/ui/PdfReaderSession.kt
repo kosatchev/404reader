@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import app.reader404.reader.ReadingHint
+
 import app.reader404.formats.SpreadPdfEngine
 
 import app.reader404.reader.SpreadSettings
@@ -96,6 +98,7 @@ internal class PdfReaderSession(
     @JvmField var renderErrorShown: Boolean = false
     @JvmField var cropErrorShown: Boolean = false
     @JvmField var selectionMode: android.view.ActionMode? = null
+    private var fullscreen = false
     @JvmField var search: PdfReaderSession.PdfSearch? = null
     private val spreadConfig = SpreadSettings.configuration(host.activity.getSharedPreferences("preferences", 0), SpreadSettings.DOCUMENTS, host.ref.id())
     private val analyzer = app.reader404.reader.SpreadAnalyzer(host.activity)
@@ -207,12 +210,39 @@ internal class PdfReaderSession(
     }
 
     override fun fullscreen(on: Boolean) {
+        if (on && !fullscreen) {
+            canvas.clearSelection()
+        }
+        fullscreen = on
         footer = footer.copy(visible = !on)
         if (on) menuExpanded = false
     }
 
     override fun positionLabel(): String {
         return footer.title
+    }
+
+    private var hintedSourcePage = -1
+    private var hintedChapter = ""
+    override fun hintData(): ReadingHint {
+        val page = canvas.currentPage()
+        val count = pageEngine.sizes().size
+        if (count > 0) {
+            val sourcePage = sequence.part(page).source
+            if (hintedSourcePage != sourcePage) {
+                hintedSourcePage = sourcePage
+                hintedChapter = ""
+                var chapterPage = -1
+                for (entry in engine.outline()) if (entry.page in 0..sourcePage && entry.page >= chapterPage) {
+                    chapterPage = entry.page
+                    hintedChapter = entry.title
+                }
+            }
+        }
+        return ReadingHint(file = host.ref.name, chapter = if (count > 0) hintedChapter else "",
+            page = if (count > 0) pageLabel(page, true)
+                ?: host.activity.getString(R.string.pdf_page_of, page + 1, count) else "",
+            progress = documentProgress()?.let { DocumentProgress.percent(it.fraction).label }.orEmpty())
     }
 
     override fun documentProgress(): DocumentProgress? =
@@ -420,7 +450,7 @@ internal class PdfReaderSession(
                     if (marks) R.string.bookmark_previous else R.string.pdf_previous_page,
                 nextLabel = if (marks) R.string.bookmark_next else R.string.pdf_next_page,
             )
-        if (app != null) app.display.hint(positionLabel())
+        if (app != null) app.display.hint()
         host.changed.run()
         if (app?.sourceOpen == true && textPage != page) {
             textPage = page
@@ -762,6 +792,7 @@ internal class PdfReaderSession(
     }
 
     override fun select(page: Int, x: Float, y: Float, anchor: Int?) {
+        if (fullscreen) return
         val view = pageEngine
         val token: Int = selectionEpoch.incrementAndGet()
         if (anchor != null && canvas.selection != null && canvas.selection?.page != page) return
@@ -865,6 +896,7 @@ internal class PdfReaderSession(
 
     fun textDialog(page: Int) {
         val app = host.activity as? MainActivity ?: return
+        if (app.display.active()) return
         if (page != canvas.currentPage()) go(page)
         if (!app.sourceOpen) app.toggleSource()
     }

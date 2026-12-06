@@ -2,13 +2,17 @@ package app.reader404.library
 
 import android.content.SharedPreferences
 import app.reader404.reader.SpreadSettings
+import app.reader404.reader.ReadingHintOptions
 import org.json.JSONObject
 
 /** Public preferences only: device URIs, transient navigation and private identifiers stay local. */
 internal object PortableSettings {
     private val application = mapOf<String,Any>("theme" to 0,"autohide" to false,"reader_fullscreen_exit_fab" to true,"code_wrap" to false,
         "reader_screen_system_brightness" to true,"reader_screen_brightness_percent" to 50,
-        "reader_screen_brightness_gesture" to false,"reader_screen_awake_minutes" to 5)
+        "reader_screen_brightness_gesture" to false,"reader_screen_awake_minutes" to 5,
+        ReadingHintOptions.ENABLED to false,ReadingHintOptions.FIELDS to ReadingHintOptions.DEFAULT_FIELDS,
+        ReadingHintOptions.DURATION to 1800,ReadingHintOptions.TEXT_SIZE to 14,
+        ReadingHintOptions.OPACITY to 100,ReadingHintOptions.ALIGNMENT to "center")
     private val formats = mapOf<String,Any>("book_scroll" to false,"book_paged" to false,"book_font" to 2,"book_line_height" to 165,
         "book_margin" to 16,"book_justify" to false,"book_indent" to false,
         "pdf_read_mode" to "continuous","image_read_mode" to "continuous","pdf_crop_margins" to false,"image_crop_margins" to false,

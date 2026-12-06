@@ -175,8 +175,8 @@ public class PdfViewportTest {
     assertEquals(-1, host.opened);
     assertEquals(0, view.currentPage());
     motion(1000, MotionEvent.ACTION_DOWN, 300, 200, 1);
-    motion(1010, MotionEvent.ACTION_MOVE, 180, 202, 1);
-    motion(1220, MotionEvent.ACTION_UP, 180, 202, 1);
+    motion(1010, MotionEvent.ACTION_MOVE, 236, 202, 1);
+    motion(1220, MotionEvent.ACTION_UP, 236, 202, 1);
     assertEquals(-1, host.opened);
     assertEquals(0, view.currentPage());
     view.preparePageDrag(1);
@@ -290,7 +290,7 @@ public class PdfViewportTest {
     view.fit();
     finishZoom();
     float fit = view.metrics(14).factor(PageZoom.Mode.FIT);
-    view.beginPinch(180, 320);
+    view.beginPinch(180, 320, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
     view.setZoom(fit * .6f, 180, 320);
     assertFalse(view.overview());
     assertEquals(14, view.currentPage());
@@ -313,7 +313,7 @@ public class PdfViewportTest {
     view.go(14, 0); view.fit(); finishZoom();
     RectF original = view.pageRect(14);
     float fit = view.zoom;
-    view.beginPinch(100, 300);
+    view.beginPinch(100, 300, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
     view.setZoom(fit * .8f, 100, 300);
     ThumbnailTransition path = view.thumbnailTransition;
     RectF held = path.rect();
@@ -342,11 +342,11 @@ public class PdfViewportTest {
     motion(120, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 30, 330, 2);
     motion(140, MotionEvent.ACTION_MOVE, 60, 300, 2);
     motion(160, MotionEvent.ACTION_MOVE, 77, 283, 2);
-    motion(180, MotionEvent.ACTION_MOVE, 88, 272, 2);
-    assertTrue(view.zoom > fit * .72f);
+    motion(180, MotionEvent.ACTION_MOVE, 84, 276, 2);
+    assertTrue(view.thumbnailTransition.getProgress() < .5f);
     assertFalse(view.overview());
-    motion(190, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 88, 272, 2);
-    motion(200, MotionEvent.ACTION_UP, 88, 272, 1);
+    motion(190, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), 84, 276, 2);
+    motion(200, MotionEvent.ACTION_UP, 84, 276, 1);
     assertTrue(view.overview());
     finishZoom();
     assertEquals(14, view.currentPage());
@@ -377,7 +377,7 @@ public class PdfViewportTest {
       motion(220, MotionEvent.ACTION_UP, 60, 300, 1);
       assertFalse(view.overview());
       assertFalse(view.scaling);
-      view.beginPinch(180, 320);
+      view.beginPinch(180, 320, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
       view.setZoom(fit * .6f, 180, 320);
       assertFalse(view.overview());
       view.endPinch(180, 320);
@@ -397,7 +397,7 @@ public class PdfViewportTest {
     Bitmap pixels = image(60, 120, Color.BLUE);
     view.previews.put(14, pixels);
     float fit = view.metrics(14).factor(PageZoom.Mode.FIT);
-    view.beginPinch(180, 320);
+    view.beginPinch(180, 320, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
     view.setZoom(fit * .6f, 180, 320);
     ThumbnailTransition held = view.thumbnailTransition;
     RectF from = held.rect();
@@ -599,14 +599,14 @@ public class PdfViewportTest {
   public void continuousPinchStopsAtHalfWidthStripBeforeEnteringThumbnails() {
     view.mode(PdfReadMode.CONTINUOUS);
     view.zoomTo(PageZoom.Mode.WIDTH); finishZoom();
-    view.beginPinch(180, 320);
+    view.beginPinch(180, 320, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
     view.setZoom(.2f, 180, 320);
     view.endPinch(180, 320); finishZoom();
     assertEquals("strip50", view.zoomMode);
     assertEquals(.5f, view.zoom, .0001f);
     assertFalse(view.overview());
     assertEquals(1, view.getLayout().columns);
-    view.beginPinch(180, 320);
+    view.beginPinch(180, 320, 200f * RuntimeEnvironment.getApplication().getResources().getDisplayMetrics().density);
     view.setZoom(.2f, 180, 320);
     view.endPinch(180, 320); finishZoom();
     assertTrue(view.overview());

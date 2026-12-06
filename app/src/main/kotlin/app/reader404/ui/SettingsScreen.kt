@@ -4,6 +4,7 @@ import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.media.ImageSettings
 import app.reader404.reader.ReadingTheme
+import app.reader404.reader.ReadingHintOptions
 import app.reader404.storage.DeviceStorage
 import app.reader404.library.ReaderDataLocation
 import androidx.lifecycle.lifecycleScope
@@ -30,14 +31,14 @@ internal data class SettingToggle(
 )
 
 internal data class SettingsSnapshot(val theme: Int, val readingTheme: Int, val deviceAccess: Boolean, val toggles: List<SettingToggle>,
-    val dataLocation: ReaderDataLocation = ReaderDataLocation.FOLDERS) {
+    val dataLocation: ReaderDataLocation = ReaderDataLocation.FOLDERS, val hintEnabled: Boolean = false) {
     companion object {
         fun read(prefs: SharedPreferences, deviceAccess: Boolean) = SettingsSnapshot(
             prefs.getInt("theme", 0), ReadingTheme.selected(prefs).label, deviceAccess, listOf(
                 SettingToggle(R.string.autohide, 0, "autohide", prefs.getBoolean("autohide", false), false),
                 SettingToggle(R.string.fullscreen_exit_button, 0,
                     ReaderDisplay.EXIT_FAB, prefs.getBoolean(ReaderDisplay.EXIT_FAB, true), false),
-            ),ReaderDataLocation.selected(prefs))
+            ),ReaderDataLocation.selected(prefs),prefs.getBoolean(ReadingHintOptions.ENABLED, false))
     }
 }
 
@@ -45,7 +46,7 @@ internal enum class SettingsAction {
     FORMATS, PAGE_ZOOM, TEXT_ZOOM, TYPOGRAPHY, PINCH_LAYOUTS, READING_THEME, DEVICE_ACCESS,
     OCR_QUALITY, CLEAR_OCR, CLEAR_PROGRESS, LICENSES, STILL_TIME, ANIMATION_TIME, PRELOAD,
     TEXT_MODE, PDF_MODE, IMAGE_MODE, TEXT_SIZE, PDF_SCALE, IMAGE_SCALE, ENCODING, CHM_LAYOUT,
-    SCREEN, RATE, HELP, FEEDBACK,
+    SCREEN, RATE, HELP, FEEDBACK, FULLSCREEN_HINT,
     SPREAD_DOCUMENTS, SPREAD_IMAGES, PORTABLE_FOLDER, DATA_LOCATION,
 }
 
@@ -69,13 +70,17 @@ internal fun SettingsContent(
                 SettingAction(R.string.format_settings, submenu = true) { onAction(SettingsAction.FORMATS) }
             }
         }
+        item("zoom") { ZoomSettingsGroup(onAction) }
         item("viewing") {
             SettingsGroup(R.string.viewing) {
                 SettingAction(R.string.screen_controls, help = R.string.screen_reading_only) { onAction(SettingsAction.SCREEN) }
                 state.toggles.forEach { toggle -> SettingSwitch(toggle) { onToggle(toggle, it) } }
+                SettingAction(R.string.fullscreen_hint, stringResource(
+                    if (state.hintEnabled) R.string.hint_on else R.string.hint_off)) {
+                    onAction(SettingsAction.FULLSCREEN_HINT)
+                }
             }
         }
-        item("zoom") { ZoomSettingsGroup(onAction) }
         item("files") {
             SettingsGroup(R.string.files_section) {
                 SettingAction(R.string.reader_data_location,stringResource(if(state.dataLocation==ReaderDataLocation.INTERNAL)
@@ -186,7 +191,7 @@ private fun settingGlyph(title: Int): String = when (title) {
     R.string.spread_pages -> "chapters"
     R.string.device_access -> "phone"
     R.string.reset_all_progress -> "bookmark"
-    R.string.pdf_licenses, R.string.help -> "info"
+    R.string.pdf_licenses, R.string.help, R.string.fullscreen_hint -> "info"
     R.string.rate_app -> "thumb-up"
     R.string.feedback -> "feedback"
     R.string.screen_controls -> "brightness"
@@ -249,6 +254,7 @@ internal object SettingsUi {
             SettingsAction.CLEAR_PROGRESS -> app.confirmResetProgress(true)
             SettingsAction.LICENSES -> app.showLicenses()
             SettingsAction.SCREEN -> ScreenSettingsUi.show(app)
+            SettingsAction.FULLSCREEN_HINT -> ReaderHintSettingsUi.show(app)
             SettingsAction.SPREAD_DOCUMENTS -> SpreadUi.chooseDefault(app, false)
             SettingsAction.SPREAD_IMAGES -> SpreadUi.chooseDefault(app, true)
             SettingsAction.PORTABLE_FOLDER -> PortableFolderUi.show(app)

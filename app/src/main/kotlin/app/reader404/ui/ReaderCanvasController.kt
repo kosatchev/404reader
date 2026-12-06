@@ -1,5 +1,6 @@
 package app.reader404.ui
 
+import app.reader404.reader.GesturePolicy
 import android.content.Context
 import android.graphics.Canvas
 import android.os.Handler
@@ -73,7 +74,7 @@ internal abstract class ReaderCanvasController(val context: Context) : AutoClose
         if (event.actionMasked == MotionEvent.ACTION_MOVE) {
             val dx = event.x - downX
             val dy = event.y - downY
-            dragVelocity.sample(event.eventTime, dx / width.coerceAtLeast(1))
+            dragVelocity.sample(event.eventTime, dx / context.resources.displayMetrics.density)
             if (axis == 0) {
                 if (kotlin.math.abs(dx) > touchSlop && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.3f) {
                     axis = 2
@@ -94,15 +95,12 @@ internal abstract class ReaderCanvasController(val context: Context) : AutoClose
             if (axis == 2) {
                 axis = 3
                 if (event.actionMasked == MotionEvent.ACTION_UP) movePageDrag(event.x - downX)
-                dragVelocity.sample(event.eventTime, dragOffset / width.coerceAtLeast(1))
+                dragVelocity.sample(event.eventTime, dragOffset / context.resources.displayMetrics.density)
                 val velocity = dragVelocity.velocity(event.eventTime)
                 dragVelocity.clear()
                 val density = context.resources.displayMetrics.density
-                val projected = GestureInertia.project(dragOffset / width.coerceAtLeast(1), velocity,
-                    400f * density / width.coerceAtLeast(1), 6000f * density / width.coerceAtLeast(1), .35f)
-                val enoughTravel = kotlin.math.abs(dragOffset) >= maxOf(touchSlop * 2f, 25f * density)
-                val command = if (event.actionMasked == MotionEvent.ACTION_UP && enoughTravel &&
-                    projected * dragOffset > 0 && kotlin.math.abs(projected) > .5f)
+                val command = if (event.actionMasked == MotionEvent.ACTION_UP &&
+                    GesturePolicy.turnPage(dragOffset / density, velocity, width / density))
                     pageDragCommand(dragDirection) else null
                 if (command != null) {
                     // Keep rendering the same pair of cached pages through the release.
@@ -113,12 +111,12 @@ internal abstract class ReaderCanvasController(val context: Context) : AutoClose
                     val destination = -dragDirection * width.toFloat()
                     pageTransition.settle(context, dragOffset, destination,
                         kotlin.math.abs(destination - dragOffset) / width.coerceAtLeast(1),
-                        { dragOffset = it; invalidate() }, { finishPageDrag() }, velocity * width)
+                        { dragOffset = it; invalidate() }, { finishPageDrag() }, velocity * density)
                 } else pageTransition.settle(context, dragOffset, 0f,
                     kotlin.math.abs(dragOffset) / width.coerceAtLeast(1),
                     { dragOffset = it; invalidate() }, {
                         finishPageDrag()
-                    }, velocity * width)
+                    }, velocity * density)
                 return true
             }
             axis = 3

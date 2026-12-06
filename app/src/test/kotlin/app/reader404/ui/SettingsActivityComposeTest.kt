@@ -7,9 +7,13 @@ import app.reader404.formats.OcrProfile
 import app.reader404.media.ImageSettings
 import app.reader404.reader.PageLayouts
 import app.reader404.reader.ReadingTheme
+import app.reader404.reader.HintAlignment
+import app.reader404.reader.HintField
+import app.reader404.reader.ReadingHintOptions
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.semantics.SemanticsActions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
@@ -23,6 +27,33 @@ import org.robolectric.annotation.Config
 @Config(sdk = [29], qualifiers = "en", shadows = [ActivityTest.Workers::class])
 internal class SettingsActivityComposeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test fun upperHintSettingsSaveContentTimingAndAppearanceAndCancelKeepsStoredValues() {
+        val app = compose.activity
+        compose.runOnIdle { app.openAux("settings") }
+        compose.onNodeWithTag("app-settings").performScrollToNode(hasText(app.s(R.string.fullscreen_hint)))
+        compose.onNodeWithTag("setting:${R.string.fullscreen_hint}").assertTextContains(app.s(R.string.hint_off))
+            .performClick()
+        compose.onNodeWithTag("hint-enabled").assertIsOff().performClick()
+        compose.onNodeWithTag("hint-field:file").performScrollTo().performClick()
+        compose.onNodeWithTag("hint-duration").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(2500f) }
+        compose.onNodeWithTag("hint-text-size").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(20f) }
+        compose.onNodeWithTag("hint-opacity").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(25f) }
+        compose.onNodeWithTag("hint-alignment:right").performScrollTo().performClick()
+        compose.onNodeWithTag("hint-preview-text").assertTextContains(app.s(R.string.hint_example_file), substring = true)
+        compose.onNodeWithTag("hint-save").performClick()
+        val expected = ReadingHintOptions(true, setOf(HintField.FILE, HintField.CHAPTER, HintField.PAGE),
+            2500, 20, 25, HintAlignment.RIGHT)
+        compose.runOnIdle { assertEquals(expected, ReadingHintOptions.read(app.prefs)) }
+        compose.onNodeWithTag("setting:${R.string.fullscreen_hint}").assertTextContains(app.s(R.string.hint_on))
+            .performClick()
+        compose.onNodeWithTag("hint-enabled").assertIsOn().performClick()
+        compose.onNodeWithText(app.s(R.string.cancel)).performClick()
+        compose.runOnIdle { assertEquals(expected, ReadingHintOptions.read(app.prefs)) }
+    }
 
     @Test fun dataStorageChoiceIsOnTheRootSettingsScreenAndPersists() {
         val app=compose.activity

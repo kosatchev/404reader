@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import app.reader404.reader.GesturePolicy
+
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.webkit.WebView
@@ -18,6 +20,7 @@ import kotlin.math.abs
 internal class TextPages(private val view: WebView, private val enabled: () -> Boolean,
     private val boundary: (Int) -> Unit, private val changed: () -> Unit) : AutoCloseable {
     private val source = view.context.assets.open("reader/pages.js").bufferedReader().use { it.readText() }
+    private val continuous = view.context.assets.open("reader/continuous-pages.js").bufferedReader().use { it.readText() }
     private val previews = view.context.assets.open("reader/page-overview.js").bufferedReader().use { it.readText() }
     private val motion = ZoomTransition()
     private var bridge = ""
@@ -34,12 +37,22 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
     private var offset = 0f
     private var drawScheduled = false
     private val renderDrag = Runnable { drawScheduled = false; renderNow() }
+    private var pinchScheduled = false
+    private var pinchProgress = 0f
+    private var pinchTarget = 0
+    private val renderPinch = Runnable { pinchScheduled = false; renderPinchNow() }
     var page = 0; private set
     var count = 1; private set
     val active get() = installed && enabled()
+    val available get() = installed
     val settling get() = motion.running()
 
-    fun loading() { generation++; bridge = ""; positionJson = null; overview = false; installed = false; motion.cancel(); velocity.clear(); view.removeCallbacks(renderDrag); drawScheduled = false }
+    fun loading() {
+        if (installed) view.evaluateJavascript("window.ReaderPages&&ReaderPages.cancelThumbnails()", null)
+        generation++; bridge = ""; positionJson = null; overview = false; installed = false
+        motion.cancel(); velocity.clear(); view.removeCallbacks(renderDrag); drawScheduled = false
+        view.removeCallbacks(renderPinch); pinchScheduled = false
+    }
 
     private fun accept(raw: String?) {
         try {
@@ -56,22 +69,22 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
 
     fun ready(position: DocRef) {
         generation++
-        installed = enabled()
+        installed = view.settings.javaScriptEnabled
         if (!installed) return
-        view.scrollTo(0, 0)
+        if (enabled()) view.scrollTo(0, 0)
         columns = PageLayouts.initialColumns(app.reader404.reader.PageZoom.preferences(view.context))
         bridge = "reader-pages:" + UUID.randomUUID().toString()
         val restore = JSONObject().put("anchor", position.bookAnchor).put("offset", position.bookOffset)
-            .put("ratio", position.bookProgress).put("fragment", position.fragment)
+            .put("ratio", position.bookProgress).put("fragment", position.fragment).put("path", position.chmPath)
         val notify = "ReaderPages.onState=function(){prompt(" + JSONObject.quote(bridge) + ",JSON.stringify(Object.assign(ReaderPages.state(),{position:ReaderPages.capture()})))};"
         val overview = if (position.pageZoomMode == "grid") ";ReaderPages.thumbnails($columns,false)" else ""
-        view.evaluateJavascript(source + ";ReaderPages.initialColumns=$columns;" + previews + ";" + notify + displayConfiguration() +
-            ";ReaderPages.restore($restore)" + overview, null)
+        view.evaluateJavascript((if (enabled()) source else continuous) + ";ReaderPages.initialColumns=$columns;" + previews + ";" + notify + displayConfiguration() +
+            (if (enabled() || position.pageZoomMode == "grid") ";ReaderPages.restore($restore)" else "") + overview, null)
     }
 
     fun prompt(web: WebView, message: String, data: String, result: JsPromptResult): Boolean {
         if (!message.startsWith("reader-pages:")) return false
-        if (web !== view || !active || message != bridge || data.length > 2048) result.cancel()
+        if (web !== view || !available || message != bridge || data.length > 2048) result.cancel()
         else { result.confirm(""); accept(data) }
         return true
     }
@@ -86,7 +99,7 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
     fun savePosition(ref: DocRef) { positionJson?.let { ReaderPosition.apply(it, ref) } }
 
     fun thumbnails(count: Int) {
-        if (!active) return
+        if (!available) return
         columns = count.coerceIn(2, 5)
         PageLayouts.rememberColumns(app.reader404.reader.PageZoom.preferences(view.context), columns)
         view.evaluateJavascript(displayConfiguration() + ";ReaderPages.thumbnails($columns)", null)
@@ -99,9 +112,40 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
     }
 
     fun refresh() {
-        if (!active) return
+        if (!available) return
         val token = generation
-        view.evaluateJavascript(displayConfiguration() + ";JSON.stringify(ReaderPages.state())") { if (token == generation && active) accept(it) }
+        view.evaluateJavascript(displayConfiguration() + ";JSON.stringify(ReaderPages.state())") { if (token == generation && available) accept(it) }
+    }
+
+    fun beginPinch(count: Int, fromGrid: Boolean, x: Float, y: Float) {
+        if (!available) return
+        motion.cancel(); view.removeCallbacks(renderDrag); drawScheduled = false
+        @Suppress("DEPRECATION") val scale = view.scale.coerceAtLeast(.01f)
+        val token = generation
+        view.evaluateJavascript(displayConfiguration() + ";JSON.stringify(ReaderPages.beginOverviewPinch($count,$fromGrid,${x / scale},${y / scale}))") {
+            if (token == generation && available) accept(it)
+        }
+    }
+
+    fun pinch(progress: Float, target: Int) {
+        if (!available) return
+        pinchProgress = progress; pinchTarget = target
+        if (!pinchScheduled) { pinchScheduled = true; view.postOnAnimation(renderPinch) }
+    }
+
+    private fun renderPinchNow() {
+        view.removeCallbacks(renderPinch); pinchScheduled = false
+        if (available) view.evaluateJavascript("ReaderPages.overviewPinch($pinchProgress,$pinchTarget)", null)
+    }
+
+    fun finishPinch(count: Int) {
+        if (!available) return
+        renderPinchNow()
+        if (count > 0) PageLayouts.rememberColumns(app.reader404.reader.PageZoom.preferences(view.context), count)
+        val token = generation
+        view.evaluateJavascript("JSON.stringify(ReaderPages.finishOverviewPinch($count))") {
+            if (token == generation && available) accept(it)
+        }
     }
 
     fun turn(direction: Int) {
@@ -143,8 +187,9 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
     }
 
     fun touch(event: MotionEvent): Boolean {
+        if (available && event.actionMasked == MotionEvent.ACTION_DOWN)
+            view.evaluateJavascript(displayConfiguration() + ";ReaderPages.finishOverviewMotion()", null)
         if (!active) return false
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) view.evaluateJavascript(displayConfiguration(), null)
         if (overview) { axis = 3; velocity.clear(); return false }
         val density = view.resources.displayMetrics.density
         val slop = ViewConfiguration.get(view.context).scaledTouchSlop
@@ -165,7 +210,7 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
         }
         val dx = event.x - x; val dy = event.y - y
         if (event.actionMasked == MotionEvent.ACTION_MOVE) {
-            velocity.sample(event.eventTime, dx / width)
+            velocity.sample(event.eventTime, dx / density)
             if (axis == 0) {
                 if (!blocked && abs(dx) > slop && abs(dx) > abs(dy) * 1.3f) {
                     axis = 2
@@ -177,11 +222,9 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
         }
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
             if (axis == 2) {
-                velocity.sample(event.eventTime, offset / width)
-                val projected = GestureInertia.project(offset / width, velocity.velocity(event.eventTime),
-                    400 * density / width, 6000 * density / width, .35f)
-                val commit = event.actionMasked == MotionEvent.ACTION_UP && abs(offset) >= maxOf(2f * slop, 25 * density) &&
-                    projected * offset > 0 && abs(projected) > .5f
+                velocity.sample(event.eventTime, offset / density)
+                val commit = event.actionMasked == MotionEvent.ACTION_UP &&
+                    GesturePolicy.turnPage(offset / density, velocity.velocity(event.eventTime), width / density)
                 settle(if (commit) (if (offset < 0) -width else width).toFloat() else 0f, commit)
                 velocity.clear(); axis = 3; return true
             }

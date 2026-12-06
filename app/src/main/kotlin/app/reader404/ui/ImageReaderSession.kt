@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import app.reader404.reader.ReadingHint
+
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.formats.ComicArchive
@@ -247,6 +249,12 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     override fun positionLabel(): String {
         return footer.title
     }
+
+    override fun hintData(): ReadingHint = ReadingHint(
+        file = if (comic != null) document.name else row(canvas.currentPage())?.name.orEmpty(),
+        page = if (count > 0) pageLabel(canvas.currentPage(), true) else "",
+        progress = documentProgress()?.let { DocumentProgress.percent(it.fraction).label }.orEmpty(),
+    )
 
     override fun documentProgress(): DocumentProgress? =
         if (spreadConfig.method == SpreadSettings.Method.AUTO) SpreadUi.progress(a, sequence, canvas.currentPage())
@@ -887,7 +895,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                     if (marks) R.string.bookmark_previous else R.string.pdf_previous_page,
                 nextLabel = if (marks) R.string.bookmark_next else R.string.pdf_next_page,
             )
-        a.display.hint(positionLabel())
+        a.display.hint()
     }
 
     fun go(page: Int) {

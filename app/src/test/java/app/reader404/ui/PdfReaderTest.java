@@ -69,6 +69,7 @@ public class PdfReaderTest {
     public final List<String> text =
         Arrays.asList("Поиск needle first", "Second page", "needle needle last", "");
     public final AtomicInteger renders = new AtomicInteger();
+    public final AtomicInteger selections = new AtomicInteger();
     public final List<PageSize> sizes =
         Arrays.asList(
             new PageSize(300, 600),
@@ -123,6 +124,7 @@ public class PdfReaderTest {
     }
 
     public Selection select(int page, float x, float y, Integer anchor) {
+      selections.incrementAndGet();
       return new Selection(page, 0, 4, "text", bounds(new Match(page, 0, 4)));
     }
 
@@ -150,6 +152,27 @@ public class PdfReaderTest {
     PdfReaderSession pdf = (PdfReaderSession) a.readerSession;
     pdf.canvas.resize(360, 640);
     return pdf;
+  }
+
+  @Test
+  public void fullscreenClearsSelectionAndSkipsFurtherTextExtractionUntilExit() throws Exception {
+    PdfReaderSession pdf = openPdf();
+    pdf.select(0, .2f, .2f, null);
+    await(() -> pdf.canvas.selection != null);
+    a.display.set(true);
+    assertNull(pdf.canvas.selection);
+    assertNull(pdf.selectionMode);
+    int requests = fake.selections.get();
+    int epoch = pdf.selectionEpoch.get();
+    pdf.select(0, .2f, .2f, null);
+    assertEquals(epoch, pdf.selectionEpoch.get());
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    assertEquals(requests, fake.selections.get());
+    assertNull(pdf.canvas.selection);
+    a.display.set(false);
+    pdf.select(0, .2f, .2f, null);
+    await(() -> pdf.canvas.selection != null);
+    assertEquals(requests + 1, fake.selections.get());
   }
 
   public DocRef committed(String id) {

@@ -148,6 +148,7 @@ internal object MarkdownInspector {
         }
         BookContent.prepareImageMotion(safe)
         val web = EnergyWebView(app, app.webPower)
+        web.setOnLongClickListener { app.display.active() }
         web.settings.apply {
             javaScriptEnabled = true
             allowFileAccess = false
@@ -196,7 +197,7 @@ internal object MarkdownInspector {
         dialog.window?.setLayout(-1, -1)
         var document =
             if (kind == "code") {
-                CodeLayout.attach(web)
+                web.settings.javaScriptEnabled = true
                 if (safe.select("code.hljs").isEmpty()) codeDocument.toString(Charsets.UTF_8)
                 else
                     MarkdownAssets.expandedDocument(

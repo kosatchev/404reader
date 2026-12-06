@@ -56,7 +56,7 @@ internal class MarkdownInspectorDialog(
                                 ) {
                                     Text(stringResource(R.string.close), maxLines = 1)
                                 }
-                                TextButton(
+                                if (!app.fullscreenReading()) TextButton(
                                     onClick = { toggleSource() },
                                     modifier = Modifier.weight(1f).testTag("md-inspector-source"),
                                 ) {
@@ -100,7 +100,14 @@ internal class MarkdownInspectorDialog(
     fun powerViews(): List<WebView> = if (isShowing && !released) listOf(rendered, source) else emptyList()
 
     fun toggleSource() {
+        if (app.display.active()) return
         showingSource = !showingSource
+        app.syncWebActivity()
+    }
+
+    fun hideSource() {
+        if (!showingSource) return
+        showingSource = false
         app.syncWebActivity()
     }
 

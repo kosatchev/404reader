@@ -493,9 +493,31 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         keyboardDismissRequest++
     }
 
+    private var readerTextActionMode: ActionMode? = null
+
+    override fun onActionModeStarted(mode: ActionMode) {
+        super.onActionModeStarted(mode)
+        if (display.active()) mode.finish() else readerTextActionMode = mode
+    }
+
+    override fun onActionModeFinished(mode: ActionMode) {
+        if (readerTextActionMode === mode) readerTextActionMode = null
+        super.onActionModeFinished(mode)
+    }
+
+    fun clearReaderTextSelection() {
+        readerTextActionMode?.finish()
+        val inspector = (readerSession as? BookReaderSession)?.inspector
+        inspector?.hideSource()
+        for (view in (listOfNotNull(page, code) + inspector?.powerViews().orEmpty()).distinct())
+            view.evaluateJavascript("window.getSelection&&window.getSelection().removeAllRanges()", null)
+    }
+
     fun welcome() {
         sourceLayout()
     }
+
+    fun fullscreenReading(): Boolean = chrome.value.fullscreen
 
     fun updateHeader() {
         val aux = screen == "settings" || screen == "help"
@@ -1144,6 +1166,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     @Suppress("deprecation")
     fun configure(view: WebView, inspector: Boolean) {
+        view.setOnLongClickListener { display.active() }
         val w = view.getSettings()
         w.setBlockNetworkLoads(inspector || !prefs.getBoolean("network", false))
         w.setJavaScriptEnabled(!inspector && prefs.getBoolean("javascript", true))
@@ -1242,7 +1265,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 }
             }
         )
-        if (inspector) CodeLayout.attach(view)
+        if (inspector) view.settings.javaScriptEnabled = true
         else
             view.setOnTouchListener(
                 View.OnTouchListener { v: View, event: MotionEvent ->
@@ -1517,7 +1540,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
 
     fun toggleSource() {
         if (
-            !ready ||
+            display.active() || !ready ||
                 standalone ||
                 readerSession != null && !(readerSession as ReaderSession).sourceAvailable()
         )
@@ -1577,6 +1600,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     fun sourceLayout() {
+        if (display.active() && !standalone && sourceOpen) {
+            closeSource()
+            return
+        }
         syncWebActivity()
         (readerSession as? WebReaderSession)?.refreshFooter()
         val visible = readerSession !is ImageReaderSession && (standalone || sourceOpen)

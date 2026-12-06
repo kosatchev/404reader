@@ -23,8 +23,10 @@ import app.reader404.media.ImageCodec;
 import app.reader404.media.ImageSettings;
 import app.reader404.reader.DocumentKind;
 import app.reader404.reader.DocumentLoader;
+import app.reader404.reader.PageLayouts;
 import app.reader404.reader.PageZoom;
 import app.reader404.reader.ReadingTheme;
+import app.reader404.reader.ReadingHintOptions;
 import app.reader404.storage.DocRef;
 import app.reader404.storage.FolderRowKind;
 import app.reader404.storage.ListMatching;
@@ -510,6 +512,13 @@ public final class AcceptanceRunner extends Instrumentation {
       if ("document-menu".equals(suite)) {
         CompactMenuAcceptance.run(this);
         report.append("Completed " + passed + " compact document menu scenarios.\n");
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("text-pinch".equals(suite)) {
+        app.reader404.ui.TextPinchAcceptance.run(this);
         result.putString("stream", report.toString());
         writeReport();
         finish(Activity.RESULT_OK, result);
@@ -2366,17 +2375,22 @@ public final class AcceptanceRunner extends Instrumentation {
     step(
         "Fullscreen chapter hint and exit-button preference keep their state",
         () -> {
-          ui(
+          ReadingHintOptions hints = ReadingHintOptions.Companion.read(a.prefs);
+          try {
+            ui(
               () -> {
+                a.prefs.edit().putBoolean(ReadingHintOptions.ENABLED, true)
+                    .putString(ReadingHintOptions.FIELDS, "chapter")
+                    .putInt(ReadingHintOptions.DURATION, 1800).apply();
                 a.display.set(true);
-                a.display.hint("QA chapter hint");
+                a.display.hint();
                 check(a.display.overlayState().getCaptionVisible(), "position hint shown");
                 a.prefs.edit().putBoolean(ReaderDisplay.EXIT_FAB, false).apply();
                 a.display.refresh();
                 check(!a.display.overlayState().getShowExit(), "exit button disabled");
               });
-          until(() -> state(() -> !a.display.overlayState().getCaptionVisible()));
-          ui(
+            until(() -> state(() -> !a.display.overlayState().getCaptionVisible()));
+            ui(
               () -> {
                 a.getOnBackPressedDispatcher().onBackPressed();
                 check(
@@ -2384,6 +2398,9 @@ public final class AcceptanceRunner extends Instrumentation {
                     "Back exits without changing the document");
                 a.prefs.edit().putBoolean(ReaderDisplay.EXIT_FAB, true).apply();
               });
+          } finally {
+            ui(() -> { hints.save(a.prefs); a.display.refresh(); });
+          }
         });
   }
 
@@ -2427,7 +2444,7 @@ public final class AcceptanceRunner extends Instrumentation {
           }
           a.bookmarks.mode(false);
         });
-        dragPage(viewport, .8f, .45f, false);
+        dragPage(viewport, .8f, .8f - 64f * a.getResources().getDisplayMetrics().density / viewport.getWidth(), false);
         check(state(() -> session instanceof PdfReaderSession pdf ? pdf.canvas.currentPage() == 0
             : ((ImageReaderSession) session).canvas.currentPage() == 0), "short swipe with a pause keeps page");
         flingPage(viewport, 1);
@@ -2463,6 +2480,7 @@ public final class AcceptanceRunner extends Instrumentation {
         until(() -> state(() -> session instanceof PdfReaderSession pdf
             ? !pdf.canvas.zoomTransition.running() : !((ImageReaderSession) session).canvas.zoomTransition.running()));
         pinchThumbnails(viewport);
+        pinchGridSteps(viewport);
         pinchMomentum(viewport);
         ui(() -> {
           a.display.set(false);
@@ -2529,15 +2547,15 @@ public final class AcceptanceRunner extends Instrumentation {
       float y = viewport.getHeight() * .6f;
       dispatchPageTouch(down, down, MotionEvent.ACTION_DOWN, start, y);
       for (int i = 1; i <= 3; i++)
-        dispatchPageTouch(down, down + i * 20, MotionEvent.ACTION_MOVE, start - direction * viewport.getWidth() * .11f * i, y);
+        dispatchPageTouch(down, down + i * 20, MotionEvent.ACTION_MOVE, start - direction * a.getResources().getDisplayMetrics().density * 20f * i, y);
       check((a.readerSession instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
           : ((ImageReaderSession) a.readerSession).canvas.currentPage()) == previous, "brisk drag stays under finger before release");
-      dispatchPageTouch(down, down + 70, MotionEvent.ACTION_UP, start - direction * viewport.getWidth() * .33f, y);
+      dispatchPageTouch(down, down + 70, MotionEvent.ACTION_UP, start - direction * a.getResources().getDisplayMetrics().density * 60f, y);
     });
     until(() -> state(() -> !viewport.getPageMotionActive()));
     check(state(() -> (a.readerSession instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
         : ((ImageReaderSession) a.readerSession).canvas.currentPage()) == previous + direction),
-        "one-third-width fling turns exactly one page");
+        "sixty-dp fling turns exactly one page");
   }
 
   private void dispatchPinchTouch(long down, long time, int action, float span, int count,
@@ -2625,6 +2643,61 @@ public final class AcceptanceRunner extends Instrumentation {
     }
   }
 
+  private void pinchGridSteps(ReaderCanvasController viewport) throws Exception {
+    ReaderSession session = a.readerSession;
+    String previous = a.prefs.getString(PageLayouts.KEY, null);
+    int previousColumns = PageLayouts.INSTANCE.initialColumns(a.prefs);
+    try {
+      ui(() -> {
+        a.prefs.edit().putString(PageLayouts.KEY, "grid2,grid3,grid4,grid5").apply();
+        if (session instanceof PdfReaderSession pdf) pdf.canvas.thumbnails(2);
+        else ((ImageReaderSession) session).canvas.thumbnails(2);
+      });
+      until(() -> state(() -> session instanceof PdfReaderSession pdf ? !pdf.canvas.zoomTransition.running()
+          : !((ImageReaderSession) session).canvas.zoomTransition.running()));
+      int[] steps = {3, 4, 5, 5, 4, 3, 2, 0};
+      for (int i = 0; i < steps.length; i++) {
+        boolean inward = i < 4;
+        int expected = steps[i];
+        // Start spreading above Android's minimum scaling span, before the final move.
+        float start = viewport.getWidth() * (inward ? .8f : .5f);
+        float middle = viewport.getWidth() * (inward ? .6f : .65f);
+        float end = inward ? 10f : viewport.getWidth() * .98f;
+        long down = android.os.SystemClock.uptimeMillis();
+        ui(() -> {
+          dispatchPinchTouch(down, down, MotionEvent.ACTION_DOWN, start, 1, viewport);
+          dispatchPinchTouch(down, down + 20,
+              MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), start, 2, viewport);
+          dispatchPinchTouch(down, down + 40, MotionEvent.ACTION_MOVE, middle, 2, viewport);
+          dispatchPinchTouch(down, down + 60, MotionEvent.ACTION_MOVE, end, 2, viewport);
+        });
+        getUiAutomation().waitForIdle(100, 1000);
+        ui(() -> {
+          dispatchPinchTouch(down, down + 100,
+              MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), end, 2, viewport);
+          dispatchPinchTouch(down, down + 120, MotionEvent.ACTION_UP, end, 1, viewport);
+        });
+        until(() -> state(() -> session instanceof PdfReaderSession pdf ? !pdf.canvas.zoomTransition.running()
+            : !((ImageReaderSession) session).canvas.zoomTransition.running()));
+        ui(() -> {
+          boolean grid = session instanceof PdfReaderSession pdf ? pdf.canvas.overview()
+              : ((ImageReaderSession) session).canvas.grid();
+          int columns = session instanceof PdfReaderSession pdf ? pdf.canvas.thumbnailColumns
+              : ((ImageReaderSession) session).canvas.columns;
+          check(expected == 0 ? !grid : grid && columns == expected,
+              "one strong pinch changes only one enabled step: inward=" + inward + " expected=" + expected
+                  + " columns=" + columns + " grid=" + grid);
+        });
+      }
+    } finally {
+      ui(() -> {
+        if (previous == null) a.prefs.edit().remove(PageLayouts.KEY).apply();
+        else a.prefs.edit().putString(PageLayouts.KEY, previous).apply();
+        PageLayouts.INSTANCE.rememberColumns(a.prefs, previousColumns);
+      });
+    }
+  }
+
   private void pinchMomentum(ReaderCanvasController viewport) throws Exception {
     ReaderSession session = a.readerSession;
     ui(() -> {
@@ -2636,16 +2709,17 @@ public final class AcceptanceRunner extends Instrumentation {
     long down = android.os.SystemClock.uptimeMillis();
     ui(() -> {
       float width = viewport.getWidth();
+      float density = a.getResources().getDisplayMetrics().density;
       dispatchPinchTouch(down, down, MotionEvent.ACTION_DOWN, width * .8f, 1, viewport);
       dispatchPinchTouch(down, down + 20, MotionEvent.ACTION_POINTER_DOWN | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), width * .8f, 2, viewport);
       dispatchPinchTouch(down, down + 40, MotionEvent.ACTION_MOVE, width * .6f, 2, viewport);
-      dispatchPinchTouch(down, down + 60, MotionEvent.ACTION_MOVE, width * .516f, 2, viewport);
-      dispatchPinchTouch(down, down + 80, MotionEvent.ACTION_MOVE, width * .462f, 2, viewport);
+      dispatchPinchTouch(down, down + 60, MotionEvent.ACTION_MOVE, width * .6f - 24f * density, 2, viewport);
+      dispatchPinchTouch(down, down + 80, MotionEvent.ACTION_MOVE, width * .6f - 48f * density, 2, viewport);
       ThumbnailTransition motion = session instanceof PdfReaderSession pdf ? pdf.canvas.thumbnailTransition
           : ((ImageReaderSession) session).canvas.thumbnailTransition;
-      check(motion != null && motion.getProgress() < .28f, "closing pinch has not reached the distance-only threshold");
-      dispatchPinchTouch(down, down + 90, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), width * .462f, 2, viewport);
-      dispatchPinchTouch(down, down + 100, MotionEvent.ACTION_UP, width * .462f, 1, viewport);
+      check(motion != null && motion.getProgress() < .5f, "closing pinch has not reached the distance-only threshold");
+      dispatchPinchTouch(down, down + 90, MotionEvent.ACTION_POINTER_UP | (1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT), width * .6f - 48f * density, 2, viewport);
+      dispatchPinchTouch(down, down + 100, MotionEvent.ACTION_UP, width * .6f - 48f * density, 1, viewport);
       check(session instanceof PdfReaderSession pdf ? pdf.canvas.overview() : ((ImageReaderSession) session).canvas.grid(),
           "closing momentum can complete thumbnail entry before the distance threshold");
     });

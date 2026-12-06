@@ -71,7 +71,6 @@
     var button=block.querySelector('[data-md-wrap]');if(button)button.setAttribute('aria-pressed',String(block.classList.contains('md-wrap')));
     scrollBy(0,anchor.getBoundingClientRect().top-before);return true;
   }
-  function wrapAt(x,y){var node=document.elementFromPoint(x,y),block=node&&node.closest('.md-code');return block?toggleWrap(block):false;}
-  document.addEventListener('dblclick',function(e){var block=e.target.closest('.md-code');if(block&&!e.target.closest('.md-toolbar')){e.preventDefault();toggleWrap(block);}});
-  window.ReaderMd={wrapAt:wrapAt,render:render,renderAll:async function(){for(var b of blocks)await render(b);},stats:function(){return{cacheBytes:bytes,cacheEntries:cache.size,live:live.size,queued:queue.length,working:working};}};
+  function codeAt(x,y){var node=document.elementFromPoint(x,y);return !!(node&&node.closest('.md-code'));}
+  window.ReaderMd={codeAt:codeAt,render:render,renderAll:async function(){for(var b of blocks)await render(b);},stats:function(){return{cacheBytes:bytes,cacheEntries:cache.size,live:live.size,queued:queue.length,working:working};}};
 })();

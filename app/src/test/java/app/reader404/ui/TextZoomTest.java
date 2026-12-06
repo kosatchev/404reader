@@ -105,13 +105,13 @@ public class TextZoomTest {
   }
 
   @Test
-  public void codeDoubleTapWrapsWithoutChangingTypographyAndTextStillZooms() {
+  public void codeDoubleTapDoesNotWrapOrChangeTypographyAndTextStillZooms() {
     zoom.codeAware = true;
     doubleTap();
     var callback = Shadows.shadowOf(view).getLastEvaluatedJavascriptCallback();
     String script = Shadows.shadowOf(view).getLastEvaluatedJavascript();
     assertTrue(script.contains("window.ReaderScroll||window.ReaderMd"));
-    assertTrue(script.contains(".wrapAt("));
+    assertTrue(script.contains(".codeAt("));
     callback.onReceiveValue("true");
     waitForAnimation();
     assertEquals(100, view.getSettings().getTextZoom());
@@ -121,23 +121,4 @@ public class TextZoomTest {
     assertEquals(125, view.getSettings().getTextZoom());
   }
 
-  @Test
-  public void nativeInspectorDoubleTapTogglesOnlyGeneratedLayout() {
-    CodeLayout.attach(view);
-    long t = android.os.SystemClock.uptimeMillis() + 1000;
-    for (int i = 0; i < 4; i++) {
-      MotionEvent e =
-          MotionEvent.obtain(
-              t,
-              t + i * 40,
-              i % 2 == 0 ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_UP,
-              180,
-              320,
-              0);
-      view.dispatchTouchEvent(e);
-      e.recycle();
-    }
-    assertEquals(CodeLayout.TOGGLE, Shadows.shadowOf(view).getLastEvaluatedJavascript());
-    assertEquals(100, view.getSettings().getTextZoom());
-  }
 }

@@ -3,6 +3,7 @@ package app.reader404.ui
 import app.reader404.R
 import app.reader404.library.ReadingBookmark
 import app.reader404.reader.ReadingDocument
+import app.reader404.reader.ReadingHint
 import app.reader404.reader.SourceLoading
 import app.reader404.reader.TextSearch
 import app.reader404.storage.DocRef
@@ -26,6 +27,8 @@ internal interface ReaderSession : AutoCloseable {
     fun fullscreen(on: Boolean) {}
 
     fun positionLabel(): String = ""
+
+    fun hintData(): ReadingHint = ReadingHint()
 
     fun documentProgress(): DocumentProgress? = null
 

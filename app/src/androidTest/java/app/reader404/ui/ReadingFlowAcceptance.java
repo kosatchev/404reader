@@ -66,7 +66,8 @@ public final class ReadingFlowAcceptance {
     });
     runner.step("Fullscreen exposes overall progress and Back returns to normal reading", () -> {
       runner.ui(() -> runner.a.display.set(true));
-      runner.js("scrollTo(0,document.documentElement.scrollHeight);true");
+      // A user scroll starts with a touch, releasing the preceding typography-zoom anchor.
+      runner.js("dispatchEvent(new Event('touchstart'));scrollTo(0,document.documentElement.scrollHeight);true");
       runner.until(() -> runner.state(() -> reader.documentProgress().getLabel().equals("100%")));
       runner.ui(() -> {
         runner.check(runner.a.display.overlayState().getProgress()!=null, "fullscreen progress visible");

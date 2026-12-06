@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import app.reader404.reader.GesturePolicy
+
 import app.reader404.MainActivity
 import android.os.Handler
 import android.os.Looper
@@ -154,7 +156,7 @@ internal class ReaderScreen(private val app: MainActivity) : AutoCloseable {
                 claimed = true
                 interceptedNow = true
             }
-            val percent = (initialPercent - dy / (app.root.height * .75f).coerceAtLeast(1f) * 100).roundToInt().coerceIn(1, 100)
+            val percent = GesturePolicy.brightness(initialPercent, dy / app.resources.displayMetrics.density)
             gesturePercent = percent
             previewBrightness(percent)
             return true

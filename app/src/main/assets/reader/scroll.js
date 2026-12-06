@@ -7,6 +7,8 @@
   const heights = chapters.map(c => Math.max(innerHeight, Math.min(100000, c.weight * .18)));
   const frames = new Map();
   let current = cfg.index, scheduled = false, restoring = true, zoomAnchor = null, fitChapter = null;
+  let previewing = false, previewPosition = null;
+  let previewSource = null, previewAnchor = null, previewFirst = 0;
   const prefix = [0];
   chapters.forEach(c => prefix.push(prefix[prefix.length - 1] + c.weight));
   function sum(end) { let n = 0; for (let i = 0; i < end; i++) n += heights[i]; return n; }
@@ -68,14 +70,15 @@
     item.box.style.height = height + 'px';
     item.frame.style.height = height + 'px';
     spacers();
-    if (above && !restoring) scrollBy(0, delta);
-    if (!scheduled) { scheduled = true; requestAnimationFrame(update); }
+    if (above && !restoring && !previewing) scrollBy(0, delta);
+    if (previewing) dispatchEvent(new Event('reader-preview-ready'));
+    else if (!scheduled) { scheduled = true; requestAnimationFrame(update); }
   }
-  function windowAt(index) {
+  function windowAt(index, end = scrollY + innerHeight * 2) {
     const oldY = scrollY;
     const lo = Math.max(0, index - 1);
     let hi = Math.min(chapters.length - 1, index + 1);
-    while (hi + 1 < chapters.length && hi - lo + 1 < 64 && sum(hi + 1) < scrollY + innerHeight * 2) hi++;
+    while (hi + 1 < chapters.length && hi - lo + 1 < 64 && sum(hi + 1) < end) hi++;
     for (const [i, item] of frames) if (i < lo || i > hi) {
       if (item.observer) item.observer.disconnect();
       item.frame.src = 'about:blank'; item.box.remove(); frames.delete(i);
@@ -138,15 +141,16 @@
           restore(cfg.position);
           requestAnimationFrame(() => restore(cfg.position));
         }
+        if (previewing) dispatchEvent(new Event('reader-preview-ready'));
       };
       frame.src = chapters[i].url;
     }
     spacers();
-    if (!restoring) scrollTo(0, oldY);
+    if (!restoring && !previewing) scrollTo(0, oldY);
   }
   function update() {
     scheduled = false;
-    if (restoring) return;
+    if (restoring || previewing) return;
     const a = active();
     let index = a ? a.i : 0;
     if (!a) {
@@ -155,7 +159,54 @@
     }
     current = index; windowAt(index);
   }
+  function indexAt(y) {
+    let index = 0, start = 0;
+    while (index + 1 < heights.length && start + heights[index] <= y) start += heights[index++];
+    return {index, start};
+  }
+  function captureAt(y) {
+    const {index, start} = indexAt(y), item = frames.get(index);
+    if (!item || !item.ready) return null;
+    const doc = item.frame.contentDocument, local = y - start + 12;
+    let node = null;
+    for (const e of doc.querySelectorAll('[data-reader-anchor]')) if (e.getBoundingClientRect().bottom > local) { node = e; break; }
+    const ratio = Math.max(0, Math.min(1, (y - start) / Math.max(1, heights[index] - innerHeight)));
+    return {path:chapters[index].path, anchor:node ? node.getAttribute('data-reader-anchor') : '',
+      offset:node ? (local - node.getBoundingClientRect().top) / Math.max(1,node.getBoundingClientRect().height) : 0,
+      text:node ? node.textContent.trim().slice(0,120) : chapters[index].label, ratio,
+      overall:(prefix[index] + ratio * chapters[index].weight) / prefix[chapters.length]};
+  }
   window.ReaderScroll = {
+    extent: () => sum(chapters.length),
+    captureAt,
+    beginPreview: () => {
+      previewPosition = capture();
+      const at = indexAt(scrollY); previewSource = {index:at.index,local:scrollY-at.start};
+      previewAnchor = null; previewing = true;
+    },
+    endPreview: position => { previewing = false; previewPosition = null; previewSource = previewAnchor = null; if (position) ReaderScroll.go(position); },
+    previewWindow: (first, end) => {
+      if (!previewing) return;
+      const at = indexAt(first); previewAnchor = {index:at.index,local:first-at.start}; previewFirst = first;
+      windowAt(at.index, end);
+    },
+    previewRebase: () => {
+      const first = previewAnchor ? sum(previewAnchor.index) + previewAnchor.local : previewFirst;
+      const shift = first - previewFirst; previewFirst = first;
+      return {origin:previewSource ? sum(previewSource.index) + previewSource.local : scrollY,shift};
+    },
+    previewParts: (first, size) => {
+      const parts = [], end = first + size;
+      let {index, start} = indexAt(first);
+      while (index < chapters.length && start < end && parts.length < 64) {
+        const item = frames.get(index);
+        if (!item || !item.ready) return null;
+        const top = Math.max(0, first - start), height = Math.min(heights[index] - top, end - start - top);
+        parts.push({doc:item.frame.contentDocument,root:item.frame.contentDocument.body,top,height});
+        start += heights[index++];
+      }
+      return parts;
+    },
     configureFit: fit => {
       fitChapter = fit;
       for (const item of frames.values()) if (item.ready) fit(item.frame.contentDocument, item.frame.contentWindow);
@@ -177,7 +228,7 @@
       const index = chapters.findIndex(c => c.path === path);
       if (index >= 0) scrollTo(0, sum(index) + y - innerHeight / 3);
     },
-    capture: () => JSON.stringify(capture()),
+    capture: () => JSON.stringify(previewing ? previewPosition : capture()),
     captureZoom: () => { zoomAnchor = capture(); },
     restoreZoom: () => { if (zoomAnchor) restore(zoomAnchor); },
     endZoom: () => { zoomAnchor = null; },
@@ -196,12 +247,12 @@
       }
       return false;
     },
-    wrapAt: (x, y) => {
+    codeAt: (x, y) => {
       for (const item of frames.values()) {
         const r = item.box.getBoundingClientRect();
         if (!item.ready || y < r.top || y >= r.bottom) continue;
         const win = item.frame.contentWindow;
-        return !!(win.ReaderMd && win.ReaderMd.wrapAt(x, y - r.top));
+        return !!(win.ReaderMd && win.ReaderMd.codeAt(x, y - r.top));
       }
       return false;
     }

@@ -116,46 +116,9 @@ internal object PageZoom {
         return modes.firstOrNull { metrics.factor(it) > current * 1.02f } ?: modes[0]
     }
 
-    private fun nextStrip(start: Float, continuous: Boolean, strips: List<Mode>): Mode? =
-        if (!continuous) null else strips.firstOrNull { stripFactor(it) < start * .97f }
-
     fun stripFactor(mode: Mode): Float = when (mode) {
         Mode.STRIP_30 -> .3f; Mode.STRIP_50 -> .5f; Mode.STRIP_70 -> .7f
         else -> 1f
-    }
-
-    @JvmOverloads
-    fun pinchFloor(fit: Float, start: Float, continuous: Boolean, strips: List<Mode> = listOf(Mode.STRIP_50)): Float =
-        nextStrip(start, continuous, strips)?.let(::stripFactor) ?: min(fit, start) * .5f
-
-    @JvmOverloads
-    fun thumbnailOrigin(fit: Float, start: Float, continuous: Boolean, strips: List<Mode> = listOf(Mode.STRIP_50)): Float? =
-        if (nextStrip(start, continuous, strips) != null) null else min(start, fit)
-
-    /** The first half is controlled by the fingers; release continues the same progress to one. */
-    @JvmOverloads
-    fun thumbnailProgress(zoom: Float, fit: Float, start: Float, continuous: Boolean, strips: List<Mode> = listOf(Mode.STRIP_50)): Float {
-        val origin = thumbnailOrigin(fit, start, continuous, strips) ?: return 0f
-        return .5f * ((origin - zoom) / (origin - pinchFloor(fit, start, continuous, strips)).coerceAtLeast(MIN)).coerceIn(0f, 1f)
-    }
-
-    @JvmOverloads
-    fun pinchOverview(zoom: Float, fit: Float, start: Float, continuous: Boolean, strips: List<Mode> = listOf(Mode.STRIP_50)): Boolean =
-        thumbnailOrigin(fit, start, continuous, strips)?.let { zoom < it * .72f } == true
-
-    @JvmOverloads
-    fun pinchStop(zoom: Float, fit: Float, start: Float, continuous: Boolean, strips: List<Mode> = listOf(Mode.STRIP_50)): Mode? {
-        val current = if (continuous) strips.firstOrNull { same(start, stripFactor(it)) } else null
-        if (current != null && zoom > start * 1.03f) {
-            val previous = strips.lastOrNull { stripFactor(it) > start * 1.03f } ?: Mode.WIDTH
-            val target = if (previous == Mode.FIT) fit else stripFactor(previous)
-            return if (zoom > (start + target) * .5f) previous else current
-        }
-        val next = nextStrip(start, continuous, strips)
-        if (next != null && zoom < (start + stripFactor(next)) * .5f) return next
-        if (current != null) return current
-        if (zoom < fit) return Mode.FIT
-        return null
     }
 
     @JvmStatic

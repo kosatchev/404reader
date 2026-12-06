@@ -2,6 +2,8 @@ package app.reader404.ui
 
 import app.reader404.R
 import app.reader404.reader.AppPalette
+import app.reader404.reader.HintAlignment
+import app.reader404.reader.ReadingHintOptions
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -32,6 +34,7 @@ internal data class ReaderOverlayState(
     val caption: String = "",
     val captionVisible: Boolean = false,
     val progress: DocumentProgress? = null,
+    val captionOptions: ReadingHintOptions = ReadingHintOptions(),
 )
 
 @Composable
@@ -60,25 +63,16 @@ internal fun ReaderOverlay(
         AnimatedVisibility(
             visible = state.captionVisible,
             modifier =
-                Modifier.align(Alignment.TopCenter).displayCutoutPadding()
+                Modifier.align(when (state.captionOptions.alignment) {
+                    HintAlignment.LEFT -> Alignment.TopStart
+                    HintAlignment.CENTER -> Alignment.TopCenter
+                    HintAlignment.RIGHT -> Alignment.TopEnd
+                }).displayCutoutPadding()
                     .padding(horizontal = 24.dp, vertical = 16.dp),
             enter = fadeIn(tween(duration)),
             exit = fadeOut(tween(duration)),
         ) {
-            Surface(
-                color = Color(palette.surface),
-                contentColor = Color(palette.foreground),
-                shape = RoundedCornerShape(18.dp),
-            ) {
-                Text(
-                    state.caption,
-                    Modifier.testTag("reader-position-hint")
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    fontSize = 14.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            ReaderHintBubble(state.caption, state.captionOptions, palette, "reader-position-hint")
         }
         AnimatedVisibility(
             visible = state.showExit,
@@ -101,5 +95,15 @@ internal fun ReaderOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun ReaderHintBubble(text: String, options: ReadingHintOptions, palette: AppPalette, tag: String) {
+    Surface(color = Color(palette.surface).copy(alpha = options.backgroundOpacity / 100f),
+        contentColor = Color(palette.foreground), shape = RoundedCornerShape(18.dp)) {
+        Text(text, Modifier.testTag(tag).padding(horizontal = 16.dp, vertical = 10.dp),
+            fontSize = options.textSize.sp, maxLines = options.fields.size.coerceIn(2, 4),
+            overflow = TextOverflow.Ellipsis)
     }
 }

@@ -112,18 +112,6 @@ public class PageZoomTest {
   }
 
   @Test
-  public void heldThumbnailProgressIsReversibleAndStopsAtHalfReveal() {
-    assertEquals(0f, PageZoom.INSTANCE.thumbnailProgress(1f, 1f, 1f, false), 0);
-    assertEquals(.4f, PageZoom.INSTANCE.thumbnailProgress(.6f, 1f, 1f, false), .0001f);
-    assertEquals(.5f, PageZoom.INSTANCE.thumbnailProgress(.1f, 1f, 1f, false), 0);
-    assertEquals(.05f, PageZoom.INSTANCE.thumbnailProgress(.95f, 1f, 1f, false), .0001f);
-    assertEquals(0f, PageZoom.INSTANCE.thumbnailProgress(.5f, 1f, 1f, true), 0);
-    assertEquals(.5f, PageZoom.INSTANCE.thumbnailProgress(.25f, 1f, .5f, true), 0);
-    assertEquals(.05f, PageZoom.INSTANCE.pinchFloor(.2f, .1f, false), .0001f);
-    assertEquals(.5f, PageZoom.INSTANCE.thumbnailProgress(.05f, .2f, .1f, false), .0001f);
-  }
-
-  @Test
   public void textZoomHasAnIndependentCycleAndFixedSafetyBounds() {
     p.edit()
         .putString(ZoomSettings.TEXT_CYCLE, "100,125,150,400")

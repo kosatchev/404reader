@@ -5,6 +5,7 @@ import app.reader404.R;
 import app.reader404.formats.BookContent;
 import app.reader404.formats.EbookTest;
 import app.reader404.library.BookmarkStore;
+import app.reader404.reader.ReadingHintOptions;
 import app.reader404.storage.DocRef;
 
 import static org.junit.Assert.*;
@@ -74,6 +75,16 @@ public class ReaderInteractionTest {
   public void idle() {
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
     readerUi.awaitChapter(reader);
+  }
+
+  @Test
+  public void fullscreenConsumesLongPressButOrdinaryReadingKeepsTextSelection() {
+    assertFalse(ActivityTest.consumesLongClick(reader.view));
+    a.display.set(true);
+    assertTrue(ActivityTest.consumesLongClick(reader.view));
+    assertFalse(a.getWorkspace().getValue().getSourceVisible());
+    a.display.set(false);
+    assertFalse(ActivityTest.consumesLongClick(reader.view));
   }
 
   public void finish() {
@@ -221,17 +232,49 @@ public class ReaderInteractionTest {
 
   @Test
   public void fullScreenFabCanBeDisabledAndHintDisappears() {
+    a.prefs.edit().putBoolean(ReadingHintOptions.ENABLED, true)
+        .putString(ReadingHintOptions.FIELDS, "chapter").putInt(ReadingHintOptions.DURATION, 750).apply();
     a.display.set(true);
     assertNotNull(ReaderToolEntry.find(reader.tools(), R.string.fullscreen_exit_button));
     a.setBooleanPreference(ReaderDisplay.EXIT_FAB, false, false);
     a.display.refresh();
     assertFalse(a.display.overlayState().getShowExit());
-    a.display.hint("Chapter Two");
-    assertEquals("Chapter Two", a.display.overlayState().getCaption());
-    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(1900));
+    a.display.hint();
+    assertEquals(reader.book.label(a.current.chmPath), a.display.overlayState().getCaption());
+    assertTrue(a.display.overlayState().getCaptionVisible());
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(800));
     assertFalse(a.display.overlayState().getCaptionVisible());
     a.getOnBackPressedDispatcher().onBackPressed();
     assertFalse(a.display.active());
+  }
+
+  @Test
+  public void positionHintIsOffByDefaultAndDisablingItKeepsDocumentProgress() {
+    a.display.set(true);
+    a.display.hint();
+    assertFalse(a.display.overlayState().getCaptionVisible());
+    assertNotNull(a.display.overlayState().getProgress());
+    a.prefs.edit().putBoolean(ReadingHintOptions.ENABLED, true)
+        .putString(ReadingHintOptions.FIELDS, "file").apply();
+    a.display.hint();
+    assertTrue(a.display.overlayState().getCaptionVisible());
+    assertEquals(a.current.name, a.display.overlayState().getCaption());
+    a.prefs.edit().putBoolean(ReadingHintOptions.ENABLED, false).apply();
+    a.display.refresh();
+    assertFalse(a.display.overlayState().getCaptionVisible());
+    assertNotNull(a.display.overlayState().getProgress());
+  }
+
+  @Test
+  public void positionHintUsesTheActualChapterInsteadOfBookmarkNavigationText() {
+    a.prefs.edit().putBoolean(ReadingHintOptions.ENABLED, true)
+        .putString(ReadingHintOptions.FIELDS, "chapter").apply();
+    a.bookmarks.mode(true);
+    a.display.set(true);
+    a.display.hint();
+    assertTrue(a.display.overlayState().getCaptionVisible());
+    assertEquals(reader.book.label(a.current.chmPath), a.display.overlayState().getCaption());
+    assertNotEquals(reader.getFooter().getTitle(), a.display.overlayState().getCaption());
   }
 
   @Test

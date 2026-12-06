@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import app.reader404.reader.ReadingHint
+
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.library.ReadingBookmark
@@ -37,6 +39,7 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
             }
         })
         textZoom = TextZoomController(view, (view.context as? MainActivity)?.standalone == true) {}
+        textZoom.pages = textPages
     }
 
     @androidx.compose.runtime.Composable
@@ -48,7 +51,7 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
 
     fun touch(event: android.view.MotionEvent): Boolean {
         val pages = textPages.touch(event)
-        return if (textPages.overview) pages else textZoom.touch(event) || pages
+        return textZoom.touch(event) || pages
     }
 
     fun ready() {
@@ -68,7 +71,7 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
         else if (view.canScrollVertically(direction))
             view.scrollBy(0, direction * (view.height - 24).coerceAtLeast(1))
         refreshFooter()
-        app.display.hint(positionLabel())
+        app.display.hint()
     }
 
     fun refreshFooter() {
@@ -108,6 +111,12 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
             1 + view.scrollY.coerceAtLeast(0) / (view.height - 24).coerceAtLeast(1),
         )
 
+    override fun hintData(): ReadingHint = ReadingHint(
+        file = app.current?.name.orEmpty(),
+        page = if (paged && textPages.count > 0) positionLabel() else "",
+        progress = documentProgress().label,
+    )
+
     @Suppress("DEPRECATION")
     override fun documentProgress(): DocumentProgress = DocumentProgress.percent(
         if (paged) textPages.page.toFloat() / (textPages.count - 1).coerceAtLeast(1) else (view.scrollY / (view.contentHeight * view.scale - view.height).coerceAtLeast(1f))
@@ -128,6 +137,8 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
 
     @Suppress("DEPRECATION")
     override fun savePosition(ref: DocRef) {
+        if (textPages.overview) { textPages.savePosition(ref); ref.pageZoomMode = "grid"; return }
+        ref.pageZoomMode = "fit"
         if (paged) { textPages.savePosition(ref); ref.pageZoomMode = if (textPages.overview) "grid" else "fit"; ref.x = 0f; ref.y = 0f; return }
         val scale = view.scale
         if (scale > 0) {

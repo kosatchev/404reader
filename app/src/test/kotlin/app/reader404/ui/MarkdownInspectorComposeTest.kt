@@ -66,6 +66,17 @@ internal class MarkdownInspectorComposeTest {
             assertFalse(inspector.showingSource)
             assertSame(rendered, inspector.rendered)
         }
+        compose.onNodeWithTag("md-inspector-source").performClick()
+        compose.runOnIdle {
+            compose.activity.display.set(true)
+            assertFalse(inspector.showingSource)
+            inspector.toggleSource()
+            assertFalse(inspector.showingSource)
+            assertTrue(ActivityTest.consumesLongClick(rendered))
+        }
+        compose.onNodeWithTag("md-inspector-source").assertDoesNotExist()
+        compose.runOnIdle { compose.activity.display.set(false) }
+        compose.onNodeWithTag("md-inspector-source").assertIsDisplayed()
         compose.onNodeWithTag("md-inspector-close").performClick()
         compose.runOnIdle {
             assertFalse(inspector.isShowing)

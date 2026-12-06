@@ -1,8 +1,8 @@
 package app.reader404.ui
 
 import app.reader404.MainActivity
-import app.reader404.storage.DocRef
 import app.reader404.reader.DocumentLoader
+import app.reader404.reader.ReadingHintOptions
 
 import android.net.Uri
 import android.os.Looper
@@ -24,16 +24,18 @@ internal class FullscreenComposeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     private fun enterFullscreen() {
+        val app = compose.activity
         compose.runOnIdle {
-            val app = compose.activity
-            app.current =
-                DocRef("file:///compose-fullscreen.pdf").apply {
-                    name = "Document.pdf"
-                    mime = "application/pdf"
-                }
-            app.ready = true
-            app.display.set(true)
+            app.pdfFactory = DocumentLoader.PdfFactory { _, _ -> PdfReaderTest.FakePdf() }
+            val file = File(app.filesDir, "compose-fullscreen.pdf").apply { writeText("%PDF-1.7 fixture") }
+            app.openUri(Uri.fromFile(file), "application/pdf")
         }
+        compose.waitUntil(15000) {
+            var ready = false
+            compose.runOnIdle { ready = app.ready && app.readerSession is PdfReaderSession }
+            ready
+        }
+        compose.runOnIdle { app.display.set(true) }
     }
 
     @Test
@@ -62,6 +64,7 @@ internal class FullscreenComposeTest {
             compose.onNodeWithTag("reader-document-progress").assertIsDisplayed()
         }
         assertEdges()
+        compose.onNodeWithTag("reader-position-hint").assertDoesNotExist()
         compose.runOnIdle { (app.readerSession as PdfReaderSession).canvas.setZoom(2f, 100f, 100f) }
         assertEdges()
         compose.runOnIdle { app.display.set(false) }
@@ -75,12 +78,48 @@ internal class FullscreenComposeTest {
     @Test
     fun exitButtonReturnsToTheSameDocument() {
         enterFullscreen()
+        val identity = compose.activity.current!!.uri
         compose.onNodeWithTag("reader-fullscreen-exit").assertIsDisplayed().performClick()
         compose.onNodeWithTag("reader-fullscreen-exit").assertDoesNotExist()
         compose.runOnIdle {
             assertFalse(compose.activity.display.active())
-            assertEquals("file:///compose-fullscreen.pdf", compose.activity.current!!.uri)
+            assertEquals(identity, compose.activity.current!!.uri)
         }
+    }
+
+    @Test
+    fun fullscreenClosesPageTextAndRestoresOnlyTheOpeningButtonAfterExit() {
+        enterFullscreen()
+        val app = compose.activity
+        compose.runOnIdle {
+            app.display.set(false)
+            app.toggleSource()
+            assertTrue(app.sourceOpen)
+        }
+        compose.waitUntil(6000) {
+            var loaded = false
+            compose.runOnIdle { loaded = app.code != null }
+            loaded
+        }
+        compose.onNodeWithTag("reader-source").assertIsDisplayed().assertIsOn()
+        compose.runOnIdle {
+            app.display.set(true)
+            assertFalse(app.sourceOpen)
+            assertFalse(app.expanded)
+            assertNull(app.code)
+            assertFalse(app.workspace.value.sourceVisible)
+            app.toggleSource()
+            assertFalse(app.sourceOpen)
+            val pdf = app.readerSession as PdfReaderSession
+            val page = pdf.canvas.currentPage()
+            pdf.textDialog(2)
+            assertEquals(page, pdf.canvas.currentPage())
+            assertFalse(app.sourceOpen)
+        }
+        compose.onNodeWithTag("reader-source").assertDoesNotExist()
+        compose.onNodeWithTag("reader-fullscreen-exit").performClick()
+        compose.onNodeWithTag("reader-source").assertIsDisplayed().assertIsOff().performClick()
+        compose.runOnIdle { assertTrue(app.sourceOpen) }
     }
 
     @Test
@@ -88,14 +127,16 @@ internal class FullscreenComposeTest {
         enterFullscreen()
         compose.runOnIdle {
             val app = compose.activity
-            app.prefs.edit().putBoolean(ReaderDisplay.EXIT_FAB, false).apply()
+            app.prefs.edit().putBoolean(ReaderDisplay.EXIT_FAB, false)
+                .putBoolean(ReadingHintOptions.ENABLED, true).putString(ReadingHintOptions.FIELDS, "chapter")
+                .putInt(ReadingHintOptions.DURATION, 750).apply()
             app.display.refresh()
-            app.display.hint("Chapter Two")
+            app.display.hint()
         }
         compose.onNodeWithTag("reader-fullscreen-exit").assertDoesNotExist()
-        compose.onNodeWithText("Chapter Two").assertIsDisplayed()
+        compose.onNodeWithText("First").assertIsDisplayed()
         compose.runOnIdle {
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1900))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
         }
         compose.onNodeWithTag("reader-position-hint").assertDoesNotExist()
         compose.runOnIdle {

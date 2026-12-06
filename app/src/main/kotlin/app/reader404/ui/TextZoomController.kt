@@ -2,6 +2,8 @@ package app.reader404.ui
 
 import app.reader404.reader.PageZoom
 import app.reader404.reader.ZoomSettings
+import app.reader404.reader.LayoutPinch
+import app.reader404.reader.PageLayouts
 
 import android.os.SystemClock
 import android.view.GestureDetector
@@ -11,6 +13,7 @@ import android.webkit.WebView
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.hypot
 import org.json.JSONObject
 
 /**
@@ -31,6 +34,15 @@ internal class TextZoomController(
     @JvmField var codeAware = false
     @JvmField var pinchValue = 0f
     @JvmField var generation = 0
+    var pages: TextPages? = null
+    private var startSpan = 0f
+    private var startText = 100
+    private var layoutPinch: LayoutPinch? = null
+    private var layoutStarted = false
+    private var wasGrid = false
+    private var layoutColumns = 0
+    private var releasePending = false
+    private val pinchVelocity = GestureVelocity()
 
     init {
         view.settings.setSupportZoom(false)
@@ -41,32 +53,34 @@ internal class TextZoomController(
                 view.context,
                 object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                     override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                        if (scaling) return true
                         transition.cancel()
                         generation++
                         scaling = true
                         pinchValue = view.settings.textZoom.toFloat()
+                        startText = view.settings.textZoom
+                        startSpan = detector.currentSpan.coerceAtLeast(1f)
+                        wasGrid = pages?.overview == true
+                        layoutColumns = pages?.columns ?: 0
+                        layoutStarted = false
+                        val columns = PageLayouts.columns(prefs)
+                        val density = view.resources.displayMetrics.density
+                        layoutPinch = if (pages?.available == true && (wasGrid || startText == ZoomSettings.min(prefs) && columns.isNotEmpty()))
+                            LayoutPinch(1f, startSpan / density, 1f, min(view.width, view.height) / density,
+                                false, emptyList(), columns, pages?.columns, if (wasGrid) pages?.columns else null)
+                            else null
+                        pinchVelocity.start(detector.eventTime)
+                        if (wasGrid) {
+                            pages?.beginPinch(layoutColumns, true, detector.focusX, detector.focusY)
+                            layoutStarted = true
+                        }
                         view.evaluateJavascript(CAPTURE, null)
                         cancelNative()
                         return true
                     }
 
                     override fun onScale(detector: ScaleGestureDetector): Boolean {
-                        pinchValue =
-                            max(
-                                ZoomSettings.min(prefs).toFloat(),
-                                min(
-                                    ZoomSettings.max(prefs).toFloat(),
-                                    pinchValue * detector.scaleFactor,
-                                ),
-                            )
-                        apply(Math.round(pinchValue))
                         return true
-                    }
-
-                    override fun onScaleEnd(detector: ScaleGestureDetector) {
-                        scaling = false
-                        persist()
-                        restore()
                     }
                 },
             )
@@ -90,15 +104,14 @@ internal class TextZoomController(
                         val x = event.x / density / scale
                         val y = event.y / density / scale
                         val token = generation
-                        WrapTransition.evaluate(
-                            view,
-                            "(function(){return !!((window.ReaderScroll||window.ReaderMd)&&(window.ReaderScroll||window.ReaderMd).wrapAt(" +
+                        view.evaluateJavascript(
+                            "(function(){return !!((window.ReaderScroll||window.ReaderMd)&&(window.ReaderScroll||window.ReaderMd).codeAt(" +
                                 x +
                                 "," +
                                 y +
                                 "))})()",
-                        ) { wrapped ->
-                            if (!closed && token == generation && wrapped != "true")
+                        ) { onCode ->
+                            if (!closed && token == generation && onCode != "true")
                                 animateTo(ZoomSettings.nextText(view.settings.textZoom, prefs))
                         }
                         cancelNative()
@@ -127,6 +140,7 @@ internal class TextZoomController(
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             generation++
             doubleSequence = false
+            releasePending = false
             if (transition.running()) {
                 transition.cancel()
                 persist()
@@ -134,8 +148,50 @@ internal class TextZoomController(
         }
         val was = scaling
         pinch.onTouchEvent(event)
-        if (!pinch.isInProgress && event.pointerCount == 1 && !was) taps.onTouchEvent(event)
-        val consumed = was || scaling || doubleSequence
+        if (scaling && event.pointerCount == 2 &&
+            (event.actionMasked == MotionEvent.ACTION_MOVE || event.actionMasked == MotionEvent.ACTION_POINTER_UP)) {
+            val span = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1))
+            val ratio = span / startSpan
+            val policy = layoutPinch
+            if (policy != null) {
+                policy.update(ratio)
+                if (!layoutStarted && policy.distance < 0) layoutPinch = null
+                else if (policy.distance > 0 || layoutStarted) {
+                    if (!layoutStarted) {
+                        val target = policy.closing as? LayoutPinch.Target.Grid
+                        if (target != null) {
+                            pages?.beginPinch(target.columns, false, pinch.focusX, pinch.focusY)
+                            layoutStarted = true
+                        }
+                    }
+                    if (layoutStarted) {
+                        val target = (if (policy.distance >= 0) policy.closing else policy.opening)
+                        pages?.pinch(policy.progress, (target as? LayoutPinch.Target.Grid)?.columns ?: if (wasGrid && target is LayoutPinch.Target.Scale) 0 else layoutColumns)
+                        pinchVelocity.sample(event.eventTime, policy.distance)
+                    }
+                }
+            }
+            if (!layoutStarted) {
+                pinchValue = (startText * ratio).coerceIn(ZoomSettings.min(prefs).toFloat(), ZoomSettings.max(prefs).toFloat())
+                apply(Math.round(pinchValue))
+            }
+        }
+        if (scaling && ((event.actionMasked == MotionEvent.ACTION_POINTER_UP && event.pointerCount <= 2) ||
+                event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL)) {
+            val policy = layoutPinch
+            if (layoutStarted && policy != null) {
+                val target = policy.finish(pinchVelocity.velocity(event.eventTime), event.actionMasked == MotionEvent.ACTION_CANCEL)
+                pages?.finishPinch(when (target) {
+                    is LayoutPinch.Target.Grid -> target.columns
+                    is LayoutPinch.Target.Scale -> 0
+                    null -> if (wasGrid) layoutColumns else 0
+                })
+            } else restore()
+            scaling = false; releasePending = true; layoutStarted = false; layoutPinch = null
+            pinchVelocity.clear(); persist()
+        }
+        if (!pinch.isInProgress && event.pointerCount == 1 && !was && !releasePending && pages?.overview != true) taps.onTouchEvent(event)
+        val consumed = was || scaling || doubleSequence || releasePending
         if (
             event.actionMasked == MotionEvent.ACTION_UP ||
                 event.actionMasked == MotionEvent.ACTION_CANCEL
@@ -217,6 +273,7 @@ internal class TextZoomController(
         closed = true
         generation++
         transition.close()
+        pinchVelocity.clear()
         WrapTransition.cancel(view)
     }
 
