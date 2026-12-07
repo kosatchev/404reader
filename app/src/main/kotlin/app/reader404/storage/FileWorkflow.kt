@@ -119,13 +119,16 @@ internal class FileWorkflow(
     }
 
     private fun launch(operation: suspend () -> Unit) {
+        val token = epoch
+        val expected = state.value
         lifetime.launch {
             try {
                 operation()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                state.value = FileDialog.Error(FileTasks.message(error))
+                if (!closed && token == epoch && state.value === expected)
+                    state.value = FileDialog.Error(FileTasks.message(error))
             }
         }
     }
@@ -188,8 +191,7 @@ internal class FileWorkflow(
     fun selectDestination(node: TreeRow<FolderRow>) {
         val current = state.value as? FileDialog.Destination ?: return
         val tree = destinationTree ?: return
-        val branch = (if (node.owner.isEmpty()) tree.source(node) else tree.childSource(node.owner))
-            as? FolderBrowser.TreeBranch ?: return
+        val branch = tree.source(node) as? FolderBrowser.TreeBranch ?: return
         val owner = branch.page
         val row = node.value
         val location = when (row.kind) {
@@ -212,7 +214,7 @@ internal class FileWorkflow(
     fun expandDestination(node: TreeRow<FolderRow>) {
         val current = state.value as? FileDialog.Destination ?: return
         val tree = destinationTree ?: return
-        if (node.owner.isNotEmpty() && tree.childSource(node.owner) == null) return
+        if (tree.source(node) == null) return
         if (!tree.toggle(node))
             state.value = current.copy(failure = R.string.tree_branch_limit)
     }

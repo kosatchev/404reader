@@ -22,6 +22,11 @@ import java.util.ArrayDeque
 import java.util.Collections
 
 internal open class StorageAccess(context: Context) {
+    private val cacheDir = context.applicationContext.cacheDir
+
+    internal fun temporaryFile(prefix: String, suffix: String): File =
+        File.createTempFile(prefix, suffix, cacheDir)
+
     @JvmRecord
     data class Entry(val name: String, val mime: String, val uri: Uri, val directory: Boolean)
 

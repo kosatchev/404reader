@@ -49,7 +49,10 @@ internal class BookmarkLibrary(private val app: MainActivity) {
                 is BookmarkBrowser.TreeEntry.Document -> TreeBranchRow(
                     entry.value.title, node.depth, "file", node.key in expanded,
                     "library-document:${entry.value.id}",
-                    toggle = { if (!browser.tree.toggle(node)) app.toast(R.string.tree_branch_limit) },
+                    toggle = {
+                        if (browser.tree.source(node) != null && !browser.tree.toggle(node))
+                            app.toast(R.string.tree_branch_limit)
+                    },
                     detail = pluralStringResource(R.plurals.bookmark_count,
                         entry.value.bookmarks, entry.value.bookmarks),
                 )
@@ -61,13 +64,13 @@ internal class BookmarkLibrary(private val app: MainActivity) {
                         leadingContent = { ReaderGlyph("bookmark") },
                         trailingContent = {
                             ReaderTooltip(stringResource(R.string.remove_bookmark) + ": " + mark.title) {
-                                IconButton({ removePlace(mark) }, Modifier.testTag("remove-bookmark:${mark.id}")) {
+                                IconButton({ if (browser.tree.source(node) != null) removePlace(mark) }, Modifier.testTag("remove-bookmark:${mark.id}")) {
                                     ReaderGlyph("close", stringResource(R.string.remove_bookmark) + ": " + mark.title)
                                 }
                             }
                         },
                         modifier = Modifier.padding(start = (node.depth.coerceAtMost(4) * 12).dp)
-                            .clickable { openPlace(mark) }.testTag("bookmark-place:${mark.id}"),
+                            .clickable { if (browser.tree.source(node) != null) openPlace(mark) }.testTag("bookmark-place:${mark.id}"),
                     )
                 }
             }

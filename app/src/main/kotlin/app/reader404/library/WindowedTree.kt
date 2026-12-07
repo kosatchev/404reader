@@ -15,13 +15,16 @@ internal interface TreeSource<T> : WindowedSource<T> {
     fun children(row: T): TreeSource<T>?
 }
 
-internal data class TreeRow<T>(val key: String, val owner: String, val depth: Int, val value: T)
+internal data class TreeRow<T>(val key: String, val owner: String, val depth: Int, val value: T,
+    internal val branchIdentity: Any)
 
 /** The flattened tree retains four row windows in total, independently of directory size. */
 internal class WindowedTree<T>(scope: CoroutineScope, private val rootFactory: () -> TreeSource<T>) : Closeable {
     companion object { const val MAX_BRANCHES = 64 }
     private inner class Branch(val id: String, val parent: String, var row: T?, val depth: Int,
-        val source: TreeSource<T>)
+        val source: TreeSource<T>) {
+        val identity = Any()
+    }
     private inner class Segment(val branch: Branch, val start: Int, val count: Int, val fixed: T? = null)
     private val lifetime = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
     private var root = Branch("", "", null, 0, rootFactory())
@@ -81,7 +84,8 @@ internal class WindowedTree<T>(scope: CoroutineScope, private val rootFactory: (
                 val values = if (segment.fixed != null) listOf(segment.fixed)
                     else segment.branch.source.window(query, segment.start + offset, take)
                 values.forEach { value ->
-                    result.add(TreeRow(key(segment.branch, value), segment.branch.id, segment.branch.depth, value))
+                    result.add(TreeRow(key(segment.branch, value), segment.branch.id, segment.branch.depth,
+                        value, segment.branch.identity))
                 }
                 if (result.size >= limit) break
                 offset = 0
@@ -97,16 +101,21 @@ internal class WindowedTree<T>(scope: CoroutineScope, private val rootFactory: (
     })
 
     private fun key(branch: Branch, row: T) = branch.id + "/" + branch.source.key(row).length + ":" + branch.source.key(row)
-    fun source(row: TreeRow<T>): TreeSource<T> = if (row.owner.isEmpty()) root.source else requireNotNull(branches[row.owner]).source
+    /** A path can be reused after collapse/rebuild; only the branch that issued a row may accept it. */
+    fun source(row: TreeRow<T>): TreeSource<T>? {
+        if (closed) return null
+        val branch = if (row.owner.isEmpty()) root else branches[row.owner] ?: return null
+        return branch.source.takeIf { row.branchIdentity === branch.identity }
+    }
     fun sources(): List<TreeSource<T>> = listOf(root.source) + branches.values.map { it.source }
     fun childSource(key: String): TreeSource<T>? = branches[key]?.source
-    fun expandable(row: TreeRow<T>): Boolean = source(row).childrenType(row.value)
+    fun expandable(row: TreeRow<T>): Boolean = source(row)?.childrenType(row.value) == true
 
     fun toggle(row: TreeRow<T>): Boolean {
-        if (closed) return false
+        val owner = source(row) ?: return false
         if (row.key in branches) { collapse(row.key); return true }
         if (branches.size >= MAX_BRANCHES) return false
-        val source = source(row).children(row.value) ?: return false
+        val source = owner.children(row.value) ?: return false
         branches[row.key] = Branch(row.key, row.owner, row.value, row.depth + 1, source)
         open.value = branches.keys.toSet()
         refresh(keepRows = true)

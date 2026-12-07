@@ -137,4 +137,27 @@ internal class DocumentLocationsTest {
         assertSame(snapshot, identity.apply(snapshot))
         identity.close()
     }
+
+    @Test
+    fun contentChangesReachOnlyLiveLeasesAndFollowProviderReplacementIds() {
+        val locations = DocumentLocations()
+        val position = snapshot("content://docs/document/old", 7)
+        val owner = locations.attach(position)
+        val retained = owner.retain()
+        val other = locations.attach(snapshot("file:///other.pdf"))
+        locations.contentChanged("content://docs/document/old", "content://docs/document/new")
+        assertEquals(1L, owner.contentVersion)
+        assertEquals(1L, retained.contentVersion)
+        assertEquals(0L, other.contentVersion)
+        val next = owner.apply(position).restore()
+        assertEquals("content://docs/document/new", next.uri)
+        assertEquals(7, next.pdfPage)
+        owner.close()
+        locations.contentChanged(next.uri)
+        assertEquals(2L, retained.contentVersion)
+        retained.close(); other.close()
+        locations.contentChanged(next.uri)
+        // A newly attached reader starts a fresh read; there is no retained invalidation history.
+        locations.attach(snapshot(next.uri)).use { assertEquals(0L, it.contentVersion) }
+    }
 }

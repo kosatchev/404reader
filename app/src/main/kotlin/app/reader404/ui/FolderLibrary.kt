@@ -45,30 +45,32 @@ internal class FolderLibrary(private val app: MainActivity) {
     }
 
     private fun owner(node: app.reader404.library.TreeRow<FolderRow>) =
-        (tree!!.source(node) as FolderBrowser.TreeBranch).page
+        (tree?.source(node) as? FolderBrowser.TreeBranch)?.page
 
     fun open(node: app.reader404.library.TreeRow<FolderRow>) {
         val model = tree ?: return
+        val owner = owner(node) ?: return
         val row = node.value
         if (row.kind != FolderRowKind.FILE) {
             val expanded = node.key in model.expanded.value
             if (!model.toggle(node)) { app.toast(R.string.tree_branch_limit); return }
-            focus(if (expanded) owner(node) else (model.childSource(node.key) as FolderBrowser.TreeBranch).page)
+            focus(if (expanded) owner else (model.childSource(node.key) as FolderBrowser.TreeBranch).page)
             app.updateHeader()
         } else {
-            focus(owner(node))
+            focus(owner)
             if (selectedCount > 0) toggle(node)
             else app.openEntry(requireNotNull(row.entry).row.entry())
         }
     }
 
     fun hold(node: app.reader404.library.TreeRow<FolderRow>) {
-        if (node.value.kind == FolderRowKind.FILE) { focus(owner(node)); toggle(node) }
+        val owner = owner(node) ?: return
+        if (node.value.kind == FolderRowKind.FILE) { focus(owner); toggle(node) }
     }
 
     private fun toggle(node: app.reader404.library.TreeRow<FolderRow>) {
         if (app.fileActions.busy) return
-        val current = owner(node)
+        val current = owner(node) ?: return
         val source = current.directory ?: return
         app.lifecycleScope.launch {
             source.toggle(requireNotNull(node.value.entry).row)

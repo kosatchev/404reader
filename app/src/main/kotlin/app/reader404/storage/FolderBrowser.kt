@@ -273,12 +273,7 @@ internal class FolderBrowser(
 
     fun tree(storage: StorageAccess, query: String): WindowedTree<FolderRow> {
         if (treeModel == null || treeStorage !== storage) {
-            treeModel?.let { old ->
-                current = null
-                old.close()
-                val job = scope.launch(NonCancellable) { old.awaitClosed() }
-                retired.add(job); job.invokeOnCompletion { retired.remove(job) }
-            }
+            retireTree()
             treeStorage = storage
             treeModel = WindowedTree(scope) { TreeBranch(page(FolderLocation(), storage)) }
         }
@@ -384,12 +379,20 @@ internal class FolderBrowser(
         job.invokeOnCompletion { retired.remove(job) }
     }
 
+    private fun retireTree() {
+        val previous = treeModel ?: return
+        treeModel = null
+        treeStorage = null
+        current = null
+        selection.value = 0
+        previous.close()
+        val job = scope.launch(NonCancellable) { previous.awaitClosed() }
+        retired.add(job)
+        job.invokeOnCompletion { retired.remove(job) }
+    }
+
     override fun close() {
-        val tree = treeModel
-        if (tree != null) {
-            current = null
-            tree.close()
-        } else retire()
+        if (treeModel != null) retireTree() else retire()
     }
 
     suspend fun awaitClosed() {

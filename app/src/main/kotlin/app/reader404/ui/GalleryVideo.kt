@@ -257,6 +257,7 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
             pausedByUser = true
         } else {
             if (finished || loaded && backend?.ended() == true) {
+                host.cancelPositionRestore()
                 savedPosition = 0
                 if (loaded) backend?.seek(0)
             }
@@ -271,6 +272,7 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
 
     fun playFromStart() {
         if (closed || uri.isEmpty() || !foreground || moving) return
+        host.cancelPositionRestore()
         savedPosition = 0
         if (loaded) backend?.seek(0)
         finished = false
@@ -332,6 +334,7 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
     fun active(value: Boolean) {
         foreground = value && !closed
         if (!foreground) {
+            cancelSeek()
             requestedPlay = false
             remember()
             host.a.current?.takeIf { it.uri == uri }?.let { host.a.libraryState.persist(it) }
@@ -363,6 +366,15 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
     }
 
     fun position(value: Long) {
+        host.cancelPositionRestore()
+        applyPosition(value)
+    }
+
+    fun restorePosition(target: String,value: Long) {
+        if (!closed && uri==target) applyPosition(value)
+    }
+
+    private fun applyPosition(value: Long) {
         savedPosition = max(0, value)
         finished = false
         if (loaded) backend?.seek(savedPosition)
@@ -379,6 +391,7 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
     }
 
     private fun stopLoaded() {
+        cancelSeek()
         handler.removeCallbacks(ticker)
         commandedPlay = false
         loaded = false
@@ -401,6 +414,7 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
         val duration = duration()
         if (duration <= 0) return
         if (!seeking) {
+            host.cancelPositionRestore()
             seeking = true
             player.play(false)
         }
@@ -412,8 +426,21 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
     }
 
     fun seekFinished() {
+        if (!seeking) return
         seeking = false
         backend?.play(commandedPlay && foreground && !moving)
+        remember()
+        refreshControls()
+    }
+
+    /** Retire a removed gesture without starting playback or losing its chosen position. */
+    fun cancelSeek() {
+        if (!seeking) return
+        seeking = false
+        requestedPlay = false
+        pausedByUser = true
+        if (loaded) backend?.play(false)
+        commandedPlay = false
         remember()
         refreshControls()
     }

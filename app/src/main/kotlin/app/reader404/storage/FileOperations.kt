@@ -1,6 +1,8 @@
 package app.reader404.storage
 
 import android.net.Uri
+import android.database.Cursor
+import android.database.sqlite.SQLiteDatabase
 import android.os.CancellationSignal
 import android.provider.DocumentsContract
 import java.io.*
@@ -12,7 +14,10 @@ import java.util.UUID
 internal class FileNameConflict(val fileName: String) : IOException("file_exists")
 
 /** A move deletes the source only after independent destination and source verification. */
-internal open class FileOperations(private val storage: StorageAccess) {
+internal open class FileOperations @JvmOverloads constructor(
+    private val storage: StorageAccess,
+    private val contentCommitted: (previous: Uri?, target: Uri) -> Unit = { _, _ -> },
+) {
     enum class Collision {
         KEEP_BOTH,
         REPLACE,
@@ -34,12 +39,24 @@ internal open class FileOperations(private val storage: StorageAccess) {
             val file = File(parent.path, name)
             return if (file.exists()) Uri.fromFile(file) else null
         }
+        children(parent, cancel).use { cursor ->
+            while (cursor.moveToNext()) {
+                cancel.throwIfCanceled()
+                if (name == cursor.getString(1))
+                    return DocumentsContract.buildDocumentUriUsingTree(parent, cursor.getString(0))
+            }
+        }
+        return null
+    }
+
+    private fun children(parent: Uri, cancel: CancellationSignal): Cursor {
+        cancel.throwIfCanceled()
         val query =
             DocumentsContract.buildChildDocumentsUriUsingTree(
                 parent,
                 DocumentsContract.getDocumentId(parent),
             )
-        storage.resolver
+        return storage.resolver
             .query(
                 query,
                 arrayOf(
@@ -50,19 +67,7 @@ internal open class FileOperations(private val storage: StorageAccess) {
                 null,
                 null,
                 cancel,
-            )
-            .use { cursor ->
-                if (cursor == null) throw IOException("access")
-                while (cursor.moveToNext()) {
-                    cancel.throwIfCanceled()
-                    if (name == cursor.getString(1))
-                        return DocumentsContract.buildDocumentUriUsingTree(
-                            parent,
-                            cursor.getString(0),
-                        )
-                }
-            }
-        return null
+            ) ?: throw IOException("access")
     }
 
     @Throws(IOException::class)
@@ -127,16 +132,71 @@ internal open class FileOperations(private val storage: StorageAccess) {
 
     @Throws(IOException::class)
     fun unique(parent: Uri, name: String, cancel: CancellationSignal): String {
+        validName(name)
+        checkCancelled(cancel)
         val dot = name.lastIndexOf('.')
         val stem = if (dot > 0) name.substring(0, dot) else name
         val ext = if (dot > 0) name.substring(dot) else ""
-        var candidate = name
-        var i = 1
-        while (find(parent, candidate, cancel) != null) {
-            cancel.throwIfCanceled()
-            candidate = stem + " (" + i++ + ")" + ext
+        if (local(parent)) {
+            // Direct stat calls do not enumerate the local folder for every candidate.
+            var candidate = name
+            var number = 1L
+            while (find(parent, candidate, cancel) != null) {
+                checkCancelled(cancel)
+                candidate = "$stem (${number++})$ext"
+            }
+            checkCancelled(cancel)
+            return candidate
         }
-        return candidate
+        val prefix = "$stem ("
+        val ending = ")$ext"
+        val file = storage.temporaryFile("file-names-", ".db")
+        try {
+            SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+                // Suffixes live on disk, including sparse/high values supplied by the provider.
+                db.execSQL("PRAGMA cache_size=-512")
+                db.execSQL("PRAGMA temp_store=FILE")
+                db.execSQL("CREATE TABLE occupied(suffix INTEGER PRIMARY KEY)")
+                var originalTaken = false
+                db.beginTransaction()
+                try {
+                    db.compileStatement("INSERT OR IGNORE INTO occupied(suffix) VALUES(?)").use { insert ->
+                        children(parent, cancel).use { cursor ->
+                            while (cursor.moveToNext()) {
+                                checkCancelled(cancel)
+                                val entry = cursor.getString(1) ?: continue
+                                if (entry == name) originalTaken = true
+                                if (entry.length <= prefix.length + ending.length ||
+                                    !entry.startsWith(prefix) || !entry.endsWith(ending)) continue
+                                val digits = entry.substring(prefix.length, entry.length - ending.length)
+                                val number = digits.toLongOrNull() ?: continue
+                                if (number <= 0 || digits != number.toString()) continue
+                                insert.bindLong(1, number)
+                                insert.executeInsert()
+                            }
+                        }
+                    }
+                    checkCancelled(cancel)
+                    db.setTransactionSuccessful()
+                } finally { db.endTransaction() }
+                if (!originalTaken) return name
+                var number = 1L
+                db.rawQuery("SELECT suffix FROM occupied ORDER BY suffix", null, cancel).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        checkCancelled(cancel)
+                        if (cursor.getLong(0) != number) break
+                        number++
+                    }
+                }
+                checkCancelled(cancel)
+                return "$stem ($number)$ext"
+            }
+        } finally { SQLiteDatabase.deleteDatabase(file) }
+    }
+
+    private fun checkCancelled(cancel: CancellationSignal) {
+        if (Thread.currentThread().isInterrupted) cancel.cancel()
+        cancel.throwIfCanceled()
     }
 
     @Throws(IOException::class)
@@ -208,6 +268,7 @@ internal open class FileOperations(private val storage: StorageAccess) {
             if (!MessageDigest.isEqual(expected, digest(destination, cancel)))
                 throw IOException("file_verify_failed")
             verifiedCommit = true
+            contentCommitted(existing, destination)
             backup?.let {
                 try {
                     delete(it)

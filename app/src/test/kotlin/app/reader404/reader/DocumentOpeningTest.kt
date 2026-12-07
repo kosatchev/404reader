@@ -246,4 +246,150 @@ internal class DocumentOpeningTest {
             opening.awaitClosed()
         }
     }
+
+    @Test
+    fun resettingAPendingOpenWaitsForTheResetAndRetiresItsUninterruptibleOldResult() = runBlocking {
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val calls = AtomicInteger()
+        val stale = Engine()
+        val fresh = Engine()
+        val cleared = CompletableDeferred<Unit>()
+        val opening = DocumentOpening(this, { request, _ ->
+            if (calls.incrementAndGet() == 1) {
+                entered.countDown()
+                while (true) try {
+                    if (release.await(5, TimeUnit.SECONDS)) break
+                } catch (_: InterruptedException) {}
+                prepared(request, stale)
+            } else prepared(request, fresh)
+        })
+        try {
+            val ref = DocRef("file:///reset.pdf").apply { pdfPage = 2; pdfZoom = 3f; pageZoomMode = "width2" }
+            val first = opening.open(OpenRequest(DocumentSnapshot.capture(ref), false, true, true, "secret"))
+            await { entered.count == 0L }
+            opening.resetProgress(null, cleared)
+            val replacement = opening.changes.value as OpeningState.Loading
+            assertTrue(replacement.token > first)
+            yield()
+            assertEquals(1, calls.get())
+            assertNull(opening.claim(first))
+            cleared.complete(Unit)
+            await { opening.changes.value is OpeningState.Available }
+            val available = opening.changes.value as OpeningState.Available
+            assertFalse(available.request.append)
+            assertTrue(available.request.visit)
+            assertTrue(available.request.restoring)
+            assertEquals("secret", available.request.password)
+            val result = requireNotNull(opening.claim(available.token))
+            assertEquals(0, result.prepared.ref.pdfPage)
+            assertEquals(3f, result.prepared.ref.pdfZoom, 0f)
+            assertEquals("width2", result.prepared.ref.pageZoomMode)
+            assertSame(fresh, result.prepared.pdf)
+            release.countDown()
+            await { stale.closes.get() == 1 }
+            assertEquals(0, fresh.closes.get())
+            result.prepared.discard(); result.location.close()
+        } finally { release.countDown(); opening.close(); opening.awaitClosed() }
+        assertEquals(1, fresh.closes.get())
+    }
+
+    @Test
+    fun resettingAnAvailableResultInvalidatesItsTokenAndKeepsUnrelatedRequests() = runBlocking {
+        val engines = java.util.concurrent.ConcurrentLinkedQueue<Engine>()
+        val opening = DocumentOpening(this, { request, _ -> prepared(request, Engine().also(engines::add)) })
+        try {
+            val request = request("available").let {
+                it.copy(document = DocumentSnapshot.capture(it.document.restore().apply { pdfPage = 3 }))
+            }
+            val old = opening.open(request)
+            await { opening.changes.value is OpeningState.Available }
+            val cleared = CompletableDeferred<Unit>()
+            opening.resetProgress("file:///other.pdf", cleared)
+            assertEquals(old, (opening.changes.value as OpeningState.Available).token)
+            opening.resetProgress("file:///available.pdf", cleared)
+            assertNull(opening.claim(old))
+            await { engines.first().closes.get() == 1 }
+            assertEquals(1, engines.size)
+            cleared.complete(Unit)
+            await { opening.changes.value is OpeningState.Available }
+            val result = requireNotNull(opening.claim((opening.changes.value as OpeningState.Available).token))
+            assertEquals(0, result.prepared.ref.pdfPage)
+            result.prepared.discard(); result.location.close()
+        } finally { opening.close(); opening.awaitClosed() }
+        assertTrue(engines.all { it.closes.get() == 1 })
+    }
+
+    @Test
+    fun clearingBooksSkipsMediaWithoutMetadataAndIncludesComicsAndDjvu() = runBlocking {
+        val opening = DocumentOpening(this, { request, _ -> prepared(request, Engine()) })
+        try {
+            for (name in listOf("photo.jpg", "clip.mp4", "animation.gif", "comic.cbz", "scan.djvu")) {
+                val ref = DocRef("file:///$name").apply { pdfPage = 2; videoPosition = 8000 }
+                val old = opening.open(OpenRequest(DocumentSnapshot.capture(ref), true, true, false))
+                await { opening.changes.value is OpeningState.Available }
+                opening.resetProgress(null, CompletableDeferred(Unit))
+                await { opening.changes.value is OpeningState.Available }
+                val available = opening.changes.value as OpeningState.Available
+                val book = name.endsWith("cbz") || name.endsWith("djvu")
+                assertEquals(name, book, available.token > old)
+                val result = requireNotNull(opening.claim(available.token))
+                assertEquals(name, if (book) 0 else 2, result.prepared.ref.pdfPage)
+                assertEquals(name, if (book) 0L else 8000L, result.prepared.ref.videoPosition)
+                result.prepared.discard(); result.location.close()
+            }
+        } finally { opening.close(); opening.awaitClosed() }
+    }
+
+    @Test
+    fun replacingContentDuringPreparationDiscardsTheOldEngineAndRetries() = runBlocking {
+        val locations = DocumentLocations()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val calls = AtomicInteger()
+        val stale = Engine()
+        val fresh = Engine()
+        val opening = DocumentOpening(this, { request, _ ->
+            if (calls.incrementAndGet() == 1) {
+                started.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                prepared(request, stale)
+            } else prepared(request, fresh)
+        }, locations = locations)
+        try {
+            val token = opening.open(request("edition"))
+            await { started.count == 0L }
+            locations.contentChanged("file:///edition.pdf")
+            release.countDown()
+            await { opening.changes.value is OpeningState.Available }
+            val result = requireNotNull(opening.claim(token))
+            assertSame(fresh, result.prepared.pdf)
+            assertEquals(1L, result.contentVersion)
+            assertEquals(1, stale.closes.get())
+            assertEquals(2, calls.get())
+            result.prepared.discard(); result.location.close()
+        } finally { release.countDown(); opening.close(); opening.awaitClosed() }
+        assertEquals(1, fresh.closes.get())
+    }
+
+    @Test
+    fun replacingAvailableContentRestartsAndAReplacementAfterClaimStillInvalidatesTheOwner() = runBlocking {
+        val locations = DocumentLocations()
+        val engines = java.util.concurrent.ConcurrentLinkedQueue<Engine>()
+        val opening = DocumentOpening(this, { request, _ -> prepared(request, Engine().also(engines::add)) }, locations = locations)
+        try {
+            val token = opening.open(request("edition"))
+            await { opening.changes.value is OpeningState.Available }
+            locations.contentChanged("file:///edition.pdf")
+            assertNull(opening.claim(token))
+            await { opening.changes.value is OpeningState.Available }
+            val result = requireNotNull(opening.claim((opening.changes.value as OpeningState.Available).token))
+            locations.contentChanged("file:///edition.pdf")
+            val owner = ReadingDocument(result.prepared, this, result.location, contentVersion = result.contentVersion)
+            assertTrue(owner.needsReload)
+            owner.close(); owner.awaitClosed()
+        } finally { opening.close(); opening.awaitClosed() }
+        assertEquals(2, engines.size)
+        assertTrue(engines.all { it.closes.get() == 1 })
+    }
 }

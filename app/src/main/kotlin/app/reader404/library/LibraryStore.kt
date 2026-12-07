@@ -266,35 +266,33 @@ internal class LibraryStore(context: Context) :
     fun relocate(oldUri: String, destination: DocRef) {
         val old = DocRef(oldUri).id()
         val next = destination.id()
-        if (old == next) {
-            save(destination)
-            places.revision++
-            return
+        val previous = get(oldUri)
+        if (previous == null && old != next) return
+        // A folder row supplies location only, including when a provider keeps the same ID.
+        val updated = (previous ?: destination.copy()).apply {
+            uri = destination.uri
+            name = destination.name
+            tree = destination.tree
+            path = destination.path
         }
-        if (get(oldUri) == null) return
+        if (ImageKinds.supported(updated.name, updated.mime)) updated.title = ""
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val updated =
-                (get(oldUri) ?: destination.copy()).apply {
-                    uri = destination.uri
-                    name = destination.name
-                    tree = destination.tree
-                    path = destination.path
-                }
-            if (ImageKinds.supported(updated.name, updated.mime)) updated.title = ""
             save(updated)
-            for (table in listOf("history", "chapter_progress", "reading_bookmarks")) {
-                val values = ContentValues().apply { put("uri", next) }
-                db.updateWithOnConflict(
-                    table,
-                    values,
-                    "uri=?",
-                    arrayOf(old),
-                    SQLiteDatabase.CONFLICT_REPLACE,
-                )
+            if (old != next) {
+                for (table in listOf("history", "chapter_progress", "reading_bookmarks")) {
+                    val values = ContentValues().apply { put("uri", next) }
+                    db.updateWithOnConflict(
+                        table,
+                        values,
+                        "uri=?",
+                        arrayOf(old),
+                        SQLiteDatabase.CONFLICT_REPLACE,
+                    )
+                }
+                db.delete("docs", "uri=?", arrayOf(old))
             }
-            db.delete("docs", "uri=?", arrayOf(old))
             places.revision++
             db.setTransactionSuccessful()
         } finally {

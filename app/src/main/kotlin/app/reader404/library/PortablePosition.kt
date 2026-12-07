@@ -1,6 +1,9 @@
 package app.reader404.library
 
 import app.reader404.storage.DocRef
+import app.reader404.formats.ComicArchive
+import app.reader404.media.VideoKinds
+import app.reader404.reader.PageZoom
 import org.json.JSONObject
 
 /** Portable locations use source pages, logical chapters and document-relative offsets. */
@@ -21,11 +24,16 @@ internal object PortablePosition {
     }
 
     fun read(value: JSONObject, ref: DocRef): DocRef = ref.copy().apply {
+        readingPositionKnown = true
         pdfPage = (value.optInt("page", 1) - 1).coerceAtLeast(0)
         pageHalf = when (value.optString("half")) { "left" -> 1; "right" -> 2; else -> 0 }
         pageHalfOrder = value.optInt("halfOrder").coerceIn(0, 1)
-        pdfOffset = fraction(value, "offset"); pdfX = fraction(value, "horizontalOffset")
-        pdfZoom = finite(value, "zoom", 1f).coerceIn(.01f, 64f)
+        pdfOffset = fraction(value, "offset")
+        pdfZoom = PageZoom.clamp(finite(value, "zoom", 1f))
+        // PDF/DjVu use source-page fractions; the gallery uses viewport widths.
+        val horizontalLimit = if(VideoKinds.gallery(name,mime) || ComicArchive.supported(name,mime))
+            (pdfZoom-1f).coerceAtLeast(0f) else 1f
+        pdfX = finite(value, "horizontalOffset").coerceIn(0f,horizontalLimit)
         pageZoomMode = value.optString("zoomMode")
         chmPath = value.optString("chapter"); fragment = value.optString("fragment")
         bookAnchor = value.optString("anchor"); bookOffset = fraction(value, "anchorOffset")
@@ -47,7 +55,7 @@ internal object PortablePosition {
     fun bookmark(value: JSONObject, ref: DocRef) = ReadingBookmark(
         value.getString("id"), read(value.getJSONObject("position"), ref), value.optString("title"),
         value.optString("detail"), value.optString("kind", BookmarkStore.kind(ref)), value.optBoolean("source"),
-        value.optInt("line").coerceAtLeast(0), value.optInt("sequence").coerceAtLeast(0), value.optLong("createdAt"),
+        value.optInt("line").coerceAtLeast(0), value.optInt("sequence", -1).coerceAtLeast(-1), value.optLong("createdAt"),
     )
 
     private fun finite(value: JSONObject, key: String, fallback: Float = 0f) =

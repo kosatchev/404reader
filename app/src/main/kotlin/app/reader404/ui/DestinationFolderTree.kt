@@ -38,8 +38,7 @@ internal fun DestinationFolderTree(
         WindowedLibraryList(tree.rows, memory, "file-destination-tree", R.string.empty_folders,
             { it.key }, { _, _ -> }, {}, onRetry = retry) { node ->
             val row = node.value
-            val branch = (if (node.owner.isEmpty()) tree.source(node) else tree.childSource(node.owner))
-                as? FolderBrowser.TreeBranch ?: return@WindowedLibraryList
+            val branch = tree.source(node) as? FolderBrowser.TreeBranch ?: return@WindowedLibraryList
             val owner = branch.page
             val location = when (row.kind) {
                 FolderRowKind.ROOT -> FolderLocation(row.id)

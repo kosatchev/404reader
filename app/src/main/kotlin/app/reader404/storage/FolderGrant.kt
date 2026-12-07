@@ -51,7 +51,7 @@ internal class FolderGrant(
                     while (true) {
                         resolved = resolve(uri, snapshot?.restore())
                         val canonical = snapshot?.let { location?.apply(it) ?: it }
-                        if (canonical?.restore()?.id() == snapshot?.restore()?.id()) break
+                        if (sameLocation(canonical, snapshot)) break
                         snapshot = canonical
                     }
                     library.addFolder(uri, resolved.first)
@@ -80,6 +80,12 @@ internal class FolderGrant(
         jobs.add(job)
         job.invokeOnCompletion { jobs.remove(job) }
         job.start()
+    }
+
+    private fun sameLocation(first: DocumentSnapshot?, second: DocumentSnapshot?): Boolean {
+        val a = first?.restore()
+        val b = second?.restore()
+        return a?.uri == b?.uri && a?.tree == b?.tree && a?.path == b?.path && a?.name == b?.name
     }
 
     @Synchronized

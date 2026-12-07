@@ -54,13 +54,18 @@ internal object SpreadSettings {
             for(page in forced(prefs,identity)) put(pageName(page),"half")
         })
     }
-    fun restore(prefs: SharedPreferences, identity: String, data: org.json.JSONObject, pageKey: (String) -> String) {
+    fun restore(prefs: SharedPreferences, identity: String, data: org.json.JSONObject, pageKey: (String) -> String?) {
         val method=when(data.optString("method")) {"auto"->Method.AUTO;"half"->Method.HALF;else->Method.OFF}
         choose(prefs,identity,if(data.optBoolean("useGlobal",true)) null else Configuration(method,
             if(data.optString("order")=="rtl") Order.RIGHT else Order.LEFT))
         val rules=data.optJSONObject("pageRules") ?: org.json.JSONObject()
         val whole=mutableSetOf<String>();val half=mutableSetOf<String>()
-        for(name in rules.keys()) when(rules.optString(name)) {"whole"->whole.add(pageKey(name));"half"->half.add(pageKey(name))}
+        for(name in rules.keys()) {
+            val rule = rules.optString(name)
+            if (rule != "whole" && rule != "half") continue
+            val page = pageKey(name) ?: continue
+            if (rule == "whole") whole.add(page) else half.add(page)
+        }
         prefs.edit().putStringSet(key(identity)+":whole",whole).putStringSet(key(identity)+":half",half).apply()
     }
     fun exceptions(prefs: SharedPreferences, identity: String): Set<String> =

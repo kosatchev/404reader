@@ -47,6 +47,7 @@ import app.reader404.ui.MarkdownInspector
 import app.reader404.ui.PdfReaderSession
 import app.reader404.ui.ReaderApp
 import app.reader404.ui.ReaderChoices
+import app.reader404.ui.ReaderWebSettings
 import app.reader404.ui.ReaderDialogs
 import app.reader404.ui.ReaderDisplay
 import app.reader404.ui.ReaderModal
@@ -238,6 +239,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     @JvmField var loadEpoch: Int = 0
     private var openingToken: Int = 0
     private var positionLookup: kotlinx.coroutines.Job? = null
+    private data class PositionRequest(val document: DocumentSnapshot, val accepted: (DocRef) -> Unit)
+    private var positionRequest: PositionRequest? = null
     private var lookupGeneration = 0
     @JvmField var sourceEpoch: Int = 0
 
@@ -308,7 +311,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 pdfFactory,
             )
         server = readerState.server
-        server.network = prefs.getBoolean("network", false)
+        syncNetworkPolicy()
         server.missingLocal = Runnable {
             main.post(
                 Runnable {
@@ -324,9 +327,6 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 }
             )
         }
-        ServiceWorkerController.getInstance()
-            .getServiceWorkerWebSettings()
-            .setBlockNetworkLoads(!server.network)
         ServiceWorkerController.getInstance()
             .getServiceWorkerWebSettings()
             .setAllowFileAccess(false)
@@ -408,12 +408,14 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             if (snapshot != null) open(snapshot.restore(), false, false, true)
             else {
                 val last = prefs.getString("last", "").orEmpty()
-                if (last.isNotEmpty())
+                if (last.isNotEmpty()) {
+                    val restoration = lookupGeneration
                     lifecycleScope.launch {
-                        readerState.library.document(last)?.let {
-                            open(it.restore(), state == null, false, true)
-                        }
+                        val document = readerState.library.document(last)
+                        if (restoration == lookupGeneration && !isDestroyed && document != null)
+                            open(document.restore(), state == null, false, true)
                     }
+                }
             }
         }
     }
@@ -706,6 +708,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             readerState.reading?.canonical(DocumentSnapshot.capture(it))?.restore()?.id() ?: it.id()
         }
         if (document != null && activeId == document.id()) {
+            // The command owns the granted location, never a snapshot of live reading progress.
+            if (pendingOpening() || !ready) return
             if (result.path == null) {
                 prompt =
                     ReaderModal.Message(
@@ -715,12 +719,24 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                         ReaderModal.Action(R.string.cancel),
                     )
             } else {
-                document.tree = result.uri
-                document.path = result.path
-                hintDismissed = false
-                open(document, false, false, false)
+                val session = readerSession
+                val epoch = loadEpoch
+                fun reconnect() {
+                    if (readerSession !== session || loadEpoch != epoch || pendingOpening()) return
+                    savePosition()
+                    val latest = current?.let {
+                        readerState.reading?.canonical(DocumentSnapshot.capture(it))?.restore() ?: it.copy()
+                    } ?: return
+                    if (latest.id() != document.id()) return
+                    latest.tree = result.uri
+                    latest.path = result.path
+                    hintDismissed = false
+                    open(latest, false, false, true)
+                }
+                if (session is BookReaderSession && screen == "home") session.withPosition { reconnect() }
+                else reconnect()
             }
-        } else {
+        } else if (document == null && (current == null || screen == "folders")) {
             folderTree = ""
             folderPath = ""
             showScreen("folders")
@@ -774,15 +790,26 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         }
     }
 
-    private fun lookupPosition(ref: DocRef, accepted: (DocRef) -> Unit) {
+    private fun lookupPosition(
+        ref: DocRef,
+        after: kotlinx.coroutines.Deferred<Unit>? = null,
+        accepted: (DocRef) -> Unit,
+    ) {
         positionLookup?.cancel()
         val generation = ++lookupGeneration
         val snapshot = DocumentSnapshot.capture(ref)
+        positionRequest = PositionRequest(snapshot, accepted)
         positionLookup = lifecycleScope.launch {
+            after?.await()
             val stored = readerState.library.document(snapshot)?.restore()
             if (generation != lookupGeneration || isDestroyed) return@launch
             val next = snapshot.restore()
-            if (stored != null) next.copyProgress(stored)
+            if (stored != null) {
+                next.copyProgress(stored)
+                if (next.name.isEmpty()) next.name = stored.name
+                if (next.mime.isEmpty()) next.mime = stored.mime
+            }
+            positionRequest = null
             accepted(next)
         }
     }
@@ -797,6 +824,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     ) {
         ++lookupGeneration
         positionLookup?.cancel()
+        positionRequest = null
         val requested = Uri.parse(ref.uri)
         if (
             ("http".equals(requested.getScheme()) || "https".equals(requested.getScheme())) &&
@@ -858,6 +886,9 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                         event.request.password != null,
                     )
                 else openFailure(event.failure, Runnable { retryOpening(event.request) })
+                // A failed new request must not leave the previous, replaced file on its old engine.
+                val active = current?.let { readerState.reading?.canonical(DocumentSnapshot.capture(it)) }
+                if (active != null && active.restore().id() != ref.id()) refreshChangedDocument()
             }
             OpeningState.Idle -> Unit
         }
@@ -871,7 +902,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         val document = readerState.reading ?: return false
         val lease = document.attach()
         if (
-            lease.ref.id() != document.prepared.ref.id() &&
+            document.needsReload || lease.ref.id() != document.prepared.ref.id() &&
                 (document.prepared.chm != null ||
                     document.prepared.pdf == null && !document.prepared.image)
         ) {
@@ -1174,36 +1205,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     fun configure(view: WebView, inspector: Boolean) {
         view.setOnLongClickListener { display.active() }
         val w = view.getSettings()
-        w.setBlockNetworkLoads(inspector || !prefs.getBoolean("network", false))
+        ReaderWebSettings.apply(view, prefs.getBoolean("network", false), inspector, archive)
         w.setJavaScriptEnabled(!inspector && prefs.getBoolean("javascript", true))
-        w.setDomStorageEnabled(!inspector)
-        w.setAllowContentAccess(false)
-        w.setAllowFileAccess(!inspector && archive)
-        w.setAllowFileAccessFromFileURLs(false)
-        w.setAllowUniversalAccessFromFileURLs(false)
-        w.setJavaScriptCanOpenWindowsAutomatically(false)
-        w.setSupportMultipleWindows(false)
-        w.setGeolocationEnabled(false)
-        w.setMediaPlaybackRequiresUserGesture(true)
-        w.setMixedContentMode(
-            if (prefs.getBoolean("network", false)) WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            else WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        )
-        w.setCacheMode(WebSettings.LOAD_NO_CACHE)
-        w.setSupportZoom(false)
-        w.setBuiltInZoomControls(false)
-        w.setDisplayZoomControls(false)
-        // Reflow normal pages at the available width instead of shrinking a desktop viewport.
-        w.setUseWideViewPort(false)
-        w.setLoadWithOverviewMode(false)
-        w.setLayoutAlgorithm(
-            if (inspector) WebSettings.LayoutAlgorithm.NORMAL
-            else WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
-        )
-        w.setSafeBrowsingEnabled(true)
-        if (Build.VERSION.SDK_INT >= 33) w.setAlgorithmicDarkeningAllowed(false)
-        else if (Build.VERSION.SDK_INT >= 29) w.setForceDark(WebSettings.FORCE_DARK_OFF)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
         view.setBackgroundColor(bg)
         view.setDownloadListener(
             DownloadListener {
@@ -1306,7 +1309,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         val viewing = requireNotNull(page)
         readerSession = WebReaderSession(viewing)
         configure(viewing, false)
-        server.network = prefs.getBoolean("network", false)
+        syncNetworkPolicy()
         server.readingStyle =
             if (ReadingTheme.override(prefs, "html"))
                 ReadingStyle(prefs, ReadingThemeUi.palette(this), false)
@@ -2043,10 +2046,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         prefs.edit().putBoolean(key, on).apply()
         if (reload) {
             settingsReload = true
-            server.network = prefs.getBoolean("network", false)
-            ServiceWorkerController.getInstance()
-                .getServiceWorkerWebSettings()
-                .setBlockNetworkLoads(!server.network)
+            syncNetworkPolicy()
             ++loadEpoch
             ++sourceEpoch
             openingToken = readerState.opening.cancel()
@@ -2068,12 +2068,40 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         pendingRemote = ""
         if (settingsReload && current != null) {
             settingsReload = false
-            open(current!!.copy(), false, false, false)
+            if (!pendingOpening()) open(current!!.copy(), false, false, false)
         }
+    }
+
+    internal fun pendingOpening(): Boolean {
+        val pending = readerState.opening.changes.value
+        return positionRequest != null || pending is OpeningState.Loading || pending is OpeningState.Available
+    }
+
+    private fun syncNetworkPolicy() {
+        server.network = prefs.getBoolean("network", false)
+        ServiceWorkerController.getInstance().serviceWorkerWebSettings
+            .setBlockNetworkLoads(!server.network)
+    }
+
+    /** File commands invalidate retained engines even when their reader is behind the folder list. */
+    fun refreshChangedDocument(): Boolean {
+        val document = readerState.reading ?: return false
+        if (!document.needsReload || current == null) return false
+        if (!pendingOpening()) reloadCurrentDocument()
+        return true
+    }
+
+    private fun reloadCurrentDocument() {
+        savePosition()
+        val ref = current ?: return
+        val snapshot = DocumentSnapshot.capture(ref)
+        val canonical = readerState.reading?.canonical(snapshot) ?: snapshot
+        open(canonical.restore(), false, false, true)
     }
 
     fun applyTheme() {
         savePosition()
+        syncNetworkPolicy()
         dark = isDark()
         setTheme(if (dark) R.style.AppThemeDark else R.style.AppTheme)
         detachFinder()
@@ -2110,11 +2138,20 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     fun resetProgress(all: Boolean) {
+        if (!all && current == null) return
+        val id = if (all) null else current!!.id()
+        val lookup = positionRequest?.takeIf { it.document.restore().affectedByProgressReset(id) }
+        if (lookup != null) {
+            ++lookupGeneration
+            positionLookup?.cancel()
+            positionRequest = null
+        }
         savePosition()
         val resetCurrent: Boolean = current != null && (!all || current!!.readingDocument())
         if (resetCurrent) {
             main.removeCallbacks(persist)
             closeReader()
+            readerState.clearPlaybackProgress(current!!.id())
             if (code != null) {
                 WrapTransition.cancel(requireNotNull(code))
                 code!!.destroy()
@@ -2130,14 +2167,19 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             entry.clearProgress()
         val document = current?.copy()
         val epoch = loadEpoch
-        if (resetCurrent) ready = false
+        if (resetCurrent) {
+            ready = false
+            readerState.remember(requireNotNull(document))
+        }
+        val cleared = readerState.resetProgress(id)
+        if (lookup != null) lookupPosition(lookup.document.restore(), cleared, lookup.accepted)
         lifecycleScope.launch {
-            readerState.library.clearProgress(if (all) null else document?.id())
+            cleared.await()
             if (resetCurrent && epoch == loadEpoch && document != null) {
                 readerState.persist(document)
                 navigation.update(document)
                 if (screen == "settings") settingsReload = true
-                else open(document, false, false, true)
+                else if (!pendingOpening()) open(document, false, false, true)
             }
             toast(R.string.progress_reset)
         }
@@ -2168,10 +2210,15 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             return true
         ++lookupGeneration
         positionLookup?.cancel()
+        positionRequest = null
         if (readerSession?.cancelNavigation() == true) return true
         if (readerState.opening.changes.value !is OpeningState.Idle) {
             openingToken = readerState.opening.cancel()
             loading = false
+            if (current != null && (readerSession == null || readerState.reading?.needsReload == true)) {
+                settingsReload = false
+                reloadCurrentDocument()
+            }
             updateHeader()
             return true
         }
@@ -2278,6 +2325,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         io.shutdownNow()
         closeReader()
         if (code != null) code!!.destroy()
+        webPower.update(emptyList(), emptySet())
         super.onDestroy()
     }
 

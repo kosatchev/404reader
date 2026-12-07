@@ -129,7 +129,9 @@ internal class FileTasks(
         val accepted =
             start(if (move) R.string.file_move else R.string.file_copy) { cancel ->
                 try {
-                    val operations = FileOperations(storage)
+                    val operations = FileOperations(storage) { previous, target ->
+                        library.locations.contentChanged((previous ?: target).toString(), target.toString())
+                    }
                     var lastProgress = 0L
                     suspend fun copy(ref: DocRef) {
                         cancel.throwIfCanceled()

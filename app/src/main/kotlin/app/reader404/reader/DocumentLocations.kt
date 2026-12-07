@@ -26,10 +26,27 @@ internal class DocumentLocations {
         internal var value: Location,
         internal var owners: Int = 1,
         internal var moved: Boolean = false,
+        internal var contentVersion: Long = 0,
     )
 
     private val lock = Any()
     private val records = IdentityHashMap<Record, Unit>()
+
+    /** Only live readers/preparations need invalidation; no history of file paths is retained. */
+    fun contentChanged(uri: String, replacement: String = uri) = synchronized(lock) {
+        val id = DocRef(uri).id()
+        val nextId = DocRef(replacement).id()
+        records.keys.forEach {
+            if (it.value.id == id || it.value.id == nextId) {
+                if (it.value.id == id && id != nextId) {
+                    // SAF providers may assign a new document ID to the verified replacement.
+                    it.value = it.value.copy(id = nextId, uri = replacement)
+                    it.moved = true
+                }
+                it.contentVersion++
+            }
+        }
+    }
 
     fun attach(snapshot: DocumentSnapshot): Lease =
         synchronized(lock) {
@@ -94,6 +111,12 @@ internal class DocumentLocations {
     internal constructor(private val owner: DocumentLocations, internal val record: Record) :
         Closeable {
         internal val released = AtomicBoolean()
+
+        val contentVersion: Long
+            get() = synchronized(owner.lock) {
+                check(!released.get())
+                record.contentVersion
+            }
 
         fun resolve(snapshot: DocumentSnapshot) =
             synchronized(owner.lock) {

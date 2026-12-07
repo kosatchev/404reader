@@ -141,7 +141,7 @@ internal class FileActions(private val app: MainActivity) : Closeable {
         app.storage.invalidate()
         DirectoryIndex.invalidate()
         app.invalidateFolders()
-        (app.readerSession as? ImageReaderSession)?.refresh()
+        if (!app.refreshChangedDocument()) (app.readerSession as? ImageReaderSession)?.refresh()
         if (app.screen == "folders") app.showScreen("folders")
     }
 

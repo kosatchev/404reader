@@ -6,7 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
-/** Rebuildable disk index of folder files. Large OCR pages never accumulate in UI state. */
+/** Streaming folder index and durable journal of pending writes and explicit local edits. */
 internal class PortableIndex(context: Context) : SQLiteOpenHelper(context, "portable-index.db", null, 1) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.execSQL("PRAGMA cache_size=-2048")

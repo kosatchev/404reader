@@ -189,4 +189,47 @@ internal class FileTasksTest {
         indexes.forEach { assertEquals(0, it.owners.get()); assertFalse(it.db.isOpen) }
     }
 
+
+    @Test
+    fun aVerifiedReplacementInvalidatesLiveReadersBeforeTheCommandFinishes() = runBlocking {
+        val source = File(scratch, "edition.txt").apply { writeText("New edition") }
+        val target = File(scratch, "target").apply { mkdir() }
+        val old = File(target, source.name).apply { writeText("Old edition") }
+        val snapshot = DocumentSnapshot.capture(DocRef(Uri.fromFile(old).toString()))
+        library.locations.attach(snapshot).use { lease ->
+            val ref = DocRef(Uri.fromFile(source).toString()).apply { name = source.name }
+            assertTrue(tasks.transfer(StorageAccess(context), emptyList(), DocumentSnapshot.capture(ref),
+                FileDestination(Uri.fromFile(target).toString(), "", Uri.fromFile(target)), false,
+                FileOperations.Collision.SKIP, emptySet()))
+            assertEquals(1, completed().skipped)
+            assertEquals(0L, lease.contentVersion)
+            assertTrue(tasks.transfer(StorageAccess(context), emptyList(), DocumentSnapshot.capture(ref),
+                FileDestination(Uri.fromFile(target).toString(), "", Uri.fromFile(target)), false,
+                FileOperations.Collision.REPLACE, emptySet()))
+            assertNull(completed().failure)
+            assertEquals("New edition", old.readText())
+            assertEquals(1L, lease.contentVersion)
+        }
+    }
+
+    @Test
+    fun cancellationAfterAReplacementCommitStillInvalidatesReadersAndKeepsTheSource() {
+        val source = File(scratch, "edition.txt").apply { writeText("New edition") }
+        val target = File(scratch, "target").apply { mkdir() }
+        val old = File(target, source.name).apply { writeText("Old edition") }
+        val signal = android.os.CancellationSignal()
+        var notifications = 0
+        val operations = FileOperations(StorageAccess(context)) { previous, committed ->
+            assertEquals(Uri.fromFile(old), previous)
+            assertEquals("New edition", File(committed.path!!).readText())
+            notifications++
+            signal.cancel()
+        }
+        val result = operations.copy(Uri.fromFile(source), Uri.fromFile(target), source.name, "text/plain",
+            true, FileOperations.Collision.REPLACE, signal, FileOperations.Progress {})
+        assertFalse(result.moved)
+        assertEquals(1, notifications)
+        assertEquals("New edition", source.readText())
+        assertEquals("New edition", old.readText())
+    }
 }

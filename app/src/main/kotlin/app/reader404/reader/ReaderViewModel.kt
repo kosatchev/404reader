@@ -33,6 +33,11 @@ internal class ReaderViewModel(application: Application, private val saved: Save
     val library = LibraryRepository(store)
     val navigation = DocumentRoute { library.locations.attach(DocumentSnapshot.capture(it)) }
     val playback = android.util.LruCache<String, PlaybackState>(64)
+
+    fun clearPlaybackProgress(id: String) {
+        for((uri,state) in playback.snapshot()) if(DocRef(uri).id()==id)
+            playback.put(uri,state.copy(position=0,ended=false))
+    }
     val covers = CoverRepository(application)
     val bookmarkBrowser = BookmarkBrowser(viewModelScope, library, saved)
     val folders = FolderBrowser(viewModelScope, application, library, saved, cacheReady)
@@ -83,6 +88,7 @@ internal class ReaderViewModel(application: Application, private val saved: Save
                 viewModelScope,
                 opened.location,
                 bookSearch = prepared.chm?.let { BookSearch(getApplication(), it) },
+                contentVersion = opened.contentVersion,
             )
         reading = next
         return next.attach()
@@ -118,10 +124,10 @@ internal class ReaderViewModel(application: Application, private val saved: Save
                 try {
                 (prepared.pdf as? OcrPdfEngine)?.let { engine ->
                     val snapshot=DocumentSnapshot.capture(prepared.ref)
+                    val binding=runBlocking {library.adoptPortableOcr(snapshot,engine)}
                     engine.portable({ profile,revision,page -> library.portable.ocrRead(snapshot.restore(),engine.fingerprint(),profile,revision,page) },
-                        { profile,revision,page,result,epoch -> library.portable.ocrWrite(snapshot,engine.fingerprint(),profile,revision,page,result,epoch) },
+                        { profile,revision,page,result,epoch -> library.portable.ocrWrite(snapshot,engine.fingerprint(),profile,revision,page,result,epoch,binding) },
                         {library.portable.finishOcr()})
-                    runBlocking {library.adoptPortableOcr(snapshot,engine)}
                 }
                 prepared
                 } catch(failure: Throwable) {
@@ -164,6 +170,7 @@ internal class ReaderViewModel(application: Application, private val saved: Save
     }
 
     fun persist(ref: DocRef, visit: Boolean = false) {
+        ref.readingPositionKnown = true
         remember(ref)
         val snapshot = DocumentSnapshot.capture(ref)
         val command = library.persist(snapshot, visit, reading?.location(snapshot))
@@ -174,6 +181,14 @@ internal class ReaderViewModel(application: Application, private val saved: Save
                 android.util.Log.e("404reader", "Saving reading progress failed", failure)
             }
         }
+    }
+
+    /** The reset and any replacement preparation survive the Activity that requested them. */
+    fun resetProgress(id: String?): Deferred<Unit> {
+        val cleared = viewModelScope.async(start = CoroutineStart.LAZY) { library.clearProgress(id) }
+        opening.resetProgress(id, cleared)
+        cleared.start()
+        return cleared
     }
 
     fun document(): DocumentSnapshot? = saved.get<String>("document")?.let(::DocumentSnapshot)

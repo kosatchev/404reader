@@ -314,6 +314,62 @@ internal class PortableLibraryTest {
         assertFalse(JSONObject(file(source).readText()).getJSONObject("documents").has(source.name))
         assertEquals(1,JSONObject(file(moved).readText()).getJSONObject("documents").getJSONObject(moved.name).getJSONArray("bookmarks").length())
     }
+    @Test fun replacingACopiedFileKeepsOneIndependentBookmarkInBothStorageModes()=runBlocking {
+        for(location in ReaderDataLocation.entries) {
+            repository.setReaderDataLocation(location)
+            val source=doc("copy-source-${location.id}").apply {pdfPage=17}
+            val target=doc("copy-target-${location.id}")
+            repository.visit(DocumentSnapshot.capture(source))
+            val original=repository.addBookmark(mark(source))
+            val operations=FileOperations(StorageAccess(context))
+            var copiedId=""
+            repeat(2) {pass ->
+                operations.copy(Uri.parse(source.uri),Uri.fromFile(file(target).parentFile),source.name,source.mime,
+                    false,FileOperations.Collision.REPLACE,CancellationSignal()) {}
+                repository.copyState(DocumentSnapshot.capture(source),DocumentSnapshot.capture(target))
+                repository.flushPortable()
+                val copied=repository.bookmarkWindow(target.id(),"",0,64).single()
+                if(pass==0) copiedId=copied.id else assertEquals(copiedId,copied.id)
+                assertNotEquals(original.id,copied.id)
+                assertEquals(original.created,copied.created)
+                assertEquals(17,copied.restore().ref.pdfPage)
+            }
+            assertEquals(File(Uri.parse(source.uri).path!!).readText(),File(Uri.parse(target.uri).path!!).readText())
+        }
+    }
+    @Test fun repeatedCopiesKeepDestinationAnnotationsAndAddNewSourceBookmarks()=runBlocking {
+        val source=doc("annotation-source").apply {pdfPage=17}
+        val target=doc("annotation-target")
+        repository.visit(DocumentSnapshot.capture(source))
+        repository.addBookmark(mark(source,"Source"))
+        val local=repository.addBookmark(mark(target.copy().apply {pdfPage=42},"Local"))
+        repository.copyState(DocumentSnapshot.capture(source),DocumentSnapshot.capture(target))
+        val copied=repository.bookmarkWindow(target.id(),"",0,64).single {it.id!=local.id}
+        repository.renameBookmark(copied.id,"My annotation")
+        repository.addBookmark(mark(source.copy().apply {pdfPage=5},"New source bookmark"))
+        repository.copyState(DocumentSnapshot.capture(source),DocumentSnapshot.capture(target))
+        repository.copyState(DocumentSnapshot.capture(source),DocumentSnapshot.capture(target))
+        repository.flushPortable()
+        val marks=repository.bookmarkWindow(target.id(),"",0,64)
+        assertEquals(3,marks.size)
+        assertEquals("Local",marks.single {it.id==local.id}.title)
+        assertEquals("My annotation",marks.single {it.id==copied.id}.title)
+        assertEquals("New source bookmark",marks.single {it.document.restore().pdfPage==5}.title)
+        assertEquals(3,JSONObject(file(target).readText()).getJSONObject("documents")
+            .getJSONObject(target.name).getJSONArray("bookmarks").length())
+    }
+    @Test fun repeatedCopiesKeepDistinctSpreadHalves()=runBlocking {
+        val source=doc("spread-copy-source").apply {pdfPage=12}
+        val target=doc("spread-copy-target")
+        repository.visit(DocumentSnapshot.capture(source))
+        for(half in 1..2) repository.addBookmark(mark(source.copy().apply {
+            pageHalf=half;pageHalfOrder=half-1
+        },"Half $half"))
+        repeat(2) {repository.copyState(DocumentSnapshot.capture(source),DocumentSnapshot.capture(target))}
+        val marks=repository.bookmarkWindow(target.id(),"",0,64)
+        assertEquals(2,marks.size)
+        assertEquals(setOf(1,2),marks.map {it.document.restore().pageHalf}.toSet())
+    }
     @Test fun readOnlyFolderKeepsOriginalFileAndPendingChangesUntilRetry()=runBlocking {
         val ref=doc();repository.visit(DocumentSnapshot.capture(ref));repository.flushPortable()
         val original=file(ref).readText();val dir=file(ref).parentFile!!

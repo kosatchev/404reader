@@ -167,6 +167,10 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
             kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate
         )
     private var positionLookup: kotlinx.coroutines.Job? = null
+    fun cancelPositionRestore() {
+        positionLookup?.cancel()
+        positionLookup=null
+    }
     @JvmField var relocating: Boolean = false
     @JvmField var skipPreviousSave: Boolean = false
     @JvmField val settled: java.lang.Runnable = { this.persistSettled() }
@@ -859,12 +863,12 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         next.pageHalfOrder = page - sequence.index(part.source)
         a.current = next
         a.libraryState.remember(next)
-        positionLookup?.cancel()
+        cancelPositionRestore()
         positionLookup = positionScope.launch {
             val saved = a.libraryState.library.document(r.uri)?.restore()
             if (!closed && a.current === next && saved != null) {
                 next.videoPosition = if (playback.running) 0 else saved.videoPosition
-                if (!playback.running && VideoKinds.supported(next.name, next.mime)) video.position(saved.videoPosition)
+                if (!playback.running && VideoKinds.supported(next.name, next.mime)) video.restorePosition(next.uri,saved.videoPosition)
             }
         }
         a.navigation.update(next)
@@ -1019,11 +1023,13 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     }
 
     override fun openBookmark(mark: ReadingBookmark): Boolean {
+        if (count == 0) return false
         restoreHalf = mark.ref.pageHalf
         restoreSource = mark.ref.pdfPage
         restoreUri = if (comic == null) mark.ref.uri else row(sequence.index(mark.ref.pdfPage, mark.ref.pageHalf))?.uri.orEmpty()
         playback.cancel()
         if (comic == null && !document.id().equals(mark.ref.id())) return false
+        cancelPositionRestore()
         canvas.go(sequence.index(if (comic == null) sequence.part(canvas.currentPage()).source else mark.ref.pdfPage, mark.ref.pageHalf))
         canvas.zoom = mark.ref.pdfZoom
         canvas.zoomMode = mark.ref.pageZoomMode
@@ -1135,32 +1141,42 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                 })
             } catch (e: java.lang.Exception) {
                 ui.post({
-                    if (!closed) playback.cancel()
-                    if (!closed && !scanning.isCanceled())
+                    if (!closed && epoch == scanEpoch && !scanning.isCanceled()) {
+                        playback.cancel()
                         footer = footer.copy(title = a.s(R.string.image_folder_unavailable))
+                    }
                 })
             }
         })
     }
 
     fun fileRelocated(old: String, next: DocRef) {
+        if (document.id() != DocRef(old).id()) return
+        val preserved = document.copy()
+        video.save(preserved)
+        canvas.save(preserved)
+        preserved.uri = next.uri
+        preserved.tree = next.tree
+        preserved.path = next.path
+        preserved.name = next.name
+        if (next.mime.isNotEmpty()) preserved.mime = next.mime
         playback.cancel()
         relocating = true
         skipPreviousSave = true
         ui.removeCallbacks(settled)
         video.reset()
         stopAnimation()
-        a.current = next.copy()
+        a.current = preserved
     }
 
     fun refresh() {
         if (comic != null && !closed) {
-            a.open(document.copy(), false, false, false)
+            a.open(document.copy(), false, false, true)
             return
         }
         if (!closed) {
-            if (tree.isEmpty() && relocating) {
-                a.open(document.copy(), false, false, false)
+            if (relocating && (tree.isEmpty() || tree != document.tree || path != SafePaths.parent(document.path))) {
+                a.open(document.copy(), false, false, true)
                 return
             }
             synchronized(this) {

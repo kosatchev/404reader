@@ -22,6 +22,7 @@ internal data class OpenRequest(
 internal data class OpenedDocument(
     val prepared: DocumentLoader.Prepared,
     val location: DocumentLocations.Lease,
+    val contentVersion: Long = location.contentVersion,
 )
 
 internal sealed interface OpeningState {
@@ -50,10 +51,11 @@ internal class DocumentOpening(
     private var serial = 0
     private var task: Job? = null
     private var pending: DocumentLoader.Prepared? = null
+    private var pendingVersion = 0L
     private var location: DocumentLocations.Lease? = null
     private val closed = AtomicBoolean(false)
 
-    fun open(request: OpenRequest, afterToken: Int = 0): Int {
+    fun open(request: OpenRequest, afterToken: Int = 0, after: Deferred<Unit>? = null): Int {
         check(!closed.get())
         serial = maxOf(serial, afterToken) + 1
         val token = serial
@@ -66,16 +68,20 @@ internal class DocumentOpening(
         state.value = OpeningState.Loading(token, request)
         task = scope.launch {
             var result: DocumentLoader.Prepared? = null
+            var preparedVersion = 0L
             try {
+                after?.await()
                 beforePrepare()
                 var resolved = request.copy(document = workLocation.apply(request.document))
                 preparations.withPermit {
                     while (true) {
+                        preparedVersion = workLocation.contentVersion
                         try {
                             runInterruptible(dispatcher) { result = prepare(resolved, token) }
                         } catch (failure: Exception) {
                             val updated = workLocation.apply(resolved.document)
-                            if (updated.restore().id() == resolved.document.restore().id())
+                            if (updated.restore().id() == resolved.document.restore().id() &&
+                                preparedVersion == workLocation.contentVersion)
                                 throw failure
                             resolved = resolved.copy(document = updated)
                             ensureActive()
@@ -84,7 +90,8 @@ internal class DocumentOpening(
                         workLocation.resolve(DocumentSnapshot.capture(requireNotNull(result).ref))
                         val updated =
                             workLocation.apply(DocumentSnapshot.capture(requireNotNull(result).ref))
-                        if (updated.restore().id() == requireNotNull(result).ref.id()) break
+                        if (updated.restore().id() == requireNotNull(result).ref.id() &&
+                            preparedVersion == workLocation.contentVersion) break
                         withContext(NonCancellable + dispatcher) { result?.discard() }
                         result = null
                         resolved = resolved.copy(document = updated)
@@ -94,6 +101,7 @@ internal class DocumentOpening(
                 ensureActive()
                 if (token != serial || closed.get()) return@launch
                 pending = result
+                pendingVersion = preparedVersion
                 result = null
                 state.value =
                     OpeningState.Available(
@@ -119,20 +127,33 @@ internal class DocumentOpening(
         return token
     }
 
+    /** Retire both running and unclaimed snapshots before a progress reset can yield to the UI. */
+    fun resetProgress(id: String?, cleared: Deferred<Unit>) {
+        val request = when (val current = state.value) {
+            is OpeningState.Loading -> current.request
+            is OpeningState.Available -> current.request
+            else -> return
+        }
+        val ref = (location?.apply(request.document) ?: request.document).restore()
+        if (!ref.affectedByProgressReset(id)) return
+        ref.clearProgress()
+        open(request.copy(document = DocumentSnapshot.capture(ref)), after = cleared)
+    }
+
     fun claim(token: Int): OpenedDocument? {
         val available = state.value as? OpeningState.Available ?: return null
         if (available.token != token) return null
         val result = pending ?: return null
         val identity = requireNotNull(location)
         val canonical = identity.apply(DocumentSnapshot.capture(result.ref))
-        if (canonical.restore().id() != result.ref.id()) {
+        if (canonical.restore().id() != result.ref.id() || identity.contentVersion != pendingVersion) {
             open(available.request.copy(document = canonical))
             return null
         }
         pending = null
         location = null
         state.value = OpeningState.Idle
-        return OpenedDocument(result, identity)
+        return OpenedDocument(result, identity, pendingVersion)
     }
 
     fun acknowledge(token: Int) {

@@ -19,9 +19,13 @@ internal class ReadingDocument(
     location: DocumentLocations.Lease,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     val bookSearch: BookSearch? = null,
+    contentVersion: Long = location.contentVersion,
 ) : Closeable {
     val ocr = (prepared.pdf as? OcrPdfEngine)?.let(::DocumentOcr)
     private var identity = location
+    private var loadedVersion = contentVersion
+    val needsReload: Boolean
+        get() = synchronized(lock) { identity.contentVersion != loadedVersion }
     private var displayedId = prepared.ref.id()
     val route = DocumentRoute { identity.retain() }.apply { accept(prepared.ref, false) }
 
@@ -42,6 +46,7 @@ internal class ReadingDocument(
             if (id != displayedId && id != canonical) {
                 identity.close()
                 identity = locations.attach(snapshot)
+                loadedVersion = identity.contentVersion
             }
             displayedId = id
         }

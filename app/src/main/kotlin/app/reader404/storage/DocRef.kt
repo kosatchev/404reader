@@ -6,6 +6,7 @@ import app.reader404.reader.ReaderPosition
 
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.core.net.toUri
 import org.json.JSONObject
 
 /** Persisted document identity and position. JSON field names are an on-disk contract. */
@@ -34,6 +35,8 @@ internal class DocRef(@JvmField var uri: String) {
     @JvmField var pdfX = 0f
     @JvmField var pageZoomMode = ""
     @JvmField var progressUpdatedAt = 0L
+    /** History can supply metadata before any reading position has been restored. */
+    @JvmField var readingPositionKnown = true
 
     fun id(): String {
         val parsed = Uri.parse(uri).buildUpon().fragment(null).build()
@@ -71,10 +74,12 @@ internal class DocRef(@JvmField var uri: String) {
         bookProgress = saved.bookProgress
         videoPosition = saved.videoPosition
         progressUpdatedAt = saved.progressUpdatedAt
+        readingPositionKnown = saved.readingPositionKnown
         if (chmPath.isNotEmpty()) fragment = saved.fragment
     }
 
     fun clearProgress() {
+        readingPositionKnown = true
         fragment = ""
         chmPath = ""
         bookAnchor = ""
@@ -91,8 +96,13 @@ internal class DocRef(@JvmField var uri: String) {
         videoPosition = 0L
     }
 
-    fun readingDocument(): Boolean =
-        !VideoKinds.gallery(name, mime) || ComicArchive.supported(name, mime)
+    fun readingDocument(): Boolean {
+        val sourceName = name.ifEmpty { uri.toUri().lastPathSegment.orEmpty() }
+        return !VideoKinds.gallery(sourceName, mime) || ComicArchive.supported(sourceName, mime)
+    }
+
+    fun affectedByProgressReset(id: String?): Boolean =
+        if (id == null) readingDocument() else id() == id
 
     fun copy(): DocRef = fromJson(json())
 
@@ -124,6 +134,7 @@ internal class DocRef(@JvmField var uri: String) {
                 put("pdfOffset", pdfOffset.toDouble())
                 put("pdfX", pdfX.toDouble())
                 put("progressUpdatedAt", progressUpdatedAt)
+                put("readingPositionKnown", readingPositionKnown)
             } catch (_: Exception) {}
         }
 
@@ -131,6 +142,7 @@ internal class DocRef(@JvmField var uri: String) {
         @JvmStatic
         fun fromJson(data: JSONObject): DocRef =
             DocRef(data.optString("uri")).apply {
+                readingPositionKnown = data.optBoolean("readingPositionKnown", true)
                 tree = data.optString("tree")
                 path = data.optString("path")
                 name = data.optString("name")

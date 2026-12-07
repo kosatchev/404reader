@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ internal fun GalleryVideoSurface(video: GalleryVideo, modifier: Modifier = Modif
                 }
             }
             if (state.controls && !video.host.canvas.pageMotionActive) {
+                DisposableEffect(video) { onDispose { video.cancelSeek() } }
                 val density = LocalDensity.current
                 val visible = state.visibleBounds
                 val radius = with(density) { 28.dp.toPx() }
