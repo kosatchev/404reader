@@ -16,7 +16,7 @@ python3 tools/native/build_mobi_native.py --sdk /путь/к/android-sdk
 Получаются библиотеки для arm64-v8a, armeabi-v7a, x86 и x86_64 в
 `app/build/generated/mobi/jniLibs/`. Gradle выполняет эту команду до сборки.
 Для замены libmobi измените её исходный код, выполните `./gradlew clean`, затем
-пересоберите APK, подписав своим ключом (настройка signingConfigs в app/build.gradle).
+пересоберите APK, подписав своим ключом (настройка signingConfigs в app/build.gradle.kts).
 Исходники и скрипты позволяют пересобрать также JNI-адаптер; закрытые объектные
 файлы не нужны. Исходный ключ выпуска в архив не входит.
 

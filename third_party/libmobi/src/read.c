@@ -7,6 +7,10 @@
  * This file is part of libmobi.
  * Licensed under LGPL, either version 3, or any later.
  * See <http://www.gnu.org/licenses/>
+ *
+ * Modified for 404reader; change recorded 2026-11-15:
+ * return MOBI_MALLOC_FAILED if allocation of the KF8 half of a hybrid book fails.
+ * Modification notice added 2026-12-09; original copyright and LGPL retained.
  */
 
 

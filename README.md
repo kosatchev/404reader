@@ -1,67 +1,90 @@
-# 404reader 0.19.0
+# 404reader 0.20.0
 
 <img src="art/icon-512.png" width="96" height="96" alt="404reader app icon">
 
 **English** · [Русский](README_RU.md)
 
-An offline document reader for Android 8.0 and later.
+An offline document and media reader for Android 8.0 and later. Open books, scans, web archives, office documents and a whole folder of pictures or videos in one app. English and Russian interfaces are included; internet resources are disabled by default.
 
-Internet resources are disabled by default. The interface is available in English and Russian.
-
-Version **0.19.0 (26)** — Kotlin and Compose.
+404reader began as a small viewer for saved websites: it opened HTML folders with their images, styles and local links, and let you read the source code. It gradually grew into a reader for books, documents, scans and comics.
 
 ## In this release
 
-- The app's own Android code is written in Kotlin, with a Compose UI and Compose Canvas rendering for pages and the gallery.
-- Document sessions, search, OCR and queued file operations survive screen rotation.
-- Library writes run in a background queue, and large lists load in bounded windows.
+- Paged text and continuous books, with chapters and place bookmarks in a bottom sheet.
+- Page themes for scans and comics, automatic spread detection, and independent cropping for each half.
+- Pinch layouts, animated thumbnail reflow, and compact, normal or labeled navigation.
+- Portable folder data or private on-device storage for reading progress, bookmarks and settings.
+- Search based on rendered book text, safer document/file lifecycles, and less repeated background work.
+
+[Changes in 0.20.0](docs/releases/0.20.0.md) · [Architecture](docs/ARCHITECTURE_RU.md)
+
+## Screenshots
+
+<img src="art/screenshots/reading.png" width="240" alt="Reading Flatland in EPUB format"> <img src="art/screenshots/pdf-thumbnails.png" width="240" alt="PDF page thumbnails from Earth at Night"> <img src="art/screenshots/bookmarks.png" width="240" alt="Books with place bookmarks">
+
+EPUB reading · PDF page thumbnails · Bookmarks
+
+Books shown: Edwin A. Abbott’s [Flatland](https://standardebooks.org/ebooks/edwin-a-abbott/flatland) and H. G. Wells’s [The Time Machine](https://standardebooks.org/ebooks/h-g-wells/the-time-machine), in Standard Ebooks editions; [Earth at Night](https://www.nasa.gov/ebooks/earth-at-night/) by NASA, with imagery credited in the book to NASA’s Earth Observatory and the International Space Station.
 
 ## Formats
 
 | Category | Support |
 | --- | --- |
-| Web and text | HTML/XHTML, MHT/MHTML, XML, SVG, CSS, JavaScript and JSON |
-| PDF and scans | PDFs with text search and English/Russian Fast/Best OCR; DjVu with an embedded text layer |
+| Offline websites | Saved site folders: HTML/XHTML pages with their images, CSS, JavaScript and local links between pages; MHT/MHTML web archives |
+| Text and source | XML, SVG, CSS, JavaScript and JSON |
+| PDF and scans | PDF with text search and offline English/Russian Fast/Best OCR; DjVu with an embedded text layer |
 | Books | EPUB, FB2/FB2.ZIP, DRM-free MOBI/AZW3, CHM, Markdown and TXT |
-| Gallery | Images, animations and local videos from a folder, with natural filename sorting |
-| Documents | DOCX and DOC, RTF, ODT and FODT |
+| Gallery | Images, animations and local videos from a folder, sorted naturally: 2 before 11 |
+| Documents | DOCX, DOC, RTF, ODT and FODT |
 | Comics | CBZ and CBR/RAR4/RAR5, with pages extracted on demand |
 
-## Reading and controls
+Markdown tables, formulas, Mermaid diagrams and highlighted code work offline. Wide blocks open in a separate zoomable view. Word and OpenDocument files use mobile text reflow.
 
-- Read in paged or continuous mode; zoom and crop margins on pages and images.
-- Search, copy, browse history and resume from the saved reading position.
-- Adjust text settings and choose light or dark themes.
-- Copy, move and rename files where write permission is available.
-- Large folders use bounded loading windows, queues and caches.
-- Configure the double-tap zoom cycle; text zoom keeps content reflowed to the screen width.
-- Markdown tables, formulas, diagrams and code work offline; wide blocks open in a separate view.
-- Read fullscreen and navigate chapters or pages, with each chapter's position saved independently.
-- Save bookmarks grouped by book and switch between chapter and bookmark navigation.
-- Quickly filter folders, bookmarks and history from the title bar.
+## Reading
+
+- Choose paged or continuous reading. Books can also join chapters into one scroll; chapter targets jump to their place in the text. Horizontal swipes turn pages in paged mode; the footer arrows follow the selected page, chapter or bookmark mode.
+- Pinch to resize text or pages. After minimum text zoom, another pinch opens page thumbnails. One pinch visits one enabled layout step: reduced strips at 70%, 50% or 30% width in continuous image/page reading, or thumbnail grids with 2–5 columns. Double-tap scale presets are configured separately.
+- Crop blank margins on all four sides of each page. Split spreads in half or detect the central fold/gutter automatically, and choose left-to-right or right-to-left reading independently. Uncertain pages stay whole; numbers retain the source page and half, such as `12L/120`.
+- Use the selected page theme for text. Websites/CHM can opt in; PDF/DjVu and images/comics each offer Off, B&W and All. Original pixels, OCR input, videos and animations are preserved.
+- Search the document or restrict search to the current page/chapter. Matching text uses the theme accent. The source/page-text panel has its own search and a globally remembered line-wrap setting.
+- Save place bookmarks and switch between Chapters and Bookmarks in the bottom sheet. Header back/forward follows deliberate jumps inside the current document. Android Back closes the current interface layer, then returns to the library list.
+- Read fullscreen with a thin progress bar and page counter or percentage. The optional upper hint is off by default; choose its content, appearance and display time in Settings. Text selection and the auxiliary source/text panel are unavailable in fullscreen; code files remain readable as documents.
+- Adjust reader-only brightness, optionally by a left-edge gesture, and set a reading screen timeout. Animations follow the Android animation scale and complete immediately when system animations are disabled.
+
+## Library and media
+
+Folders, bookmarks and history have quick title-bar filtering. Long-press files for multiple selection, sharing or moving; choose a destination from the folder tree. Copy, rename and folder creation respect write permissions and report name conflicts. Device storage appears only with Android’s optional all-files permission.
+
+Settings → Appearance offers Compact, Normal and With button labels navigation. App theme, Page theme and Format settings are separate entries. Format settings and the document’s View menu control the same preferences; Zoom configures double taps and pinch layouts independently.
+
+Only the centred gallery animation or video plays. Scrolling pauses video; tap its centre for play/pause and its surface to show controls. Seek at the lower edge. Autoplay videos and animations are independent. Continue playback advances through the folder; Loop repeats one clip or the sequence. Intermediate stills and animations have separate display intervals.
+
+Folder-local `.404reader` files carry progress, bookmarks, history, document/gallery settings and saved OCR. Imports merge bookmarks and retain newer progress; applying a saved application profile is manual. Alternatively, Settings → Files and folders → Reading data storage keeps the data privately on the device and leaves document folders untouched. [Portable folder data](docs/PORTABLE_DATA.md) describes ownership, merging and limits.
+
+## Installation and upgrade
+
+Download published APKs from [GitHub Releases](https://github.com/kosatchev/404reader/releases), or build this source tree. Android 8.0 (API 26) or later is required. Install updates with the same application ID and signing certificate to retain the app’s private library.
+
+Version 0.20.0 keeps the `reader-library.db` introduced in 0.19.0. The older `library.db` is not imported. Your document files are preserved. Keep `.404reader` beside its folder when transferring a library to another device; private on-device data is not transferred automatically.
 
 ## Limitations
 
-DRM and fixed-layout EPUB are not supported.
-Kindle KFX, Print Replica and DRM-protected books are not supported.
-HEIF and video codec support depend on Android and the device hardware.
-Word, RTF and OpenDocument use reflowable text; complex print layouts are not reproduced in full.
-Password-protected and multipart comic archives must be extracted separately.
+- DRM and fixed-layout EPUB, Kindle KFX and Print Replica are unsupported.
+- HEIF and video codec support depends on Android and the device hardware.
+- Office documents reflow; complex print layouts and some drawings may differ.
+- Password-protected and multipart comic archives must be extracted separately.
+- Separate OCR for DjVu, images and comics is not included.
 
-## Library update
+## Build and feedback
 
-Version 0.19.0 creates a new `reader-library.db`. Folders, bookmarks, history and reading progress from `library.db` are not imported. Your document files are preserved.
-
-## Build
-
-Use JDK 21, the Android SDK and the included Gradle wrapper. Native engines also require NDK 28.2.13676358 and CMake/Ninja.
+Use JDK 21, the included Gradle wrapper and the provisioned Android SDK. Native engines require NDK 28.2.13676358 and CMake/Ninja.
 
 ```sh
 python3 tools/build_release.py
 ```
 
-[Build instructions](docs/BUILDING.md) · [Release notes / Изменения](docs/releases/0.19.0.md)
+[Build instructions](docs/BUILDING.md) · [Release workflow](.github/workflows/release.yml)
 
-[Server builds](.github/workflows/release.yml) can be started from Actions by selecting a version.
+Report problems and suggestions through [GitHub Issues](https://github.com/kosatchev/404reader/issues) or Settings → About → Feedback, which opens an email to [Dmitry Kosatchev](mailto:kosatchev@yandex.com).
 
 Project code is licensed under [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Third-party components retain their own licenses.

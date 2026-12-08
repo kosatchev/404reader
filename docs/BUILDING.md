@@ -54,7 +54,7 @@ python3 tools/package_sources.py
 Local source packages describe the working tree; a GitHub release packages the
 exact selected commit. Uncommitted input is not a publishable tagged release.
 The application ID and release certificate must remain unchanged for updates.
-Version 0.19 uses `reader-library.db`; the former database is not imported.
+Starting with 0.19.0, the app uses `reader-library.db`; the former database is not imported.
 
 ## GitHub and native engines
 

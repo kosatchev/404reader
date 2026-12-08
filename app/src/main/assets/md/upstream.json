@@ -131,6 +131,15 @@
       "katex/fonts/KaTeX_Size3-Regular.woff2": "73d591271b1604960cb10bb90fee021670af7297017e0e98480b332d11f51995",
       "katex/fonts/KaTeX_Size4-Regular.woff2": "a4af7d414440a1c1790825cfb700cf9cf43b0f2c4b04f0ebc523011ad9853ec0",
       "katex/fonts/KaTeX_Typewriter-Regular.woff2": "71d517d67827787cfabdf186914cc3358eda539e37931941f2b2fd4a21f68c0b"
+    },
+    "fontLicense": {
+      "spdx": "OFL-1.1",
+      "asset": "katex/fonts/OFL.txt",
+      "sha256": "efbcf217086ed982f53dc7b25b8ccad60f0141eb77177d289f2e028c51b4f5d6",
+      "licenseTextSource": "https://raw.githubusercontent.com/spdx/license-list-data/main/text/OFL-1.1.txt",
+      "licenseTextSha256": "8eea8287e5876b539670cadb82e99f9a7afddec6f6730811be1daf25d2e9bcfd",
+      "officialReference": "https://openfontlicense.org/open-font-license-official-text/",
+      "copyrightSource": "Name ID 13 in the unmodified bundled TTF files; all font binaries are pinned by assetSha256."
     }
   },
   {

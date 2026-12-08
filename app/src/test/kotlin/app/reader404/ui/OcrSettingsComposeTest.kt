@@ -71,10 +71,27 @@ internal class OcrSettingsComposeTest {
             compose.runOnIdle {
                 assertEquals(OcrProfile.BEST, OcrProfile.selected(app.prefs))
                 assertSame(pdf, app.readerSession)
+                assertEquals("settings", app.screen)
+                app.leaveAux()
+                assertEquals("home", app.screen)
+                assertEquals("Москва", app.query)
             }
             await { !app.busySearch && app.searchTotal == 0 }
-            compose.runOnIdle { app.ocrQualityDialog() }
+            compose.runOnIdle {
+                assertSame(pdf, app.readerSession)
+                assertEquals(OcrProfile.BEST, harness.engine.profile())
+                app.openAux("settings")
+                app.ocrQualityDialog()
+            }
             compose.onNodeWithText(app.getString(R.string.ocr_fast)).performClick()
+            compose.runOnIdle {
+                assertEquals(OcrProfile.FAST, OcrProfile.selected(app.prefs))
+                assertSame(pdf, app.readerSession)
+                assertEquals("settings", app.screen)
+                app.leaveAux()
+                assertEquals("home", app.screen)
+                assertEquals("Москва", app.query)
+            }
             await { !app.busySearch && app.searchTotal == 1 }
             compose.runOnIdle {
                 assertSame(pdf, app.readerSession)
