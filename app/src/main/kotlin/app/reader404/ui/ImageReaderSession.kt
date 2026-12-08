@@ -176,9 +176,8 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     @JvmField val settled: java.lang.Runnable = { this.persistSettled() }
 
     fun persistSettled() {
-        if (!closed && a.ready) {
-            a.savePosition()
-            a.libraryState.persist(document, true)
+        if (!closed && foreground && a.ready) {
+            a.savePosition(true)
             a.prefs.edit().putString("last", document.id()).apply()
         }
     }
@@ -567,7 +566,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                                 wantedNow(want.page)
                         ) {
                             val key: ImageReaderSession.Key =
-                                ImageReaderSession.Companion.key(
+                                rasterKey(
                                     entry.uri,
                                     want.area,
                                     want.pixels,
@@ -589,7 +588,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                     } catch (failure: java.lang.Exception) {
                         if (photo != null && posters.get(entry.uri) != null)
                             failedRegions.put(
-                                ImageReaderSession.Companion.key(
+                                rasterKey(
                                     entry.uri,
                                     want.area,
                                     want.pixels,
@@ -610,7 +609,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                     } catch (failure: java.lang.LinkageError) {
                         if (photo != null && posters.get(entry.uri) != null)
                             failedRegions.put(
-                                ImageReaderSession.Companion.key(
+                                rasterKey(
                                     entry.uri,
                                     want.area,
                                     want.pixels,
@@ -630,7 +629,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                     } catch (failure: java.lang.OutOfMemoryError) {
                         if (photo != null && posters.get(entry.uri) != null)
                             failedRegions.put(
-                                ImageReaderSession.Companion.key(
+                                rasterKey(
                                     entry.uri,
                                     want.area,
                                     want.pixels,
@@ -768,6 +767,8 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
 
     fun active(value: Boolean) {
         foreground = value && a.resumed && !closed
+        canvas.active(foreground)
+        if (!foreground) ui.removeCallbacks(settled)
         if (!foreground) playback.cancel()
         video.active(foreground)
         animationsEnabled = a.prefs.getBoolean(ImageSettings.AUTO_ANIMATION, true)
@@ -1183,6 +1184,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                 ++imageRevision
                 ++dataEpoch
             }
+            codec.invalidateSources()
             video.reset()
             stopAnimation()
             animationIdentity = ""
@@ -1196,7 +1198,6 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         video.save(ref)
         canvas.save(ref)
         a.prefs.edit().putString("last", ref.id()).apply()
-        if (!foreground) a.libraryState.persist(ref, true)
     }
 
     override fun sourceAvailable(): Boolean {
@@ -1240,14 +1241,20 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                 posters.evictAll()
                 regions.evictAll()
             } finally {
-                signal.complete(Unit)
+                try { codec.close() } finally { signal.complete(Unit) }
             }
         }
         decoder.shutdown()
     }
 
     fun key(uri: String, area: android.graphics.RectF, pixels: Int) =
-        key(uri, area, pixels, imageRevision)
+        rasterKey(uri, area, pixels, imageRevision)
+
+    private fun rasterKey(uri: String, area: android.graphics.RectF, pixels: Int, version: Int): Key {
+        val kind = photos.get(uri)?.metadata?.kind
+        val whole = kind != null && !ImageCodec.supportsRegions(kind)
+        return key(uri, if (whole) android.graphics.RectF(0f, 0f, 1f, 1f) else area, pixels, version)
+    }
 
     companion object {
         @JvmStatic

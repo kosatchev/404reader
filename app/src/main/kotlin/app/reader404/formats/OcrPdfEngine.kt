@@ -54,12 +54,34 @@ internal class OcrPdfEngine(
     @Volatile private var portableRead: PortableRead? = null
     @Volatile private var portableWrite: PortableWrite? = null
     @Volatile private var portableFlush: (() -> Unit)? = null
-    fun portable(read: PortableRead, write: PortableWrite,flush: () -> Unit = {}) { portableRead=read;portableWrite=write;portableFlush=flush }
+    @Volatile private var portableRevision: () -> Long = { 0L }
+    private data class LayerKey(val profile: OcrProfile, val model: String, val page: Int,
+        val epoch: Long, val portable: Long)
+    private val portableLayers = object : android.util.LruCache<LayerKey, OcrPage>(8 * 1024 * 1024) {
+        override fun sizeOf(key: LayerKey, value: OcrPage) = value.text.length * 2 + value.words.size * 80 + 128
+    }
+    private val recognizedRevision = java.util.concurrent.atomic.AtomicLong()
+    private data class TextVersion(val profile: OcrProfile, val model: String, val epoch: Long,
+        val portable: Long, val recognized: Long)
+    override fun textVersion(): Any = profile.let {
+        TextVersion(it, revision.apply(it), OcrCache.epoch(), portableRevision(), recognizedRevision.get())
+    }
+    @JvmOverloads
+    fun portable(read: PortableRead, write: PortableWrite, flush: () -> Unit = {}, version: () -> Long = { 0L }) {
+        portableLayers.evictAll()
+        recognizedRevision.incrementAndGet()
+        portableRead=read; portableWrite=write; portableFlush=flush; portableRevision=version
+    }
     fun eachSaved(action: (OcrProfile,String,Int,String)->Unit) {cache.each(fingerprint,action)}
     fun fingerprint(): String = fingerprint
     private fun cached(selected: OcrProfile,page: Int): OcrPage? {
         val model=revision.apply(selected)
-        return cache.get(fingerprint,selected,model,page) ?: portableRead?.get(selected,model,page)
+        cache.get(fingerprint,selected,model,page)?.let { return it }
+        val key = LayerKey(selected, model, page, OcrCache.epoch(), portableRevision())
+        portableLayers.get(key)?.let { return it }
+        val value = portableRead?.get(selected,model,page) ?: return null
+        if (key.epoch == OcrCache.epoch() && key.portable == portableRevision()) portableLayers.put(key,value)
+        return value
     }
 
     fun profile(): OcrProfile = profile
@@ -68,6 +90,7 @@ internal class OcrPdfEngine(
         if (profile != next) {
             cancel()
             profile = next
+            portableLayers.evictAll()
         }
     }
 
@@ -228,6 +251,7 @@ internal class OcrPdfEngine(
                             }
                         OcrModels.check(::cancelled)
                         cache.put(fingerprint, selected, modelRevision, page, text, cacheEpoch)
+                        recognizedRevision.incrementAndGet()
                         portableWrite?.put(selected,modelRevision,page,text.json(),cacheEpoch)
                         recognized++
                     } catch (failure: CancellationException) {
@@ -272,6 +296,7 @@ internal class OcrPdfEngine(
     override fun close() {
         if (closed) return
         closed = true
+        portableLayers.evictAll()
         cancel()
         ocrWorker.execute {
             var failure: Throwable? = null

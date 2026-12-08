@@ -45,10 +45,12 @@
       view.innerHTML=result;if(kind==='code')numberCode(view.querySelector('code'));view.style.minHeight='';block.setAttribute('data-md-done','true');block.setAttribute('data-md-status','ready');live.delete(block);live.set(block,true);trim();
     }catch(error){fail(block,error.message&&error.message.length<180?error.message:labels.error);}
   }
-  async function drain(){if(working)return;working=true;while(queue.length){var b=queue.shift();if(b.isConnected)await render(b);await new Promise(function(resolve){setTimeout(resolve,0);});}working=false;}
+  var automatic=new Set();
+  function nearby(block){var r=block.getBoundingClientRect();return r.bottom>-innerHeight&&r.top<innerHeight*2;}
+  async function drain(){if(working)return;working=true;try{while(queue.length){var b=queue.shift();if(b.isConnected&&automatic.has(b)&&nearby(b))await render(b);await new Promise(function(resolve){setTimeout(resolve,0);});}}finally{working=false;}}
   function schedule(block){if(!block.hasAttribute('data-md-done')&&queue.indexOf(block)<0){queue.push(block);drain();}}
   var blocks=document.querySelectorAll('.md-block');
-  if(window.IntersectionObserver){var observer=new IntersectionObserver(function(entries){entries.forEach(function(e){if(e.isIntersecting)schedule(e.target);});trim();},{rootMargin:'100% 0px'});blocks.forEach(function(b){observer.observe(b);});}else{var fallback=function(){blocks.forEach(function(b){var r=b.getBoundingClientRect();if(r.bottom>-innerHeight&&r.top<innerHeight*2)schedule(b);});trim();};addEventListener('scroll',fallback,{passive:true});fallback();}
+  if(window.IntersectionObserver){var observer=new IntersectionObserver(function(entries){entries.forEach(function(e){if(e.isIntersecting){automatic.add(e.target);schedule(e.target);}else automatic.delete(e.target);});queue=queue.filter(function(b){return b.isConnected&&automatic.has(b);});trim();},{rootMargin:'100% 0px'});blocks.forEach(function(b){observer.observe(b);});}else{var fallback=function(){blocks.forEach(function(b){if(nearby(b)){automatic.add(b);schedule(b);}else automatic.delete(b);});queue=queue.filter(function(b){return b.isConnected&&automatic.has(b);});trim();};addEventListener('scroll',fallback,{passive:true});fallback();}
   document.addEventListener('click',function(event){
     var wrap=event.target.closest('[data-md-wrap]');if(wrap){event.preventDefault();toggleWrap(wrap.closest('.md-block')); return;}
     var command=event.target.closest('[data-md-action]');

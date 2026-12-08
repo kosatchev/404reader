@@ -1536,7 +1536,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         )
     }
 
-    fun savePosition() {
+    @JvmOverloads
+    fun savePosition(visit: Boolean = false) {
         val document = current ?: return
         if (!ready) return
         if (readerSession != null && !standalone)
@@ -1545,7 +1546,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             val scale: Float = code!!.getScale()
             if (scale > 0) document.codeY = code!!.getScrollY() / scale
         }
-        readerState.persist(document)
+        readerState.persist(document, visit || (readerSession as? ImageReaderSession)?.foreground == false)
         navigation.update(document)
     }
 

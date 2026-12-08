@@ -102,8 +102,10 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
         }
     }
 
-    fun show(inline: Boolean = false) = lock.withLock {
+    @JvmOverloads
+    fun show(inline: Boolean = false, path: String? = null) = lock.withLock {
         if (closed || state.value.visible) return@withLock
+        queryPath = path
         state.value =
             state.value.copy(visible = true, query = "", results = emptyList(), error = false,
                 inline = inline, searching = false, matches = emptyList(), selected = null)
@@ -121,11 +123,16 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
     fun query(value: String, path: String? = null, livePath: String? = null, liveCount: Int = 0) = lock.withLock {
         if (closed || !state.value.visible) return@withLock
         val changed = state.value.query != value || queryPath != path
+        val scopeChanged = queryPath != path
         if (changed) liveCounts.clear()
         if (livePath != null) liveCounts[livePath] = liveCount.coerceIn(0, 100000)
         queryPath = path
         state.value = state.value.copy(query = value, results = emptyList(), error = false,
             searching = value.isNotBlank(), matches = emptyList(), selected = if (changed) null else state.value.selected)
+        if (scopeChanged) {
+            current?.source?.cancel()
+            startIndexLocked(false)
+        }
         queryLocked(if (state.value.inline) 0 else 250)
     }
 
@@ -170,6 +177,8 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
         val index = selected.cache
         cancelIndexLocked()
         val token = indexEpoch
+        val scope = queryPath
+        val paths = scope?.let(::listOf) ?: book.searchChapters()
         state.value = state.value.copy(indexing = true, error = false)
         indexTask = indexWorker.submit {
             try {
@@ -180,7 +189,7 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
                         if (staleIndex(token)) return@submit
                         if (rebuild) index.clearBook()
                         val previous = index.state()
-                        if (previous.complete) previous
+                        if (previous.complete && scope == null) previous
                         else
                             index.build(
                                 book,
@@ -194,6 +203,7 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
                                         }
                                     }
                                 },
+                                paths,
                             )
                     } finally {
                         builds.unlock()

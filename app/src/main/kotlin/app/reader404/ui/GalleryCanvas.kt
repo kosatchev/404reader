@@ -1336,6 +1336,7 @@ internal class GalleryCanvas(
     }
 
     override fun computeScroll() {
+        if (!host.foreground) { scroller.forceFinished(true); return }
         if (scroller.computeScrollOffset()) {
             val y: Int = scroller.getCurrY()
             move((y - lastScroll).toFloat())
@@ -1363,16 +1364,24 @@ internal class GalleryCanvas(
         return true
     }
 
+    fun active(value: Boolean) {
+        if (value) { invalidate(); return }
+        cancelPageTransition()
+        cancelZoom()
+        scroller.forceFinished(true)
+        touching = false
+        multi = false
+        removeCallbacks(prepareThumbnails)
+        thumbnailScheduled = false
+    }
+
     override fun detached() {
         val prepared = thumbnailPages
         thumbnailPages = IntRange.EMPTY
         thumbnailKey = null
         thumbnailScheduled = false
         host.wants = host.wants.filter { it.visible || it.page !in prepared }
-        cancelZoom()
-        touching = false
-        multi = false
-        scroller.forceFinished(true)
+        active(false)
         host.video.motionStarted()
     }
 

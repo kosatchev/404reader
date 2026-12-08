@@ -31,7 +31,7 @@ internal class BookTextSearch(
     private var reportedProblem = ""
 
     init {
-        reader.searchModel.show(inline = true)
+        reader.searchModel.show(inline = true, path = if (wholeDocument) null else path)
         scope.launch {
             reader.searchModel.changes.collect { state ->
                 if (!active || !state.inline || state.query != wanted) return@collect

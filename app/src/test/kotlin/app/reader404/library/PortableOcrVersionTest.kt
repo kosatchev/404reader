@@ -223,4 +223,21 @@ internal class PortableOcrVersionTest {
         write(ref, hash, 2, "After clear", binding = binding)
         assertEquals("After clear", text(ref, hash, 2))
     }
+    @Test fun retainedEngineReusesPortableTextUntilThePortableIndexChanges() = runBlocking {
+        val ref=doc();val fingerprint=hash(ref);val engine=engine(fingerprint)
+        repository.adoptPortableOcr(DocumentSnapshot.capture(ref),engine)
+        var reads=0
+        engine.portable({profile,model,page -> reads++;repository.portable.ocrRead(ref,fingerprint,profile,model,page)},
+            {_,_,_,_,_->}, {}, {repository.portable.ocrRevision})
+        write(ref,fingerprint,0,"first")
+        val first=engine.layer(0)!!
+        assertSame(first,engine.layer(0));assertEquals(1,reads)
+        repository.save(DocumentSnapshot.capture(ref))
+        assertSame(first,engine.layer(0));assertEquals(1,reads)
+        write(ref,fingerprint,0,"replacement")
+        assertEquals("replacement",engine.layer(0)!!.text);assertEquals(2,reads)
+        repository.clearPortableOcr()
+        assertNull(engine.layer(0));assertEquals(3,reads)
+    }
+
 }

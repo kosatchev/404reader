@@ -127,7 +127,7 @@ internal class ReaderViewModel(application: Application, private val saved: Save
                     val binding=runBlocking {library.adoptPortableOcr(snapshot,engine)}
                     engine.portable({ profile,revision,page -> library.portable.ocrRead(snapshot.restore(),engine.fingerprint(),profile,revision,page) },
                         { profile,revision,page,result,epoch -> library.portable.ocrWrite(snapshot,engine.fingerprint(),profile,revision,page,result,epoch,binding) },
-                        {library.portable.finishOcr()})
+                        {library.portable.finishOcr()}, {library.portable.ocrRevision})
                 }
                 prepared
                 } catch(failure: Throwable) {

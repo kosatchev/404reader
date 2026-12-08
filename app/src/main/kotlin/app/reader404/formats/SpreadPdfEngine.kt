@@ -7,6 +7,10 @@ import java.util.function.BooleanSupplier
 
 /** Rendering/search projection; source offsets and native document ownership stay unchanged. */
 internal class SpreadPdfEngine(val source: PdfEngine, val sequence: PageSequence) : PdfEngine {
+    private data class SearchPage(val source: Int, val query: String, val version: Any,
+        val left: List<PdfEngine.Match>, val right: List<PdfEngine.Match>)
+    // Only one source page/query is retained; the document worker owns this projection.
+    private var searchPage: SearchPage? = null
     private val sourceSizes = source.sizes()
     private val sizes = object : AbstractList<PdfEngine.PageSize>() {
         override val size get() = sequence.size
@@ -40,15 +44,32 @@ internal class SpreadPdfEngine(val source: PdfEngine, val sequence: PageSequence
             local(part, link.bounds)?.let { link.copy(bounds = it, page = link.page?.let(sequence::index)) }
         }
     }
+    override fun textVersion(): Any = source.textVersion()
+    @Synchronized
     override fun search(page: Int, query: String, cancelled: BooleanSupplier): List<PdfEngine.Match> {
+        if (cancelled.asBoolean) return emptyList()
         val part = sequence.part(page)
-        return source.search(part.source, query, cancelled).filter { match ->
+        if (part.half == 0) {
+            searchPage = null
+            return source.search(part.source, query, cancelled).map { it.copy(page = page) }
+        }
+        val version = source.textVersion()
+        val cached = searchPage
+        if (cached != null && cached.source == part.source && cached.query == query && cached.version == version)
+            return if (part.half == 1) cached.left else cached.right
+        searchPage = null
+        val left = ArrayList<PdfEngine.Match>()
+        val right = ArrayList<PdfEngine.Match>()
+        for (match in source.search(part.source, query, cancelled).take(100000)) {
             if (cancelled.asBoolean) return emptyList()
             val box = source.bounds(match).firstOrNull { !it.isEmpty }
-            val target = if (box == null) sequence.index(part.source)
-                else sequence.index(part.source, if (box.centerX() < sequence.cut(part.source)) 1 else 2)
-            target == page
-        }.map { it.copy(page = page) }
+            val half = if (box == null) sequence.part(sequence.index(part.source)).half
+                else if (box.centerX() < sequence.cut(part.source)) 1 else 2
+            (if (half == 1) left else right).add(match.copy(page = sequence.index(part.source, half)))
+        }
+        if (cancelled.asBoolean || version != source.textVersion()) return emptyList()
+        searchPage = SearchPage(part.source, query, version, left.toList(), right.toList())
+        return if (part.half == 1) left else right
     }
     override fun bounds(match: PdfEngine.Match): List<RectF> {
         val part = sequence.part(match.page)

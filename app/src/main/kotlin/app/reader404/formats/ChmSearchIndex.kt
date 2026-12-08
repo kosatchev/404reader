@@ -149,15 +149,22 @@ internal class ChmSearchIndex(context: Context, fingerprint: String) :
         @Throws(IOException::class) fun read(path: String): String
     }
 
-    fun build(book: BookContent, text: TextReader, cancelled: BooleanSupplier, progress: Progress): State {
+    @JvmOverloads
+    fun build(book: BookContent, text: TextReader, cancelled: BooleanSupplier, progress: Progress,
+        paths: List<String> = book.searchChapters()): State {
+        val full = paths == book.searchChapters()
         var failed = 0
         var done = 0
         var limited = false
         var complete = false
-        metadata(book.searchChapters().size, 0, false, false)
+        if (full) metadata(paths.size, 0, false, false)
+        else if (state().total == 0) metadata(book.searchChapters().size, 0, false, false)
+        else writableDatabase.execSQL("UPDATE books SET used=? WHERE doc=?", arrayOf<Any>(System.currentTimeMillis(), fingerprint))
+        fun progressState() = if (full) state() else
+            State(paths.count(::has), paths.size, failed, complete, limited)
         try {
-            progress.update(state())
-            for (path in book.searchChapters()) {
+            progress.update(progressState())
+            for (path in paths) {
                 check(cancelled)
                 if (!has(path)) {
                     try {
@@ -175,17 +182,17 @@ internal class ChmSearchIndex(context: Context, fingerprint: String) :
                     }
                 }
                 done++
-                if (done % 5 == 0 || done == book.searchChapters().size) {
-                    metadata(book.searchChapters().size, failed, false, false)
-                    progress.update(state())
+                if (done % 5 == 0 || done == paths.size) {
+                    if (full) metadata(paths.size, failed, false, false)
+                    progress.update(progressState())
                 }
             }
             check(cancelled)
-            complete = done == book.searchChapters().size
+            complete = done == paths.size
         } catch (_: CancellationException) {} finally {
-            metadata(book.searchChapters().size, failed, complete, limited)
+            if (full) metadata(paths.size, failed, complete, limited)
         }
-        return state().also { progress.update(it) }
+        return progressState().also { progress.update(it) }
     }
 
     @Synchronized

@@ -24,7 +24,25 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.sqrt
 
-internal class ImageCodec(@JvmField val context: Context, @JvmField val storage: StorageAccess) {
+internal class ImageCodec(@JvmField val context: Context, @JvmField val storage: StorageAccess) : AutoCloseable {
+    private data class CachedSource(val file: File, val generation: Long, val bytes: Long)
+    private val sourceGeneration = java.util.concurrent.atomic.AtomicLong()
+    private val seekableSources = LinkedHashMap<String, CachedSource>(4, .75f, true)
+    private var sourceBytes = 0L
+    private var sourcesClosed = false
+
+    /** Refresh is main-thread safe; copying/eviction remain on the owning decoder. */
+    fun invalidateSources() { sourceGeneration.incrementAndGet() }
+
+    private fun removeSource(key: String) {
+        seekableSources.remove(key)?.let { sourceBytes -= it.bytes; it.file.delete() }
+    }
+
+    @Synchronized override fun close() {
+        sourcesClosed = true
+        seekableSources.values.forEach { it.file.delete() }
+        seekableSources.clear(); sourceBytes = 0
+    }
     @JvmRecord
     data class Metadata(
         val width: Int,
@@ -207,16 +225,23 @@ internal class ImageCodec(@JvmField val context: Context, @JvmField val storage:
     data class TiffInput(val fd: ParcelFileDescriptor, val cache: File?) : AutoCloseable {
         @Throws(IOException::class)
         override fun close() {
-            try {
-                fd.close()
-            } finally {
-                cache?.delete()
-            }
+            fd.close()
         }
     }
 
     @Throws(IOException::class)
+    @Synchronized
     fun tiffInput(uri: Uri): ImageCodec.TiffInput {
+        check()
+        if (sourcesClosed) throw IOException("image_closed")
+        val generation = sourceGeneration.get()
+        for (key in seekableSources.keys.toList())
+            if (seekableSources[key]?.generation != generation) removeSource(key)
+        val key = uri.toString()
+        seekableSources[key]?.let {
+            if (it.file.isFile) return TiffInput(ParcelFileDescriptor.open(it.file, ParcelFileDescriptor.MODE_READ_ONLY), it.file)
+            removeSource(key)
+        }
         val fd = openDescriptor(uri)
         try {
             android.system.Os.lseek(fd.getFileDescriptor(), 0, android.system.OsConstants.SEEK_SET)
@@ -226,6 +251,7 @@ internal class ImageCodec(@JvmField val context: Context, @JvmField val storage:
         }
         val file: File = File.createTempFile("image-seekable-", ".data", context.getCacheDir())
         try {
+            while (seekableSources.size >= 4) removeSource(seekableSources.keys.first())
             storage.open(uri).use { `in` ->
                 FileOutputStream(file).use { out ->
                     val buffer = ByteArray(65536)
@@ -240,21 +266,24 @@ internal class ImageCodec(@JvmField val context: Context, @JvmField val storage:
                             }) > 256L * 1024 * 1024
                         )
                             throw IOException("image_limit")
+                        while (sourceBytes + total > 256L * 1024 * 1024 && seekableSources.isNotEmpty())
+                            removeSource(seekableSources.keys.first())
                         out.write(buffer, 0, n)
                     }
                 }
             }
-            return ImageCodec.TiffInput(
+            if (generation != sourceGeneration.get()) throw InterruptedIOException("image_changed")
+            val input = ImageCodec.TiffInput(
                 ParcelFileDescriptor.open(
                     file,
                     ParcelFileDescriptor.MODE_READ_ONLY,
                 ),
                 file,
             )
-        } catch (e: IOException) {
-            file.delete()
-            throw e
-        } catch (e: RuntimeException) {
+            seekableSources[key] = CachedSource(file, generation, file.length())
+            sourceBytes += file.length()
+            return input
+        } catch (e: Throwable) {
             file.delete()
             throw e
         }
@@ -505,6 +534,8 @@ internal class ImageCodec(@JvmField val context: Context, @JvmField val storage:
     }
 
     companion object {
+        private val REGIONAL_KINDS = setOf("jpg", "jpeg", "jpe", "jfif", "png", "webp", "svg")
+        @JvmStatic fun supportsRegions(kind: String) = kind in REGIONAL_KINDS
         const val MAX_PIXELS: Int = 2000000
         const val MAX_EDGE: Int = 3072
         const val CONTAINER_LIMIT: Long = 32L * 1024 * 1024

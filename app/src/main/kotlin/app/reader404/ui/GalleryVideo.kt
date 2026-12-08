@@ -337,7 +337,6 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
             cancelSeek()
             requestedPlay = false
             remember()
-            host.a.current?.takeIf { it.uri == uri }?.let { host.a.libraryState.persist(it) }
             stopLoaded()
             backend?.close()
             backend = null

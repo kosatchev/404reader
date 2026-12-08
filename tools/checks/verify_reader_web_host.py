@@ -89,11 +89,61 @@ ReaderTextFind.clear();
 """
 
 
+MD_QUEUE_TEST = r"""
+const blocks=Array.from(document.querySelectorAll('.md-block'));
+window.__powerObserve(blocks.map(target=>({target,isIntersecting:true})));
+check(ReaderMd.stats().queued===2,'two automatic blocks wait behind first render');
+blocks.slice(1).forEach(block=>block.style.transform='translateY(9000px)');
+window.__powerObserve(blocks.slice(1).map(target=>({target,isIntersecting:false})));
+window.__powerRelease();
+for(let n=0;n<100&&ReaderMd.stats().working;n++) await wait(10);
+check(window.__powerRenders===1,'offscreen blocks leave automatic rendering queue');
+await ReaderMd.render(blocks[1]);
+check(window.__powerRenders===2,'explicit hidden block rendering remains available');
+await ReaderMd.renderAll();
+check(window.__powerRenders===3,'whole-document explicit rendering still completes');
+"""
+
+HEIGHT_INDEX_TEST = r"""
+const api=window.__powerHeights, expected=Array(10000).fill(1080);
+let seed=19;
+for(let n=0;n<300;n++) {
+ seed=(seed*1664525+1013904223)>>>0; const index=seed%expected.length;
+ const height=1+seed%4000; expected[index]=height;api.heightChanged(index,height);
+ const end=seed%(expected.length+1), prefix=expected.slice(0,end).reduce((a,b)=>a+b,0);
+ check(api.sum(end)===prefix,'updated prefix '+n);
+ const y=seed%expected.reduce((a,b)=>a+b,0);
+ let at=0,start=0;while(at+1<expected.length&&start+expected[at]<=y)start+=expected[at++];
+ const actual=api.indexAt(y);check(actual.index===at&&actual.start===start,'updated viewport lookup '+n);
+}
+check(document.querySelectorAll('iframe').length<=64,'bounded live chapter window');
+"""
+
+THEME_MOTION_TEST = r"""
+await wait(80);
+const flow=document.getElementById('reader-page-flow'), sample=flow.querySelector('p');
+const color=getComputedStyle(sample).color;
+const original=CSSStyleDeclaration.prototype.setProperty;
+let assignments=0;
+CSSStyleDeclaration.prototype.setProperty=function(){assignments++;return original.apply(this,arguments)};
+try {
+ for(let n=0;n<20;n++){flow.style.transform='translateX('+(-n-1)+'px)';await wait(20)}
+ check(assignments===0,'moving the viewer does not restyle chapter',{assignments});
+ flow.style.setProperty('color','magenta','important');await wait(60);
+ check(getComputedStyle(sample).color===color,'authored container color changes still use the theme');
+ const added=document.createElement('p');added.style.color='red';added.textContent='New paragraph';flow.appendChild(added);await wait(60);
+ check(getComputedStyle(added).color===color,'new paragraphs receive the theme');
+ const settled=assignments;await wait(100);check(assignments===settled,'theme observer becomes idle');
+} finally {CSSStyleDeclaration.prototype.setProperty=original}
+"""
+
+
 def main():
     root = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--browser', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--theme-script', type=Path, help='Production ReadingStyle.script() exported by ReadingThemeTest')
     parser.add_argument('--unit-results', type=Path, help='Run native navigation commands and compare indexed search counts from regression-test XML')
     args = parser.parse_args()
     assets = root / 'app/src/main/assets/reader'
@@ -125,6 +175,21 @@ def main():
          '"></iframe></div>', energy, FRAME_TEST),
     ]
     cases.append(('formatted-text-search', 390, 844, '<div id="find-fixture"></div>', finder, FIND_TEST))
+    md=(root/'app/src/main/assets/md/reader.js').read_text()
+    md_setup="""window.__powerRenders=0;const gate=new Promise(resolve=>window.__powerRelease=resolve);
+window.IntersectionObserver=class{constructor(callback){window.__powerObserve=callback}observe(){}};
+window.mermaid={initialize(){},async render(){window.__powerRenders++;if(window.__powerRenders===1)await gate;return{svg:'<svg/>'}}};"""
+    blocks=''.join('<section class="md-block" data-md-kind="mermaid" data-md-display="true" style="height:100px">'
+        '<textarea class="md-raw">#flowchart TD\nA'+str(n)+'--&gt;B'+str(n)+'</textarea><div class="md-view"></div></section>' for n in range(3))
+    cases.append(('markdown-automatic-queue',390,844,blocks,md_setup+md,MD_QUEUE_TEST))
+    flow=(assets/'scroll.js').read_text().replace('  windowAt(current);',
+        '  window.__powerHeights={sum,heightChanged,indexAt};windowAt(current);')
+    config="window.readerScrollConfig={index:5000,position:{path:'chapter5000'},chapters:Array.from({length:10000},(_,i)=>({path:'chapter'+i,url:'about:blank',label:'Chapter '+i,weight:6000}))};"
+    cases.append(('continuous-height-index',390,844,'<div id="before"></div><main id="chapters"></main><div id="after"></div>',config+flow,HEIGHT_INDEX_TEST))
+    if args.theme_script:
+        themed='<div id="reader-page-viewport"><div id="reader-page-flow">'+''.join('<p>Paragraph '+str(n)+'</p>' for n in range(1000))+'</div></div>'
+        cases.append(('theme-page-motion',390,844,themed,args.theme_script.read_text(),THEME_MOTION_TEST))
+
     if args.unit_results:
         native_cases = []
         for name in ('app.reader404.ui.WebBookmarkTest',):

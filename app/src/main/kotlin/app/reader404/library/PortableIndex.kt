@@ -8,6 +8,9 @@ import org.json.JSONObject
 
 /** Streaming folder index and durable journal of pending writes and explicit local edits. */
 internal class PortableIndex(context: Context) : SQLiteOpenHelper(context, "portable-index.db", null, 1) {
+    @Volatile var ocrRevision: Long = 0
+        private set
+    fun invalidateOcr() { ocrRevision++ }
     override fun onConfigure(db: SQLiteDatabase) {
         db.execSQL("PRAGMA cache_size=-2048")
         // Pending writes are retained, so disk exhaustion is an explicit error rather than eviction.
@@ -31,6 +34,7 @@ internal class PortableIndex(context: Context) : SQLiteOpenHelper(context, "port
             put("folder",folder); put("kind",kind); put("doc",doc); put("entry",entry); put("data",json)
         }, SQLiteDatabase.CONFLICT_REPLACE)
         if(row<0) throw java.io.IOException("portable_index_write")
+        if (kind == "O" || kind == "V") invalidateOcr()
     }
     fun get(folder: String, kind: String, doc: String = "", entry: String = ""): JSONObject? =
         readableDatabase.rawQuery("SELECT data FROM records WHERE folder=? AND kind=? AND doc=? AND entry=?",
@@ -45,6 +49,7 @@ internal class PortableIndex(context: Context) : SQLiteOpenHelper(context, "port
     fun delete(folder: String, kind: String, doc: String? = null) {
         writableDatabase.delete("records","folder=? AND kind=?"+(if(doc==null) "" else " AND doc=?"),
             if(doc==null) arrayOf(folder,kind) else arrayOf(folder,kind,doc))
+        if (kind == "O" || kind == "V") invalidateOcr()
     }
     fun map(uri: String, folder: String, name: String) {
         writableDatabase.insertWithOnConflict("documents",null,ContentValues().apply {

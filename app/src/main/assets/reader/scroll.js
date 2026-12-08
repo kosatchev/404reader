@@ -5,17 +5,32 @@
   const top = document.getElementById('before'), body = document.getElementById('chapters');
   const bottom = document.getElementById('after');
   const heights = chapters.map(c => Math.max(innerHeight, Math.min(100000, c.weight * .18)));
+  // Mutable prefix sums: measuring one chapter and locating a viewport are logarithmic.
+  const heightSums = new Float64Array(heights.length + 1);
+  for (let i = 1; i < heightSums.length; i++) {
+    heightSums[i] += heights[i - 1];
+    const parent = i + (i & -i);
+    if (parent < heightSums.length) heightSums[parent] += heightSums[i];
+  }
   const frames = new Map();
   let current = cfg.index, scheduled = false, restoring = true, zoomAnchor = null, fitChapter = null, navigationEpoch = 0;
   let previewing = false, previewPosition = null;
   let previewSource = null, previewAnchor = null, previewFirst = 0;
   const prefix = [0];
   chapters.forEach(c => prefix.push(prefix[prefix.length - 1] + c.weight));
-  function sum(end) { let n = 0; for (let i = 0; i < end; i++) n += heights[i]; return n; }
+  function sum(end) { let n = 0; for (let i = end; i > 0; i -= i & -i) n += heightSums[i]; return n; }
+  function heightChanged(index, height) {
+    const delta = height - heights[index]; heights[index] = height;
+    for (let i = index + 1; i < heightSums.length; i += i & -i) heightSums[i] += delta;
+  }
+  function spacer(element, height) {
+    const value = height + 'px';
+    if (element.style.height !== value) element.style.height = value;
+  }
   function spacers() {
     const keys = Array.from(frames.keys());
-    top.style.height = sum(Math.min.apply(null, keys)) + 'px';
-    bottom.style.height = (sum(chapters.length) - sum(Math.max.apply(null, keys) + 1)) + 'px';
+    spacer(top, sum(Math.min.apply(null, keys)));
+    spacer(bottom, sum(chapters.length) - sum(Math.max.apply(null, keys) + 1));
   }
   function active() {
     for (const [i, item] of Array.from(frames).sort((a, b) => a[0] - b[0])) {
@@ -66,7 +81,7 @@
     const delta = height - heights[i];
     if (Math.abs(delta) < 2) return;
     const above = item.box.getBoundingClientRect().bottom <= 12;
-    heights[i] = height;
+    heightChanged(i, height);
     item.box.style.height = height + 'px';
     item.frame.style.height = height + 'px';
     spacers();
@@ -157,15 +172,18 @@
     if (restoring || previewing) return;
     const a = active();
     let index = a ? a.i : 0;
-    if (!a) {
-      let y = scrollY + 12;
-      while (index + 1 < heights.length && y >= heights[index]) y -= heights[index++];
-    }
+    if (!a) index = indexAt(scrollY + 12).index;
     current = index; windowAt(index);
   }
   function indexAt(y) {
-    let index = 0, start = 0;
-    while (index + 1 < heights.length && start + heights[index] <= y) start += heights[index++];
+    let index = 0, start = 0, bit = 1;
+    while (bit * 2 < heightSums.length) bit *= 2;
+    for (; bit; bit >>>= 1) {
+      const next = index + bit;
+      if (next < heights.length && start + heightSums[next] <= y) {
+        start += heightSums[next]; index = next;
+      }
+    }
     return {index, start};
   }
   function captureAt(y) {

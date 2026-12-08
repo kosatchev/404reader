@@ -39,6 +39,7 @@ internal class PortableLibrary(
     private val storage=StorageAccess(this.context)
     private val operations=FileOperations(storage)
     private val index=PortableIndex(this.context)
+    val ocrRevision: Long get() = index.ocrRevision
     private val edits=PortableEdits(index)
     private val prefs=this.context.getSharedPreferences("preferences",Context.MODE_PRIVATE)
     private val lock=Any()
@@ -847,6 +848,7 @@ internal class PortableLibrary(
     }
     fun setLocation(value: ReaderDataLocation)=synchronized(lock) {
         if(value==ReaderDataLocation.selected(prefs)) return@synchronized
+        index.invalidateOcr()
         flushJob?.cancel();flushJob=null
         if(!prefs.edit().putString(ReaderDataLocation.KEY,value.id).commit()) throw IOException("preference_write")
         directory?.close();directory=null

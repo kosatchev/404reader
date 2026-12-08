@@ -46,6 +46,9 @@ internal interface PdfEngine : AutoCloseable {
 
     fun search(page: Int, query: String, cancelled: BooleanSupplier): List<Match>
 
+    /** Changes whenever the text/geometry layer is replaced; native documents are immutable. */
+    fun textVersion(): Any = 0L
+
     fun bounds(match: Match): List<RectF>
 
     fun select(page: Int, x: Float, y: Float, anchor: Int?): Selection?
