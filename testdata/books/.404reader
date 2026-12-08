@@ -1,0 +1,154 @@
+{
+  "format": "404reader",
+  "version": 1,
+  "folder": {
+    "id": "b6809641-27a9-46d7-88fb-c1f3c8c06039",
+    "title": "books",
+    "favorite": false,
+    "lastOpened": "reader3.epub"
+  },
+  "profile": {
+    "application": {
+      "theme": null,
+      "autohide": null,
+      "reader_fullscreen_exit_fab": null,
+      "code_wrap": null,
+      "navigation_mode": null,
+      "reader_screen_system_brightness": null,
+      "reader_screen_brightness_percent": null,
+      "reader_screen_brightness_gesture": null,
+      "reader_screen_awake_minutes": null,
+      "reader_fullscreen_hint_enabled": null,
+      "reader_fullscreen_hint_fields": null,
+      "reader_fullscreen_hint_duration_ms": null,
+      "reader_fullscreen_hint_text_size": null,
+      "reader_fullscreen_hint_opacity": null,
+      "reader_fullscreen_hint_alignment": null
+    },
+    "formats": {
+      "book_scroll": null,
+      "book_paged": null,
+      "book_font": 3,
+      "book_line_height": null,
+      "book_margin": null,
+      "book_justify": null,
+      "book_indent": null,
+      "pdf_read_mode": null,
+      "image_read_mode": null,
+      "pdf_crop_margins": null,
+      "image_crop_margins": null,
+      "javascript": null,
+      "network": null,
+      "ocr_profile": null,
+      "reading_theme": null,
+      "reading_theme_web": null,
+      "page_theme_documents": null,
+      "page_theme_images": null,
+      "image_preload_screens": null,
+      "media_autoplay_video": null,
+      "media_autoplay_animation": null,
+      "media_loop": null,
+      "media_continue": null,
+      "media_still_time": null,
+      "media_animation_time": null,
+      "spread_method_documents": null,
+      "spread_method_images": null,
+      "spread_method_documents:order": null,
+      "spread_method_images:order": null
+    },
+    "zoom": {
+      "reader_text_zoom": 100,
+      "text_zoom_cycle": null,
+      "page_zoom_cycle": null,
+      "page_pinch_layouts": null,
+      "page_thumbnail_columns": null
+    }
+  },
+  "gallery": {},
+  "documents": {
+    "reader3.epub": {
+      "id": "eef43d96-45bb-4a91-ad55-0932b17054a8",
+      "metadata": {
+        "title": "EPUB Контроль",
+        "author": "Иван Читатель",
+        "mime": "application/epub+zip"
+      },
+      "progress": {
+        "kind": "text",
+        "page": 1,
+        "half": "whole",
+        "halfOrder": 0,
+        "offset": 0,
+        "horizontalOffset": 0,
+        "zoomMode": "fit",
+        "zoom": 1,
+        "chapter": "/OPS/chapters/глава 1.xhtml",
+        "fragment": "",
+        "anchor": "3",
+        "anchorOffset": 0.4000000059604645,
+        "fraction": 0,
+        "scrollX": 0,
+        "scrollY": 0,
+        "sourceScrollY": 0,
+        "videoPositionMs": 0,
+        "updatedAt": 1796661198409
+      },
+      "settings": {
+        "spreads": {
+          "useGlobal": true,
+          "pageRules": {}
+        }
+      },
+      "chapterProgress": {
+        "/OPS/chapters/two.xhtml": {
+          "kind": "text",
+          "page": 1,
+          "half": "whole",
+          "halfOrder": 0,
+          "offset": 0,
+          "horizontalOffset": 0,
+          "zoomMode": "fit",
+          "zoom": 1,
+          "chapter": "/OPS/chapters/two.xhtml",
+          "fragment": "",
+          "anchor": "3",
+          "anchorOffset": 0.4000000059604645,
+          "fraction": 0,
+          "scrollX": 0,
+          "scrollY": 0,
+          "sourceScrollY": 0,
+          "videoPositionMs": 0,
+          "updatedAt": 1796658243532
+        },
+        "/OPS/chapters/глава 1.xhtml": {
+          "kind": "text",
+          "page": 1,
+          "half": "whole",
+          "halfOrder": 0,
+          "offset": 0,
+          "horizontalOffset": 0,
+          "zoomMode": "fit",
+          "zoom": 1,
+          "chapter": "/OPS/chapters/глава 1.xhtml",
+          "fragment": "",
+          "anchor": "3",
+          "anchorOffset": 0.4000000059604645,
+          "fraction": 0,
+          "scrollX": 0,
+          "scrollY": 0,
+          "sourceScrollY": 0,
+          "videoPositionMs": 0,
+          "updatedAt": 1796661198409
+        }
+      },
+      "bookmarks": []
+    }
+  },
+  "history": [
+    {
+      "file": "reader3.epub",
+      "openedAt": 1796661197992
+    }
+  ],
+  "ocr": {}
+}

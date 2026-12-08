@@ -1,0 +1,153 @@
+{
+  "format": "404reader",
+  "version": 1,
+  "folder": {
+    "id": "6b94c013-43cf-45b0-b236-817fc710c35e",
+    "title": "comics",
+    "favorite": false,
+    "lastOpened": "reader5.cbr"
+  },
+  "profile": {
+    "application": {
+      "theme": null,
+      "autohide": null,
+      "reader_fullscreen_exit_fab": null,
+      "code_wrap": null,
+      "navigation_mode": null,
+      "reader_screen_system_brightness": null,
+      "reader_screen_brightness_percent": null,
+      "reader_screen_brightness_gesture": null,
+      "reader_screen_awake_minutes": null,
+      "reader_fullscreen_hint_enabled": null,
+      "reader_fullscreen_hint_fields": null,
+      "reader_fullscreen_hint_duration_ms": null,
+      "reader_fullscreen_hint_text_size": null,
+      "reader_fullscreen_hint_opacity": null,
+      "reader_fullscreen_hint_alignment": null
+    },
+    "formats": {
+      "book_scroll": null,
+      "book_paged": null,
+      "book_font": null,
+      "book_line_height": null,
+      "book_margin": null,
+      "book_justify": null,
+      "book_indent": null,
+      "pdf_read_mode": null,
+      "image_read_mode": "paged",
+      "pdf_crop_margins": null,
+      "image_crop_margins": null,
+      "javascript": null,
+      "network": null,
+      "ocr_profile": null,
+      "reading_theme": null,
+      "reading_theme_web": null,
+      "page_theme_documents": null,
+      "page_theme_images": null,
+      "image_preload_screens": null,
+      "media_autoplay_video": null,
+      "media_autoplay_animation": null,
+      "media_loop": null,
+      "media_continue": null,
+      "media_still_time": null,
+      "media_animation_time": null,
+      "spread_method_documents": null,
+      "spread_method_images": null,
+      "spread_method_documents:order": null,
+      "spread_method_images:order": null
+    },
+    "zoom": {
+      "reader_text_zoom": null,
+      "text_zoom_cycle": null,
+      "page_zoom_cycle": null,
+      "page_pinch_layouts": null,
+      "page_thumbnail_columns": null
+    }
+  },
+  "gallery": {},
+  "documents": {
+    "reader.cbz": {
+      "id": "dcab8304-180e-4f10-829a-c5f3e88f41ef",
+      "metadata": {
+        "title": "",
+        "author": "",
+        "mime": "application/vnd.comicbook+zip"
+      },
+      "progress": {
+        "kind": "page",
+        "page": 3,
+        "half": "whole",
+        "halfOrder": 0,
+        "offset": 0,
+        "horizontalOffset": 0,
+        "zoomMode": "free",
+        "zoom": 1,
+        "chapter": "",
+        "fragment": "",
+        "anchor": "",
+        "anchorOffset": 0,
+        "fraction": 0,
+        "scrollX": 0,
+        "scrollY": 0,
+        "sourceScrollY": 0,
+        "videoPositionMs": 0,
+        "updatedAt": 1796658172992
+      },
+      "settings": {
+        "spreads": {
+          "useGlobal": true,
+          "pageRules": {}
+        }
+      },
+      "chapterProgress": {},
+      "bookmarks": []
+    },
+    "reader5.cbr": {
+      "id": "b0ab2e83-83ff-4c85-9c02-fd0b24c6dec7",
+      "metadata": {
+        "title": "",
+        "author": "",
+        "mime": "application/vnd.comicbook-rar"
+      },
+      "progress": {
+        "kind": "page",
+        "page": 3,
+        "half": "whole",
+        "halfOrder": 0,
+        "offset": 0,
+        "horizontalOffset": 0,
+        "zoomMode": "free",
+        "zoom": 1,
+        "chapter": "",
+        "fragment": "",
+        "anchor": "",
+        "anchorOffset": 0,
+        "fraction": 0,
+        "scrollX": 0,
+        "scrollY": 0,
+        "sourceScrollY": 0,
+        "videoPositionMs": 0,
+        "updatedAt": 1796658243095
+      },
+      "settings": {
+        "spreads": {
+          "useGlobal": true,
+          "pageRules": {}
+        }
+      },
+      "chapterProgress": {},
+      "bookmarks": []
+    }
+  },
+  "history": [
+    {
+      "file": "reader.cbz",
+      "openedAt": 1796658172991
+    },
+    {
+      "file": "reader5.cbr",
+      "openedAt": 1796658243091
+    }
+  ],
+  "ocr": {}
+}

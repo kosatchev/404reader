@@ -1282,6 +1282,7 @@ internal class GalleryCanvas(
 
     @JvmOverloads
     fun save(ref: DocRef, page: Int = focused) {
+        if (host.count == 0) return
         ref.pdfZoom = zoom
         ref.pageZoomMode = zoomMode
         val part = host.sequence.part(page)

@@ -22,6 +22,10 @@ internal class DocumentToolsTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val app = controller.get()
+            val info = requireNotNull(app.packageManager.resolveContentProvider(app.packageName + ".files",
+                android.content.pm.PackageManager.GET_META_DATA))
+            Robolectric.buildContentProvider(androidx.core.content.FileProvider::class.java)
+                .create(info)
             val file = File(app.filesDir, "selected document.txt").apply { writeText("Selected text") }
             app.current = DocRef(Uri.fromFile(file).toString()).apply {
                 name = file.name

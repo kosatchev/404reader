@@ -578,6 +578,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         if (target != "settings") formatSettings = false
         if (readerSession is ImageReaderSession)
             (readerSession as ImageReaderSession).active(target.equals("home"))
+        (readerSession as? PdfReaderSession)?.active(resumed && target == "home")
         when (target) {
             "folders" -> showFolders()
             "bookmarks" -> bookmarkLibrary.show()
@@ -822,6 +823,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         restoring: Boolean,
         password: String? = null,
     ) {
+        bookmarks.documentOpening(ref)
         ++lookupGeneration
         positionLookup?.cancel()
         positionRequest = null
@@ -1565,6 +1567,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
 
     fun closeSource() {
         if (standalone) return
+        bookmarks.sourceClosed()
         savePosition()
         sourceOpen = false
         expanded = false
@@ -1596,6 +1599,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     internal val webPower = app.reader404.ui.WebViewPower()
 
     fun syncWebActivity() {
+        (readerSession as? PdfReaderSession)?.active(resumed && screen == "home")
+        (readerSession as? BookReaderSession)?.searchForeground(resumed && screen == "home")
         val inspector = (readerSession as? BookReaderSession)?.inspector
         val inspectorViews = inspector?.powerViews().orEmpty()
         val views = listOfNotNull(page, code) + inspectorViews
@@ -1688,6 +1693,14 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             )
         sourceBinding = SourceBinding(token, epoch, loadEpoch, primary, visit, restoring)
         receiveSource(readerState.source.changes.value)
+    }
+
+    /** Reuse an attached load, or restore an already ready inspector without loading it twice. */
+    fun restoreSourceBookmark() {
+        val source = code
+        if (sourceReady && source != null) bookmarks.sourceReady(source)
+        else if (sourceBinding?.let(::sourceAttached) != true || sourceFailure != null)
+            loadSource(standalone, false, true)
     }
 
     private fun sourceAttached(binding: SourceBinding): Boolean =

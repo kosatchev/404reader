@@ -14,9 +14,10 @@ internal object BookScroll {
         script: String,
         background: String,
         frameCss: String,
+        paths: List<String> = book.chapters,
     ): String {
         val chapters = JSONArray()
-        for (chapter in book.chapters) chapters.put(JSONObject().apply {
+        for (chapter in paths) chapters.put(JSONObject().apply {
             put("path", chapter)
             put("url", book.url(BookContent.Target(chapter, "")))
             put("label", book.label(chapter))
@@ -24,7 +25,7 @@ internal object BookScroll {
         })
         val config = JSONObject().apply {
             put("chapters", chapters)
-            put("index", book.chapters.indexOf(path).coerceAtLeast(0))
+            put("index", paths.indexOf(path).coerceAtLeast(0))
             put("position", position)
             put("frameCss", frameCss)
         }.toString().replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")

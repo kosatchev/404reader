@@ -343,6 +343,7 @@ public class GalleryVideoTest {
     first.position = 8765;
     session.savePosition(a.current);
     assertEquals(8765, a.current.videoPosition);
+    readerUi.libraryBarrier(a);
     assertEquals(3210, a.store.get("file:///synthetic/0.mp4").videoPosition);
     session.video.active(false);
     assertFalse(first.playing);
@@ -352,6 +353,94 @@ public class GalleryVideoTest {
     assertEquals(8765, players.get(1).position);
     DocRef restored = DocRef.fromJson(a.current.json());
     assertEquals(8765, restored.videoPosition);
+  }
+
+  @Test
+  public void resettingVideoProgressStartsAtZeroAndKeepsPauseAndOtherClips() throws Exception {
+    album(1);
+    paint();
+    session.video.togglePlay();
+    players.get(0).position = 8765;
+    session.video.togglePlay(); // Preserve the explicit pause while resetting only progress.
+    a.getLibraryState().getPlayback().put("file:///synthetic/other.mp4",
+        new app.reader404.media.PlaybackState(4321, true, false));
+    a.savePosition();
+    readerUi.libraryBarrier(a);
+    ImageReaderSession previous = session;
+    a.resetProgress(false);
+    long deadline = System.currentTimeMillis() + 8000;
+    while (System.currentTimeMillis() < deadline) {
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      if (a.ready && a.readerSession instanceof ImageReaderSession && a.readerSession != previous) break;
+      Thread.sleep(10);
+    }
+    assertTrue(a.ready && a.readerSession instanceof ImageReaderSession && a.readerSession != previous);
+    session = (ImageReaderSession) a.readerSession;
+    session.active(false);
+    session.count = 1;
+    row(0, true, 900, 2000);
+    sizeViewport();
+    session.video.active(true);
+    paint();
+    assertTrue(session.video.pausedByUser);
+    session.video.togglePlay();
+    assertEquals(0, players.get(players.size() - 1).position);
+    assertEquals(0, a.current.videoPosition);
+    assertEquals(4321, a.getLibraryState().getPlayback().get("file:///synthetic/other.mp4").getPosition());
+  }
+
+  private void savedNextClip() {
+    DocRef saved = new DocRef("file:///synthetic/1.mp4");
+    saved.name = "1.mp4";
+    saved.mime = "video/mp4";
+    saved.videoPosition = 1000;
+    a.store.save(saved);
+  }
+
+  private void finishPositionLookup() {
+    readerUi.libraryBarrier(a);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));
+    readerUi.libraryBarrier(a);
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+  }
+
+  @Test
+  public void delayedPositionRestoreCannotUndoAnExplicitVideoBookmark() {
+    album(2);
+    paint();
+    savedNextClip();
+    synchronized (a.store) {
+      session.canvas.go(1);
+      paint();
+      DocRef target = a.current.copy();
+      target.videoPosition = 8000;
+      assertTrue(session.openBookmark(new app.reader404.library.ReadingBookmark(
+          "bookmark", target, "At eight seconds", "", "media", false, 0, 0, 0)));
+      assertEquals(8000, a.current.videoPosition);
+    }
+    finishPositionLookup();
+    assertEquals(8000, a.current.videoPosition);
+    paint(); // Apply the bookmark's restored canvas geometry before tapping Play.
+    session.video.togglePlay();
+    assertEquals(8000, players.get(players.size() - 1).position);
+  }
+
+  @Test
+  public void delayedPositionRestoreCannotUndoAnExplicitSeek() {
+    a.prefs.edit().putBoolean(ImageSettings.AUTO_VIDEO, true).commit();
+    album(2);
+    paint();
+    savedNextClip();
+    synchronized (a.store) {
+      session.canvas.go(1);
+      paint();
+      session.video.seek(.4f);
+      session.video.seekFinished();
+      assertEquals(8000, a.current.videoPosition);
+    }
+    finishPositionLookup();
+    assertEquals(8000, a.current.videoPosition);
+    assertEquals(8000, players.get(players.size() - 1).position);
   }
 
   @Test

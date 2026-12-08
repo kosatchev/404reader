@@ -121,4 +121,28 @@ public class TextZoomTest {
     assertEquals(125, view.getSettings().getTextZoom());
   }
 
+
+  @Test public void closingAnOutgoingReaderDoesNotOverwriteAnImportedZoom() {
+    zoom.apply(125); // Unfinished local gesture, not yet persisted.
+    zoom.prefs.edit().putInt(ZoomSettings.TEXT_VALUE, 175).apply();
+    zoom.close(); zoom.close();
+    assertEquals(175, ZoomSettings.textValue(zoom.prefs));
+  }
+
+  @Test public void closingAnUnchangedPreferenceStillSavesAnUnfinishedGesture() {
+    zoom.apply(150);
+    zoom.close();
+    assertEquals(150, ZoomSettings.textValue(zoom.prefs));
+  }
+
+  @Test public void refreshingFromPreferencesRetiresAnOlderDelayedZoom() {
+    zoom.animateTo(75);
+    var delayed = Shadows.shadowOf(view).getLastEvaluatedJavascriptCallback();
+    zoom.prefs.edit().putInt(ZoomSettings.TEXT_VALUE, 175).apply();
+    zoom.refresh();
+    delayed.onReceiveValue("null");
+    waitForAnimation();
+    assertEquals(175, view.getSettings().getTextZoom());
+    assertEquals(175, ZoomSettings.textValue(zoom.prefs));
+  }
 }

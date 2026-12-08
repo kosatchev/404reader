@@ -6,7 +6,7 @@
   const bottom = document.getElementById('after');
   const heights = chapters.map(c => Math.max(innerHeight, Math.min(100000, c.weight * .18)));
   const frames = new Map();
-  let current = cfg.index, scheduled = false, restoring = true, zoomAnchor = null, fitChapter = null;
+  let current = cfg.index, scheduled = false, restoring = true, zoomAnchor = null, fitChapter = null, navigationEpoch = 0;
   let previewing = false, previewPosition = null;
   let previewSource = null, previewAnchor = null, previewFirst = 0;
   const prefix = [0];
@@ -71,6 +71,7 @@
     item.frame.style.height = height + 'px';
     spacers();
     if (above && !restoring && !previewing) scrollBy(0, delta);
+    dispatchEvent(new Event('reader-layout'));
     if (previewing) dispatchEvent(new Event('reader-preview-ready'));
     else if (!scheduled) { scheduled = true; requestAnimationFrame(update); }
   }
@@ -139,7 +140,10 @@
         if (i === cfg.index && restoring) {
           restoring = false;
           restore(cfg.position);
-          requestAnimationFrame(() => restore(cfg.position));
+          const epoch = navigationEpoch;
+          requestAnimationFrame(() => {
+            if (epoch === navigationEpoch && frames.get(i) === item && !previewing) restore(cfg.position);
+          });
         }
         if (previewing) dispatchEvent(new Event('reader-preview-ready'));
       };
@@ -214,6 +218,8 @@
     go: position => {
       const index = chapters.findIndex(c => c.path === position.path);
       if (index < 0) return;
+      navigationEpoch++;
+      dispatchEvent(new Event('reader-navigation'));
       zoomAnchor = null;
       cfg.index = current = index; cfg.position = position; restoring = true;
       windowAt(index);
@@ -226,7 +232,7 @@
     },
     revealFind: (path, y) => {
       const index = chapters.findIndex(c => c.path === path);
-      if (index >= 0) scrollTo(0, sum(index) + y - innerHeight / 3);
+      if (index >= 0) { navigationEpoch++; scrollTo(0, sum(index) + y - innerHeight / 3); }
     },
     capture: () => JSON.stringify(previewing ? previewPosition : capture()),
     captureZoom: () => { zoomAnchor = capture(); },

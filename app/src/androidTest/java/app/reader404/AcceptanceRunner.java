@@ -524,6 +524,27 @@ public final class AcceptanceRunner extends Instrumentation {
         finish(Activity.RESULT_OK, result);
         return;
       }
+      if ("rendered-search-ui".equals(suite)) {
+        app.reader404.ui.RenderedSearchAcceptance.runUi(this);
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("markdown-search".equals(suite)) {
+        app.reader404.ui.RenderedSearchAcceptance.runMarkdown(this);
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
+      if ("rendered-search".equals(suite)) {
+        app.reader404.ui.RenderedSearchAcceptance.run(this);
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("text-pinch".equals(suite)) {
         app.reader404.ui.TextPinchAcceptance.run(this);
         result.putString("stream", report.toString());
@@ -2928,6 +2949,7 @@ public final class AcceptanceRunner extends Instrumentation {
   }
 
   public void markdownTests() throws Exception {
+    ui(() -> a.prefs.edit().putBoolean("book_scroll", false).putBoolean("book_paged", false).apply());
     bookOpen("markdown-extended.md");
     jsTrue("typeof ReaderMd!=='undefined'");
     js("ReaderMd.renderAll().then(function(){window.qaMdReady=true});true");
@@ -3085,6 +3107,7 @@ public final class AcceptanceRunner extends Instrumentation {
   }
 
   public void bookTests() throws Exception {
+    ui(() -> a.prefs.edit().putBoolean("book_scroll", false).putBoolean("book_paged", false).apply());
     step(
         "EPUB 2 and 3 metadata, spine, contents and image",
         () -> {
@@ -3163,10 +3186,14 @@ public final class AcceptanceRunner extends Instrumentation {
     step(
         "Typography change retains reading position",
         () -> {
+          // Exercise a real change on repeated runs: selected radio rows have no click action.
+          int font = state(() -> a.prefs.getInt("book_font", 2) == 3) ? 2 : 3;
+          int label = font == 3 ? R.string.book_mono : R.string.book_serif;
+          String family = font == 3 ? "monospace" : "serif";
           ui(() -> app.reader404.ui.ViewerSettingsUi.INSTANCE.typographyOption(a, 0));
-          until(() -> clickAccessibleDescription(a.s(R.string.book_mono)));
-          until(() -> state(() -> a.ready && a.prefs.getInt("book_font", 0) == 3));
-          jsTrue("getComputedStyle(document.querySelector('p')).fontFamily.includes('monospace')");
+          until(() -> clickAccessibleDescription(a.s(label)));
+          until(() -> state(() -> a.ready && a.prefs.getInt("book_font", 0) == font));
+          jsTrue("getComputedStyle(document.querySelector('p')).fontFamily.includes('" + family + "')");
           ui(() -> check(!a.current.bookAnchor.isEmpty(), "paragraph position kept"));
         });
     step(
@@ -3635,8 +3662,16 @@ public final class AcceptanceRunner extends Instrumentation {
   }
 
   public void pdfTests() throws Exception {
-    File normal = pdfFixture("reader.pdf"),
-        locked = pdfFixture("password.pdf"),
+    File normal = File.createTempFile("qa-reader-", ".pdf", getTargetContext().getCacheDir());
+    java.nio.file.Files.copy(pdfFixture("reader.pdf").toPath(), normal.toPath(),
+        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    // This scenario checks original page numbers. Other suites deliberately retain
+    // their split settings; a fresh document has no old progress or portable profile.
+    ui(() -> app.reader404.reader.SpreadSettings.INSTANCE.choose(a.prefs,
+        new app.reader404.storage.DocRef(Uri.fromFile(normal).toString()).id(),
+        new app.reader404.reader.SpreadSettings.Configuration(
+            app.reader404.reader.SpreadSettings.Method.OFF, app.reader404.reader.SpreadSettings.Order.LEFT)));
+    File locked = pdfFixture("password.pdf"),
         large = pdfFixture("large.pdf"),
         broken = pdfFixture("broken.pdf");
     step(
@@ -3735,6 +3770,16 @@ public final class AcceptanceRunner extends Instrumentation {
         () -> {
           PdfReaderSession reader = (PdfReaderSession) a.readerSession;
           ui(() -> a.display.set(true));
+          try {
+            until(() -> state(() -> reader.canvas.getWidth() == a.getRoot().getWidth()
+                && reader.canvas.getHeight() == a.getRoot().getHeight()));
+          } catch (Throwable failure) {
+            throw new AssertionError(textState(() -> "fullscreen layout: canvas=" + reader.canvas.getWidth()
+                + "x" + reader.canvas.getHeight() + " root=" + a.getRoot().getWidth()
+                + "x" + a.getRoot().getHeight() + " screen=" + a.screen
+                + " active=" + a.display.active() + " source=" + a.sourceOpen
+                + " search=" + a.finding), failure);
+          }
           ui(() -> reader.canvas.zoomTo(PageZoom.Mode.FIT));
           until(() -> state(() -> !reader.canvas.zoomTransition.running()));
           AtomicReference<PageZoom.Mode> expected = new AtomicReference<>();
@@ -3770,12 +3815,16 @@ public final class AcceptanceRunner extends Instrumentation {
                   }
                 }
               });
-          until(
-              () ->
-                  state(
-                      () ->
-                          !reader.canvas.zoomTransition.running()
-                              && expected.get().id.equals(reader.canvas.zoomMode)));
+          try {
+            until(() -> state(() -> !reader.canvas.zoomTransition.running()
+                && expected.get().id.equals(reader.canvas.zoomMode)));
+          } catch (Throwable failure) {
+            throw new AssertionError(textState(() -> "fullscreen double tap: expected=" + expected.get()
+                + " actual=" + reader.canvas.zoomMode + " canvas=" + reader.canvas.getWidth()
+                + "x" + reader.canvas.getHeight() + " root=" + a.getRoot().getWidth()
+                + "x" + a.getRoot().getHeight() + " page=" + reader.canvas.currentPage()
+                + " motion=" + reader.canvas.zoomTransition.running()), failure);
+          }
           until(() -> state(() -> reader.canvas.tiles.size() > 0));
           ui(() -> a.display.set(false));
         });
@@ -3792,7 +3841,15 @@ public final class AcceptanceRunner extends Instrumentation {
                 a.store.places.addPage(a.current, 2);
                 a.savePosition();
                 check(a.store.places.pages(a.current).contains(2), "page bookmark");
-                check(a.store.get(a.current.id()).pdfPage == 2, "saved page");
+              });
+          String savedId = textState(() -> a.current.id());
+          until(() -> {
+            var saved = a.store.get(savedId);
+            return saved != null && saved.pdfPage == 2;
+          });
+          ui(
+              () -> {
+                PdfReaderSession pdf = (PdfReaderSession) a.readerSession;
                 pdf.themePages(PageThemeScope.ALL);
                 check(pdf.canvas.pageColors != null, "independent PDF page colors");
               });

@@ -51,6 +51,9 @@ constructor(
     @JvmField var readerLanguage: String = Locale.getDefault().language
     @Volatile @JvmField var closed = false
 
+    data class Presentation(val css: String, val style: ReadingStyle?, val language: String)
+    fun presentation() = Presentation(readerCss, readerStyle, readerLanguage)
+
     init {
         if (file.length() > DocumentLoader.PDF_LIMIT) throw IOException("book_limit")
         fingerprint =
@@ -169,7 +172,8 @@ constructor(
         var path = uri.encodedPath?.takeIf { it.isNotEmpty() }?.let(::unescape) ?: from
         if (!path.startsWith("/")) path = from.substring(0, from.lastIndexOf('/') + 1) + path
         path = normalize(path)
-        path = entry(path)?.path ?: path
+        // URL classification must not probe a neighbouring file/provider on the UI thread.
+        path = entries[key(path)]?.path ?: path
         return Target(path, uri.encodedFragment?.let(::unescape) ?: "")
     }
 
@@ -183,7 +187,8 @@ constructor(
             .toString()
 
     @Throws(IOException::class)
-    fun renderedHtml(path: String): String {
+    @JvmOverloads
+    fun renderedHtml(path: String, presentation: Presentation = this.presentation()): String {
         val doc = Jsoup.parse(html(path))
         doc.outputSettings().charset(Charsets.UTF_8).prettyPrint(false)
         doc.select("meta[charset]").attr("charset", "UTF-8")
@@ -226,14 +231,15 @@ constructor(
             }
         }
         decorate(doc, path)
+        if (format == "md") doc.select("html").attr("lang", presentation.language)
         if (format != "chm") prepareImageMotion(doc)
         for ((anchor, element) in
             doc.select("p,li,h1,h2,h3,h4,h5,h6,blockquote,pre,img,.md-block").withIndex()) {
             element.attr("data-reader-anchor", anchor.toString())
         }
-        if (readerCss.isNotEmpty())
-            doc.head().appendElement("style").attr("data-reader-style", "true").text(readerCss)
-        readerStyle?.apply(doc)
+        if (presentation.css.isNotEmpty())
+            doc.head().appendElement("style").attr("data-reader-style", "true").text(presentation.css)
+        presentation.style?.apply(doc)
         return doc.outerHtml()
     }
 

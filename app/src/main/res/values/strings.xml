@@ -208,6 +208,7 @@
     <string name="chm_rebuild_index">Rebuild search</string>
     <string name="chm_index_progress">Chapters ready for search: %1$d of %2$d</string>
     <string name="chm_index_failed">Unreadable chapters: %1$d</string>
+    <string name="book_search_incomplete">Search is incomplete. Chapters not indexed: %1$d.</string>
     <string name="chm_index_stopped">Indexing stopped</string>
     <string name="chm_index_limit">Search cache limit reached</string>
     <string name="chm_results">Matching chapters: %1$d</string>

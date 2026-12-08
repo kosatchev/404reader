@@ -138,10 +138,13 @@ public class PdfReaderTest {
   }
 
   public PdfReaderSession openPdf() throws Exception {
-    fake = new FakePdf();
+    return openPdf(FakePdf::new);
+  }
+
+  private PdfReaderSession openPdf(java.util.function.Supplier<FakePdf> factory) throws Exception {
     a.pdfFactory =
         (file, password) -> {
-          fake = new FakePdf();
+          fake = factory.get();
           return fake;
         };
     File file = new File(a.getFilesDir(), "sample.pdf");
@@ -246,6 +249,270 @@ public class PdfReaderTest {
     a.changeSearch("");
     await(() -> a.searchTotal == 0);
     assertEquals(a.getString(R.string.matches, 0, 0), a.searchCounter());
+  }
+
+  @Test
+  public void currentPageSearchUsesTheDisplayedPageForANewQueryAfterTurning() throws Exception {
+    PdfReaderSession pdf = openPdf();
+    a.startSearch(false);
+    a.setSearchScope(false);
+    a.changeSearch("needle");
+    await(() -> !a.busySearch && pdf.canvas.highlightPage == 0);
+    pdf.go(2, false);
+    a.changeSearch("last");
+    await(() -> !a.busySearch && pdf.canvas.highlightPage == 2);
+    assertEquals(1, a.searchTotal);
+    assertEquals("last", a.query);
+    assertEquals(2, pdf.canvas.currentPage());
+  }
+
+  @Test
+  public void currentPageSearchRefreshesTheQueryAndHighlightWithoutMovingTheReader() throws Exception {
+    PdfReaderSession pdf = openPdf();
+    a.startSearch(false);
+    a.setSearchScope(false);
+    a.changeSearch("needle");
+    await(() -> !a.busySearch && pdf.canvas.highlightPage == 0);
+    pdf.canvas.go(2, .65f);
+    float offset = pdf.canvas.sy;
+    float scale = pdf.canvas.zoom;
+    await(() -> !a.busySearch && pdf.canvas.highlightPage == 2);
+    assertEquals(2, a.searchTotal);
+    assertEquals(2, pdf.canvas.currentPage());
+    assertEquals(offset, pdf.canvas.sy, .001f);
+    assertEquals(scale, pdf.canvas.zoom, .0001f);
+  }
+
+  private static class HeldSearchPdf extends FakePdf {
+    final CountDownLatch entered = new CountDownLatch(1);
+    final CountDownLatch release = new CountDownLatch(1);
+    final List<Integer> searched = new java.util.concurrent.CopyOnWriteArrayList<>();
+    volatile boolean cancelled;
+
+    @Override public List<PdfEngine.Match> search(int page, String query,
+        java.util.function.BooleanSupplier stop) {
+      searched.add(page);
+      if (page == 0 && query.equals("needle")) {
+        entered.countDown();
+        try { assertTrue(release.await(7, TimeUnit.SECONDS)); }
+        catch (InterruptedException error) { throw new AssertionError(error); }
+        cancelled = stop.getAsBoolean();
+        // An uninterruptible decoder may still return the obsolete result.
+        return List.of(new PdfEngine.Match(0, 0, 6));
+      }
+      return super.search(page, query, stop);
+    }
+  }
+
+  private void drainReader(PdfReaderSession pdf) throws Exception {
+    for (int i = 0; i < pdf.pageEngine.sizes().size() * 3 + 4; i++) {
+      pdf.worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+    }
+  }
+
+  @Test
+  public void backgroundSearchWaitsAndResumesWithoutRepeatingCompletedPages() throws Exception {
+    HeldSearchPdf engine = new HeldSearchPdf();
+    PdfReaderSession pdf = openPdf(() -> engine);
+    boolean stopped = false;
+    try {
+      a.startSearch(false);
+      a.changeSearch("needle");
+      assertTrue(engine.entered.await(5, TimeUnit.SECONDS));
+      controller.pause().stop(); stopped = true;
+      engine.release.countDown();
+      drainReader(pdf);
+      assertEquals(List.of(0), engine.searched);
+      assertTrue(a.busySearch);
+      controller.restart().start().resume(); stopped = false;
+      await(() -> !a.busySearch && pdf.canvas.highlightPage == 0);
+      assertEquals(List.of(0, 1, 2, 3), engine.searched);
+      assertEquals(3, a.searchTotal);
+    } finally {
+      engine.release.countDown();
+      if (stopped) controller.restart().start().resume();
+    }
+  }
+
+  @Test
+  public void settingsPauseSearchAndOnlyTheLatestHiddenQueryResumes() throws Exception {
+    HeldSearchPdf engine = new HeldSearchPdf();
+    PdfReaderSession pdf = openPdf(() -> engine);
+    try {
+      a.startSearch(false); a.changeSearch("needle");
+      assertTrue(engine.entered.await(5, TimeUnit.SECONDS));
+      a.showScreen("settings");
+      engine.release.countDown();
+      drainReader(pdf);
+      assertTrue(a.resumed);
+      assertEquals(List.of(0), engine.searched);
+      for (int i = 0; i < 80; i++) a.changeSearch("missing" + i);
+      a.changeSearch("last");
+      drainReader(pdf);
+      assertEquals(List.of(0), engine.searched);
+      a.showScreen("home");
+      await(() -> !a.busySearch && pdf.canvas.highlightPage == 2);
+      assertEquals(1, a.searchTotal);
+      assertEquals(List.of(0, 0, 1, 2, 3), engine.searched);
+    } finally { engine.release.countDown(); }
+  }
+
+  @Test
+  public void closingPausedReaderDiscardsDeferredWorkAndCompletesItsReleaseFence() throws Exception {
+    HeldSearchPdf engine = new HeldSearchPdf();
+    PdfReaderSession pdf = openPdf(() -> engine);
+    try {
+      a.startSearch(false); a.changeSearch("needle");
+      assertTrue(engine.entered.await(5, TimeUnit.SECONDS));
+      a.showScreen("settings");
+      engine.release.countDown();
+      drainReader(pdf);
+      pdf.close();
+      await(() -> pdf.getReleased().isCompleted());
+      pdf.active(true);
+      assertEquals(List.of(0), engine.searched);
+      assertTrue(pdf.worker.isShutdown());
+      assertEquals(-1, pdf.canvas.highlightPage);
+    } finally { engine.release.countDown(); }
+  }
+
+  @Test
+  public void queuedRastersWaitForForegroundAndTheirPendingSlotsRecoverOnReturn() throws Exception {
+    CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);
+    FakePdf engine = new FakePdf() {
+      @Override public Bitmap render(int p, int w, int h, int x, int y, int tw, int th) {
+        if (renders.get() == 0) {
+          entered.countDown();
+          try { assertTrue(release.await(7, TimeUnit.SECONDS)); }
+          catch (InterruptedException error) { throw new AssertionError(error); }
+        }
+        return super.render(p, w, h, x, y, tw, th);
+      }
+    };
+    PdfReaderSession pdf = openPdf(() -> engine);
+    Bitmap surface = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888);
+    boolean stopped = false;
+    try {
+      pdf.canvas.draw(new Canvas(surface));
+      assertTrue(entered.await(5, TimeUnit.SECONDS));
+      controller.pause().stop(); stopped = true;
+      release.countDown();
+      drainReader(pdf);
+      assertEquals(1, engine.renders.get());
+      int waiting = pdf.canvas.pending.size();
+      assertTrue(waiting > 0);
+      controller.restart().start().resume(); stopped = false;
+      pdf.canvas.draw(new Canvas(surface));
+      drainReader(pdf);
+      assertEquals(0, pdf.canvas.pending.size());
+      assertTrue(engine.renders.get() > 1);
+      assertTrue(pdf.canvas.tiles.size() > 0);
+    } finally {
+      release.countDown(); surface.recycle();
+      if (stopped) controller.restart().start().resume();
+    }
+  }
+
+  @Test
+  public void hiddenReaderDefersPageTextAndLinksUntilReturn() throws Exception {
+    AtomicInteger reads = new AtomicInteger(), links = new AtomicInteger(), callbacks = new AtomicInteger();
+    FakePdf engine = new FakePdf() {
+      @Override public String text(int page) { reads.incrementAndGet(); return super.text(page); }
+      @Override public List<Link> links(int page) { links.incrementAndGet(); return super.links(page); }
+    };
+    PdfReaderSession pdf = openPdf(() -> engine);
+    a.showScreen("settings");
+    pdf.loadLinks(0);
+    pdf.pageText((payload, error) -> { assertNotNull(payload); callbacks.incrementAndGet(); return kotlin.Unit.INSTANCE; });
+    drainReader(pdf);
+    assertEquals(0, reads.get()); assertEquals(0, links.get()); assertEquals(0, callbacks.get());
+    a.showScreen("home");
+    await(() -> callbacks.get() == 1);
+    assertEquals(1, reads.get()); assertEquals(1, links.get());
+  }
+
+  @Test
+  public void foregroundGateKeepsVisiblePreviewAheadOfFullResolutionTiles() throws Exception {
+    List<Integer> edges = new java.util.concurrent.CopyOnWriteArrayList<>();
+    FakePdf engine = new FakePdf() {
+      @Override public Bitmap render(int p, int w, int h, int x, int y, int tw, int th) {
+        edges.add(Math.max(w, h));
+        return super.render(p, w, h, x, y, tw, th);
+      }
+    };
+    PdfReaderSession pdf = openPdf(() -> engine);
+    Bitmap surface = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888);
+    try {
+      pdf.canvas.draw(new Canvas(surface));
+      drainReader(pdf);
+      assertFalse(edges.isEmpty());
+      assertTrue("The visible preview must reach the decoder first", edges.get(0) <= 256);
+      assertTrue(edges.stream().anyMatch(edge -> edge > 256));
+    } finally { surface.recycle(); }
+  }
+
+  @Test
+  public void rapidPageChangesCancelObsoleteSearchesAndOnlyExtractTheLatestPage() throws Exception {
+    HeldSearchPdf engine = new HeldSearchPdf();
+    PdfReaderSession pdf = openPdf(() -> engine);
+    try {
+      a.startSearch(false);
+      a.setSearchScope(false);
+      a.changeSearch("needle");
+      assertTrue(engine.entered.await(5, TimeUnit.SECONDS));
+      pdf.go(2, false);
+      pdf.go(1, false);
+      engine.release.countDown();
+      await(() -> !a.busySearch);
+      assertTrue(engine.cancelled);
+      assertEquals(List.of(0, 1), engine.searched);
+      assertEquals(1, pdf.canvas.currentPage());
+      assertEquals(0, a.searchTotal);
+      assertEquals(-1, pdf.canvas.highlightPage);
+    } finally { engine.release.countDown(); }
+  }
+
+  @Test
+  public void changingSearchScopeKeepsWholeDocumentNavigationAndCanReturnToTheCurrentPage() throws Exception {
+    PdfReaderSession pdf = openPdf();
+    a.startSearch(false);
+    a.setSearchScope(false);
+    a.changeSearch("needle");
+    await(() -> !a.busySearch && pdf.canvas.highlightPage == 0);
+    pdf.go(2, false);
+    await(() -> !a.busySearch && a.searchTotal == 2);
+    a.setSearchScope(true);
+    await(() -> !a.busySearch && a.searchTotal == 3);
+    a.finder.next(true);
+    await(() -> pdf.canvas.currentPage() == 2);
+    assertEquals(2, a.searchCurrent);
+    a.setSearchScope(false);
+    await(() -> !a.busySearch && a.searchTotal == 2);
+    assertEquals(2, pdf.canvas.currentPage());
+  }
+
+  @Test
+  public void closingCurrentPageSearchRetiresPendingResults() throws Exception {
+    HeldSearchPdf engine = new HeldSearchPdf();
+    PdfReaderSession pdf = openPdf(() -> engine);
+    try {
+      a.startSearch(false);
+      a.setSearchScope(false);
+      a.changeSearch("needle");
+      assertTrue(engine.entered.await(5, TimeUnit.SECONDS));
+      a.closeSearch();
+      pdf.go(2, false);
+      engine.release.countDown();
+      pdf.worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      assertTrue(engine.cancelled);
+      assertEquals(List.of(0), engine.searched);
+      assertNull(a.finder);
+      assertFalse(a.finding);
+      assertEquals(2, pdf.canvas.currentPage());
+      assertEquals(-1, pdf.canvas.highlightPage);
+    } finally { engine.release.countDown(); }
   }
 
   @Test

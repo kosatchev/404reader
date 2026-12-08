@@ -48,8 +48,9 @@
     timer = setTimeout(check, 200);
   }
   function visible(element, offset, allowed) {
+    if (!allowed || element.ownerDocument.defaultView.getComputedStyle(element).visibility !== 'visible') return false;
     const r = element.getBoundingClientRect();
-    return allowed && r.width > 0 && r.height > 0 && r.bottom + offset > 0 &&
+    return r.width > 0 && r.height > 0 && r.bottom + offset > 0 &&
       r.top + offset < innerHeight && r.right > 0 && r.left < innerWidth;
   }
   function placeholder(img) {

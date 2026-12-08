@@ -1,0 +1,123 @@
+[
+  {
+    "name": "control-class-hide",
+    "html": "<html><head><meta charset=\"UTF-8\"><style>.off{display:none}</style></head><body><p class=\"off\" data-reader-anchor=\"0\">needle hidden</p><p data-reader-anchor=\"1\">needle visible</p></body></html>",
+    "resources": {},
+    "query": "needle",
+    "text": "needle visible"
+  },
+  {
+    "name": "control-static-reveal",
+    "html": "<html><head><meta charset=\"UTF-8\"><style>.target{display:none}.target{display:block}</style></head><body><p class=\"target\" data-reader-anchor=\"0\">needle visible</p></body></html>",
+    "resources": {},
+    "query": "needle",
+    "text": "needle visible"
+  },
+  {
+    "name": "media-hides",
+    "html": "<html><head><meta charset=\"UTF-8\"><style>@media screen and (min-width:300px){.target{display:none}}</style></head><body><p class=\"target\" data-reader-anchor=\"0\">needle hidden</p><p data-reader-anchor=\"1\">needle visible</p></body></html>",
+    "resources": {},
+    "query": "needle",
+    "text": "needle visible"
+  },
+  {
+    "name": "media-reveals",
+    "html": "<html><head><meta charset=\"UTF-8\"><style>.target{display:none}@media screen and (min-width:300px){.target{display:block}}</style></head><body><p class=\"target\" data-reader-anchor=\"0\">needle first</p><p data-reader-anchor=\"1\">needle second</p></body></html>",
+    "resources": {},
+    "query": "needle",
+    "text": "needle first needle second"
+  },
+  {
+    "name": "functional-selector-reveals",
+    "html": "<html><head><meta charset=\"UTF-8\"><style>.target{display:none}.target:not(.off){display:block}</style></head><body><p class=\"target\" data-reader-anchor=\"0\">needle first</p><p data-reader-anchor=\"1\">needle second</p></body></html>",
+    "resources": {},
+    "query": "needle",
+    "text": "needle first needle second"
+  },
+  {
+    "name": "uppercase-stylesheet-link",
+    "html": "<html><head><meta charset=\"UTF-8\"><link rel=\"STYLESHEET\" href=\"style.css\"></head><body><p class=\"off\" data-reader-anchor=\"0\">needle hidden</p><p data-reader-anchor=\"1\">needle visible</p></body></html>",
+    "resources": {
+      "/style.css": ".off{display:none}"
+    },
+    "query": "needle",
+    "text": "needle visible"
+  },
+  {
+    "name": "root-inherited-visibility",
+    "html": "<html><head><meta charset=\"UTF-8\"><style>html{visibility:hidden}</style></head><body><p data-reader-anchor=\"0\">needle hidden</p></body></html>",
+    "resources": {},
+    "query": "needle",
+    "text": ""
+  },
+  {
+    "name": "two-keyword-display-reveals",
+    "html": "<html><head><meta charset=\"UTF-8\"><style>.target{display:none}.target{display:inline flow-root}</style></head><body><p class=\"target\" data-reader-anchor=\"0\">needle visible</p></body></html>",
+    "resources": {},
+    "query": "needle",
+    "text": "needle visible"
+  },
+  {
+    "name": "quoted-declaration",
+    "html": "<html><head><meta charset=\"UTF-8\"></head><body><p style=\"--hint:&quot;;visibility:hidden;&quot;;color:inherit\" data-reader-anchor=\"0\">needle visible</p></body></html>",
+    "resources": {},
+    "query": "needle",
+    "text": "needle visible"
+  },
+  {
+    "name": "selector-after-render-sanitization",
+    "html": "<!doctype html><html><head><style>p:first-child{display:none}</style></head><body><script>window.example=1;</script><p>needle hidden</p><p>needle visible</p></body></html>",
+    "resources": {},
+    "query": "needle",
+    "text": "needle visible"
+  },
+  {
+    "name": "responsive-profile",
+    "html": "<style>.target{display:none}@media screen and (min-width:600px){.target{display:block}}</style><p class=\"target\">needle first</p><p>needle second</p>",
+    "resources": {},
+    "query": "needle",
+    "text": "needle second",
+    "texts": {
+      "390": "needle second",
+      "900": "needle first needle second"
+    }
+  },
+  {
+    "name": "paged-parent-selector",
+    "html": "<style>body > .target{display:none}</style><p class=\"target\">needle first</p><p>needle second</p>",
+    "resources": {},
+    "query": "needle",
+    "text": "needle second",
+    "modeTexts": {
+      "paged": "needle first needle second"
+    }
+  },
+  {
+    "name": "hidden-attribute-overridden-by-css",
+    "html": "<p hidden style=\"display:block\">needle visible</p>",
+    "resources": {},
+    "query": "needle",
+    "text": "needle visible"
+  },
+  {
+    "name": "css-block-text-boundary",
+    "html": "<p><span style=\"display:block\">north</span><span style=\"display:block\">south</span></p>",
+    "resources": {},
+    "query": "north south",
+    "text": "north south"
+  },
+  {
+    "name": "css-inline-text-boundary",
+    "html": "<div style=\"display:inline\">al</div><div style=\"display:inline\">pha</div>",
+    "resources": {},
+    "query": "alpha",
+    "text": "alpha"
+  },
+  {
+    "name": "collapsed-disclosure-content",
+    "html": "<details><summary>Overview</summary><p>needle hidden</p></details><p>needle visible</p>",
+    "resources": {},
+    "query": "needle",
+    "text": "Overview needle hidden needle visible"
+  }
+]

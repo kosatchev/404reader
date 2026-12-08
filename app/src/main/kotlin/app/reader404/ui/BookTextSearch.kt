@@ -1,5 +1,6 @@
 package app.reader404.ui
 
+import app.reader404.R
 import app.reader404.formats.ChmSearchIndex
 import app.reader404.reader.AppPalette
 import app.reader404.reader.TextSearch
@@ -21,10 +22,13 @@ internal class BookTextSearch(
     private var busy = false
     private var matches: List<ChmSearchIndex.Occurrence> = emptyList()
     private var originalMatches: List<ChmSearchIndex.Occurrence>? = null
-    private var selected = -1
+    private var selected: ChmSearchIndex.Occurrence? = null
     private var generation = 0
-    private var pending = false
+    private var queryGeneration = 0
+    private var pending: ChmSearchIndex.Occurrence? = null
     private var render: Job? = null
+    private var preflight: Job? = null
+    private var reportedProblem = ""
 
     init {
         reader.searchModel.show(inline = true)
@@ -32,14 +36,27 @@ internal class BookTextSearch(
             reader.searchModel.changes.collect { state ->
                 if (!active || !state.inline || state.query != wanted) return@collect
                 busy = wanted.isNotBlank() && (state.indexing || state.searching)
-                val changed = originalMatches !== state.matches
-                if (changed) {
-                    originalMatches = state.matches
-                    matches = state.matches
-                    selected = if (matches.isEmpty()) -1 else 0
+                if (state.indexing) reportedProblem = ""
+                if (!state.indexing && !state.searching && app.resumed && app.screen == "home") {
+                    val problem = when {
+                        state.error -> app.s(R.string.chm_search_error)
+                        state.index.limited -> app.s(R.string.chm_index_limit)
+                        state.index.failed > 0 -> app.getString(R.string.book_search_incomplete, state.index.failed)
+                        else -> ""
+                    }
+                    if (problem.isNotEmpty() && problem != reportedProblem) {
+                        reportedProblem = problem
+                        android.widget.Toast.makeText(app, problem, android.widget.Toast.LENGTH_LONG).show()
+                    }
                 }
-                result.update(selected + 1, matches.size, busy)
-                if (changed && matches.isNotEmpty() && !busy) show()
+                val changed = originalMatches !== state.matches || selected != state.selected
+                originalMatches = state.matches
+                matches = state.matches
+                selected = state.selected
+                val at = selected?.let(matches::indexOf) ?: -1
+                result.update(at + 1, matches.size, busy)
+                if (changed && at >= 0 && !busy) show()
+
             }
         }
     }
@@ -47,27 +64,41 @@ internal class BookTextSearch(
     override fun query(text: String) {
         if (!active) return
         generation++
-        render?.cancel()
+        render?.cancel(); preflight?.cancel()
         wanted = text
         matches = emptyList()
         originalMatches = null
-        selected = -1
-        pending = false
+        selected = null
+        pending = null
+        busy = text.isNotBlank()
         reader.view.evaluateJavascript(script + ";ReaderTextFind.clear();", null)
-        reader.searchModel.query(text, if (wholeDocument) null else path)
+        val token = ++queryGeneration
+        val chapter = app.current?.chmPath
+        result.update(0, 0, text.isNotBlank())
+        preflight = scope.launch {
+            delay(125)
+            val data = suspendCancellableCoroutine<JSONObject?> { continuation ->
+                reader.view.evaluateJavascript(script + ";ReaderTextFind.count(" +
+                    JSONObject.quote(chapter.orEmpty()) + "," + JSONObject.quote(text) + ")") { raw ->
+                    if (continuation.isActive) continuation.resumeWith(Result.success(runCatching { JSONObject(raw) }.getOrNull()))
+                }
+            }
+            if (!active || token != queryGeneration || wanted != text) return@launch
+            reader.searchModel.query(text, if (wholeDocument) null else path,
+                if (data?.optBoolean("ready") == true) chapter else null, data?.optInt("total") ?: 0)
+        }
     }
 
     override fun next(forward: Boolean) {
-        if (!active || busy || matches.isEmpty()) return
-        selected = (selected + if (forward) 1 else matches.size - 1) % matches.size
-        result.update(selected + 1, matches.size, false)
-        show()
+        if (active && wanted.isNotBlank() && reader.searchModel.changes.value.query == wanted) reader.searchModel.step(forward)
     }
 
     private fun show() {
         if (!active || !reader.active()) return
-        val match = matches.getOrNull(selected) ?: return
-        pending = true
+        val match = selected?.takeIf { it in matches } ?: return
+        generation++
+        render?.cancel()
+        pending = match
         if (app.current?.chmPath != match.path) {
             val destination = app.current?.copy() ?: return
             destination.chmPath = match.path
@@ -89,23 +120,31 @@ internal class BookTextSearch(
             query(wanted)
             return
         }
-        val match = matches.getOrNull(selected) ?: return
-        if (!active || !pending || !app.ready || app.current?.chmPath != match.path) return
+        val match = pending ?: return
+        if (!app.ready || app.current?.chmPath != match.path) return
         render?.cancel()
-        val token = ++generation
+        val token = generation
         render = scope.launch {
             // Scroll-mode chapter frames finish independently of their outer page.
             repeat(30) {
                 if (!active || token != generation || !reader.active() || app.current?.chmPath != match.path)
                     return@launch
                 val command = script + ";ReaderTextFind.show(" + JSONObject.quote(match.path) + "," +
-                    JSONObject.quote(wanted.trim().replace(Regex("\\s+"), " ")) + "," + match.ordinal + "," + JSONObject.quote(AppPalette.css(app.palette.accent)) + ");"
-                val shown = suspendCancellableCoroutine<Boolean> { continuation ->
+                    JSONObject.quote(TextSearch.normalized(wanted)) + "," + match.ordinal + "," + JSONObject.quote(AppPalette.css(app.palette.accent)) + ");"
+                val outcome = suspendCancellableCoroutine<JSONObject?> { continuation ->
                     reader.view.evaluateJavascript(command) {
-                        if (continuation.isActive) continuation.resumeWith(Result.success(it == "true"))
+                        if (continuation.isActive) continuation.resumeWith(Result.success(runCatching { JSONObject(it) }.getOrNull()))
                     }
                 }
-                if (shown) { pending = false; return@launch }
+                if (outcome?.optBoolean("ready") == true) {
+                    val total = outcome.optInt("total")
+                    if (matches.count { it.path == match.path } != total) {
+                        pending = null
+                        reader.searchModel.reconcile(match.path, wanted, total)
+                        return@launch
+                    }
+                    if (outcome.optBoolean("shown")) { pending = null; return@launch }
+                }
                 delay(100)
             }
         }
@@ -114,7 +153,7 @@ internal class BookTextSearch(
     override fun close() {
         if (!active) return
         active = false
-        generation++
+        generation++; queryGeneration++
         scope.cancel()
         reader.searchModel.dismiss()
         reader.view.evaluateJavascript(script + ";ReaderTextFind.clear();", null)

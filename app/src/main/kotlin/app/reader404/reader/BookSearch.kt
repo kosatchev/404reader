@@ -11,7 +11,6 @@ import java.util.concurrent.Future
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.Dispatchers
@@ -29,13 +28,18 @@ internal data class BookSearchState(
     val inline: Boolean = false,
     val searching: Boolean = false,
     val matches: List<ChmSearchIndex.Occurrence> = emptyList(),
+    val selected: ChmSearchIndex.Occurrence? = null,
 )
 
 /**
  * Full-book work belongs to the loaded document, independently of its current WebView or dialog.
  */
 internal class BookSearch(context: Context, private val book: BookContent) : Closeable {
-    private val index = ChmSearchIndex(context.applicationContext, book.searchIdentity())
+    private val context = context.applicationContext
+    private class Index(val cache: ChmSearchIndex, val source: BookTextSource)
+    private var current: Index? = null
+    private var foreground = true
+    private val retirements = ArrayList<java.util.concurrent.CompletableFuture<Void>>()
     private val chapterOrder = book.searchChapters().withIndex().associate { it.value to it.index }
     private val lock = ReentrantLock()
     private val state =
@@ -51,16 +55,58 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
     @Volatile private var indexEpoch = 0
     private var queryEpoch = 0
     private var queryPath: String? = null
+    private val liveCounts = HashMap<String, Int>()
     private var indexTask: Future<*>? = null
     private var queryTask: Future<*>? = null
     private var querySignal: CancellationSignal? = null
-    private val indexClosed = AtomicBoolean()
+    /** A profile covers the viewport, layout, typography and WebView implementation. */
+    fun configure(source: BookTextSource) = lock.withLock {
+        if (closed) { source.close(); return@withLock }
+        cancelIndexLocked(); cancelQueryLocked()
+        current?.let(::retireLocked)
+        liveCounts.clear()
+        current = Index(ChmSearchIndex(context, book.searchIdentity() + ":" + source.profile), source)
+        state.value = state.value.copy(index = ChmSearchIndex.State(0, book.searchChapters().size, 0, false, false),
+            matches = emptyList(), results = emptyList(), error = false)
+        if (state.value.visible && foreground) startIndexLocked(false)
+    }
+
+    fun detach(source: BookTextSource) = lock.withLock {
+        if (current?.source !== source) return@withLock
+        cancelIndexLocked(); cancelQueryLocked()
+        current?.let(::retireLocked); current = null
+    }
+
+    fun foreground(active: Boolean) = lock.withLock {
+        if (closed || foreground == active) return@withLock
+        foreground = active
+        if (active) { if (state.value.visible) startIndexLocked(false) }
+        else { cancelIndexLocked(); cancelQueryLocked(); current?.source?.cancel() }
+    }
+
+    private fun retireLocked(index: Index) {
+        index.source.close()
+        val done = java.util.concurrent.CompletableFuture<Void>()
+        retirements.removeAll { it.isDone && !it.isCompletedExceptionally }
+        retirements.add(done)
+        // Two barriers fence even cancelled, uninterruptible work before closing SQLite.
+        indexWorker.execute {
+            queryWorker.execute {
+                try {
+                    index.cache.close()
+                    index.source.released.whenComplete { _, error ->
+                        if (error == null) done.complete(null) else done.completeExceptionally(error)
+                    }
+                } catch (failure: Throwable) { done.completeExceptionally(failure) }
+            }
+        }
+    }
 
     fun show(inline: Boolean = false) = lock.withLock {
         if (closed || state.value.visible) return@withLock
         state.value =
             state.value.copy(visible = true, query = "", results = emptyList(), error = false,
-                inline = inline, searching = false, matches = emptyList())
+                inline = inline, searching = false, matches = emptyList(), selected = null)
         startIndexLocked(false)
     }
 
@@ -68,20 +114,43 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
         if (closed) return@withLock
         cancelIndexLocked()
         cancelQueryLocked()
+        current?.source?.cancel()
         state.value = state.value.copy(visible = false)
     }
 
-    fun query(value: String, path: String? = null) = lock.withLock {
+    fun query(value: String, path: String? = null, livePath: String? = null, liveCount: Int = 0) = lock.withLock {
         if (closed || !state.value.visible) return@withLock
+        val changed = state.value.query != value || queryPath != path
+        if (changed) liveCounts.clear()
+        if (livePath != null) liveCounts[livePath] = liveCount.coerceIn(0, 100000)
         queryPath = path
         state.value = state.value.copy(query = value, results = emptyList(), error = false,
-            searching = value.isNotBlank(), matches = emptyList())
-        queryLocked(250)
+            searching = value.isNotBlank(), matches = emptyList(), selected = if (changed) null else state.value.selected)
+        queryLocked(if (state.value.inline) 0 else 250)
+    }
+
+    fun step(forward: Boolean) = lock.withLock {
+        val value = state.value
+        val chosen = value.selected ?: return@withLock
+        if (closed || !value.visible || !value.inline || chosen !in value.matches) return@withLock
+        val at = value.matches.indexOf(chosen)
+        val next = (at + if (forward) 1 else value.matches.size - 1) % value.matches.size
+        state.value = value.copy(selected = value.matches[next])
+    }
+
+    /** Live DOM wins when an authored interactive page changes after its cached snapshot. */
+    fun reconcile(path: String, query: String, count: Int) = lock.withLock {
+        if (closed || !state.value.visible || state.value.query != query) return@withLock
+        val total = count.coerceIn(0, 100000)
+        if (liveCounts[path] == total) return@withLock
+        liveCounts[path] = total
+        queryLocked(0)
     }
 
     fun stop() = lock.withLock {
         if (closed || !state.value.visible) return@withLock
         cancelIndexLocked()
+        current?.source?.cancel()
         queryLocked(0)
     }
 
@@ -93,9 +162,12 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
     }
 
     private fun staleIndex(token: Int) =
-        closed || token != indexEpoch || Thread.currentThread().isInterrupted
+        closed || !foreground || token != indexEpoch || Thread.currentThread().isInterrupted
 
     private fun startIndexLocked(rebuild: Boolean) {
+        val selected = current ?: return
+        if (!foreground) return
+        val index = selected.cache
         cancelIndexLocked()
         val token = indexEpoch
         state.value = state.value.copy(indexing = true, error = false)
@@ -112,6 +184,7 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
                         else
                             index.build(
                                 book,
+                                ChmSearchIndex.TextReader { path -> selected.source.read(path) },
                                 { staleIndex(token) },
                                 { progress ->
                                     lock.withLock {
@@ -161,11 +234,13 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
 
     private fun queryLocked(delay: Long) {
         cancelQueryLocked()
-        if (closed || !state.value.visible) return
+        if (closed || !foreground || !state.value.visible) return
+        val index = current?.cache ?: return
         val token = queryEpoch
         val query = state.value.query
         val path = queryPath
         val inline = state.value.inline
+        val live = liveCounts.toMap()
         state.value = state.value.copy(searching = query.isNotBlank())
         val signal = CancellationSignal()
         querySignal = signal
@@ -173,13 +248,25 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
             queryWorker.schedule(
                 {
                     try {
-                        val matches = if (inline) index.occurrences(query, signal, path)
-                            .sortedWith(compareBy({ chapterOrder[it.path] ?: Int.MAX_VALUE }, { it.ordinal }))
-                            else emptyList()
+                        val matches = if (inline) {
+                            val counts = index.occurrences(query, signal, path).groupingBy { it.path }.eachCount().toMutableMap()
+                            for ((chapter, total) in live) if (path == null || path == chapter) counts[chapter] = total
+                            val result = ArrayList<ChmSearchIndex.Occurrence>()
+                            for ((chapter, total) in counts.entries.sortedBy { chapterOrder[it.key] ?: Int.MAX_VALUE }) {
+                                signal.throwIfCanceled()
+                                repeat(minOf(total, 100000 - result.size)) { result.add(ChmSearchIndex.Occurrence(chapter, it)) }
+                                if (result.size == 100000) break
+                            }
+                            result
+                        } else emptyList()
                         val results = if (inline) emptyList() else index.search(query, signal).toList()
                         lock.withLock {
-                            if (!closed && token == queryEpoch && state.value.visible)
-                                state.value = state.value.copy(results = results, matches = matches, searching = false)
+                            if (!closed && token == queryEpoch && state.value.visible) {
+                                val preferred = state.value.selected
+                                val selected = if (state.value.indexing) preferred
+                                    else preferred?.takeIf { it in matches } ?: matches.firstOrNull()
+                                state.value = state.value.copy(results = results, matches = matches, selected = selected, searching = false)
+                            }
                         }
                     } catch (_: RuntimeException) {
                         lock.withLock {
@@ -204,8 +291,8 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
         cancelIndexLocked()
         cancelQueryLocked()
         state.value = state.value.copy(visible = false)
-        indexWorker.shutdownNow()
-        queryWorker.shutdownNow()
+        current?.let(::retireLocked); current = null
+        indexWorker.shutdown()
     }
 
     /** Called by ReadingDocument before closing the book or deleting its input container. */
@@ -213,8 +300,10 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
         withContext(Dispatchers.IO) {
             check(closed)
             indexWorker.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS)
+            queryWorker.shutdown()
             queryWorker.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS)
-            if (indexClosed.compareAndSet(false, true)) index.close()
+            val pending = lock.withLock { retirements.toList() }
+            pending.forEach { it.get() }
         }
 
     companion object {

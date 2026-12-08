@@ -21,14 +21,18 @@
     while (lo < hi) { const mid = (lo + hi) >>> 1; if (list[mid].getBoundingClientRect().bottom - base <= top) lo = mid + 1; else hi = mid; }
     return Math.min(lo, Math.max(0, list.length - 1));
   }
-  function positionAt(top) {
-    if (window.ReaderScroll) return ReaderScroll.captureAt(top);
+  function elementAt(top) {
     const container = flow || body, base = container.getBoundingClientRect().top;
     const local = top + 12 - (flow ? flowTop : base + scrollY);
     const list = nodes(document, container), node = list[firstAt(list, local, base)];
     const rect = node && node.getBoundingClientRect();
+    return {node, offset:rect ? (local - (rect.top - base)) / Math.max(1, rect.height) : 0};
+  }
+  function positionAt(top) {
+    if (window.ReaderScroll) return ReaderScroll.captureAt(top);
+    const {node, offset} = elementAt(top);
     return { anchor: node && node.getAttribute('data-reader-anchor') || '',
-      offset: rect ? (local - (rect.top - base)) / Math.max(1, rect.height) : 0,
+      offset,
       text: node ? node.textContent.trim().slice(0, 120) : document.title,
       ratio: Math.max(0, Math.min(1, top / Math.max(1, extent() - innerHeight))) };
   }
@@ -149,8 +153,26 @@
       for (const part of parts) result.appendChild(document.importNode(cloneSlice(part.doc, part.root, part.top, part.height), true));
       return result;
     },
-    captureZoom: () => { zoomAnchor = capture(); if (window.ReaderScroll) ReaderScroll.captureZoom(); },
-    restoreZoom: () => { if (window.ReaderScroll) ReaderScroll.restoreZoom(); else if (zoomAnchor) restore(zoomAnchor); },
+    // Keep an actual DOM element during reflow: authored HTML need not have reader anchors.
+    // This transient page-local reference never enters a saved position.
+    captureZoom: () => {
+      if (window.ReaderScroll) { ReaderScroll.captureZoom(); return; }
+      zoomAnchor = elementAt(scrollY);
+      if (!zoomAnchor.node) {
+        const node = document.elementFromPoint(innerWidth / 2, 12);
+        if (node && body.contains(node)) {
+          const rect = node.getBoundingClientRect();
+          zoomAnchor = {node, offset:(12 - rect.top) / Math.max(1, rect.height)};
+        }
+      }
+    },
+    restoreZoom: () => {
+      if (window.ReaderScroll) ReaderScroll.restoreZoom();
+      else if (zoomAnchor && zoomAnchor.node && zoomAnchor.node.isConnected) {
+        const rect = zoomAnchor.node.getBoundingClientRect();
+        scrollBy(0, rect.top + zoomAnchor.offset * rect.height - 12);
+      }
+    },
     finishZoom: () => { zoomAnchor = null; if (window.ReaderScroll) ReaderScroll.endZoom(); },
     reveal: target => { end(); scrollBy(0,target.getBoundingClientRect().top-innerHeight/3); },
     reflow: () => state(), drag: () => {}

@@ -20,6 +20,16 @@ import org.robolectric.annotation.Config
 internal class FileDialogsComposeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @org.junit.Before fun attachShareProvider() {
+        // Android attaches the manifest provider for each process. Robolectric's
+        // temporary files root changes between tests, while AndroidX caches its strategy.
+        val app = compose.activity
+        val info = requireNotNull(app.packageManager.resolveContentProvider(app.packageName + ".files",
+            android.content.pm.PackageManager.GET_META_DATA))
+        org.robolectric.Robolectric.buildContentProvider(androidx.core.content.FileProvider::class.java)
+            .create(info)
+    }
+
     private fun await(condition: () -> Boolean) {
         compose.waitUntil(15000) {
             var result = false

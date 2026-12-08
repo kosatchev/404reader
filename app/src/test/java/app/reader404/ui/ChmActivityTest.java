@@ -148,10 +148,14 @@ public class ChmActivityTest {
   }
 
   @Test
+  @Config(shadows = {ActivityTest.Workers.class, HeadlessBookSearch.Browser.class})
   public void bookSearchBuildsShowsRussianMatchesAndHighlightsChosenChapter() throws Exception {
     BookReaderSession r = open();
     a.startSearch(false);
+    readerUi.idle();
+    HeadlessBookSearch.prepare(r);
     a.changeSearch("МОСКВА");
+    HeadlessBookSearch.advanceQuery();
     await(() -> !a.busySearch && a.searchTotal == 2);
     assertTrue(a.finding);
     assertEquals("МОСКВА", a.query);

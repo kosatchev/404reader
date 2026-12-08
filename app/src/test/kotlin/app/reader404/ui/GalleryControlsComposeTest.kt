@@ -33,9 +33,11 @@ internal class GalleryControlsComposeTest {
     }
 
     private fun comic(): ImageReaderSession {
+        val file = java.io.File(app.filesDir, "reader.cbz")
+        ComicTest.fixture(file.name).copyTo(file, overwrite = true)
         compose.runOnIdle {
             app.openUri(
-                Uri.fromFile(ComicTest.fixture("reader.cbz")),
+                Uri.fromFile(file),
                 "application/vnd.comicbook+zip",
             )
         }

@@ -22,6 +22,9 @@ internal class ZoomTransition : AutoCloseable {
         previous.cancel()
     }
 
+    /** Complete accepted motion explicitly; cancellation never performs its final action. */
+    fun finish() { animator?.end() }
+
     fun start(
         context: Context,
         from: Float,
@@ -62,11 +65,16 @@ internal class ZoomTransition : AutoCloseable {
                 (-2f * cube + 3f * square) + tangent * (cube - 2f * square + t)
             }
         }
-        next.addUpdateListener { frame.accept(it.animatedValue as Float) }
+        next.addUpdateListener { if (animator === next) frame.accept(it.animatedValue as Float) }
         next.addListener(
             object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(value: Animator) {
+                override fun onAnimationCancel(value: Animator) {
                     if (animator === next) animator = null
+                }
+
+                override fun onAnimationEnd(value: Animator) {
+                    if (animator !== next) return
+                    animator = null
                     finished.run()
                 }
             }

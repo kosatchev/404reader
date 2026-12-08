@@ -207,7 +207,7 @@ public class MobiTest {
       assertTrue(html.contains("#main{color:red}"));
     }
     try (ChmSearchIndex index = new ChmSearchIndex(context, b.searchIdentity())) {
-      var state = index.build(b, () -> false, s -> {});
+      var state = index.build(b, b::plainText, () -> false, s -> {});
       assertTrue(state.complete());
       assertEquals(0, state.failed());
       assertEquals(b.chapters.size(), index.search("KINDLE606", new CancellationSignal()).size());

@@ -86,6 +86,47 @@ internal class FolderComposeTest {
     }
 
     @Test
+    fun queuedFolderAndFileActionsAreIgnoredAfterTheirBranchIsCollapsedOrReopened() {
+        val app = compose.activity
+        val root = File(app.filesDir, "retired-rows").apply { mkdirs() }
+        val child = File(root, "Child").apply { mkdir() }
+        File(child, "readme.txt").writeText("A file in a nested folder")
+        compose.runOnIdle {
+            app.store.folder(Uri.fromFile(root).toString(), "Root")
+            app.showScreen("folders")
+        }
+        await { loaded(1) }
+        val parent = requireNotNull(LibraryTreeTestAccess.folders(app).row(0))
+        compose.onNodeWithText("Root").performClick()
+        await { loaded(2) }
+        val folder = requireNotNull(LibraryTreeTestAccess.folders(app).row(1))
+        compose.onNodeWithText("Child").performClick()
+        await { loaded(3) }
+        val file = requireNotNull(LibraryTreeTestAccess.folders(app).row(2))
+        compose.runOnIdle {
+            app.folderLibrary.open(parent)
+            app.folderLibrary.open(folder)
+            app.folderLibrary.open(file)
+            app.folderLibrary.hold(file)
+            assertNull(app.current)
+            assertEquals(0, app.folderLibrary.selectedCount)
+        }
+        await { loaded(1) }
+        compose.onNodeWithText("Root").performClick()
+        await { loaded(2) }
+        compose.runOnIdle {
+            app.folderLibrary.open(folder)
+            app.folderLibrary.hold(file)
+            assertEquals("", app.folderPath)
+            assertEquals(0, app.folderLibrary.selectedCount)
+        }
+        compose.onNodeWithText("Child").performClick()
+        await { loaded(3) }
+        compose.onNodeWithText("readme.txt").performTouchInput { longClick() }
+        await { app.folderLibrary.selectedCount == 1 }
+    }
+
+    @Test
     fun hugeFolderKeepsABoundedWindowAndRestoresTheViewportAfterChangingTabs() {
         val app = compose.activity
         val storage = LargeStorage(app)

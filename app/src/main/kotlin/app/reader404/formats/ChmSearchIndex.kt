@@ -10,6 +10,7 @@ import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.CancellationException
 import java.util.function.BooleanSupplier
+import app.reader404.reader.TextSearch
 
 /** Disposable resumable text cache, separate from source books and permanent bookmarks. */
 internal class ChmSearchIndex(context: Context, fingerprint: String) :
@@ -34,7 +35,7 @@ internal class ChmSearchIndex(context: Context, fingerprint: String) :
         fun update(state: State)
     }
 
-    @JvmField val fingerprint = "text-v2-" + fingerprint
+    @JvmField val fingerprint = "rendered-text-v2-" + fingerprint
     private var closed = false
 
     init {
@@ -144,7 +145,11 @@ internal class ChmSearchIndex(context: Context, fingerprint: String) :
         db.insertOrThrow("pages", null, values)
     }
 
-    fun build(book: BookContent, cancelled: BooleanSupplier, progress: Progress): State {
+    fun interface TextReader {
+        @Throws(IOException::class) fun read(path: String): String
+    }
+
+    fun build(book: BookContent, text: TextReader, cancelled: BooleanSupplier, progress: Progress): State {
         var failed = 0
         var done = 0
         var limited = false
@@ -156,9 +161,9 @@ internal class ChmSearchIndex(context: Context, fingerprint: String) :
                 check(cancelled)
                 if (!has(path)) {
                     try {
-                        val text = book.plainText(path)
+                        val rendered = text.read(path)
                         check(cancelled)
-                        put(path, book.label(path), text)
+                        put(path, book.label(path), rendered)
                     } catch (failure: IOException) {
                         if (failure.message == "chm_index_limit") {
                             limited = true
@@ -193,7 +198,7 @@ internal class ChmSearchIndex(context: Context, fingerprint: String) :
     fun search(query: String, cancellation: CancellationSignal): List<Result> {
         val results = ArrayList<Result>()
         if (closed) return results
-        val normalized = query.trim { it <= ' ' }.replace(Regex("\\s+"), " ")
+        val normalized = TextSearch.normalized(query)
         if (normalized.isEmpty()) return results
         // Android SQLite's lower() handles ASCII only; persist a Unicode fold.
         readableDatabase
@@ -227,29 +232,30 @@ internal class ChmSearchIndex(context: Context, fingerprint: String) :
 
     @Synchronized
     fun occurrences(query: String, cancellation: CancellationSignal, path: String?): List<Occurrence> {
-        val normalized = query.trim().replace(Regex("\\s+"), " ")
+        val normalized = TextSearch.normalized(query)
         if (closed || normalized.isEmpty()) return emptyList()
         val result = ArrayList<Occurrence>()
         val where = if (path == null) "" else " AND path=?"
         val args = mutableListOf(fingerprint, normalized.lowercase(Locale.ROOT))
         if (path != null) args.add(path)
         readableDatabase.rawQuery(
-            "SELECT path,text FROM pages WHERE doc=? AND instr(folded,?)>0" + where,
+            "SELECT path,folded FROM pages WHERE doc=? AND instr(folded,?)>0" + where,
             args.toTypedArray(), cancellation,
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 cancellation.throwIfCanceled()
                 val chapter = cursor.getString(0)
                 val text = cursor.getString(1)
+                val needle = normalized.lowercase(Locale.ROOT)
                 var start = 0
                 var ordinal = 0
-                while (start <= text.length - normalized.length) {
+                while (start <= text.length - needle.length) {
                     cancellation.throwIfCanceled()
-                    val at = text.indexOf(normalized, start, ignoreCase = true)
+                    val at = text.indexOf(needle, start)
                     if (at < 0) break
                     result.add(Occurrence(chapter, ordinal++))
                     if (result.size >= 100000) return result
-                    start = at + normalized.length
+                    start = at + needle.length
                 }
             }
         }

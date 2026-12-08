@@ -161,18 +161,28 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
             view.evaluateJavascript("ReaderPages.cancelThumbnails();" + ReaderPosition.restore(mark.ref), null)
             return true
         }
-        view.scrollTo(
-            Math.round(current.x * view.scale),
-            Math.round(current.y * view.scale),
-        )
+        scrollTo(current.x, current.y)
         return true
+    }
+
+    @Suppress("DEPRECATION")
+    private fun scrollTo(x: Float, y: Float) {
+        if (textPages.available && view.settings.javaScriptEnabled) {
+            // Query the live layout, not the last asynchronous overview notification.
+            // The overview fixes the source flow in place. Restore it before scrolling, in
+            // the same JS task, then notify the native footer of the new mode and position.
+            view.evaluateJavascript(
+                "ReaderPages.cancelThumbnails();window.scrollTo($x,$y);ReaderPages.onState&&ReaderPages.onState()",
+                null,
+            )
+        } else view.scrollTo(Math.round(x * view.scale), Math.round(y * view.scale))
     }
 
     override fun sections(): List<BookmarkController.Section> =
         listOf(
             BookmarkController.Section(view.context.getString(R.string.home), "", 0) {
                 if (paged) view.evaluateJavascript("ReaderPages.cancelThumbnails();ReaderPages.go(0)", null)
-                else view.scrollTo(0, 0)
+                else scrollTo(0f, 0f)
             }
         )
 

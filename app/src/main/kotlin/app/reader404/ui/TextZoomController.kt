@@ -43,11 +43,12 @@ internal class TextZoomController(
     private var layoutColumns = 0
     private var releasePending = false
     private val pinchVelocity = GestureVelocity()
+    private var persistedText = ZoomSettings.textValue(prefs)
 
     init {
         view.settings.setSupportZoom(false)
         view.settings.builtInZoomControls = false
-        view.settings.textZoom = ZoomSettings.textValue(prefs)
+        view.settings.textZoom = persistedText
         pinch =
             ScaleGestureDetector(
                 view.context,
@@ -260,16 +261,25 @@ internal class TextZoomController(
     }
 
     fun persist() {
-        if (!closed) prefs.edit().putInt(ZoomSettings.TEXT_VALUE, view.settings.textZoom).apply()
+        if (!closed) {
+            persistedText = view.settings.textZoom
+            prefs.edit().putInt(ZoomSettings.TEXT_VALUE, persistedText).apply()
+        }
     }
 
     fun refresh() {
+        if (closed) return
+        generation++
+        transition.cancel()
+        WrapTransition.cancel(view)
         apply(ZoomSettings.textValue(prefs))
         persist()
     }
 
     override fun close() {
-        persist()
+        if (closed) return
+        // A profile may have replaced this preference while the outgoing view still has old text.
+        if (ZoomSettings.textValue(prefs) == persistedText) persist()
         closed = true
         generation++
         transition.close()

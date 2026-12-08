@@ -223,7 +223,7 @@ public class ChmTest {
   public void unicodeBookSearchReturnsChaptersAndSnippets() throws Exception {
     ChmBook b = book("manual-cp1251.chm");
     ChmSearchIndex i = index(b);
-    var state = i.build(b, () -> false, s -> {});
+    var state = i.build(b, b::plainText, () -> false, s -> {});
     assertTrue(state.complete());
     assertEquals(2, state.indexed());
     assertEquals(0, state.failed());
@@ -239,11 +239,11 @@ public class ChmTest {
     ChmBook b = book("manual-utf8.chm");
     ChmSearchIndex i = index(b);
     AtomicInteger checks = new AtomicInteger();
-    var partial = i.build(b, () -> checks.incrementAndGet() > 2, s -> {});
+    var partial = i.build(b, b::plainText, () -> checks.incrementAndGet() > 2, s -> {});
     assertFalse(partial.complete());
     assertEquals(1, partial.indexed());
     assertEquals(1, i.search("Москва", new CancellationSignal()).size());
-    var completed = i.build(b, () -> false, s -> {});
+    var completed = i.build(b, b::plainText, () -> false, s -> {});
     assertTrue(completed.complete());
     assertEquals(2, completed.indexed());
   }
@@ -252,7 +252,7 @@ public class ChmTest {
   public void cachedIndexSurvivesReopenAndCanBeRebuilt() throws Exception {
     ChmBook b = book("manual-utf8.chm");
     ChmSearchIndex first = index(b);
-    first.build(b, () -> false, s -> {});
+    first.build(b, b::plainText, () -> false, s -> {});
     first.close();
     ChmSearchIndex second = index(b);
     assertTrue(second.state().complete());
@@ -260,7 +260,7 @@ public class ChmTest {
     second.clearBook();
     assertFalse(second.state().complete());
     assertEquals(0, second.state().indexed());
-    assertEquals(2, second.build(b, () -> false, s -> {}).indexed());
+    assertEquals(2, second.build(b, b::plainText, () -> false, s -> {}).indexed());
   }
 
   @Test
@@ -268,7 +268,7 @@ public class ChmTest {
     ChmBook a = book("manual-utf8.chm"), b = book("manual-cp1251.chm");
     assertNotEquals(a.host, b.host);
     ChmSearchIndex one = index(a), two = index(b);
-    one.build(a, () -> false, s -> {});
+    one.build(a, a::plainText, () -> false, s -> {});
     assertEquals(2, one.state().indexed());
     assertEquals(0, two.state().indexed());
     assertTrue(two.search("Москва", new CancellationSignal()).isEmpty());
@@ -278,7 +278,7 @@ public class ChmTest {
   public void searchCancellationAndPageLimitDoNotDamageReading() throws Exception {
     ChmBook b = book("manual-utf8.chm");
     ChmSearchIndex i = index(b);
-    i.build(b, () -> false, s -> {});
+    i.build(b, b::plainText, () -> false, s -> {});
     CancellationSignal cancel = new CancellationSignal();
     cancel.cancel();
     assertThrows(android.os.OperationCanceledException.class, () -> i.search("Москва", cancel));
@@ -293,7 +293,7 @@ public class ChmTest {
     ChmBook b = book("manual-utf8.chm");
     b.chapters.add("/missing.htm");
     ChmSearchIndex i = index(b);
-    var state = i.build(b, () -> false, s -> {});
+    var state = i.build(b, b::plainText, () -> false, s -> {});
     assertTrue(state.complete());
     assertEquals(1, state.failed());
     assertEquals(2, state.indexed());
@@ -346,7 +346,7 @@ public class ChmTest {
     assertEquals("Москва", b.index.get(0).title());
     assertTrue(b.source(b.home).contains("Москва, ёжик"));
     ChmSearchIndex i = index(b);
-    i.build(b, () -> false, state -> {});
+    i.build(b, b::plainText, () -> false, state -> {});
     assertEquals(2, i.search("МОСКВА", new CancellationSignal()).size());
   }
 
@@ -370,9 +370,9 @@ public class ChmTest {
     assertNotEquals(automatic.searchIdentity(), manual.searchIdentity());
     assertEquals("Контрольная книга 404", manual.title);
     ChmSearchIndex one = index(automatic), two = index(manual);
-    one.build(automatic, () -> false, state -> {});
+    one.build(automatic, automatic::plainText, () -> false, state -> {});
     assertEquals(0, two.state().indexed());
-    two.build(manual, () -> false, state -> {});
+    two.build(manual, manual::plainText, () -> false, state -> {});
     assertEquals(2, two.search("МОСКВА", new CancellationSignal()).size());
   }
   @Test
@@ -384,7 +384,7 @@ public class ChmTest {
     assertNotNull(b.contents.get(1).target());
     assertTrue(b.plainText(b.home).contains("Русская книга"));
     ChmSearchIndex index = index(b);
-    assertEquals(2, index.build(b, () -> false, state -> {}).indexed());
+    assertEquals(2, index.build(b, b::plainText, () -> false, state -> {}).indexed());
     assertEquals(2, index.search("Москва", new CancellationSignal()).size());
   }
 

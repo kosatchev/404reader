@@ -125,6 +125,7 @@ public class EbookActivityTest {
   public void searchResultsNavigateAndStartPageHighlighting() throws Exception {
     BookReaderSession r = open("reader3.epub");
     r.searchDialog();
+    r.getSearchModel().configure(app.reader404.reader.BookSearchFixture.source(r.book));
     r.searchQuery("ORCHID505");
     await(() -> !r.getIndexing() && r.getResults().size() == 2);
     r.openSearchResult(r.getResults().get(0));
@@ -203,6 +204,41 @@ public class EbookActivityTest {
     a.store.places.add(a.current, "Place", "", BookmarkStore.kind(a.current), false, 0, -1);
     a.showScreen("bookmarks");
     assertEquals(1, a.store.documents(false).size());
+  }
+
+  @Test
+  public void chapterLookupFinishesWhenAnotherLibraryScreenIsOpen() throws Exception {
+    a.prefs.edit().putBoolean("book_scroll", false).putBoolean("book_paged", false).apply();
+    BookReaderSession r = open("reader3.epub");
+    String target = r.book.chapters.get(1);
+    r.open(new app.reader404.formats.BookContent.Target(target, ""), "");
+    assertTrue(r.chapterPending);
+    a.showScreen("folders");
+    await(() -> !r.chapterPending);
+    assertEquals("folders", a.screen);
+    assertEquals(target, a.current.chmPath);
+    assertSame(r, a.readerSession);
+    a.showScreen("home");
+    finish();
+    assertTrue(a.ready);
+    assertFalse(a.getLoading());
+    assertEquals(target, a.current.chmPath);
+  }
+
+  @Test
+  public void pendingChapterLookupDoesNotReplaceANewlyOpenedBook() throws Exception {
+    a.prefs.edit().putBoolean("book_scroll", false).putBoolean("book_paged", false).apply();
+    BookReaderSession previous = open("reader3.epub");
+    previous.open(new app.reader404.formats.BookContent.Target(previous.book.chapters.get(1), ""), "");
+    a.showScreen("folders");
+    BookReaderSession replacement = open("reader.fb2");
+    Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
+    assertSame(replacement, a.readerSession);
+    assertNotSame(previous, replacement);
+    assertEquals("reader.fb2", a.current.name);
+    assertTrue(previous.closed);
+    assertTrue(a.ready);
+    assertFalse(a.getLoading());
   }
 
   @Test

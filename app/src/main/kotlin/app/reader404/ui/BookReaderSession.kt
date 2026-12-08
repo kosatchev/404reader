@@ -4,6 +4,7 @@ import app.reader404.reader.ReadingHint
 
 import app.reader404.MainActivity
 import app.reader404.R
+import app.reader404.formats.BookResources
 import app.reader404.formats.BookContent
 import app.reader404.formats.BookScroll
 import app.reader404.formats.ChmSearchIndex
@@ -57,7 +58,12 @@ internal class BookReaderSession(
     private var chapterLookup: Job? = null
     private var chapterGeneration = 0
     @JvmField var chapterPending = false
-    private val contentWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val contentWorker = java.util.concurrent.Executors.newFixedThreadPool(1) as java.util.concurrent.ThreadPoolExecutor
+    private var linkLookup: java.util.concurrent.Future<*>? = null
+    private var linkGeneration = 0
+    private var noteLookup: java.util.concurrent.Future<*>? = null
+    private var noteGeneration = 0
+    private var loadAddress = ""
     private val navigation
         get() = route.entries
 
@@ -86,6 +92,46 @@ internal class BookReaderSession(
     private val totalWeight = chapterOffsets.last().coerceAtLeast(1L)
     @Volatile private var scrollHtml = ""
     private var captureRetries = 0
+    private var searchSource: BookTextRenderer? = null
+    private var searchWasForeground = false
+    private val searchBuildRevision by lazy {
+        app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime
+    }
+    private val refreshSearch = Runnable { if (!closed && searchVisible) ensureSearchSource() }
+
+    private fun ensureSearchSource() {
+        if (closed) return
+        val width = view.width.takeIf { it > 0 } ?: app.resources.displayMetrics.widthPixels
+        val height = view.height.takeIf { it > 0 } ?: app.resources.displayMetrics.heightPixels
+        val network = app.prefs.getBoolean("network", false)
+        val javascript = app.prefs.getBoolean("javascript", true)
+        val fit = book.format == "chm" && ChmLayoutUi.mode(app, book) == "fit"
+        val css = if (scrollMode && book.format != "chm") TextZoomController.REFLOW else ""
+        val description = listOf(searchBuildRevision, width, height, view.settings.textZoom, paged, scrollMode, fit, network, javascript,
+            app.resources.configuration.toString(), android.webkit.WebView.getCurrentWebViewPackage()?.versionName, book.readerCss, book.readerStyle?.script(),
+            // Authored scripts can generate chapter text; do not reuse it across book sessions.
+            if (network || book.format == "chm" && javascript) book.readerNonce else "").joinToString("\n")
+        val profile = java.security.MessageDigest.getInstance("SHA-256").digest(description.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        if (searchSource?.profile == profile) return
+        val source = BookTextRenderer(app.applicationContext, book, profile, width, height,
+            view.settings.textZoom, paged, scrollMode, css, fit, network, javascript, app.webPower)
+        searchSource = source
+        searchModel.configure(source)
+        searchModel.foreground(app.resumed && app.screen == "home")
+    }
+
+    private fun searchLayoutChanged() {
+        if (!searchVisible) return
+        app.main.removeCallbacks(refreshSearch)
+        app.main.postDelayed(refreshSearch, 200)
+    }
+
+    fun searchForeground(active: Boolean) {
+        if (active && searchVisible && (!searchWasForeground || searchSource == null)) ensureSearchSource()
+        searchWasForeground = active
+        searchModel.foreground(active)
+    }
     val scrollMode: Boolean
         get() = app.prefs.getBoolean("book_scroll", false) && document.chmPath in book.chapters
     private val paged: Boolean
@@ -154,6 +200,7 @@ internal class BookReaderSession(
                 {
                     if (book.format.equals("chm")) ChmLayoutUi.apply(view, ChmLayoutUi.mode(app, book))
                     if (this::textPages.isInitialized) textPages.refresh()
+                    searchLayoutChanged()
                 },
             )
         textZoom.codeAware = book.format.equals("md")
@@ -185,6 +232,9 @@ internal class BookReaderSession(
             app.main.postDelayed(captureRun, 160)
         }
         textZoom.pages = textPages
+        view.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) searchLayoutChanged()
+        }
         view.setOnTouchListener { _, event ->
             if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
                 WrapTransition.cancel(view)
@@ -422,24 +472,40 @@ internal class BookReaderSession(
 
     @JvmOverloads
     fun open(target: BookContent.Target, find: String, record: Boolean = true) {
-        if (book is EbookBook)
-            try {
-                val linked = book.linkedDocument(target)
-                if (linked != null) {
+        if (!active()) return
+        cancelLinkedDocument()
+        if (book is EbookBook && book.externalDocument(target)) {
+            val token = linkGeneration
+            val load = loadToken
+            val epoch = app.loadEpoch
+            val chapter = document.chmPath
+            fun current() = active() && token == linkGeneration && load == loadToken &&
+                epoch == app.loadEpoch && document.chmPath == chapter && app.screen == "home" && !app.pendingOpening()
+            linkLookup = contentWorker.submit {
+                try {
+                    val linked = book.linkedDocument(target) ?: throw java.io.FileNotFoundException(target.path)
                     linked.fragment = target.fragment
-                    app.open(linked, true, true, false)
-                    return
+                    app.main.post {
+                        if (current()) withPosition {
+                            if (current()) app.open(linked, true, true, false)
+                        }
+                    }
+                } catch (_: Exception) {
+                    app.main.post { if (current()) app.toast(R.string.chm_missing) }
                 }
-            } catch (failure: java.io.IOException) {
-                app.toast(R.string.chm_missing)
-                return
             }
+            return
+        }
         if (book.isNote(target)) {
-            contentWorker.execute({
+            cancelNote()
+            val token = noteGeneration
+            val load = loadToken
+            noteLookup = contentWorker.submit({
                 try {
                     val text = book.note(target)
                     app.main.post({
-                        if (active() && text != null) {
+                        if (active() && token == noteGeneration && load == loadToken &&
+                            app.screen == "home" && !app.pendingOpening() && text != null) {
                             showDialog(BookDialog.Text(s(R.string.book_note), text))
                         }
                     })
@@ -470,6 +536,13 @@ internal class BookReaderSession(
         } else load(ref, record, false, find)
     }
 
+    private fun cancelLinkedDocument() {
+        ++linkGeneration
+        linkLookup?.cancel(true)
+        linkLookup = null
+        contentWorker.purge()
+    }
+
     private fun readChapter(path: String, result: (DocRef?) -> Unit) {
         val generation = ++chapterGeneration
         chapterLookup?.cancel()
@@ -484,7 +557,8 @@ internal class BookReaderSession(
         chapterLookup = positionScope.launch {
             try {
                 val saved = app.libraryState.library.chapter(snapshot, path)?.restore()
-                if (active() && app.screen == "home" && token == loadToken && generation == chapterGeneration) result(saved)
+                // The accepted chapter request belongs to this reader, even while another screen is shown.
+                if (active() && token == loadToken && generation == chapterGeneration) result(saved)
             } finally {
                 if (generation == chapterGeneration) {
                     chapterPending = false
@@ -497,6 +571,8 @@ internal class BookReaderSession(
     @JvmOverloads
     fun load(destination: DocRef, append: Boolean, restore: Boolean, find: String, jump: Boolean = false) {
         if (!active()) return
+        cancelNote()
+        cancelLinkedDocument()
         if (!first && !scrollMode && destination.chmPath != document.chmPath) WrapTransition.hold(view)
         ++chapterGeneration
         chapterLookup?.cancel()
@@ -515,6 +591,7 @@ internal class BookReaderSession(
         document.bookAnchor = destination.bookAnchor
         document.bookOffset = destination.bookOffset
         document.bookProgress = destination.bookProgress
+        app.bookmarks.sourceLocationChanged(document)
         restorePosition = restore
         pageFailed = false
         pendingFind = find
@@ -547,8 +624,8 @@ internal class BookReaderSession(
                 app.commit(false)
                 app.main.removeCallbacks(captureRun)
                 app.main.postDelayed(captureRun, 200)
-            } else view.loadUrl(book.url(BookContent.Target(BookScroll.PATH, "")) + "?load=$loadToken")
-        } else view.loadUrl(book.url(BookContent.Target(destination.chmPath, destination.fragment)))
+            } else loadPage(book.url(BookContent.Target(BookScroll.PATH, "")))
+        } else loadPage(book.url(BookContent.Target(destination.chmPath, destination.fragment)))
         if (app.sourceOpen) app.loadSource(false, false, false)
         updateBar()
         app.updateHeader()
@@ -577,10 +654,12 @@ internal class BookReaderSession(
         if (ref == document && navIndex < navigation.size) navigation.set(navIndex, ref.copy())
     }
 
-    override fun find(result: TextSearch.Result): TextSearch =
-        BookTextSearch(this, TextSearch.Result { current, total, busy ->
+    override fun find(result: TextSearch.Result): TextSearch {
+        ensureSearchSource()
+        return BookTextSearch(this, TextSearch.Result { current, total, busy ->
             textPages.refresh(); result.update(current, total, busy)
         }, app.searchWholeDocument)
+    }
 
 
     override fun canNavigate(direction: Int): Boolean {
@@ -598,7 +677,17 @@ internal class BookReaderSession(
         app.updateHeader()
     }
 
-    inner class Client : android.webkit.WebViewClient() {
+    private fun loadPage(address: String) {
+        loadAddress = android.net.Uri.parse(address).buildUpon()
+            .appendQueryParameter("__reader_load", loadToken.toString()).build().toString()
+        view.webViewClient = Client(loadToken)
+        view.loadUrl(loadAddress)
+    }
+
+    inner class Client(private val navigation: Int = loadToken) : android.webkit.WebViewClient() {
+        private fun current(web: android.webkit.WebView, address: String): Boolean =
+            active() && web === view && navigation == loadToken &&
+                MainActivity.sameDocument(android.net.Uri.parse(loadAddress), android.net.Uri.parse(address))
         override fun shouldInterceptRequest(
             web: android.webkit.WebView,
             request: android.webkit.WebResourceRequest,
@@ -629,7 +718,7 @@ internal class BookReaderSession(
         }
 
         override fun onPageFinished(web: android.webkit.WebView, url: String) {
-            if (!active() || pageFailed) return
+            if (!current(web, url) || pageFailed) return
             try {
                 val loaded = book.target(url, document.chmPath)
                 if (loaded == null || !(loaded.path == document.chmPath || scrollMode && loaded.path == BookScroll.PATH)) return
@@ -686,6 +775,7 @@ internal class BookReaderSession(
                 )
             }
             textPages.ready(document.copy())
+            if (searchVisible) ensureSearchSource()
             restorePosition = false
             app.loading = false
             app.main.removeCallbacks(captureRun)
@@ -702,7 +792,7 @@ internal class BookReaderSession(
             request: android.webkit.WebResourceRequest,
             error: android.webkit.WebResourceError,
         ) {
-            if (active() && request.isForMainFrame()) {
+            if (request.isForMainFrame() && current(web, request.url.toString())) {
                 pageFailed = true
                 WrapTransition.cancel(view)
                 app.loadPageError(R.string.chm_missing)
@@ -714,7 +804,7 @@ internal class BookReaderSession(
             request: android.webkit.WebResourceRequest,
             response: android.webkit.WebResourceResponse,
         ) {
-            if (active() && request.isForMainFrame()) {
+            if (request.isForMainFrame() && current(web, request.url.toString())) {
                 pageFailed = true
                 WrapTransition.cancel(view)
                 app.loadPageError(R.string.chm_missing)
@@ -734,96 +824,22 @@ internal class BookReaderSession(
     }
 
     fun intercept(uri: android.net.Uri): android.webkit.WebResourceResponse? {
-        try {
-            if (closed) return SiteServer.denied()
-            if (book.format.equals("md") && MarkdownAssets.owns(uri))
-                return MarkdownAssets.intercept(app, uri)
-            if (!book.host.equals(uri.getHost()) || !"https".equals(uri.getScheme())) {
-                if (mutableListOf<String>("data", "blob").contains(uri.getScheme())) return null
-                if (
-                    mutableListOf<String>("http", "https").contains(uri.getScheme()) &&
-                        app.prefs.getBoolean("network", false)
-                )
-                    return null
-                return SiteServer.denied()
-            }
-            val target = book.target(uri.toString(), "/")
-            if (target?.path == BookScroll.PATH && scrollMode) {
-                return android.webkit.WebResourceResponse("text/html", "UTF-8", 200, "OK",
-                    mapOf("Cache-Control" to "no-store", "Content-Security-Policy" to
-                        "default-src 'none'; frame-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-${book.readerNonce}'"),
-                    java.io.ByteArrayInputStream(scrollHtml.toByteArray(Charsets.UTF_8)))
-            }
-            if (target == null || book.entry(target.path) == null)
-                return android.webkit.WebResourceResponse(
-                    "text/plain",
-                    "UTF-8",
-                    404,
-                    "Not found",
-                    java.util.Collections.singletonMap<String, String>("Cache-Control", "no-store"),
-                    java.io.ByteArrayInputStream(ByteArray(0)),
-                )
-            var mime = book.mime(target.path)
-            var encoding: String? = null
-            var data: java.io.InputStream
-            if (book.isPage(target.path) && !DocumentKind.extension(target.path).equals("txt")) {
-                mime = "text/html"
-                encoding = "UTF-8"
-                data =
-                    java.io.ByteArrayInputStream(
-                        book
-                            .renderedHtml(target.path)
-                            .toByteArray(java.nio.charset.StandardCharsets.UTF_8)
-                    )
-            } else if (
-                mime.startsWith("text/") ||
-                    mime.contains("xml") ||
-                    mime.contains("javascript") ||
-                    mime.contains("json")
-            ) {
-                encoding = "UTF-8"
-                data =
-                    java.io.ByteArrayInputStream(
-                        book
-                            .decode(book.read(target.path, BookContent.HTML_LIMIT))
-                            .toByteArray(java.nio.charset.StandardCharsets.UTF_8)
-                    )
-            } else data = book.stream(target.path)
-            if (view is EnergyWebView && mime.startsWith("image/")) {
-                val image = book.inspectImage(target.path, data)
-                data = image.stream
-                view.imageMotion(uri.toString().substringBefore('#'), image.kind.code)
-            }
-            val headers = java.util.HashMap<String, String>()
-            headers.put("Cache-Control", "no-store")
-            headers.put("X-Content-Type-Options", "nosniff")
-            val remote = if (app.prefs.getBoolean("network", false)) " http: https:" else ""
-            headers.put(
-                "Content-Security-Policy",
-                ("default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'" +
-                    remote +
-                    (if (book.format.equals("md"))
-                        (";script-src 'nonce-" +
-                            book.readerNonce +
-                            "';style-src 'self' 'unsafe-inline' " +
-                            MarkdownAssets.ORIGIN +
-                            remote +
-                            ";font-src 'self' " +
-                            MarkdownAssets.ORIGIN +
-                            ";connect-src 'none'")
-                    else if (
-                        !book.format.equals("chm") || !app.prefs.getBoolean("javascript", true)
-                    )
-                        "; script-src 'none'"
-                    else "") +
-                    "; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'none'"),
-            )
-            return android.webkit.WebResourceResponse(mime, encoding, 200, "OK", headers, data)
-        } catch (failure: java.lang.Exception) {
-            return SiteServer.denied()
-        } catch (failure: java.lang.OutOfMemoryError) {
-            return SiteServer.denied()
+        if (closed) return SiteServer.denied()
+        if (uri.scheme == "https" && uri.host == book.host && uri.path == BookScroll.PATH && scrollMode) {
+            return android.webkit.WebResourceResponse("text/html", "UTF-8", 200, "OK",
+                mapOf("Cache-Control" to "no-store", "Content-Security-Policy" to
+                    "default-src 'none'; frame-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-${book.readerNonce}'"),
+                java.io.ByteArrayInputStream(scrollHtml.toByteArray(Charsets.UTF_8)))
         }
+        return BookResources(app, book,
+            { app.prefs.getBoolean("network", false) }, { app.prefs.getBoolean("javascript", true) },
+            { path, address, data ->
+                if (view is EnergyWebView) {
+                    val image = book.inspectImage(path, data)
+                    view.imageMotion(address.toString().substringBefore('#'), image.kind.code)
+                    image.stream
+                } else data
+            }).intercept(uri)
     }
 
     fun chapterTopics(): MutableList<BookContent.Topic> {
@@ -876,8 +892,15 @@ internal class BookReaderSession(
     }
 
     fun dismissDialog() {
+        cancelNote()
         if (searchVisible) searchModel.dismiss()
         localDialog = null
+    }
+
+    private fun cancelNote() {
+        ++noteGeneration
+        noteLookup?.cancel(true)
+        noteLookup = null
     }
 
     fun selectOption(which: Int) {
@@ -969,6 +992,7 @@ internal class BookReaderSession(
     }
 
     fun searchDialog() {
+        ensureSearchSource()
         showDialog(BookDialog.Search)
     }
 
@@ -976,7 +1000,7 @@ internal class BookReaderSession(
 
     fun openSearchResult(result: ChmSearchIndex.Result) {
         if (!searchVisible) return
-        val query = queryText.trim().replace(Regex("\\s+"), " ")
+        val query = TextSearch.normalized(queryText)
         dismissDialog()
         open(BookContent.Target(result.path, ""), query)
     }
@@ -1020,6 +1044,10 @@ internal class BookReaderSession(
         positionScope.cancel()
         if (closed) return
         closed = true
+        cancelNote()
+        cancelLinkedDocument()
+        app.main.removeCallbacks(refreshSearch)
+        searchSource?.let { searchModel.detach(it) }; searchSource = null
         textZoom.close()
         app.main.removeCallbacks(captureRun)
         localDialog = null

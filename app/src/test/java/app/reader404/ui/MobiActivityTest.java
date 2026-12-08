@@ -141,6 +141,7 @@ public class MobiActivityTest {
   public void bookSearchFindsBothLegacyParts() throws Exception {
     BookReaderSession r = open("reader", "reader.mobi");
     r.searchDialog();
+    r.getSearchModel().configure(app.reader404.reader.BookSearchFixture.source(r.book));
     r.searchQuery("KINDLE606");
     await(() -> !r.getIndexing() && r.getResults().size() == 2);
     r.openSearchResult(r.getResults().get(1));

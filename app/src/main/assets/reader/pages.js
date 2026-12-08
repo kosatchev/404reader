@@ -27,11 +27,11 @@
     table.parentNode.insertBefore(wrapper, table); wrapper.appendChild(table);
   });
   let width = innerWidth, height = innerHeight, page = 0, count = 1, pending = false, zoomAnchor = null;
-  let lastPosition = null, disposed = false;
+  let lastPosition = null, disposed = false, applyingLayout = false;
   if (!flow.querySelector('[data-reader-anchor]')) flow.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,pre,blockquote,img').forEach((e, i) => e.setAttribute('data-reader-anchor', i));
   const anchors = flow.querySelectorAll('[data-reader-anchor]');
   function state() { return { page, count, ratio: count > 1 ? page / (count - 1) : 1 }; }
-  function paint(offset) { flow.style.transform = 'translateX(' + (-page * width + (offset || 0)) + 'px)'; dispatchEvent(new Event('reader-page')); }
+  function paint(offset) { flow.style.transform = 'translateX(' + (-page * width + (offset || 0)) + 'px)'; dispatchEvent(new CustomEvent('reader-page',{detail:{layout:applyingLayout}})); }
   function notify() { if (window.ReaderPages && ReaderPages.onState) ReaderPages.onState(); }
   function go(value, restoring) { if (!restoring) zoomAnchor = null; page = Math.max(0, Math.min(count - 1, Math.round(value))); paint(0); lastPosition = capture(); notify(); return state(); }
   function nodePosition(element, fraction) {
@@ -83,6 +83,7 @@
   function layout(position) {
     if (disposed || innerWidth < 32 || innerHeight < 32) return state();
     const finish = window.ReaderPages && ReaderPages.beforeLayout ? ReaderPages.beforeLayout() : function () {};
+    const previous = applyingLayout; applyingLayout = true;
     try {
       width = Math.max(1, innerWidth); height = Math.max(1, innerHeight);
       margin = Math.min(baseMargin, width / 8, height / 8);
@@ -96,7 +97,7 @@
       const result = restore(position || lastPosition);
       dispatchEvent(new Event('reader-reflow'));
       return result;
-    } finally { finish(); }
+    } finally { applyingLayout = previous; finish(); }
   }
   function schedule() {
     if (pending || disposed) return;
@@ -115,10 +116,11 @@
     const target = document.getElementById(id) || document.getElementsByName(id)[0];
     if (target) { event.preventDefault(); reveal(target); }
   });
-  function reveal(target) {
+  function reveal(target, prepared) {
     let element = target.nodeType ? target : target.startContainer;
     if (element && element.nodeType !== Node.ELEMENT_NODE) element = element.parentElement;
-    for (let parent = element; parent && parent !== flow; parent = parent.parentElement) {
+    // Search prepares nested scrollports itself. The pager owns the outer viewport.
+    for (let parent = prepared ? null : element; parent && parent !== flow; parent = parent.parentElement) {
       const style = getComputedStyle(parent), bounds = parent.getBoundingClientRect(), rect = target.getBoundingClientRect();
       if (/auto|scroll/.test(style.overflowY) && parent.scrollHeight > parent.clientHeight + 2)
         parent.scrollTop += rect.top - bounds.top - parent.clientHeight / 3;

@@ -36,7 +36,9 @@ public class ComicActivityTest {
   }
 
   public ImageReaderSession open(String name) throws Exception {
-    a.openUri(Uri.fromFile(ComicTest.fixture(name)), DocumentKind.mime(name));
+    java.io.File file = new java.io.File(a.getFilesDir(), name);
+    java.nio.file.Files.copy(ComicTest.fixture(name).toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    a.openUri(Uri.fromFile(file), DocumentKind.mime(name));
     long until = System.currentTimeMillis() + 5000;
     while (System.currentTimeMillis() < until) {
       Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();

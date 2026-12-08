@@ -38,12 +38,17 @@ internal class BookControlsComposeTest {
     }
 
     private fun open(name: String = "reader3.epub"): BookReaderSession {
+        // Each test owns its book and portable sidecar; the shared source fixture
+        // must not resume a chapter saved by a different test/Application.
+        val file = java.io.File(app.filesDir, name)
+        EbookTest.fixture(name).copyTo(file, overwrite = true)
         compose.runOnIdle {
-            app.openUri(Uri.fromFile(EbookTest.fixture(name)), DocumentKind.mime(name))
+            app.openUri(Uri.fromFile(file), DocumentKind.mime(name))
         }
         await { app.readerSession is BookReaderSession }
         return (app.readerSession as BookReaderSession).also { reader ->
-            compose.runOnIdle { reader.intercept(Uri.parse(reader.view.url)) }
+            await { !reader.chapterPending && reader.view.url?.startsWith("https://" + reader.book.host) == true }
+            compose.runOnIdle { assertEquals(200, reader.intercept(Uri.parse(reader.view.url))?.statusCode) }
             finish(reader)
         }
     }
@@ -90,10 +95,13 @@ internal class BookControlsComposeTest {
     }
 
     @Test
+    @Config(shadows = [ActivityTest.Workers::class, HeadlessBookSearch.Browser::class])
     fun searchFindsAndOpensTheChapterThroughComposeAndCancelsOnDismissal() {
         val reader = open()
         compose.onNodeWithTag("document-search").performClick()
+        compose.runOnIdle { HeadlessBookSearch.prepare(reader) }
         compose.onNodeWithTag("document-search-input").performTextInput("ORCHID505")
+        compose.runOnIdle { HeadlessBookSearch.advanceQuery() }
         await { !app.busySearch && app.searchTotal == 2 }
         compose.runOnIdle {
             assertTrue(app.finding && app.searchWholeDocument)
@@ -134,7 +142,9 @@ internal class BookControlsComposeTest {
         val reader = open()
         val chapter = app.current!!.chmPath
         compose.runOnIdle {
-            reader.open(requireNotNull(reader.book.target("глава%201.xhtml#note", chapter)), "")
+            val target = requireNotNull(reader.book.target("глава%201.xhtml#note", chapter))
+            assertTrue("The displayed chapter registered its footnote", reader.book.isNote(target))
+            reader.open(target, "")
         }
         await { reader.dialog is BookDialog.Text }
         compose.onNodeWithTag("reader-page-text").assertIsDisplayed()

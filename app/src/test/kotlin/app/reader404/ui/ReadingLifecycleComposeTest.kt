@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import app.reader404.reader.BookSearchFixture
+
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.formats.ComicTest
@@ -8,6 +10,7 @@ import app.reader404.formats.EbookTest
 import app.reader404.formats.OcrTest
 import app.reader404.reader.DocumentLoader
 import app.reader404.reader.SourceLoadState
+import app.reader404.storage.DocRef
 
 import android.net.Uri
 import android.os.Looper
@@ -109,9 +112,61 @@ internal class ReadingLifecycleComposeTest {
     }
 
     @Test
+    fun resettingAPendingDocumentSurvivesRecreationBeforeTheDatabaseCommandCompletes() {
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val decoderRelease = java.util.concurrent.CountDownLatch(1)
+        val databaseRelease = java.util.concurrent.CountDownLatch(1)
+        val databaseEntered = java.util.concurrent.CountDownLatch(1)
+        val calls = AtomicInteger()
+        val old = Engine()
+        val fresh = Engine()
+        fun hold(latch: java.util.concurrent.CountDownLatch) {
+            while (true) try {
+                if (latch.await(5, java.util.concurrent.TimeUnit.SECONDS)) return
+            } catch (_: InterruptedException) {}
+        }
+        try {
+            val file = File(app.filesDir, "reset-recreation.pdf").apply { writeText("%PDF-1.7 fixture") }
+            compose.runOnIdle {
+                val ref = DocRef(Uri.fromFile(file).toString()).apply { name = file.name; pdfPage = 2 }
+                app.store.save(ref)
+                app.pdfFactory = DocumentLoader.PdfFactory { _, _ ->
+                    if (calls.incrementAndGet() == 1) {
+                        entered.countDown(); hold(decoderRelease); old
+                    } else fresh
+                }
+                app.openUri(Uri.fromFile(file), "application/pdf")
+            }
+            await { entered.count == 0L }
+            val owner = app.libraryState
+            val dispatcher = org.robolectric.util.ReflectionHelpers.getField<kotlinx.coroutines.ExecutorCoroutineDispatcher>(
+                owner.library, "dispatcher")
+            dispatcher.executor.execute { databaseEntered.countDown(); hold(databaseRelease) }
+            assertTrue(databaseEntered.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            compose.runOnIdle { app.resetProgress(true) }
+            val original = app
+            compose.activityRule.scenario.recreate()
+            assertNotSame(original, app)
+            assertSame(owner, app.libraryState)
+            databaseRelease.countDown()
+            await { app.ready && app.readerSession is PdfReaderSession }
+            compose.runOnIdle {
+                assertSame(fresh, (app.readerSession as PdfReaderSession).engine)
+                assertEquals(0, app.current!!.pdfPage)
+                assertEquals(0, (app.readerSession as PdfReaderSession).canvas.currentPage())
+            }
+            decoderRelease.countDown()
+            await { old.closes.get() == 1 }
+            assertEquals(0, fresh.closes.get())
+        } finally { databaseRelease.countDown(); decoderRelease.countDown() }
+    }
+
+    @Test
     fun recreatingABookKeepsItsContainerAndNavigationWithANewWebView() {
+        val file = File(app.filesDir, "reader3.epub")
+        EbookTest.fixture(file.name).copyTo(file, overwrite = true)
         compose.runOnIdle {
-            app.openUri(Uri.fromFile(EbookTest.fixture("reader3.epub")), "application/epub+zip")
+            app.openUri(Uri.fromFile(file), "application/epub+zip")
         }
         await { app.readerSession is BookReaderSession }
         val original = app.readerSession as BookReaderSession
@@ -151,9 +206,11 @@ internal class ReadingLifecycleComposeTest {
 
     @Test
     fun recreatingComicKeepsItsArchiveUsableAndTheSelectedPage() {
+        val file = File(app.filesDir, "reader5.cbr")
+        ComicTest.fixture(file.name).copyTo(file, overwrite = true)
         compose.runOnIdle {
             app.openUri(
-                Uri.fromFile(ComicTest.fixture("reader5.cbr")),
+                Uri.fromFile(file),
                 "application/vnd.comicbook-rar",
             )
         }
@@ -272,6 +329,7 @@ internal class ReadingLifecycleComposeTest {
         compose.runOnIdle {
             val reader = app.readerSession as BookReaderSession
             reader.searchDialog()
+            reader.searchModel.configure(BookSearchFixture.source(reader.book))
             reader.searchQuery("ORCHID505")
         }
         await {
@@ -282,6 +340,11 @@ internal class ReadingLifecycleComposeTest {
         val old = app.readerSession
         compose.activityRule.scenario.recreate()
         await { app.readerSession is BookReaderSession && app.readerSession !== old }
+        compose.runOnIdle {
+            val reader = app.readerSession as BookReaderSession
+            reader.searchModel.configure(BookSearchFixture.source(reader.book))
+        }
+        await { (app.readerSession as BookReaderSession).results.size == 2 }
         compose
             .onNodeWithTag("book-search-query")
             .assertTextEquals(app.s(R.string.chm_search_book), "ORCHID505")

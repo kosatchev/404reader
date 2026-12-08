@@ -32,8 +32,18 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
     private var installed = false
     private var x = 0f
     private var y = 0f
-    private var axis = 0
-    private var blocked = true
+    private enum class Axis { UNDECIDED, VERTICAL, HORIZONTAL, DISABLED }
+    private enum class HitTest { PENDING, ALLOWED, BLOCKED }
+    private var axis = Axis.DISABLED
+    private var hitTest = HitTest.BLOCKED
+    private var inputEpoch = 0
+    private var touching = false
+    private var claimed = false
+    private var lastX = 0f
+    private var lastY = 0f
+    private var downTime = 0L
+    private var lastTime = 0L
+    private var motionEpoch = 0
     private var offset = 0f
     private var drawScheduled = false
     private val renderDrag = Runnable { drawScheduled = false; renderNow() }
@@ -50,8 +60,27 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
     fun loading() {
         if (installed) view.evaluateJavascript("window.ReaderPages&&ReaderPages.cancelThumbnails()", null)
         generation++; bridge = ""; positionJson = null; overview = false; installed = false
-        motion.cancel(); velocity.clear(); view.removeCallbacks(renderDrag); drawScheduled = false
-        view.removeCallbacks(renderPinch); pinchScheduled = false
+        cancelInput()
+        abortMotion()
+    }
+
+    private fun cancelInput() {
+        inputEpoch++
+        touching = false
+        claimed = false
+        axis = Axis.DISABLED
+        hitTest = HitTest.BLOCKED
+        velocity.clear()
+    }
+
+    private fun abortMotion() {
+        motionEpoch++
+        motion.cancel()
+        view.removeCallbacks(renderDrag)
+        drawScheduled = false
+        view.removeCallbacks(renderPinch)
+        pinchScheduled = false
+        offset = 0f
     }
 
     private fun accept(raw: String?) {
@@ -69,6 +98,8 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
 
     fun ready(position: DocRef) {
         generation++
+        cancelInput()
+        abortMotion()
         installed = view.settings.javaScriptEnabled
         if (!installed) return
         if (enabled()) view.scrollTo(0, 0)
@@ -100,6 +131,8 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
 
     fun thumbnails(count: Int) {
         if (!available) return
+        motion.finish()
+        cancelInput()
         columns = count.coerceIn(2, 5)
         PageLayouts.rememberColumns(app.reader404.reader.PageZoom.preferences(view.context), columns)
         view.evaluateJavascript(displayConfiguration() + ";ReaderPages.thumbnails($columns)", null)
@@ -119,7 +152,7 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
 
     fun beginPinch(count: Int, fromGrid: Boolean, x: Float, y: Float) {
         if (!available) return
-        motion.cancel(); view.removeCallbacks(renderDrag); drawScheduled = false
+        motion.finish(); cancelInput(); view.removeCallbacks(renderDrag); drawScheduled = false
         @Suppress("DEPRECATION") val scale = view.scale.coerceAtLeast(.01f)
         val token = generation
         view.evaluateJavascript(displayConfiguration() + ";JSON.stringify(ReaderPages.beginOverviewPinch($count,$fromGrid,${x / scale},${y / scale}))") {
@@ -150,6 +183,7 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
 
     fun turn(direction: Int) {
         if (!active) return
+        motion.finish()
         if (page + direction !in 0 until count) boundary(direction)
         else settle(-direction * view.width.toFloat(), true)
     }
@@ -170,14 +204,17 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
     private fun settle(target: Float, commit: Boolean) {
         val direction = if (target < 0) 1 else -1
         val from = offset
+        val layoutToken = generation
+        val token = ++motionEpoch
+        fun current() = layoutToken == generation && token == motionEpoch && active
         motion.settle(view.context, from, target, (abs(target - from) / view.width.coerceAtLeast(1)).coerceAtMost(1f),
-            { drag(it) }, {
+            { if (current()) drag(it) }, finished@{
+                if (!current()) return@finished
                 renderNow()
                 offset = 0f
                 if (commit && page + direction in 0 until count) {
-                    val token = generation
                     view.evaluateJavascript("JSON.stringify(ReaderPages.go(${page + direction}))") {
-                        if (token == generation && active) accept(it)
+                        if (layoutToken == generation && active) accept(it)
                     }
                 } else {
                     drag(0f)
@@ -186,51 +223,73 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
             })
     }
 
+    /** Direction belongs to the pointer stream; permission belongs to the asynchronous hit test. */
+    private fun claimHorizontal() {
+        if (!touching || axis != Axis.HORIZONTAL || hitTest != HitTest.ALLOWED || !active) return
+        if (!claimed) {
+            claimed = true
+            val cancel = MotionEvent.obtain(downTime, lastTime, MotionEvent.ACTION_CANCEL, lastX, lastY, 0)
+            try { view.onTouchEvent(cancel) } finally { cancel.recycle() }
+        }
+        drag((lastX - x).coerceIn(-view.width.toFloat(), view.width.toFloat()))
+    }
+
     fun touch(event: MotionEvent): Boolean {
         if (available && event.actionMasked == MotionEvent.ACTION_DOWN)
             view.evaluateJavascript(displayConfiguration() + ";ReaderPages.finishOverviewMotion()", null)
         if (!active) return false
-        if (overview) { axis = 3; velocity.clear(); return false }
+        if (overview) { cancelInput(); return false }
         val density = view.resources.displayMetrics.density
         val slop = ViewConfiguration.get(view.context).scaledTouchSlop
         val width = view.width.coerceAtLeast(1)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            motion.cancel(); drag(0f)
-            x = event.x; y = event.y; axis = 0; blocked = true
+            motion.finish(); drag(0f)
+            cancelInput()
+            touching = true
+            x = event.x; y = event.y; axis = Axis.UNDECIDED; hitTest = HitTest.PENDING
+            lastX = x; lastY = y; downTime = event.downTime; lastTime = event.eventTime
             velocity.start(event.eventTime)
-            val token = ++generation
+            val token = inputEpoch
+            val layoutToken = generation
             @Suppress("DEPRECATION") val scale = view.scale.coerceAtLeast(.01f)
             view.evaluateJavascript("(function(){if(getSelection()&&!getSelection().isCollapsed)return true;var e=document.elementFromPoint(${x / scale},${y / scale});while(e&&e!==document.body){if(e.matches('pre,.md-code,.md-table,video,audio,input,textarea')||e.scrollWidth>e.clientWidth+2&&/auto|scroll/.test(getComputedStyle(e).overflowX))return true;e=e.parentElement}return false})()") {
-                if (generation == token) blocked = it != "false"
+                if (layoutToken == generation && inputEpoch == token && touching && active && !overview) {
+                    hitTest = if (it == "false") HitTest.ALLOWED else HitTest.BLOCKED
+                    claimHorizontal()
+                }
             }
             return false
         }
         if (event.pointerCount > 1 || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
-            axis = 3; velocity.clear(); motion.cancel(); drag(0f); return false
+            cancelInput(); abortMotion(); drag(0f); return false
         }
+        if (!touching) return false
+        lastX = event.x; lastY = event.y; lastTime = event.eventTime
         val dx = event.x - x; val dy = event.y - y
         if (event.actionMasked == MotionEvent.ACTION_MOVE) {
             velocity.sample(event.eventTime, dx / density)
-            if (axis == 0) {
-                if (!blocked && abs(dx) > slop && abs(dx) > abs(dy) * 1.3f) {
-                    axis = 2
-                    val cancel = MotionEvent.obtain(event); cancel.action = MotionEvent.ACTION_CANCEL
-                    view.onTouchEvent(cancel); cancel.recycle()
-                } else if (abs(dy) > slop) axis = 1
+            if (axis == Axis.UNDECIDED) {
+                if (abs(dx) > slop && abs(dx) > abs(dy) * 1.3f) axis = Axis.HORIZONTAL
+                else if (abs(dy) > slop) axis = Axis.VERTICAL
             }
-            if (axis == 2) { drag(dx.coerceIn(-width.toFloat(), width.toFloat())); return true }
+            claimHorizontal()
+            if (claimed) return true
         }
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-            if (axis == 2) {
-                velocity.sample(event.eventTime, offset / density)
+            if (claimed) {
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    drag(dx.coerceIn(-width.toFloat(), width.toFloat()))
+                    velocity.sample(event.eventTime, dx / density)
+                }
                 val commit = event.actionMasked == MotionEvent.ACTION_UP &&
                     GesturePolicy.turnPage(offset / density, velocity.velocity(event.eventTime), width / density)
+                cancelInput()
                 settle(if (commit) (if (offset < 0) -width else width).toFloat() else 0f, commit)
-                velocity.clear(); axis = 3; return true
+                return true
             }
-            refresh(); velocity.clear(); axis = 3
+            cancelInput(); refresh()
         }
-        return axis == 2
+        return claimed
     }
 
     override fun close() { loading(); motion.close() }

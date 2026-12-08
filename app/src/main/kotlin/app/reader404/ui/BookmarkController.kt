@@ -274,11 +274,7 @@ internal class BookmarkController(@JvmField val app: MainActivity) {
             return
         }
         if (same && app.readerSession?.openBookmark(mark) == true) {
-            if (mark.source && app.readerSession is WebReaderSession) {
-                val code = app.code
-                if (app.sourceReady && code != null) sourceReady(code)
-                else app.loadSource(app.standalone, false, true)
-            }
+            if (mark.source) app.restoreSourceBookmark()
             app.sourceLayout()
             changed()
             return
@@ -289,14 +285,36 @@ internal class BookmarkController(@JvmField val app: MainActivity) {
     }
 
     fun sourceReady(view: WebView) {
+        if (view !== app.code || !app.sourceReady) return
         val mark = pendingSource ?: return
         val ref = app.current ?: return
         if (mark.ref.id() != ref.id()) return
         pendingSource = null
-        if (mark.ref.chmPath != ref.chmPath || mark.line < 1) return
+        if (!sameSourceLocation(mark.ref, ref) || mark.line < 1) return
         view.evaluateJavascript(lineScript(mark.line)) { result ->
             if (view === app.code && result == "false") app.toast(R.string.bookmark_missing)
         }
+    }
+
+    private fun sameSourceLocation(saved: DocRef, current: DocRef): Boolean =
+        saved.id() == current.id() && saved.chmPath == current.chmPath &&
+            (BookmarkStore.kind(saved) != "page" ||
+                saved.pdfPage == current.pdfPage && saved.pageHalf == current.pageHalf)
+
+    fun sourceLocationChanged(ref: DocRef) {
+        pendingSource?.let {
+            if (it.ref.id() == ref.id() && !sameSourceLocation(it.ref, ref)) pendingSource = null
+        }
+        capturedSource?.let { if (!sameSourceLocation(it.ref, ref)) capturedSource = null }
+    }
+
+    fun documentOpening(ref: DocRef) {
+        pendingSource?.let { if (!sameSourceLocation(it.ref, ref)) pendingSource = null }
+    }
+
+    fun sourceClosed() {
+        pendingSource = null
+        capturedSource = null
     }
 
     fun label(normal: String): String {

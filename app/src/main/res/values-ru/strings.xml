@@ -208,6 +208,7 @@
     <string name="chm_rebuild_index">Перестроить поиск</string>
     <string name="chm_index_progress">Готово глав для поиска: %1$d из %2$d</string>
     <string name="chm_index_failed">Не прочитано глав: %1$d</string>
+    <string name="book_search_incomplete">Поиск неполный. Не обработано глав: %1$d.</string>
     <string name="chm_index_stopped">Индексация остановлена</string>
     <string name="chm_index_limit">Достигнут предел кэша поиска</string>
     <string name="chm_results">Найдено глав: %1$d</string>

@@ -221,14 +221,16 @@ constructor(
 
     @Throws(IOException::class)
     fun linkedDocument(target: BookContent.Target): DocRef? {
-        return if (
-            neighbours != null &&
-                DocumentKind.extension(target.path).matches("md|markdown".toRegex()) &&
-                !files.containsKey(BookContent.key(target.path))
-        )
-            neighbours.document(externalPath(target.path))
-        else null
+        if (!externalDocument(target)) return null
+        return neighbours!!.document(externalPath(target.path))?.takeIf {
+            DocumentKind.supported(it.name, it.mime)
+        }
     }
+
+    /** Only user-followed links leave a Markdown/text document; embedded resources stay streams. */
+    fun externalDocument(target: BookContent.Target): Boolean =
+        format in setOf("md", "txt") && neighbours != null &&
+            !files.containsKey(BookContent.key(target.path)) && !zipped.containsKey(BookContent.key(target.path))
 
     fun externalPath(path: String): String {
         return externalPaths.getOrDefault(BookContent.key(path), path)

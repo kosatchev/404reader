@@ -183,7 +183,7 @@ public class EbookTest {
     for (String name : Arrays.asList("reader3.epub", "reader.fb2", "reader.md")) {
       EbookBook b = book(name);
       try (ChmSearchIndex index = new ChmSearchIndex(context, b.searchIdentity())) {
-        var state = index.build(b, () -> false, s -> {});
+        var state = index.build(b, b::plainText, () -> false, s -> {});
         assertTrue(name, state.complete());
         assertEquals(name, 2, index.search("ORCHID505", new CancellationSignal()).size());
       }

@@ -32,13 +32,16 @@ public final class NavigationAcceptance {
       r.ui(() -> r.a.moveInDocument(1)); ready(r, first);
       r.check(r.state(() -> r.a.canMoveInDocument(-1) && !r.a.canMoveInDocument(1)), "right boundary");
     });
-    r.step("Back closes search, source and fullscreen in separate steps", () -> {
+    r.step("Back closes search and source separately; fullscreen closes source and exits to the origin list", () -> {
       r.source();
-      r.ui(() -> { r.a.startSearch(true); r.a.display.set(true); r.a.returnScreen="folders"; });
+      r.ui(() -> { r.a.startSearch(true); r.a.returnScreen="folders"; });
       back(r);
-      r.check(r.state(() -> !r.a.finding && r.a.sourceOpen && r.a.display.active()), "only search closed");
+      r.check(r.state(() -> !r.a.finding && r.a.sourceOpen && !r.a.display.active()), "only search closed");
       back(r);
-      r.check(r.state(() -> !r.a.sourceOpen && r.a.display.active()), "only source closed");
+      r.check(r.state(() -> !r.a.sourceOpen && !r.a.display.active()), "only source closed");
+      r.source();
+      r.ui(() -> { r.a.startSearch(true); r.a.display.set(true); });
+      r.check(r.state(() -> !r.a.finding && !r.a.sourceOpen && r.a.display.active()), "fullscreen closes code and its search");
       back(r);
       r.check(r.state(() -> !r.a.display.active() && r.a.screen.equals("home")), "only fullscreen closed");
       back(r);
@@ -56,7 +59,8 @@ public final class NavigationAcceptance {
     });
     var file = r.pdfFixture("reader.pdf");
     r.ui(() -> r.a.openUri(Uri.fromFile(file), "application/pdf"));
-    r.until(() -> r.state(() -> r.a.ready && r.a.readerSession instanceof PdfReaderSession));
+    r.until(() -> r.state(() -> r.a.ready && r.a.readerSession instanceof PdfReaderSession pdf
+        && pdf.canvas.getWidth()>0 && pdf.canvas.getHeight()>0));
     PdfReaderSession pdf = (PdfReaderSession) r.a.readerSession;
     r.step("PDF page turns and swipes do not become header history", () -> {
       r.ui(() -> {

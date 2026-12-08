@@ -35,6 +35,7 @@ internal object CacheMaintenance {
                     else ->
                         listOf(
                                 "directory-index-",
+                                "file-names-",
                                 "comic-source-",
                                 "image-animation-",
                                 "image-seekable-",

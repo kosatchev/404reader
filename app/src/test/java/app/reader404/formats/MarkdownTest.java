@@ -42,6 +42,20 @@ public class MarkdownTest {
   }
 
   @Test
+  public void searchNavigationFixtureUsesTheActualMarkdownMarkupAndPackagedEngines() throws Exception {
+    var b = book(Files.readString(Path.of("../testdata/books/search-navigation.md")));
+    assertEquals(1, b.chapters.size());
+    var html = b.renderedHtml(b.home);
+    var doc = Jsoup.parse(html);
+    assertEquals(2, doc.select(".md-code").size());
+    assertEquals(1, doc.select(".md-table").size());
+    assertFalse(doc.select("script[src$=reader.js]").isEmpty());
+    Path target = Path.of("build/reports/rendered-search/markdown-navigation.html");
+    Files.createDirectories(target.getParent());
+    Files.writeString(target, html);
+  }
+
+  @Test
   public void allFiveFeaturesAndOriginalSourceSurviveChapterSplitting() throws Exception {
     String source = fixture();
     var b = book(source);
@@ -252,12 +266,12 @@ public class MarkdownTest {
     var b = book(fixture());
     var context = RuntimeEnvironment.getApplication();
     try (var old = new ChmSearchIndex(context, b.fingerprint + ":" + b.forcedEncoding)) {
-      assertTrue(old.build(b, () -> false, state -> {}).complete());
+      assertTrue(old.build(b, b::plainText, () -> false, state -> {}).complete());
     }
     try (var current = new ChmSearchIndex(context, b.searchIdentity())) {
       assertFalse(current.state().complete());
       assertEquals(0, current.state().indexed());
-      assertTrue(current.build(b, () -> false, state -> {}).complete());
+      assertTrue(current.build(b, b::plainText, () -> false, state -> {}).complete());
       assertFalse(
           current.search("Кинетическая энергия", new android.os.CancellationSignal()).isEmpty());
     }

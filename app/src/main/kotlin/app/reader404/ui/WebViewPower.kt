@@ -7,6 +7,21 @@ import java.util.WeakHashMap
 internal class WebViewPower {
     private val states = WeakHashMap<WebView, Boolean>()
     private val idleViews = java.util.Collections.newSetFromMap(WeakHashMap<WebView, Boolean>())
+    private val work = WeakHashMap<WebView, Int>()
+    /** A short, explicitly owned render job also needs the process-wide WebView clock. */
+    fun work(view: WebView): AutoCloseable {
+        work[view] = (work[view] ?: 0) + 1
+        reconcile()
+        var released = false
+        return AutoCloseable {
+            if (!released) {
+                released = true
+                val count = (work[view] ?: 1) - 1
+                if (count > 0) work[view] = count else work.remove(view)
+                reconcile()
+            }
+        }
+    }
     fun wake(view: WebView) { if (idleViews.remove(view)) reconcile() }
     fun idle(view: WebView, value: Boolean) {
         if (value) idleViews.add(view) else idleViews.remove(view)
@@ -15,23 +30,40 @@ internal class WebViewPower {
     fun forget(view: WebView) {
         states.remove(view)
         idleViews.remove(view)
-        if (states.isEmpty()) timersRunning = null else reconcile()
+        work.remove(view)
+        reconcile()
     }
     private fun reconcile() {
-        val host = states.keys.firstOrNull() ?: return
-        val running = states.any { (view, visible) -> visible && view !in idleViews }
-        if (timersRunning != running) {
-            if (running) host.resumeTimers() else host.pauseTimers()
-            timersRunning = running
+        Clock.update(this)
+    }
+
+    /** Visibility is window-local; the native clock is shared by every window in this process. */
+    private object Clock {
+        private val owners = WeakHashMap<WebViewPower, Unit>()
+        private var running: Boolean? = null
+
+        fun update(owner: WebViewPower) {
+            if (owner.states.isEmpty() && owner.work.isEmpty()) owners.remove(owner)
+            else owners[owner] = Unit
+            val participants = owners.keys.toList()
+            val host = participants.firstNotNullOfOrNull {
+                it.states.keys.firstOrNull() ?: it.work.keys.firstOrNull()
+            }
+            if (host == null) { running = null; return }
+            val needed = participants.any { power -> power.work.isNotEmpty() ||
+                power.states.any { (view, visible) -> visible && view !in power.idleViews } }
+            if (running != needed) {
+                if (needed) host.resumeTimers() else host.pauseTimers()
+                running = needed
+            }
         }
     }
-    private var timersRunning: Boolean? = null
 
     fun update(views: List<WebView>, active: Set<WebView>) {
         val live = views.distinct()
         states.keys.retainAll(live.toSet())
-        if (live.isEmpty()) {
-            timersRunning = null
+        if (live.isEmpty() && work.isEmpty()) {
+            reconcile()
             return
         }
         for (view in live) {
