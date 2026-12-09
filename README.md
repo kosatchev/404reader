@@ -1,10 +1,12 @@
-# 404reader 0.21.0
+# 404reader
 
-<img src="art/icon-512.png" width="96" height="96" alt="404reader app icon">
+<p align="center"><img src="art/icon-512.png" width="96" height="96" alt="404reader app icon"></p>
 
 **English** · [Русский](README_RU.md)
 
-An offline document and media reader for Android 8.0 and later. Open books, scans, web archives, office documents and a whole folder of pictures or videos in one app. English and Russian interfaces are included; internet resources are disabled by default.
+**0.21.0** · Android 8.0 or later (API 26).
+
+An offline document and media reader for Android. Open books, scans, web archives, office documents and a whole folder of pictures or videos in one app. English and Russian interfaces are included; internet resources are disabled by default.
 
 404reader began as a small viewer for saved websites: it opened HTML folders with their images, styles and local links, and let you read the source code. It gradually grew into a reader for books, documents, scans and comics.
 
@@ -19,7 +21,11 @@ An offline document and media reader for Android 8.0 and later. Open books, scan
 
 ## Screenshots
 
-<img src="art/screenshots/reading.png" width="240" alt="Reading Flatland in EPUB format"> <img src="art/screenshots/pdf-thumbnails.png" width="240" alt="PDF page thumbnails from Earth at Night"> <img src="art/screenshots/bookmarks.png" width="240" alt="Books with place bookmarks">
+<p align="center">
+  <img src="art/screenshots/reading.png" width="240" alt="Reading Flatland in EPUB format">
+  <img src="art/screenshots/pdf-thumbnails.png" width="240" alt="PDF page thumbnails from Earth at Night">
+  <img src="art/screenshots/bookmarks.png" width="240" alt="Books with place bookmarks">
+</p>
 
 EPUB reading · PDF page thumbnails · Bookmarks
 

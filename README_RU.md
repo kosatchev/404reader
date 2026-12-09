@@ -1,10 +1,12 @@
-# 404reader 0.21.0
+# 404reader
 
-<img src="art/icon-512.png" width="96" height="96" alt="Значок 404reader">
+<p align="center"><img src="art/icon-512.png" width="96" height="96" alt="Значок 404reader"></p>
 
 [English](README.md) · **Русский**
 
-Локальный просмотрщик документов и медиа для Android 8.0 и новее. Книги, сканы, веб-архивы, офисные документы и целая папка изображений или видео открываются в одном приложении. Интерфейс — русский и английский; интернет-ресурсы выключены по умолчанию.
+**0.21.0** · Android 8.0 и новее (API 26).
+
+Локальный просмотрщик документов и медиа для Android. Книги, сканы, веб-архивы, офисные документы и целая папка изображений или видео открываются в одном приложении. Интерфейс — русский и английский; интернет-ресурсы выключены по умолчанию.
 
 404reader начинался как небольшой просмотрщик сохранённых сайтов: открывал HTML из папок вместе с изображениями, стилями и локальными ссылками, позволял читать исходный код. Постепенно он вырос в читалку книг, документов, сканов и комиксов.
 
@@ -19,7 +21,11 @@
 
 ## Скриншоты
 
-<img src="art/screenshots/reading.png" width="240" alt="Чтение книги Flatland в EPUB"> <img src="art/screenshots/pdf-thumbnails.png" width="240" alt="Миниатюры страниц PDF Earth at Night"> <img src="art/screenshots/bookmarks.png" width="240" alt="Книги с закладками на сохранённые места">
+<p align="center">
+  <img src="art/screenshots/reading.png" width="240" alt="Чтение книги Flatland в EPUB">
+  <img src="art/screenshots/pdf-thumbnails.png" width="240" alt="Миниатюры страниц PDF Earth at Night">
+  <img src="art/screenshots/bookmarks.png" width="240" alt="Книги с закладками на сохранённые места">
+</p>
 
 Чтение EPUB · Миниатюры страниц PDF · Закладки
 
