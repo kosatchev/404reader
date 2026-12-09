@@ -1,4 +1,4 @@
-# 404reader 0.20.0
+# 404reader 0.21.0
 
 <img src="art/icon-512.png" width="96" height="96" alt="404reader app icon">
 
@@ -10,13 +10,12 @@ An offline document and media reader for Android 8.0 and later. Open books, scan
 
 ## In this release
 
-- Paged text and continuous books, with chapters and place bookmarks in a bottom sheet.
-- Page themes for scans and comics, automatic spread detection, and independent cropping for each half.
-- Pinch layouts, animated thumbnail reflow, and compact, normal or labeled navigation.
-- Portable folder data or private on-device storage for reading progress, bookmarks and settings.
-- Search based on rendered book text, safer document/file lifecycles, and less repeated background work.
+- Choose no covers, small covers or double-height document rows in folders and Bookmarks. Filenames remain visible; large rows add available document information and saved reading progress.
+- Use anchored file menus and a File actions submenu that matches the document tools. Select files and subfolders without changing row heights; file-only commands are disabled when folders are selected.
+- Open RAR4 comics containing both compressed and stored images. Failed archive reads restart with a fresh decoder; cancellation and retired requests do not become permanent page errors.
+- Try the redistributable example pack with books, scans, comics, office documents, offline websites, Markdown and media.
 
-[Changes in 0.20.0](docs/releases/0.20.0.md) · [Architecture](docs/ARCHITECTURE_RU.md)
+[Changes in 0.21.0](docs/releases/0.21.0.md) · [Architecture](docs/ARCHITECTURE_RU.md)
 
 ## Screenshots
 
@@ -59,7 +58,9 @@ The pack includes mathematical articles in several book and office formats, PDF/
 
 ## Library and media
 
-Folders, bookmarks and history have quick title-bar filtering. Long-press files for multiple selection, sharing or moving; choose a destination from the folder tree. Copy, rename and folder creation respect write permissions and report name conflicts. Device storage appears only with Android’s optional all-files permission.
+Folders, bookmarks and history have quick title-bar filtering. Long-press files or subfolders for multiple selection. Header share and move commands require a selection containing only files; choose a destination from the folder tree. Copy, rename and folder creation respect write permissions and report name conflicts. Device storage appears only with Android’s optional all-files permission.
+
+Settings → Reading → Covers in lists controls covers in folders and Bookmarks. Small covers retain compact rows; large covers show document information and saved progress. Filenames remain visible in every mode.
 
 Settings → Appearance offers Compact, Normal and With button labels navigation. App theme, Page theme and Format settings are separate entries. Format settings and the document’s View menu control the same preferences; Zoom configures double taps and pinch layouts independently.
 
@@ -71,7 +72,7 @@ Folder-local `.404reader` files carry progress, bookmarks, history, document/gal
 
 Download published APKs from [GitHub Releases](https://github.com/kosatchev/404reader/releases), or build this source tree. Android 8.0 (API 26) or later is required. Install updates with the same application ID and signing certificate to retain the app’s private library.
 
-Version 0.20.0 keeps the `reader-library.db` introduced in 0.19.0. The older `library.db` is not imported. Your document files are preserved. Keep `.404reader` beside its folder when transferring a library to another device; private on-device data is not transferred automatically.
+Updating from 0.19.0 or 0.20.0 retains the `reader-library.db` library. The older `library.db` is not imported. Your document files are preserved. Keep `.404reader` beside its folder when transferring a library to another device; private on-device data is not transferred automatically.
 
 ## Limitations
 
