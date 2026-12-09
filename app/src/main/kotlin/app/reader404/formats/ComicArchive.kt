@@ -31,7 +31,7 @@ private constructor(
     @JvmField val owned: Boolean,
 ) : AutoCloseable {
     @JvmRecord
-    data class Entry(val name: String, val size: Long, val zip: ZipEntry?, val rar: FileHeader?)
+    data class Entry(val name: String, val size: Long, val zip: ZipEntry?, val rar: FileHeader?, val rarIndex: Int = -1)
 
     @JvmRecord data class Cached(val file: File, val bytes: Long)
 
@@ -43,6 +43,10 @@ private constructor(
     @Volatile @JvmField var extracting: Thread? = null
     @JvmField var cacheBytes = 0L
     @JvmField var extractedPages = 0
+    private var resetRar = false
+    private var rarHeaderCount = 0
+    private var headerArchive: Archive? = null
+    private var rarHeaders: List<FileHeader> = emptyList()
 
     fun check() {
         checkThread()
@@ -91,10 +95,13 @@ private constructor(
                     ArchiveOptions.builder().maxDictionarySize(64L * 1024 * 1024).build(),
                 )
             rar = archive
+            headerArchive = archive
+            rarHeaders = archive.fileHeaders
+            rarHeaderCount = rarHeaders.size
             if (archive.isPasswordProtected) throw IOException("comic_password")
             if (archive.mainHeader?.isMultiVolume == true) throw IOException("comic_volumes")
             if (archive.hasBrokenHeaders()) throw IOException("comic_invalid")
-            for (entry in archive.fileHeaders) {
+            for ((ordinal, entry) in rarHeaders.withIndex()) {
                 check()
                 if (++count > ENTRY_LIMIT) throw IOException("comic_limit")
                 val name = safeName(entry.fileName)
@@ -105,7 +112,7 @@ private constructor(
                 if (size < 0 || size > PAGE_LIMIT || expanded > EXPANDED_LIMIT)
                     throw IOException("comic_limit")
                 if (image(name) && entry.redirection == null)
-                    pages.add(Entry(name, size, null, entry))
+                    pages.add(Entry(name, size, null, entry, ordinal))
             }
         } else throw IOException("comic_invalid")
         if (pages.isEmpty()) throw IOException("comic_empty")
@@ -155,52 +162,26 @@ private constructor(
         val target = file(page)
         val part = File(directory, "partial-" + page)
         extracting = Thread.currentThread()
-        val crc = CRC32()
-        var bytes = 0L
         try {
-            FileOutputStream(part).use { file ->
-                val output =
-                    object : OutputStream() {
-                        override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
-
-                        override fun write(b: ByteArray, offset: Int, size: Int) {
-                            check()
-                            bytes += size
-                            if (bytes > entry.size || bytes > PAGE_LIMIT)
-                                throw IOException("comic_limit")
-                            file.write(b, offset, size)
-                            crc.update(b, offset, size)
-                        }
-                    }
-                output.use { out ->
-                    val archive = zip
-                    if (archive != null)
-                        archive.getInputStream(entry.zip).use { input ->
-                            val buffer = ByteArray(65536)
-                            while (true) {
-                                val n = input.read(buffer)
-                                if (n == -1) break
-                                out.write(buffer, 0, n)
-                            }
-                        }
-                    else requireNotNull(rar).extractFile(entry.rar, out)
+            for (attempt in 0..1) {
+                try {
+                    writePage(entry, part)
+                    break
+                } catch (failure: Exception) {
+                    part.delete()
+                    // Do not pass a partial solid dictionary to the next page.
+                    if (zip == null) resetRar = true
                     check()
-                    if (bytes != entry.size || (entry.zip != null && entry.zip.crc != crc.value))
-                        throw IOException("comic_invalid")
+                    if (failure is CancellationException) throw failure
+                    val reason = comicError(failure)
+                    if (zip != null || attempt != 0 || reason != "comic_invalid")
+                        throw IOException(reason, failure)
                 }
             }
-        } catch (failure: OutOfMemoryError) {
+        } catch (failure: Throwable) {
+            if (zip == null) resetRar = true
             part.delete()
             throw failure
-        } catch (failure: IOException) {
-            part.delete()
-            throw failure
-        } catch (failure: RuntimeException) {
-            part.delete()
-            throw failure
-        } catch (failure: Exception) {
-            part.delete()
-            throw IOException(comicError(failure), failure)
         } finally {
             extracting = null
         }
@@ -212,6 +193,66 @@ private constructor(
         cacheBytes += target.length()
         extractedPages++
         return Uri.fromFile(target)
+    }
+
+    private fun writePage(entry: Entry, part: File) {
+        if (zip == null && resetRar) {
+            rar?.close()
+            rar = null
+            check()
+            rar = Archive(source, ArchiveOptions.builder().maxDictionarySize(64L * 1024 * 1024).build())
+            resetRar = false
+        }
+        val crc = CRC32()
+        var bytes = 0L
+        FileOutputStream(part).use { file ->
+            val output =
+                object : OutputStream() {
+                    override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
+
+                    override fun write(b: ByteArray, offset: Int, size: Int) {
+                        check()
+                        bytes += size
+                        if (bytes > entry.size || bytes > PAGE_LIMIT)
+                            throw IOException("comic_limit")
+                        file.write(b, offset, size)
+                        crc.update(b, offset, size)
+                    }
+                }
+            output.use { out ->
+                val archive = zip
+                if (archive != null)
+                    archive.getInputStream(entry.zip).use { input ->
+                        val buffer = ByteArray(65536)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n == -1) break
+                            out.write(buffer, 0, n)
+                        }
+                    }
+                else {
+                    val archive = requireNotNull(rar)
+                    // Scan archive metadata once per decoder, not once per displayed page.
+                    if (headerArchive !== archive) {
+                        val headers = archive.fileHeaders
+                        if (archive.isPasswordProtected || archive.mainHeader?.isMultiVolume == true ||
+                            archive.hasBrokenHeaders() || headers.size != rarHeaderCount)
+                            throw IOException("comic_invalid")
+                        rarHeaders = headers
+                        headerArchive = archive
+                    }
+                    val header = rarHeaders.getOrNull(entry.rarIndex)
+                    if (header == null ||
+                        safeName(header.fileName) != entry.name || header.fullUnpackSize != entry.size ||
+                        header.isSplitBefore || header.isSplitAfter || header.redirection != null)
+                        throw IOException("comic_invalid")
+                    archive.extractFile(header, out)
+                }
+                check()
+                if (bytes != entry.size || (entry.zip != null && entry.zip.crc != crc.value))
+                    throw IOException("comic_invalid")
+            }
+        }
     }
 
     fun trim(requested: Long) {
@@ -246,6 +287,8 @@ private constructor(
         try {
             rar?.close()
         } catch (_: IOException) {}
+        headerArchive = null
+        rarHeaders = emptyList()
         EbookBook.delete(directory)
         cached.clear()
         cacheBytes = 0

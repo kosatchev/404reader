@@ -1,4 +1,5 @@
 <resources>
+    <string name="image_limit">Превышен лимит размера изображения или доступной памяти</string>
     <string name="reader_data_location">Где хранить данные чтения</string>
     <string name="reader_data_folders">В папках (.404reader)</string>
     <string name="reader_data_internal">Внутри приложения</string>

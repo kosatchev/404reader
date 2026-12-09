@@ -3,5 +3,7 @@ Source: https://repo.maven.apache.org/maven2/com/github/junrar/junrar/8.1.2/junr
 SHA-256: 2ff6bff7651fc7b1e28e6b82fac3c430f2ce6c70cf0c8f8cb1cfe6744385ce74
 License: UnRAR, included verbatim in LICENSE. Used for extraction only.
 Local patches: Archive metadata capped at 25000 headers before adding; ComprDataIO.unpWrite checks thread interruption, including discarded solid-stream output.
+Solid predecessor decode failures propagate to Archive.extractFile instead of continuing with an incomplete dictionary.
+Stored RAR1-4 entries return after copying; they never fall through into a version-specific decompressor. Archive-level CRC validation is unchanged.
 ArchiveOptions.maxDictionarySize is set to 64 MiB by the reader. No directory extraction API is used.
 PPMd SubAllocator rejects models above 64 MiB before allocation.

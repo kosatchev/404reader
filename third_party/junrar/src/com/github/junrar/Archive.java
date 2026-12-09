@@ -1796,17 +1796,13 @@ public class Archive implements Closeable, Iterable<FileHeader> {
         }
     }
 
-    private void skipFile(FileHeader skipHd) {
+    private void skipFile(FileHeader skipHd) throws RarException, IOException {
         if (skipHd.getFullUnpackSize() <= 0) {
             return;
         }
-        try {
-            doExtractFile(skipHd, new NullOutputStream(), true);
-        } catch (RarException e) {
-            logger.warn("Error skipping file {}: {}", skipHd.getFileName(), e.getMessage());
-        } catch (IOException e) {
-            logger.warn("IO error skipping file {}: {}", skipHd.getFileName(), e.getMessage());
-        }
+        // 404reader: decoding the next solid entry requires this dictionary. A failed
+        // predecessor must abort extraction and reach the reset path above.
+        doExtractFile(skipHd, new NullOutputStream(), true);
     }
 
     private static class NullOutputStream extends OutputStream {

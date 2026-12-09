@@ -1,4 +1,5 @@
 <resources>
+    <string name="image_limit">Image size or available memory limit exceeded</string>
     <string name="reader_data_location">Reading data storage</string>
     <string name="reader_data_folders">In folders (.404reader)</string>
     <string name="reader_data_internal">Inside the app</string>

@@ -417,6 +417,21 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
             stopAnimation()
             animationAttempt = ""
         }
+        if (wants.size != requests.size || wants.indices.any { wants[it].page != requests[it].page }) {
+            // Negative results live only while their page stays in the demand window. Returning
+            // later retries once through normal demand; no timer, full-cache scan or idle decoding.
+            val nextPages = requests.mapTo(HashSet()) { it.page }
+            val nextUris = requests.mapNotNullTo(HashSet()) { row(it.page)?.uri }
+            for (old in wants) if (old.page !in nextPages) {
+                val oldUri = row(old.page)?.uri ?: continue
+                if (oldUri in nextUris) continue // The other half of the same spread is still wanted.
+                if (photos.get(oldUri)?.error?.isNotEmpty() == true) {
+                    photos.remove(oldUri)
+                    revisions.remove(oldUri)
+                }
+                for (key in failedRegions.snapshot().keys) if (key.uri == oldUri) failedRegions.remove(key)
+            }
+        }
         wants = requests
         var centerCell: GalleryCanvas.Cell? = null
         for (cell in canvas.cells) if (cell.page == center) centerCell = cell
@@ -585,67 +600,18 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                             }
                             if (regionWanted(want.page, key)) display.put(displayKey(want.page, entry.uri), key)
                         }
+                    } catch (failure: java.util.concurrent.CancellationException) {
+                        // Cancellation is not an unreadable page and must never enter a negative cache.
+                        break
                     } catch (failure: java.lang.Exception) {
-                        if (photo != null && posters.get(entry.uri) != null)
-                            failedRegions.put(
-                                rasterKey(
-                                    entry.uri,
-                                    want.area,
-                                    want.pixels,
-                                    revision,
-                                ),
-                                true,
-                            )
-                        // Keep a usable poster if a high-resolution region fails.
-                        if (photo == null || refreshing || posters.get(entry.uri) == null)
-                            photos.put(
-                                entry.uri,
-                                ImageReaderSession.Photo(
-                                    ImageCodec.Metadata(800, 1100, 1, false, ""),
-                                    PdfMargins.Bounds.FULL,
-                                    "image_invalid",
-                                ),
-                            )
+                        if (!accepts(want.page, batchEpoch, revision)) continue
+                        recordFailure(entry, photo.takeUnless { refreshing }, want, revision, failure)
                     } catch (failure: java.lang.LinkageError) {
-                        if (photo != null && posters.get(entry.uri) != null)
-                            failedRegions.put(
-                                rasterKey(
-                                    entry.uri,
-                                    want.area,
-                                    want.pixels,
-                                    revision,
-                                ),
-                                true,
-                            )
-                        if (photo == null || refreshing || posters.get(entry.uri) == null)
-                            photos.put(
-                                entry.uri,
-                                ImageReaderSession.Photo(
-                                    ImageCodec.Metadata(800, 1100, 1, false, ""),
-                                    PdfMargins.Bounds.FULL,
-                                    "image_invalid",
-                                ),
-                            )
+                        if (!accepts(want.page, batchEpoch, revision)) continue
+                        recordFailure(entry, photo.takeUnless { refreshing }, want, revision, failure)
                     } catch (failure: java.lang.OutOfMemoryError) {
-                        if (photo != null && posters.get(entry.uri) != null)
-                            failedRegions.put(
-                                rasterKey(
-                                    entry.uri,
-                                    want.area,
-                                    want.pixels,
-                                    revision,
-                                ),
-                                true,
-                            )
-                        if (photo == null || refreshing || posters.get(entry.uri) == null)
-                            photos.put(
-                                entry.uri,
-                                ImageReaderSession.Photo(
-                                    ImageCodec.Metadata(800, 1100, 1, false, ""),
-                                    PdfMargins.Bounds.FULL,
-                                    "image_invalid",
-                                ),
-                            )
+                        if (!accepts(want.page, batchEpoch, revision)) continue
+                        recordFailure(entry, photo.takeUnless { refreshing }, want, revision, failure)
                     }
                     revisions.put(entry.uri, revision)
                     if (want.visible)
@@ -664,6 +630,22 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                 })
             }
         })
+    }
+
+    private fun recordFailure(entry: DirectoryIndex.Row, photo: Photo?, want: Want, revision: Int, failure: Throwable) {
+        android.util.Log.w("404reader", "Page ${want.page + 1} load failed (${failure.javaClass.simpleName})", failure)
+        if (photo != null && posters.get(entry.uri) != null) {
+            // Keep the usable poster; suppress only this failed high-resolution request.
+            if (regionWanted(want.page, rasterKey(entry.uri, want.area, want.pixels, revision)))
+                failedRegions.put(rasterKey(entry.uri, want.area, want.pixels, revision), true)
+        } else {
+            val error = when {
+                failure is OutOfMemoryError -> "image_limit"
+                failure.message in setOf("comic_invalid", "comic_limit", "comic_password", "comic_volumes", "image_limit") -> failure.message!!
+                else -> "image_invalid"
+            }
+            photos.put(entry.uri, Photo(ImageCodec.Metadata(800, 1100, 1, false, ""), PdfMargins.Bounds.FULL, error))
+        }
     }
 
     private fun accepts(page: Int, epoch: Int, revision: Int) =

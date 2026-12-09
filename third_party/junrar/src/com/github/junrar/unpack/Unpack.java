@@ -103,6 +103,8 @@ public final class Unpack extends Unpack20 {
     public void doUnpack(int method, boolean solid) throws IOException, RarException {
         if (unpIO.getSubHeader().getUnpMethod() == 0x30) {
             unstoreFile();
+            // 404reader: stored bytes are complete; never interpret stale input as compressed data.
+            return;
         }
         switch (method) {
             case 15: // rar 1.5 compression
