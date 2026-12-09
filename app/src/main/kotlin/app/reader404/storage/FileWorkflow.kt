@@ -25,7 +25,7 @@ internal data class FileTransferPlan(
 internal sealed interface FileDialog {
     data class FolderMenu(val page: FolderBrowser.Page, val sources: List<DirectorySource>) : FileDialog
 
-    data class DocumentMenu(val document: DocumentSnapshot) : FileDialog
+    data class DocumentMenu(val document: DocumentSnapshot, val anchor: String? = null) : FileDialog
 
     data class Input(
         val title: Int,
@@ -93,14 +93,16 @@ internal class FileWorkflow(
         state.value = FileDialog.FolderMenu(page, sources)
     }
 
-    fun menu(document: DocumentSnapshot) {
+    @JvmOverloads
+    fun menu(document: DocumentSnapshot, anchor: String? = null) {
         if (closed || tasks.busy) return
         dismiss()
-        state.value = FileDialog.DocumentMenu(document)
+        state.value = FileDialog.DocumentMenu(document, anchor)
     }
 
     fun transferSelection(sources: List<DirectorySource>, move: Boolean, tracked: Set<String>) {
         if (closed || tasks.busy || sources.isEmpty()) return
+        if (sources.any { it.progress.value.selectedFolders > 0 }) return
         dismiss()
         val token = epoch
         launch {
@@ -137,6 +139,7 @@ internal class FileWorkflow(
         val dialog = state.value ?: return
         when (dialog) {
             is FileDialog.FolderMenu -> {
+                if (id in setOf("copy", "move", "rename") && dialog.sources.any { it.progress.value.selectedFolders > 0 }) return
                 val page = dialog.page
                 val source = page.directory ?: return
                 if (id == "copy" || id == "move") {
@@ -170,6 +173,7 @@ internal class FileWorkflow(
                 }
             }
             is FileDialog.DocumentMenu -> {
+                if (dialog.document.restore().mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) return
                 dismiss()
                 if (id == "rename")
                     state.value = FileDialog.Input(R.string.file_rename, document = dialog.document)

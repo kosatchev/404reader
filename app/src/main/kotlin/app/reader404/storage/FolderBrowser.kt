@@ -184,6 +184,8 @@ internal class FolderBrowser(
     val treeScroll = memory.forLocation("tree")
     private val selection = MutableStateFlow(0)
     val selectedCount = selection.asStateFlow()
+    private val selectedFolders = MutableStateFlow(0)
+    val selectedFolderCount = selectedFolders.asStateFlow()
 
     private fun page(location: FolderLocation, storage: StorageAccess) =
         Page(scope, context, library, cacheReady, directoriesOnly, memory,
@@ -195,6 +197,7 @@ internal class FolderBrowser(
 
     private fun selectionChanged() {
         selection.value = selectedDirectories().sumOf { it.progress.value.selected }
+        selectedFolders.value = selectedDirectories().sumOf { it.progress.value.selectedFolders }
     }
 
     fun clearSelection() = scope.launch {
@@ -213,7 +216,9 @@ internal class FolderBrowser(
                 var characters = 0
                 for (index in indexes) index.selectedRows().use { cursor ->
                     while (cursor.moveToNext()) {
-                        val ref = FileTasks.rowRef(index, DirectoryIndex.row(cursor))
+                        val row = DirectoryIndex.row(cursor)
+                        require(!row.directory) { "folder_actions_files_only" }
+                        val ref = FileTasks.rowRef(index, row)
                         characters += ref.uri.length + ref.name.length
                         require(result.size < 500 && characters <= 100_000) { "share_selection_large" }
                         result.add(ref)
@@ -228,7 +233,7 @@ internal class FolderBrowser(
 
     inner class TreeBranch internal constructor(val page: Page) : TreeSource<FolderRow> {
         private val selectionObserver = page.directory?.let { directory -> scope.launch {
-            directory.progress.map { it.selected }.distinctUntilChanged().drop(1).collect {
+            directory.progress.map { it.selected to it.selectedFolders }.distinctUntilChanged().drop(1).collect {
                 selectionChanged()
                 treeModel?.refresh(keepRows = true)
             }
@@ -385,6 +390,7 @@ internal class FolderBrowser(
         treeStorage = null
         current = null
         selection.value = 0
+        selectedFolders.value = 0
         previous.close()
         val job = scope.launch(NonCancellable) { previous.awaitClosed() }
         retired.add(job)

@@ -19,6 +19,7 @@ internal data class DirectoryStatus(
     val scanned: Int = 0,
     val indexed: Boolean = false,
     val selected: Int = 0,
+    val selectedFolders: Int = 0,
 )
 
 /**
@@ -77,8 +78,8 @@ internal class DirectorySource(
                 val result = requireNotNull(next)
                 allocated = result
                 next = null
-                val selection = withContext(Dispatchers.IO) { result.selectedCount() }
-                status.value = DirectoryStatus(result.count, true, selection)
+                val selection = withContext(Dispatchers.IO) { result.selectedCount() to result.selectedFolderCount() }
+                status.value = DirectoryStatus(result.count, true, selection.first, selection.second)
                 result
             } finally {
                 next?.let { withContext(NonCancellable + Dispatchers.IO) { it.close() } }
@@ -152,22 +153,22 @@ internal class DirectorySource(
     suspend fun toggle(row: DirectoryIndex.Row): Int = command {
         val index = snapshot.await()
         val count =
-            withContext(NonCancellable + Dispatchers.IO) { index.select(row, !index.selected(row)) }
-        status.value = status.value.copy(selected = count)
-        count
+            withContext(NonCancellable + Dispatchers.IO) { index.select(row, !index.selected(row)) to index.selectedFolderCount() }
+        status.value = status.value.copy(selected = count.first, selectedFolders = count.second)
+        count.first
     }
 
     suspend fun selectAll(query: String): Int = command {
         val index = snapshot.await()
-        val count = withContext(NonCancellable + Dispatchers.IO) { index.selectAll(query) }
-        status.value = status.value.copy(selected = count)
-        count
+        val count = withContext(NonCancellable + Dispatchers.IO) { index.selectAll(query) to index.selectedFolderCount() }
+        status.value = status.value.copy(selected = count.first, selectedFolders = count.second)
+        count.first
     }
 
     suspend fun clearSelection() = command {
         val index = snapshot.await()
         withContext(NonCancellable + Dispatchers.IO) { index.clearSelection() }
-        status.value = status.value.copy(selected = 0)
+        status.value = status.value.copy(selected = 0, selectedFolders = 0)
     }
 
     suspend fun retainSelection(): DirectoryIndex {

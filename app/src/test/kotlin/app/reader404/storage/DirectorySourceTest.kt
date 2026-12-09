@@ -73,6 +73,25 @@ internal class DirectorySourceTest {
         DirectorySource(scope, context, files, tree, "", CompletableDeferred(Unit), directoriesOnly)
 
     @Test
+    fun foldersParticipateInSelectionAndItsCapabilityCounts() = runBlocking {
+        val source = source(this, Files(context))
+        try {
+            assertEquals(2003, source.count(""))
+            val folder = source.window("", 0, 3).first { it.row.directory }
+            assertEquals(1, source.toggle(folder.row))
+            assertEquals(1, source.progress.value.selectedFolders)
+            assertTrue(source.window("", 0, 3).first { it.row.uri == folder.row.uri }.selected)
+            assertEquals(2003, source.selectAll(""))
+            assertEquals(3, source.progress.value.selectedFolders)
+            assertEquals(1111, source.selectAll("page1"))
+            assertEquals(0, source.progress.value.selectedFolders)
+            source.clearSelection()
+            assertEquals(0, source.progress.value.selected)
+            assertEquals(0, source.progress.value.selectedFolders)
+        } finally { source.close() }
+    }
+
+    @Test
     fun directoryRowsAreNaturalAndASelectionLeaseOutlivesTheList() = runBlocking {
         val files = Files(context)
         val source = source(this, files)

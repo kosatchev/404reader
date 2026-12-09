@@ -27,6 +27,7 @@ internal class FileActions(private val app: MainActivity) : Closeable {
 
     fun shareSelection() {
         if (busy) return
+        if (app.libraryState.folders.selectedFolderCount.value > 0) { app.toast(R.string.folder_actions_files_only); return }
         sharing = true
         app.updateHeader()
         app.lifecycleScope.launch {
@@ -42,6 +43,7 @@ internal class FileActions(private val app: MainActivity) : Closeable {
 
     fun moveSelection() {
         if (busy) return
+        if (app.libraryState.folders.selectedFolderCount.value > 0) { app.toast(R.string.folder_actions_files_only); return }
         app.libraryState.fileWorkflow.transferSelection(app.libraryState.folders.selectedDirectories(), true,
             app.navigation.entries.mapTo(HashSet()) { it.id() }.apply { app.current?.let { add(it.id()) } })
     }
@@ -71,13 +73,16 @@ internal class FileActions(private val app: MainActivity) : Closeable {
     }
 
     @androidx.compose.runtime.Composable
-    fun Content() {
-        FileDialogs(app.libraryState.fileWorkflow, app.libraryState.files, app.storage,
-            { DocumentTools.openWith(app, it.restore()) }) {
-            app.navigation.entries
-                .mapTo(HashSet()) { it.id() }
-                .apply { app.current?.let { add(it.id()) } }
+    fun Menu(anchor: String? = null, selectRow: (() -> Unit)? = null) {
+        FileMenus(app.libraryState.fileWorkflow, anchor,
+            { DocumentTools.openWith(app, it.restore()) }, { DocumentTools.share(app, it.restore()) }, selectRow) {
+            app.navigation.entries.mapTo(HashSet()) { it.id() }.apply { app.current?.let { add(it.id()) } }
         }
+    }
+
+    @androidx.compose.runtime.Composable
+    fun Content() {
+        FileDialogs(app.libraryState.fileWorkflow, app.libraryState.files, app.storage)
     }
 
     fun folderMenu() {
@@ -87,6 +92,24 @@ internal class FileActions(private val app: MainActivity) : Closeable {
         }
         val page = app.libraryState.folders.current ?: return
         if (page.directory != null) app.libraryState.fileWorkflow.menu(page, app.libraryState.folders.selectedDirectories())
+    }
+
+    fun folderTools(): List<ReaderToolEntry> {
+        val page = app.libraryState.folders.current ?: return emptyList()
+        if (page.directory == null) return emptyList()
+        val selected = app.libraryState.folders.selectedCount.value
+        val filesOnly = app.libraryState.folders.selectedFolderCount.value == 0
+        fun command(id: String, label: Int, enabled: Boolean = true, divider: Boolean = false) =
+            ReaderToolEntry(label, app.s(label), enabled && !busy, dividerBefore = divider, action = {
+                folderMenu()
+                app.libraryState.fileWorkflow.action(id, app.navigation.entries.mapTo(HashSet()) { it.id() }
+                    .apply { app.current?.let { add(it.id()) } })
+            })
+        return listOf(command("create", R.string.file_create_folder), command("all", R.string.file_select_all),
+            command("clear", R.string.file_selection_cancel, selected > 0),
+            command("copy", R.string.file_copy, selected > 0 && filesOnly, true),
+            command("move", R.string.file_move, selected > 0 && filesOnly),
+            command("rename", R.string.file_rename, selected == 1 && filesOnly))
     }
 
     fun documentMenu() {

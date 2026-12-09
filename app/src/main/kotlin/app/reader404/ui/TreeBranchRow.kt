@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -22,11 +23,12 @@ import app.reader404.R
 internal fun TreeBranchRow(
     title: String, depth: Int, icon: String, expanded: Boolean, tag: String,
     toggle: () -> Unit, detail: String = "", trailing: @Composable () -> Unit = {},
+    selected: Boolean = false, hold: (() -> Unit)? = null,
 ) {
     val status = stringResource(if (expanded) R.string.collapse else R.string.expand)
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.fillMaxWidth().testTag(tag).semantics { stateDescription = status }
-            .combinedClickable(onClick = toggle)
+    Surface(color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = .12f) else MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().testTag(tag).semantics { stateDescription = status; this.selected = selected }
+            .combinedClickable(onClick = toggle, onLongClick = hold)
             .padding(start = (12 + depth.coerceAtMost(8) * 12).dp, end = 8.dp)
             .padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {

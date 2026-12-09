@@ -2257,7 +2257,6 @@ public final class AcceptanceRunner extends Instrumentation {
           check(accessibleBounds(a.s(R.string.share_document)) != null, "selection share icon");
           check(accessibleBounds(a.s(R.string.file_move)) != null, "selection move icon");
           until(() -> clickAccessibleDescription(a.s(R.string.application_menu)));
-          until(() -> clickAccessibleDescription(a.s(R.string.file_actions)));
           until(() -> clickAccessibleDescription(a.s(R.string.file_copy)));
           until(() -> clickAccessibleDescription(a.s(R.string.file_keep_both)));
           until(() -> clickAccessibleDescriptionOrScroll(destinationLabel));

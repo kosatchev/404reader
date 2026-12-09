@@ -37,6 +37,50 @@ internal class FolderComposeTest {
         }
 
     @Test
+    fun mixedSelectionIncludesFoldersWithoutOpeningThemOrEnablingFileOnlyActions() {
+        val app = compose.activity
+        val root = File(app.filesDir, "mixed-selection").apply { mkdirs() }
+        val child = File(root, "Child").apply { mkdir() }
+        val file = File(root, "note.txt").apply { writeText("A note") }
+        compose.runOnIdle { app.store.folder(Uri.fromFile(root).toString(), "Root"); app.showScreen("folders") }
+        await { loaded(1) }
+        compose.onNodeWithText("Root").performClick()
+        await { loaded(3) }
+        val folder = compose.onNodeWithTag("folder-row:${Uri.fromFile(child)}")
+        val fileRow = compose.onNodeWithTag("folder-row:${Uri.fromFile(file)}")
+        val rootRow = compose.onNodeWithTag("folder-row:${Uri.fromFile(root)}")
+        val heights = listOf(rootRow, folder, fileRow).map { it.fetchSemanticsNode().boundsInRoot.height }
+        compose.onNodeWithTag("file-menu:Child").assertDoesNotExist()
+        folder.performTouchInput { longClick() }
+        await { app.folderLibrary.selectedCount == 1 }
+        folder.assertIsSelected()
+        listOf(rootRow, folder, fileRow).forEachIndexed { index, row ->
+            assertEquals(heights[index], row.fetchSemanticsNode().boundsInRoot.height, .1f)
+        }
+        compose.onNodeWithTag("selection-share").assertIsNotEnabled()
+        compose.onNodeWithTag("selection-move").assertIsNotEnabled()
+        compose.onNodeWithTag("folder-row:${Uri.fromFile(file)}").performClick()
+        await { app.folderLibrary.selectedCount == 2 }
+        compose.runOnIdle { assertNull(app.current) }
+        compose.onNodeWithTag("application-menu").performClick()
+        compose.onNodeWithTag("file-action:copy").assertIsNotEnabled()
+        compose.onNodeWithTag("file-action:move").assertIsNotEnabled()
+        compose.onNodeWithTag("file-action:rename").assertIsNotEnabled()
+        compose.runOnIdle { app.libraryState.fileWorkflow.dismiss() }
+        folder.performClick()
+        await { app.folderLibrary.selectedCount == 1 && app.libraryState.folders.selectedFolderCount.value == 0 }
+        compose.onNodeWithTag("selection-share").assertIsEnabled()
+        compose.onNodeWithTag("selection-move").assertIsEnabled()
+        compose.runOnIdle { app.onBackPressedDispatcher.onBackPressed() }
+        await { app.folderLibrary.selectedCount == 0 }
+        await { loaded(3) }
+        compose.onNodeWithTag("selection-count").assertDoesNotExist()
+        listOf(root, child, file).map { compose.onNodeWithTag("folder-row:${Uri.fromFile(it)}") }.forEachIndexed { index, row ->
+            assertEquals(heights[index], row.fetchSemanticsNode().boundsInRoot.height, .1f)
+        }
+    }
+
+    @Test
     fun filteredFavoriteExpandsAndCollapsesWithoutReplacingTheSharedFilter() {
         val app = compose.activity
         val books = File(app.filesDir, "favorite-books").apply { mkdirs() }

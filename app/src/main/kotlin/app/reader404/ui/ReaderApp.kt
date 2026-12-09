@@ -68,6 +68,7 @@ internal fun ReaderApp(app: MainActivity, chrome: ChromeState, actions: ChromeAc
         MotionVisibility(state.showChrome) {
             ChromeHeader(chrome, actions) {
                 ReaderToolsMenu(app.tools(), app.menuExpanded, { app.menuExpanded = false })
+                app.fileActions.Menu()
             }
         }
         MotionVisibility(chrome.screen == "home" && state.searchVisible && !state.searchInCode) { DocumentSearch(app, state) }

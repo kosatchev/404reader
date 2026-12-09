@@ -59,6 +59,11 @@ internal class GlyphArtwork {
         p.strokeJoin = Paint.Join.ROUND
         p.style = Paint.Style.STROKE
         when (kind) {
+            "check" -> line(c, 4f, 12f, 9f, 17f, 20f, 6f)
+            "edit" -> {
+                line(c, 4f, 16f, 16f, 4f, 20f, 8f, 8f, 20f, 3f, 21f, 4f, 16f)
+                line(c, 13f, 7f, 17f, 11f)
+            }
             "brightness" -> {
                 c.drawCircle(12f, 12f, 4f, p)
                 line(c, 12f, 1f, 12f, 4f); line(c, 12f, 20f, 12f, 23f)

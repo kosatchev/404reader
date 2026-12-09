@@ -68,6 +68,40 @@ internal class FileDialogsComposeTest {
         await { compose.activity.libraryState.fileWorkflow.changes.value is FileDialog.FolderMenu }
     }
 
+    @Test fun fileRowMenuIsAnchoredAndDoesNotEnterMultipleSelection() {
+        val app = compose.activity
+        val (source, _) = folders()
+        val button = compose.onNodeWithTag("file-menu:readme.txt")
+        button.performClick()
+        compose.onNode(isPopup()).assertExists()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        compose.onNodeWithTag("file-actions-menu").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(0, app.folderLibrary.selectedCount)
+            val menu = app.libraryState.fileWorkflow.changes.value as FileDialog.DocumentMenu
+            assertEquals(Uri.fromFile(File(source, "readme.txt")).toString(), menu.document.restore().uri)
+            assertFalse(menu.anchor.isNullOrBlank())
+        }
+        compose.onNodeWithTag("file-action:rename").performClick()
+        compose.onNodeWithTag("file-name").assertTextEquals("readme.txt")
+        compose.onNodeWithText(app.s(R.string.cancel)).performClick()
+    }
+
+    @Test fun folderActionsUseTheSameSideSubmenuAsDocumentTools() {
+        val app = compose.activity
+        folders()
+        compose.onNodeWithTag("application-menu").performClick()
+        val parent = compose.onNodeWithTag("reader-tool:8")
+        parent.performClick()
+        val child = compose.onNodeWithTag("reader-tool:${R.string.file_create_folder}")
+        child.assertIsDisplayed()
+        parent.assertIsDisplayed()
+        assertTrue(child.fetchSemanticsNode().boundsInRoot.right <= parent.fetchSemanticsNode().boundsInRoot.left)
+        compose.runOnIdle { assertNull(app.libraryState.fileWorkflow.changes.value) }
+        child.performClick()
+        compose.onNodeWithTag("file-name").assertIsDisplayed()
+    }
+
     @Test
     fun selectionCollisionAndDestinationCopyTheFileThroughComposeDialogs() {
         val app = compose.activity

@@ -26,43 +26,11 @@ internal fun FileDialogs(
     workflow: FileWorkflow,
     tasks: FileTasks,
     storage: StorageAccess,
-    openWith: (DocumentSnapshot) -> Unit,
-    tracked: () -> Set<String>,
 ) {
     val dialog by workflow.changes.collectAsStateWithLifecycle()
     val task by tasks.changes.collectAsStateWithLifecycle()
     when (val current = dialog) {
-        is FileDialog.FolderMenu -> {
-            val selected = current.sources.sumOf { it.progress.collectAsStateWithLifecycle().value.selected }
-            FileMenuDialog(
-                listOf(
-                    FileMenuItem("create", R.string.file_create_folder),
-                    FileMenuItem("all", R.string.file_select_all),
-                    FileMenuItem("clear", R.string.file_selection_clear, selected > 0, selected),
-                    FileMenuItem("copy", R.string.file_copy, selected > 0),
-                    FileMenuItem("move", R.string.file_move, selected > 0),
-                    FileMenuItem("rename", R.string.file_rename, selected == 1),
-                ),
-                { workflow.action(it, tracked()) },
-                workflow::dismiss,
-            )
-        }
-        is FileDialog.DocumentMenu ->
-            FileMenuDialog(
-                listOf(FileMenuItem("open", R.string.open_with)) +
-                    if (current.document.restore().uri.startsWith("http")) emptyList() else listOf(
-                        FileMenuItem("copy", R.string.file_copy),
-                        FileMenuItem("move", R.string.file_move),
-                        FileMenuItem("rename", R.string.file_rename),
-                    ),
-                { id ->
-                    if (id == "open") {
-                        workflow.dismiss()
-                        openWith(current.document)
-                    } else workflow.action(id, tracked())
-                },
-                workflow::dismiss,
-            )
+        is FileDialog.FolderMenu, is FileDialog.DocumentMenu -> Unit // Menus are anchored beside their buttons.
         is FileDialog.Input -> {
             AlertDialog(
                 onDismissRequest = { if (!current.submitting) workflow.dismiss() },
@@ -146,36 +114,73 @@ private data class FileMenuItem(
 )
 
 @Composable
-private fun FileMenuDialog(
-    items: List<FileMenuItem>,
-    action: (String) -> Unit,
-    dismiss: () -> Unit,
+internal fun FileMenus(
+    workflow: FileWorkflow, anchor: String?,
+    openWith: (DocumentSnapshot) -> Unit, share: (DocumentSnapshot) -> Unit,
+    selectRow: (() -> Unit)? = null,
+    tracked: () -> Set<String>,
 ) {
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text(stringResource(R.string.file_actions)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                items.forEach { item ->
-                    TextButton(
-                        { action(item.id) },
-                        enabled = item.enabled,
-                        modifier = Modifier.fillMaxWidth().testTag("file-action:${item.id}"),
-                    ) {
-                        if (item.id == "move") {
-                            ReaderGlyph("move", modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(
-                            if (item.count == null) stringResource(item.label)
-                            else stringResource(item.label, item.count)
-                        )
-                    }
+    val current by workflow.changes.collectAsStateWithLifecycle()
+    DisposableEffect(workflow, anchor) {
+        onDispose {
+            val menu = workflow.changes.value
+            if (menu is FileDialog.DocumentMenu && menu.anchor == anchor)
+                workflow.dismiss()
+        }
+    }
+    val items: List<FileMenuItem>
+    val action: (String) -> Unit
+    when (val menu = current) {
+        is FileDialog.FolderMenu -> {
+            if (anchor != null) return
+            val states = menu.sources.map { it.progress.collectAsStateWithLifecycle().value }
+            val selected = states.sumOf { it.selected }
+            val filesOnly = states.none { it.selectedFolders > 0 }
+            items = listOf(
+                FileMenuItem("create", R.string.file_create_folder),
+                FileMenuItem("all", R.string.file_select_all),
+                FileMenuItem("clear", R.string.file_selection_clear, selected > 0, selected),
+                FileMenuItem("copy", R.string.file_copy, selected > 0 && filesOnly),
+                FileMenuItem("move", R.string.file_move, selected > 0 && filesOnly),
+                FileMenuItem("rename", R.string.file_rename, selected == 1 && filesOnly),
+            )
+            action = { workflow.action(it, tracked()) }
+        }
+        is FileDialog.DocumentMenu -> {
+            val ref = menu.document.restore()
+            if (anchor != menu.anchor) return
+            val folder = ref.mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+            items = if (folder) listOf(FileMenuItem("select", R.string.file_select, selectRow != null)) else
+                listOf(FileMenuItem("open", R.string.open_with), FileMenuItem("share", R.string.share_document)) +
+                (if (ref.uri.startsWith("http")) emptyList() else listOf(
+                    FileMenuItem("copy", R.string.file_copy), FileMenuItem("move", R.string.file_move),
+                    FileMenuItem("rename", R.string.file_rename)))
+            action = { id ->
+                when (id) {
+                    "open" -> { workflow.dismiss(); openWith(menu.document) }
+                    "share" -> { workflow.dismiss(); share(menu.document) }
+                    "select" -> { workflow.dismiss(); selectRow?.invoke() }
+                    else -> workflow.action(id, tracked())
                 }
             }
-        },
-        confirmButton = { TextButton(dismiss) { Text(stringResource(R.string.cancel)) } },
-    )
+        }
+        else -> return
+    }
+    DropdownMenu(expanded = true, onDismissRequest = workflow::dismiss,
+        modifier = Modifier.widthIn(min = 208.dp, max = 280.dp).testTag("file-actions-menu")) {
+        items.forEach { item ->
+            if (item.id == "copy" && current is FileDialog.FolderMenu) HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(if (item.count == null) stringResource(item.label) else stringResource(item.label, item.count)) },
+                enabled = item.enabled, modifier = Modifier.testTag("file-action:${item.id}"),
+                leadingIcon = { ReaderGlyph(when (item.id) {
+                    "create" -> "folder"; "all", "select" -> "check"; "clear" -> "close"; "copy" -> "copy"
+                    "move" -> "move"; "open" -> "open"; "share" -> "share"; else -> "edit"
+                }) },
+                onClick = { action(item.id) },
+            )
+        }
+    }
 }
 
 @Composable
@@ -191,7 +196,7 @@ private fun DestinationDialog(
         title = { Text(stringResource(R.string.file_destination)) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 360.dp)) {
+                Box(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
                     DestinationFolderTree(tree, workflow.destinations.treeScroll, current.location,
                         workflow::selectDestination, workflow::expandDestination, workflow::retry)
                 }

@@ -120,8 +120,10 @@ public class ImageStorageTest {
       assertEquals(11, index.filteredCount("PAGE9999"));
       index.select(index.image(10), true);
       assertEquals(1, index.selectedCount());
-      assertEquals(100001, index.selectAll());
+      assertEquals(100002, index.selectAll());
+      assertEquals(1, index.selectedFolderCount());
       assertEquals(11, index.selectAll("PAGE9999"));
+      assertEquals(0, index.selectedFolderCount());
       index.clearSelection();
       assertTrue(index.file.length() > 0);
       System.out.println(

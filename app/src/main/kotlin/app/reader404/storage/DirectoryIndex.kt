@@ -150,7 +150,7 @@ constructor(
     fun select(row: Row, selected: Boolean): Int {
         if (selected)
             db.execSQL(
-                "INSERT OR IGNORE INTO selected SELECT id FROM entries WHERE uri=? AND dir=0",
+                "INSERT OR IGNORE INTO selected SELECT id FROM entries WHERE uri=?",
                 arrayOf(row.uri),
             )
         else
@@ -171,16 +171,21 @@ constructor(
             it.getInt(0)
         }
 
+    fun selectedFolderCount(): Int = db.rawQuery(
+        "SELECT COUNT(*) FROM entries JOIN selected USING(id) WHERE dir=1", null).use {
+        it.moveToFirst(); it.getInt(0)
+    }
+
     @JvmOverloads
     fun selectAll(filter: String? = ""): Int {
         db.beginTransaction()
         try {
             db.execSQL("DELETE FROM selected")
             if (filter.isNullOrEmpty())
-                db.execSQL("INSERT INTO selected SELECT id FROM entries WHERE dir=0")
+                db.execSQL("INSERT INTO selected SELECT id FROM entries")
             else
                 db.execSQL(
-                    "INSERT INTO selected SELECT id FROM entries WHERE dir=0 AND instr(folded,?)>0",
+                    "INSERT INTO selected SELECT id FROM entries WHERE instr(folded,?)>0",
                     arrayOf(filter.lowercase(Locale.ROOT)),
                 )
             db.setTransactionSuccessful()

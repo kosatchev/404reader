@@ -111,7 +111,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             closeSearch = { closeSearch() },
             filter = { listFilter.action() },
             filterChange = { listFilter.change(it) },
-            menu = { menuExpanded = true },
+            menu = {
+                if (screen == "folders" && folderLibrary.selectedCount > 0) fileActions.folderMenu()
+                else menuExpanded = true
+            },
             clearSelection = { folderLibrary.clearSelection() },
             shareSelection = { fileActions.shareSelection() },
             moveSelection = { fileActions.moveSelection() },
@@ -557,6 +560,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 documentSearchFocus = searchFocusRequest,
                 selectedCount = if (screen == "folders") folderLibrary.selectedCount else 0,
                 selectionEnabled = !fileActions.busy,
+                selectionFilesOnly = readerState.folders.selectedFolderCount.value == 0,
                 navigationMode = NavigationMode.selected(prefs),
             )
         sourceLayout()
@@ -612,7 +616,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             }
         }
         if (screen == "folders" && folderTree.isNotEmpty() && folderTree != DeviceStorage.ROOT)
-            entry(8, R.string.file_actions) { fileActions.folderMenu() }
+            add(ReaderToolEntry(8, s(R.string.file_actions), enabled = !fileActions.busy,
+                children = fileActions.folderTools()))
         if (screen == "history")
             entry(5, R.string.clear_history) {
                 confirm(s(R.string.clear_history), s(R.string.history_question), R.string.clear) {

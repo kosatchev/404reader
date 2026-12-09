@@ -48,6 +48,7 @@ internal data class ChromeState(
     val documentSearchFocus: Int = 0,
     val selectedCount: Int = 0,
     val selectionEnabled: Boolean = true,
+    val selectionFilesOnly: Boolean = true,
     val navigationMode: NavigationMode = NavigationMode.NORMAL,
 )
 
@@ -87,9 +88,9 @@ internal fun ChromeHeader(
                 ChromeButton("close", R.string.file_selection_cancel, "selection-cancel", actions.clearSelection)
                 Text(stringResource(R.string.file_selected_count, state.selectedCount),
                     Modifier.weight(1f).padding(horizontal = 8.dp).testTag("selection-count"),
-                    style = MaterialTheme.typography.titleMedium)
-                ChromeButton("share", R.string.share_document, "selection-share", actions.shareSelection, state.selectionEnabled)
-                ChromeButton("move", R.string.file_move, "selection-move", actions.moveSelection, state.selectionEnabled)
+                    style = MaterialTheme.typography.titleLarge)
+                ChromeButton("share", R.string.share_document, "selection-share", actions.shareSelection, state.selectionEnabled && state.selectionFilesOnly)
+                ChromeButton("move", R.string.file_move, "selection-move", actions.moveSelection, state.selectionEnabled && state.selectionFilesOnly)
                 Box {
                     ChromeButton("more", R.string.application_menu, "application-menu", actions.menu)
                     menu()

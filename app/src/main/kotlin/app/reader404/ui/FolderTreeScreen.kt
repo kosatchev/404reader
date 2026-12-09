@@ -30,7 +30,8 @@ internal fun FolderTreeScreen(
     open: (TreeRow<FolderRow>) -> Unit, hold: (TreeRow<FolderRow>) -> Unit,
     remove: (FolderRow) -> Unit, add: () -> Unit, retry: () -> Unit,
     selecting: Boolean = false,
-    coverMode: ListCoverMode, previews: DocumentPreviews, revision: Long,
+    coverMode: ListCoverMode, previews: DocumentPreviews,
+    revision: Long, rowMenu: @Composable (TreeRow<FolderRow>) -> Unit,
 ) {
     val expanded by tree.expanded.collectAsStateWithLifecycle()
     val data by tree.rows.changes.collectAsStateWithLifecycle()
@@ -42,13 +43,16 @@ internal fun FolderTreeScreen(
                 TreeBranchRow(row.title, node.depth,
                     if (row.kind == FolderRowKind.DEVICE) "phone" else "folder",
                     node.key in expanded, "folder-row:${row.id}", { open(node) }, trailing = {
-                        if (node.depth == 0 && row.kind == FolderRowKind.ROOT)
+                        if (node.depth == 0 && row.kind == FolderRowKind.ROOT) Box(Modifier.size(36.dp)) {
+                            if (!selecting)
                             ReaderTooltip(stringResource(R.string.delete_folder) + ": " + row.title) {
                                 IconButton({ remove(row) }, Modifier.size(36.dp).testTag("remove-folder:${row.id}")) {
                                     ReaderGlyph("close", stringResource(R.string.delete_folder) + ": " + row.title)
                                 }
                             }
-                    })
+                        }
+                    }, selected = row.entry?.selected == true,
+                    hold = if (row.entry != null) ({ hold(node) }) else null)
             } else {
                 val selected = row.entry?.selected == true
                 DocumentListRow(
@@ -59,6 +63,9 @@ internal fun FolderTreeScreen(
                     coverMode, previews, revision, "folder-row:${row.id}",
                     modifier = Modifier.padding(start = (node.depth.coerceAtMost(4) * 12).dp), selected = selected,
                     onClick = { open(node) }, onLongClick = { hold(node) },
+                    trailing = { Box(Modifier.size(width = 36.dp, height = 42.dp)) {
+                        if (!selecting) rowMenu(node)
+                    } },
                 )
             }
         }
@@ -67,6 +74,15 @@ internal fun FolderTreeScreen(
             FloatingActionButton(add, Modifier.testTag("add-folder")) {
                 ReaderGlyph("plus", stringResource(R.string.add_folder))
             }
+        }
+    }
+}
+
+@Composable
+internal fun RowFileMenuButton(name: String, open: () -> Unit) {
+    ReaderTooltip(stringResource(R.string.file_actions) + ": " + name) {
+        IconButton(open, Modifier.size(width = 36.dp, height = 42.dp).testTag("file-menu:$name")) {
+            ReaderGlyph("more", stringResource(R.string.file_actions) + ": " + name, Modifier.size(20.dp))
         }
     }
 }

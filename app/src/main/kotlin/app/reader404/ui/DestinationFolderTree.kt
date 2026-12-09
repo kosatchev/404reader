@@ -56,17 +56,17 @@ internal fun DestinationFolderTree(
                 val click = if (location != null) Modifier.selectable(chosen, role = Role.RadioButton, onClick = { choose(node) })
                     else Modifier.clickable { expand(node) }
                 Row(Modifier.fillMaxWidth().testTag("file-destination:${row.id}").then(click)
-                    .padding(start = (node.depth.coerceAtMost(8) * 12).dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    .padding(start = (node.depth.coerceAtMost(8) * 12).dp),
+                    verticalAlignment = Alignment.CenterVertically) {
                     ReaderTooltip(stringResource(if (open) R.string.collapse else R.string.expand)) {
-                        IconButton({ expand(node) }, Modifier.size(40.dp).testTag("file-destination-expand:${row.id}")) {
-                            Box(Modifier.size(20.dp).graphicsLayer { rotationZ = rotation }) {
+                        IconButton({ expand(node) }, Modifier.testTag("file-destination-expand:${row.id}")) {
+                            Box(Modifier.size(24.dp).graphicsLayer { rotationZ = rotation }) {
                                 ReaderGlyph("down", stringResource(if (open) R.string.collapse else R.string.expand))
                             }
                         }
                     }
-                    ReaderGlyph(if (row.kind == FolderRowKind.DEVICE) "phone" else "folder", modifier = Modifier.size(20.dp))
-                    Text(row.title, Modifier.weight(1f).padding(vertical = 12.dp),
+                    ReaderGlyph(if (row.kind == FolderRowKind.DEVICE) "phone" else "folder", modifier = Modifier.size(18.dp))
+                    Text(row.title, Modifier.weight(1f).padding(vertical = 12.dp, horizontal = 4.dp),
                         style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }

@@ -164,38 +164,7 @@ internal fun ReaderToolsMenu(
     expanded: Boolean,
     dismiss: () -> Unit,
 ) {
-    var route by remember { mutableStateOf(emptyList<Int>()) }
-    LaunchedEffect(expanded) { if (!expanded) route = emptyList() }
-    var current = entries
-    for (id in route) current = current.firstOrNull { it.id == id }?.children.orEmpty()
-    DropdownMenu(expanded, dismiss) {
-        if (route.isNotEmpty())
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.back)) },
-                leadingIcon = { ReaderGlyph("chevron-left") },
-                onClick = { route = route.dropLast(1) },
-            )
-        current.forEach { entry ->
-            if (entry.dividerBefore) HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(entry.title) },
-                enabled = entry.enabled,
-                modifier = Modifier.testTag("reader-tool:${entry.id}"),
-                onClick = {
-                    if (entry.children.isNotEmpty()) route = route + entry.id
-                    else {
-                        dismiss()
-                        entry.activate()
-                    }
-                },
-                leadingIcon = { ReaderGlyph(if (entry.children.isNotEmpty()) "chevron-right" else menuGlyph(entry)) },
-                trailingIcon = entry.checked?.let { checked -> {
-                    if (entry.exclusive) RadioButton(checked, null, enabled = entry.enabled)
-                    else Checkbox(checked, null, enabled = entry.enabled)
-                } },
-            )
-        }
-    }
+    ReaderDocumentMenu(entries, expanded, dismiss, preferBelow = true)
 }
 
 @Composable
@@ -212,6 +181,9 @@ private fun menuGlyph(entry: ReaderToolEntry): String {
         R.string.pdf_licenses to "info", R.string.clear_history to "history",
         R.string.reset_document_progress to "history", R.string.open_with to "open",
         R.string.share_document to "share", R.string.file_actions to "folder",
+        R.string.file_create_folder to "folder", R.string.file_select_all to "check",
+        R.string.file_selection_cancel to "close", R.string.file_copy to "copy",
+        R.string.file_move to "move", R.string.file_rename to "edit",
         R.string.add_reading_bookmark to "bookmark", R.string.copy to "copy",
         R.string.chm_copy_text to "copy", R.string.chm_text_size to "text",
         R.string.book_read_mode to "chapters", R.string.reading_theme to "theme",

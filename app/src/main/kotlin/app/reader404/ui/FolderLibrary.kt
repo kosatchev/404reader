@@ -2,6 +2,8 @@ package app.reader404.ui
 
 import app.reader404.MainActivity
 import app.reader404.R
+import app.reader404.storage.DocRef
+import app.reader404.library.DocumentSnapshot
 import app.reader404.library.ListPosition
 import app.reader404.library.WindowedState
 import app.reader404.reader.OpeningState
@@ -51,6 +53,7 @@ internal class FolderLibrary(private val app: MainActivity) {
         val model = tree ?: return
         val owner = owner(node) ?: return
         val row = node.value
+        if (selectedCount > 0 && row.entry != null) { focus(owner); toggle(node); return }
         if (row.kind != FolderRowKind.FILE) {
             val expanded = node.key in model.expanded.value
             if (!model.toggle(node)) { app.toast(R.string.tree_branch_limit); return }
@@ -65,7 +68,19 @@ internal class FolderLibrary(private val app: MainActivity) {
 
     fun hold(node: app.reader404.library.TreeRow<FolderRow>) {
         val owner = owner(node) ?: return
-        if (node.value.kind == FolderRowKind.FILE) { focus(owner); toggle(node) }
+        if (node.value.entry != null) { focus(owner); toggle(node) }
+    }
+
+    private fun menu(node: app.reader404.library.TreeRow<FolderRow>) {
+        if (app.fileActions.busy) return
+        val owner = owner(node) ?: return
+        val row = node.value.entry?.row ?: return
+        focus(owner)
+        val ref = DocRef(row.uri).apply {
+            name = row.name; mime = row.mime; tree = owner.location.tree
+            path = if (owner.location.path.isEmpty()) name else owner.location.path + "/" + name
+        }
+        app.libraryState.fileWorkflow.menu(DocumentSnapshot.capture(ref), node.key)
     }
 
     private fun toggle(node: app.reader404.library.TreeRow<FolderRow>) {
@@ -124,11 +139,17 @@ internal class FolderLibrary(private val app: MainActivity) {
     fun Content() {
         val model = tree ?: return
         val selected = app.libraryState.folders.selectedCount.collectAsStateWithLifecycle()
+        val selectedFolders = app.libraryState.folders.selectedFolderCount.collectAsStateWithLifecycle()
         val revision = app.libraryState.library.changes.collectAsStateWithLifecycle()
         val mode = listCoverMode(app.prefs)
-        androidx.compose.runtime.LaunchedEffect(selected.value) { app.updateHeader() }
+        androidx.compose.runtime.LaunchedEffect(selected.value, selectedFolders.value) { app.updateHeader() }
         FolderTreeScreen(model, app.libraryState.folders.treeScroll, ::open, ::hold, ::remove,
             { app.pickTree(false) }, { app.invalidateFolders(); show() }, selected.value > 0,
-            mode, app.libraryState.documentPreviews, revision.value)
+            mode, app.libraryState.documentPreviews, revision.value) { node ->
+            androidx.compose.foundation.layout.Box {
+                RowFileMenuButton(node.value.title) { menu(node) }
+                app.fileActions.Menu(node.key) { hold(node) }
+            }
+        }
     }
 }
