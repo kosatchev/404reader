@@ -1,4 +1,13 @@
 <resources>
+    <string name="list_covers">Covers in lists</string>
+    <string name="list_covers_none">No covers</string>
+    <string name="list_covers_small">Small covers</string>
+    <string name="list_covers_large">Large covers</string>
+    <string name="list_covers_help">Applies to files in folders and books in Bookmarks. Small covers keep the normal row height; large covers use double-height rows with document information and saved reading progress. Filenames are always shown. Previews are loaded only for visible items and cached on this device.</string>
+    <string name="list_page_progress">%1$s / %2$d</string>
+    <string name="list_chapter_count">Chapters: %1$d</string>
+    <string name="list_page_count">Pages: %1$d</string>
+    <string name="list_chapter_progress">Chapter %1$d / %2$d</string>
     <string name="image_limit">Image size or available memory limit exceeded</string>
     <string name="reader_data_location">Reading data storage</string>
     <string name="reader_data_folders">In folders (.404reader)</string>

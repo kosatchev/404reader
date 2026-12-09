@@ -18,6 +18,8 @@ internal object PortablePosition {
         put("chapter", ref.chmPath); put("fragment", ref.fragment)
         put("anchor", ref.bookAnchor); put("anchorOffset", ref.bookOffset.toDouble())
         put("fraction", ref.bookProgress.toDouble())
+        if (ref.overallProgress.isFinite() && ref.overallProgress in 0f..1f)
+            put("overallFraction", ref.overallProgress.toDouble())
         put("scrollX", ref.x.toDouble()); put("scrollY", ref.y.toDouble())
         put("sourceScrollY", ref.codeY.toDouble()); put("videoPositionMs", ref.videoPosition)
         put("updatedAt",ref.progressUpdatedAt)
@@ -38,6 +40,7 @@ internal object PortablePosition {
         chmPath = value.optString("chapter"); fragment = value.optString("fragment")
         bookAnchor = value.optString("anchor"); bookOffset = fraction(value, "anchorOffset")
         bookProgress = fraction(value, "fraction")
+        overallProgress = finite(value, "overallFraction", -1f).takeIf { it in 0f..1f } ?: -1f
         x = finite(value, "scrollX").coerceAtLeast(0f)
         y = finite(value, "scrollY").coerceAtLeast(0f)
         codeY = finite(value, "sourceScrollY").coerceAtLeast(0f)

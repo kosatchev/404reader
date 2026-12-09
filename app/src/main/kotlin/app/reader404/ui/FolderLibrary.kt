@@ -124,8 +124,11 @@ internal class FolderLibrary(private val app: MainActivity) {
     fun Content() {
         val model = tree ?: return
         val selected = app.libraryState.folders.selectedCount.collectAsStateWithLifecycle()
+        val revision = app.libraryState.library.changes.collectAsStateWithLifecycle()
+        val mode = listCoverMode(app.prefs)
         androidx.compose.runtime.LaunchedEffect(selected.value) { app.updateHeader() }
         FolderTreeScreen(model, app.libraryState.folders.treeScroll, ::open, ::hold, ::remove,
-            { app.pickTree(false) }, { app.invalidateFolders(); show() }, selected.value > 0)
+            { app.pickTree(false) }, { app.invalidateFolders(); show() }, selected.value > 0,
+            mode, app.libraryState.documentPreviews, revision.value)
     }
 }

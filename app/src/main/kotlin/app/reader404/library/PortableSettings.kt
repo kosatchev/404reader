@@ -10,6 +10,7 @@ import org.json.JSONObject
 internal object PortableSettings {
     private val application = mapOf<String,Any>("theme" to 0,"autohide" to false,"reader_fullscreen_exit_fab" to true,"code_wrap" to false,
         NavigationMode.KEY to NavigationMode.NORMAL.id,
+        ListCoverMode.KEY to ListCoverMode.SMALL.id,
         "reader_screen_system_brightness" to true,"reader_screen_brightness_percent" to 50,
         "reader_screen_brightness_gesture" to false,"reader_screen_awake_minutes" to 5,
         ReadingHintOptions.ENABLED to false,ReadingHintOptions.FIELDS to ReadingHintOptions.DEFAULT_FIELDS,

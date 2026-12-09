@@ -4,6 +4,10 @@ import app.reader404.R
 import app.reader404.library.ListScrollMemory
 import app.reader404.library.TreeRow
 import app.reader404.library.WindowedTree
+import app.reader404.library.DocumentPreviews
+import app.reader404.library.DocumentSnapshot
+import app.reader404.library.ListCoverMode
+import app.reader404.storage.DocRef
 import app.reader404.media.VideoKinds
 import app.reader404.storage.FolderBrowser
 import app.reader404.storage.FolderRow
@@ -26,6 +30,7 @@ internal fun FolderTreeScreen(
     open: (TreeRow<FolderRow>) -> Unit, hold: (TreeRow<FolderRow>) -> Unit,
     remove: (FolderRow) -> Unit, add: () -> Unit, retry: () -> Unit,
     selecting: Boolean = false,
+    coverMode: ListCoverMode, previews: DocumentPreviews, revision: Long,
 ) {
     val expanded by tree.expanded.collectAsStateWithLifecycle()
     val data by tree.rows.changes.collectAsStateWithLifecycle()
@@ -46,18 +51,14 @@ internal fun FolderTreeScreen(
                     })
             } else {
                 val selected = row.entry?.selected == true
-                ListItem(
-                    headlineContent = { Text(row.title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
-                    leadingContent = {
-                        if (selecting) Checkbox(selected, { open(node) })
-                        else ReaderGlyph(if (row.entry?.row?.let { VideoKinds.gallery(it.name, it.mime) } == true)
-                            "image" else "file")
-                    },
-                    colors = ListItemDefaults.colors(containerColor = if (selected)
-                        MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.padding(start = (node.depth.coerceAtMost(4) * 12).dp)
-                        .combinedClickable(onClick = { open(node) }, onLongClick = { hold(node) })
-                        .testTag("folder-row:${row.id}"),
+                DocumentListRow(
+                    DocumentSnapshot.capture(DocRef(row.id).apply {
+                        name = row.title; mime = row.entry?.row?.mime.orEmpty()
+                    }), row.title,
+                    if (row.entry?.row?.let { VideoKinds.gallery(it.name, it.mime) } == true) "image" else "file",
+                    coverMode, previews, revision, "folder-row:${row.id}",
+                    modifier = Modifier.padding(start = (node.depth.coerceAtMost(4) * 12).dp), selected = selected,
+                    onClick = { open(node) }, onLongClick = { hold(node) },
                 )
             }
         }

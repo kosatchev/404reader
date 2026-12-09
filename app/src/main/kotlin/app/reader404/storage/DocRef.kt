@@ -23,6 +23,8 @@ internal class DocRef(@JvmField var uri: String) {
     @JvmField var cover = ""
     @JvmField var bookOffset = 0f
     @JvmField var bookProgress = 0f
+    /** Cached document-wide progress from the visible reader; -1 means unknown. */
+    @JvmField var overallProgress = -1f
     @JvmField var x = 0f
     @JvmField var y = 0f
     @JvmField var codeY = 0f
@@ -72,6 +74,7 @@ internal class DocRef(@JvmField var uri: String) {
         bookAnchor = saved.bookAnchor
         bookOffset = saved.bookOffset
         bookProgress = saved.bookProgress
+        overallProgress = saved.overallProgress
         videoPosition = saved.videoPosition
         progressUpdatedAt = saved.progressUpdatedAt
         readingPositionKnown = saved.readingPositionKnown
@@ -85,6 +88,7 @@ internal class DocRef(@JvmField var uri: String) {
         bookAnchor = ""
         bookOffset = 0f
         bookProgress = 0f
+        overallProgress = 0f
         x = 0f
         y = 0f
         codeY = 0f
@@ -123,6 +127,7 @@ internal class DocRef(@JvmField var uri: String) {
                 put("bookAnchor", bookAnchor)
                 put("bookOffset", bookOffset.toDouble())
                 put("bookProgress", bookProgress.toDouble())
+                put("overallProgress", overallProgress.toDouble())
                 put("author", author)
                 put("cover", cover)
                 put("videoPosition", videoPosition)
@@ -143,6 +148,8 @@ internal class DocRef(@JvmField var uri: String) {
         fun fromJson(data: JSONObject): DocRef =
             DocRef(data.optString("uri")).apply {
                 readingPositionKnown = data.optBoolean("readingPositionKnown", true)
+                overallProgress = data.optDouble("overallProgress", -1.0).toFloat()
+                    .takeIf { it.isFinite() && it in 0f..1f } ?: -1f
                 tree = data.optString("tree")
                 path = data.optString("path")
                 name = data.optString("name")

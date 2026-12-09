@@ -1542,6 +1542,9 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         if (!ready) return
         if (readerSession != null && !standalone)
             (readerSession as ReaderSession).savePosition(document)
+        readerSession?.documentProgress()?.fraction?.takeIf { it.isFinite() }?.let {
+            document.overallProgress = it.coerceIn(0f, 1f)
+        }
         if (code != null && sourceReady) {
             val scale: Float = code!!.getScale()
             if (scale > 0) document.codeY = code!!.getScrollY() / scale

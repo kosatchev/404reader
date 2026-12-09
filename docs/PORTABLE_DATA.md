@@ -94,6 +94,11 @@ progress, preserves local settings/OCR and saves the combined data to the folder
   for images, animations, video and comics. Gallery panning can exceed one when
   zoomed in; its upper bound is the saved scale minus one. Scale uses the same
   bounds as the page viewer.
+- Optional `overallFraction` caches the visible reader’s document-wide progress
+  in the range 0–1 for library lists. It does not replace chapter/page coordinates.
+  Missing values remain unknown until the reader saves a new summary; a chapter’s
+  fraction is not treated as a whole-book percentage. Clearing progress resets it
+  to zero. Cover images and preview caches are not portable reading data.
 - `useGlobal: true` follows this device’s defaults. Its enabled controls edit those
   defaults. `false` stores an override for that document/gallery; `method` is
   `off`, `half` or `auto`; `order` is independently `ltr` or `rtl`. Page rules use

@@ -43,18 +43,24 @@ internal class BookmarkLibrary(private val app: MainActivity) {
     }
     @Composable fun Content() {
         val expanded by browser.tree.expanded.collectAsStateWithLifecycle()
+        val coverMode = listCoverMode(app.prefs)
+        val revision by app.libraryState.library.changes.collectAsStateWithLifecycle()
         WindowedLibraryList(browser.tree.rows, browser.treeScroll, "bookmark-books",
             R.string.empty_bookmarks, { it.key }, { _, _ -> }, {}) { node ->
             when (val entry = node.value) {
-                is BookmarkBrowser.TreeEntry.Document -> TreeBranchRow(
-                    entry.value.title, node.depth, "file", node.key in expanded,
-                    "library-document:${entry.value.id}",
-                    toggle = {
+                is BookmarkBrowser.TreeEntry.Document -> DocumentListRow(
+                    entry.value.snapshot, entry.value.name, "file", coverMode, app.libraryState.documentPreviews, revision,
+                    "library-document:${entry.value.id}", compactHeight = 48.dp,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.padding(start = (node.depth.coerceAtMost(4) * 12).dp),
+                    onClick = {
                         if (browser.tree.source(node) != null && !browser.tree.toggle(node))
                             app.toast(R.string.tree_branch_limit)
                     },
-                    detail = pluralStringResource(R.plurals.bookmark_count,
-                        entry.value.bookmarks, entry.value.bookmarks),
+                    prefix = { TreeExpansionGlyph(node.key in expanded) },
+                    trailing = { Text(pluralStringResource(R.plurals.bookmark_count,
+                        entry.value.bookmarks, entry.value.bookmarks), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant) },
                 )
                 is BookmarkBrowser.TreeEntry.Place -> {
                     val mark = entry.value

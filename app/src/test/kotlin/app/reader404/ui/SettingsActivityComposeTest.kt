@@ -2,6 +2,7 @@ package app.reader404.ui
 
 import app.reader404.MainActivity
 import app.reader404.library.ReaderDataLocation
+import app.reader404.library.ListCoverMode
 import app.reader404.R
 import app.reader404.formats.OcrProfile
 import app.reader404.media.ImageSettings
@@ -27,6 +28,20 @@ import org.robolectric.annotation.Config
 @Config(sdk = [29], qualifiers = "en", shadows = [ActivityTest.Workers::class])
 internal class SettingsActivityComposeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test fun listCoverChoicesPersistAndStayInTheViewingGroup() {
+        val app = compose.activity
+        compose.runOnIdle { app.openAux("settings") }
+        compose.onNodeWithTag("app-settings").performScrollToNode(hasText(app.s(R.string.list_covers)))
+        compose.onNodeWithTag("setting:${R.string.list_covers}")
+            .assertTextContains(app.s(R.string.list_covers_small)).performClick()
+        compose.onNodeWithText(app.s(R.string.list_covers_large)).performClick()
+        compose.runOnIdle { assertEquals(ListCoverMode.LARGE, ListCoverMode.selected(app.prefs)) }
+        compose.onNodeWithTag("setting:${R.string.list_covers}")
+            .assertTextContains(app.s(R.string.list_covers_large)).performClick()
+        compose.onNodeWithText(app.s(R.string.list_covers_none)).performClick()
+        compose.runOnIdle { assertEquals(ListCoverMode.NONE, ListCoverMode.selected(app.prefs)) }
+    }
 
     @Test fun upperHintSettingsSaveContentTimingAndAppearanceAndCancelKeepsStoredValues() {
         val app = compose.activity

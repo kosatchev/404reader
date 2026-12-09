@@ -23,9 +23,6 @@ internal fun TreeBranchRow(
     title: String, depth: Int, icon: String, expanded: Boolean, tag: String,
     toggle: () -> Unit, detail: String = "", trailing: @Composable () -> Unit = {},
 ) {
-    val collapsed = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 90f else -90f
-    val rotation by animateFloatAsState(if (expanded) 0f else collapsed,
-        MaterialTheme.motionScheme.defaultSpatialSpec(), label = "tree-expansion")
     val status = stringResource(if (expanded) R.string.collapse else R.string.expand)
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Row(Modifier.fillMaxWidth().testTag(tag).semantics { stateDescription = status }
@@ -33,7 +30,7 @@ internal fun TreeBranchRow(
             .padding(start = (12 + depth.coerceAtMost(8) * 12).dp, end = 8.dp)
             .padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(24.dp).graphicsLayer { rotationZ = rotation }) { ReaderGlyph("down") }
+            TreeExpansionGlyph(expanded)
             Box(Modifier.size(20.dp)) { ReaderGlyph(icon) }
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -42,4 +39,12 @@ internal fun TreeBranchRow(
             trailing()
         }
     }
+}
+
+@Composable
+internal fun TreeExpansionGlyph(expanded: Boolean) {
+    val collapsed = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 90f else -90f
+    val rotation by animateFloatAsState(if (expanded) 0f else collapsed,
+        MaterialTheme.motionScheme.defaultSpatialSpec(), label = "tree-expansion")
+    Box(Modifier.size(24.dp).graphicsLayer { rotationZ = rotation }) { ReaderGlyph("down") }
 }

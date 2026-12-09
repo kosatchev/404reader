@@ -37,6 +37,7 @@ internal object CacheMaintenance {
                                 "directory-index-",
                                 "file-names-",
                                 "comic-source-",
+                                "list-preview-",
                                 "image-animation-",
                                 "image-seekable-",
                                 "book-data-",

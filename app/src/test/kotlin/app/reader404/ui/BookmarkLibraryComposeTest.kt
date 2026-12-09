@@ -66,17 +66,17 @@ internal class BookmarkLibraryComposeTest {
         compose.onNodeWithText(app.getString(R.string.no_list_results)).assertIsDisplayed()
         field.performTextReplacement("Kepler")
         await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 1 }
-        compose.onNodeWithText("Orbits").performClick()
+        compose.onNodeWithText("Orbits.epub").performClick()
         await { !LibraryTreeTestAccess.expandedBooks(app).isEmpty() }
         compose.onNodeWithTag("list-filter-input").assertTextEquals("Kepler")
         field.performTextReplacement("period")
         await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 2 }
-        compose.onNodeWithText("Orbits").assertIsDisplayed()
+        compose.onNodeWithText("Orbits.epub").assertIsDisplayed()
         compose.onNodeWithText("Orbital period").assertIsDisplayed()
         compose.onNodeWithText("Perihelion").assertDoesNotExist()
         compose.runOnIdle { app.onBackPressedDispatcher.onBackPressed() }
         await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 4 }
-        compose.onNodeWithText("Orbits").performClick()
+        compose.onNodeWithText("Orbits.epub").performClick()
         await { LibraryTreeTestAccess.expandedBooks(app).isEmpty() && LibraryTreeTestAccess.bookmarks(app).count == 2 }
 
     }
@@ -92,7 +92,7 @@ internal class BookmarkLibraryComposeTest {
             app.showScreen("bookmarks")
         }
         await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 1 }
-        compose.onNodeWithText("Navigation").performClick()
+        compose.onNodeWithText("Navigation.epub").performClick()
         await { !LibraryTreeTestAccess.bookmarks(app).loading && LibraryTreeTestAccess.bookmarks(app).count == 3 }
         compose.onNodeWithTag("remove-bookmark:${first.id}").performClick()
         compose.runOnIdle {

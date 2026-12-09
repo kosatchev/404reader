@@ -1,4 +1,13 @@
 <resources>
+    <string name="list_covers">Обложки в списках</string>
+    <string name="list_covers_none">Без обложек</string>
+    <string name="list_covers_small">Маленькие обложки</string>
+    <string name="list_covers_large">Большие обложки</string>
+    <string name="list_covers_help">Для файлов в папках и книг в закладках. Маленькие обложки сохраняют обычную высоту строки; большие удваивают её и показывают сведения о документе и сохранённый прогресс чтения. Имя файла показывается всегда. Миниатюры загружаются только для видимых элементов и хранятся в кэше устройства.</string>
+    <string name="list_page_progress">%1$s / %2$d</string>
+    <string name="list_chapter_count">Глав: %1$d</string>
+    <string name="list_page_count">Страниц: %1$d</string>
+    <string name="list_chapter_progress">Глава %1$d / %2$d</string>
     <string name="image_limit">Превышен лимит размера изображения или доступной памяти</string>
     <string name="reader_data_location">Где хранить данные чтения</string>
     <string name="reader_data_folders">В папках (.404reader)</string>

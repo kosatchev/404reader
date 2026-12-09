@@ -39,6 +39,7 @@ internal class ReaderViewModel(application: Application, private val saved: Save
             playback.put(uri,state.copy(position=0,ended=false))
     }
     val covers = CoverRepository(application)
+    val documentPreviews by lazy { app.reader404.library.DocumentPreviews(application, storage, library, cacheReady) }
     val bookmarkBrowser = BookmarkBrowser(viewModelScope, library, saved)
     val folders = FolderBrowser(viewModelScope, application, library, saved, cacheReady)
     val bookmarkNavigation = BookmarkNavigation(viewModelScope, library)
@@ -206,6 +207,7 @@ internal class ReaderViewModel(application: Application, private val saved: Save
         fileWorkflow.close()
         playback.evictAll()
         covers.clear()
+        documentPreviews.clear()
         viewModelScope.launch(NonCancellable) {
             opening.awaitClosed()
             source.awaitClosed()
