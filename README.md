@@ -40,6 +40,12 @@ Books shown: Edwin A. Abbott’s [Flatland](https://standardebooks.org/ebooks/ed
 
 Markdown tables, formulas, Mermaid diagrams and highlighted code work offline. Wide blocks open in a separate zoomable view. Word and OpenDocument files use mobile text reflow.
 
+## Sample documents
+
+[Download the example pack](docs/examples/404reader-examples-1.zip) (6.7 MiB; [SHA-256](docs/examples/404reader-examples-1.zip.sha256)). Unzip it and add the extracted `404reader-examples` folder in the app, preserving its directory structure.
+
+The pack includes mathematical articles in several book and office formats, PDF/DjVu spreads, CBZ/CBR comics, Markdown with formulas and diagrams, offline HTML/MHTML, images, animations, short videos and the PuTTY SSH manual. Instructions, per-file sources, licences and checksums are included. This is a compact collection for trying the reader; it does not cover every supported format.
+
 ## Reading
 
 - Choose paged or continuous reading. Books can also join chapters into one scroll; chapter targets jump to their place in the text. Horizontal swipes turn pages in paged mode; the footer arrows follow the selected page, chapter or bookmark mode.
