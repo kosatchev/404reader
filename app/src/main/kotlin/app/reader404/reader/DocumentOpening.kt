@@ -17,6 +17,7 @@ internal data class OpenRequest(
     val visit: Boolean,
     val restoring: Boolean,
     val password: String? = null,
+    val external: Boolean = false,
 )
 
 internal data class OpenedDocument(

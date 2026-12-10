@@ -1,4 +1,5 @@
 package app.reader404.ui
+import app.reader404.reader.ContentRotation
 
 import app.reader404.reader.LayoutPinch
 
@@ -248,7 +249,29 @@ internal class GalleryCanvas(
     fun ratio(page: Int): Float {
         val p: ImageReaderSession.Photo? = host.photo(page)
         val b: PdfMargins.Bounds = bounds(page)
-        return if (p == null) 1.414f else p.metadata.ratio() * b.height() / b.width()
+        val ratio = if (p == null) 1.414f else p.metadata.ratio() * b.height() / b.width()
+        return if (rotated(page)) 1f / ratio else ratio
+    }
+
+    fun rotated(page: Int): Boolean {
+        val photo = host.photo(page) ?: return false
+        val key = if (host.isVideo(page) || photo.metadata.animated) ContentRotation.MEDIA else ContentRotation.IMAGES
+        if (!host.a.prefs.getBoolean(key, false)) return false
+        val crop = bounds(page)
+        return ContentRotation.needed(photo.metadata.width * crop.width(), photo.metadata.height * crop.height(),
+            getWidth().toFloat(), getHeight().toFloat())
+    }
+
+    private inline fun inContent(canvas: Canvas, content: RectF, rotated: Boolean, draw: (RectF) -> Unit) {
+        val saved = canvas.save()
+        try {
+            canvas.clipRect(content)
+            if (rotated) {
+                canvas.translate(content.right, content.top)
+                canvas.rotate(90f)
+                draw(RectF(0f, 0f, content.height(), content.width()))
+            } else draw(content)
+        } finally { canvas.restoreToCount(saved) }
     }
 
     fun rowHeight(page: Int): Float {
@@ -370,8 +393,8 @@ internal class GalleryCanvas(
         paint.alpha = alpha
         canvas.drawRect(content, paint)
         paint.colorFilter = colors?.filter
-        host.poster(page)?.let { draw(canvas, it, content, bounds(page)) }
-        host.region(page)?.let { draw(canvas, it, content, bounds(page)) }
+        host.poster(page)?.let { draw(canvas, it, content, bounds(page), rotated(page)) }
+        host.region(page)?.let { draw(canvas, it, content, bounds(page), rotated(page)) }
         paint.colorFilter = null
         paint.alpha = previousAlpha
     }
@@ -379,14 +402,13 @@ internal class GalleryCanvas(
     private fun drawAnimation(canvas: Canvas, page: Int, content: RectF) {
         val animation = host.animation ?: return
         if (!host.foreground || !host.animationsEnabled || grid() || page != host.animationPage) return
-        val saved = canvas.save()
-        canvas.clipRect(content)
-        val destination = destination(RectF(0f, 0f, 1f, 1f), content, bounds(page))
-        canvas.translate(destination.left, destination.top)
-        val bounds = animation.drawable.bounds
-        canvas.scale(destination.width() / max(1, bounds.width()), destination.height() / max(1, bounds.height()))
-        animation.drawable.draw(canvas)
-        canvas.restoreToCount(saved)
+        inContent(canvas, content, rotated(page)) { original ->
+            val destination = destination(RectF(0f, 0f, 1f, 1f), original, bounds(page))
+            canvas.translate(destination.left, destination.top)
+            val bounds = animation.drawable.bounds
+            canvas.scale(destination.width() / max(1, bounds.width()), destination.height() / max(1, bounds.height()))
+            animation.drawable.draw(canvas)
+        }
     }
 
     fun go(page: Int) {
@@ -1111,8 +1133,8 @@ internal class GalleryCanvas(
                         val poster: ImageCodec.Raster? = host.poster(page)
                         val region: ImageCodec.Raster? = host.region(page)
                         paint.colorFilter = colors?.filter
-                        if (poster != null) draw(canvas, poster, content, bounds(page))
-                        if (region != null && !grid) draw(canvas, region, content, bounds(page))
+                        if (poster != null) draw(canvas, poster, content, bounds(page), rotated(page))
+                        if (region != null && !grid) draw(canvas, region, content, bounds(page), rotated(page))
                         paint.colorFilter = null
                         if (photo != null && !photo.error.isEmpty()) {
                             paint.setTextSize(host.a.dp(14f).toFloat())
@@ -1168,16 +1190,15 @@ internal class GalleryCanvas(
                 if (visible && !grid) {
                     val clip: RectF = RectF(content)
                     if (clip.intersect(0f, 0f, getWidth().toFloat(), h)) {
+                        var normalized = RectF((clip.left - content.left) / content.width(),
+                            (clip.top - content.top) / content.height(), (clip.right - content.left) / content.width(),
+                            (clip.bottom - content.top) / content.height())
+                        if (rotated(page)) normalized = ContentRotation.inverse(normalized)
                         area.set(
-                            cropBounds.left +
-                                (clip.left - content.left) / content.width() * cropBounds.width(),
-                            cropBounds.top +
-                                (clip.top - content.top) / content.height() * cropBounds.height(),
-                            cropBounds.left +
-                                (clip.right - content.left) / content.width() * cropBounds.width(),
-                            cropBounds.top +
-                                (clip.bottom - content.top) / content.height() *
-                                    cropBounds.height(),
+                            cropBounds.left + normalized.left * cropBounds.width(),
+                            cropBounds.top + normalized.top * cropBounds.height(),
+                            cropBounds.left + normalized.right * cropBounds.width(),
+                            cropBounds.top + normalized.bottom * cropBounds.height(),
                         )
                     }
                 }
@@ -1279,12 +1300,11 @@ internal class GalleryCanvas(
         invalidate()
     }
 
-    fun draw(canvas: Canvas, raster: ImageCodec.Raster, content: RectF, crop: PdfMargins.Bounds) {
+    fun draw(canvas: Canvas, raster: ImageCodec.Raster, content: RectF, crop: PdfMargins.Bounds, rotated: Boolean = false) {
         if (raster.bitmap.isRecycled) return
-        canvas.save()
-        canvas.clipRect(content)
-        canvas.drawBitmap(raster.bitmap, null, destination(raster.area, content, crop), paint)
-        canvas.restore()
+        inContent(canvas, content, rotated) { original ->
+            canvas.drawBitmap(raster.bitmap, null, destination(raster.area, original, crop), paint)
+        }
     }
 
     @JvmOverloads

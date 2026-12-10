@@ -235,6 +235,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     @JvmField var folderTree: String = ""
     @JvmField var folderPath: String = ""
     @JvmField var pendingRemote: String = ""
+    private var pendingRemoteExternal = false
     @JvmField var sourceHtml: String = ""
     val navigation
         get() = readerState.navigation
@@ -386,6 +387,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             panelsHidden = state.getBoolean("hidden")
             attachFolder = state.getBoolean("attachFolder")
             pendingRemote = state.getString("pendingRemote", "")
+            pendingRemoteExternal = state.getBoolean("pendingRemoteExternal", false)
             settingsReload = state.getBoolean("settingsReload")
             formatSettings = state.getBoolean("formatSettings")
             auxiliary.addAll(state.getStringArrayList("auxiliary").orEmpty())
@@ -779,10 +781,11 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             return
         }
         persistGrant(intent)
-        openUri(uri, intent.getType())
+        openUri(uri, intent.getType(), external = true)
     }
 
-    fun openUri(uri: Uri, mime: String?) {
+    @JvmOverloads
+    fun openUri(uri: Uri, mime: String?, external: Boolean = false) {
         val normalized = uri.normalizeScheme()
         val id = normalized.buildUpon().fragment(null).build().toString()
         lookupPosition(DocRef(id)) { restored ->
@@ -792,7 +795,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             if (normalized.fragment != null || restored.chmPath.isEmpty())
                 restored.fragment = normalized.fragment.orEmpty()
             if (mime != null) restored.mime = mime
-            open(restored, true, true, false)
+            open(restored, true, true, false, external = external)
         }
     }
 
@@ -827,6 +830,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         visit: Boolean,
         restoring: Boolean,
         password: String? = null,
+        external: Boolean = false,
     ) {
         bookmarks.documentOpening(ref)
         ++lookupGeneration
@@ -838,6 +842,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 !prefs.getBoolean("network", false)
         ) {
             pendingRemote = ref.uri
+            pendingRemoteExternal = external
             prompt =
                 ReaderModal.Message(
                     "",
@@ -854,7 +859,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         readerState.pdfFactory = pdfFactory
         openingToken =
             readerState.opening.open(
-                OpenRequest(DocumentSnapshot.capture(ref), append, visit, restoring, password)
+                OpenRequest(DocumentSnapshot.capture(ref), append, visit, restoring, password, external)
             )
     }
 
@@ -891,6 +896,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                         event.request.visit,
                         event.request.restoring,
                         event.request.password != null,
+                        event.request.external,
                     )
                 else openFailure(event.failure, Runnable { retryOpening(event.request) })
                 // A failed new request must not leave the previous, replaced file on its old engine.
@@ -902,7 +908,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     private fun retryOpening(request: OpenRequest) {
-        open(request.document.restore(), request.append, request.visit, false)
+        open(request.document.restore(), request.append, request.visit, false, external = request.external)
     }
 
     private fun restoreReading(): Boolean {
@@ -943,6 +949,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         val ref = lease.ref
         val wasStandalone: Boolean = standalone
         current = ref
+        if (event.request.external && !event.request.restoring) {
+            display.full = app.reader404.reader.ExternalOpening.fullscreen(prefs, ref.name, ref.mime, result.animated)
+            panelsHidden = false
+        }
         if (wasStandalone && !result.text && !(finding && searchCode)) {
             sourceOpen = false
             expanded = false
@@ -1067,19 +1077,21 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         }
     }
 
+    @JvmOverloads
     fun passwordDialog(
         ref: DocRef,
         append: Boolean,
         visit: Boolean,
         restoring: Boolean,
         wrong: Boolean,
+        external: Boolean = false,
     ) {
         prompt =
             ReaderModal.Password(
                 s(R.string.pdf_password),
                 s(if (wrong) R.string.pdf_password_wrong else R.string.pdf_password_prompt),
             ) { password ->
-                open(ref, append, visit, restoring, password)
+                open(ref, append, visit, restoring, password, external)
             }
     }
 
@@ -2082,12 +2094,15 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     fun applySettings() {
         if (!pendingRemote.isEmpty() && prefs.getBoolean("network", false)) {
             val remote = pendingRemote
+            val external = pendingRemoteExternal
             pendingRemote = ""
+            pendingRemoteExternal = false
             settingsReload = false
-            openUri(Uri.parse(remote), "text/html")
+            openUri(Uri.parse(remote), "text/html", external)
             return
         }
         pendingRemote = ""
+        pendingRemoteExternal = false
         if (settingsReload && current != null) {
             settingsReload = false
             if (!pendingOpening()) open(current!!.copy(), false, false, false)
@@ -2276,6 +2291,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         out.putString("screen", screen)
         out.putBoolean("attachFolder", attachFolder)
         out.putString("pendingRemote", pendingRemote)
+        out.putBoolean("pendingRemoteExternal", pendingRemoteExternal)
         out.putBoolean("settingsReload", settingsReload)
         out.putBoolean("formatSettings", formatSettings)
         out.putStringArrayList("auxiliary", ArrayList(auxiliary))

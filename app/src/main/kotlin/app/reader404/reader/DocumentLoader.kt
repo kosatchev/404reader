@@ -13,6 +13,7 @@ import app.reader404.formats.ThemeArchive
 import app.reader404.library.BookCover
 import app.reader404.library.LibraryStore
 import app.reader404.media.VideoKinds
+import app.reader404.media.ImageMotion
 import app.reader404.storage.DocRef
 import app.reader404.storage.ImageLocation
 import app.reader404.storage.SafePaths
@@ -57,6 +58,7 @@ internal class DocumentLoader @JvmOverloads constructor(
         val chm: BookContent?,
         val image: Boolean = false,
         val comic: ComicArchive? = null,
+        val animated: Boolean = false,
     ) {
         fun ref() = ref
 
@@ -182,7 +184,8 @@ internal class DocumentLoader @JvmOverloads constructor(
     }
 
     @Throws(Exception::class)
-    fun prepare(ref: DocRef, epoch: Int, password: String?): DocumentLoader.Prepared {
+    @JvmOverloads
+    fun prepare(ref: DocRef, epoch: Int, password: String?, external: Boolean = false): DocumentLoader.Prepared {
         val r = ref.copy()
         r.title = ""
         var uri = Uri.parse(r.uri)
@@ -210,6 +213,11 @@ internal class DocumentLoader @JvmOverloads constructor(
             val original = r.uri
             ImageLocation.attach(context, storage, store, r)
             if (!original.equals(r.uri)) store.relocate(original, r)
+            val animated = if (external && !VideoKinds.supported(r.name, r.mime)) {
+                val motion = storage.open(Uri.parse(r.uri)).use { ImageMotion.probe(it).kind }
+                motion == ImageMotion.Kind.ANIMATED || motion == ImageMotion.Kind.UNKNOWN &&
+                    (DocumentKind.extension(r.name) == "gif" || r.mime == "image/gif")
+            } else false
             return DocumentLoader.Prepared(
                 r,
                 false,
@@ -219,6 +227,7 @@ internal class DocumentLoader @JvmOverloads constructor(
                 null,
                 null,
                 true,
+                animated = animated,
             )
         }
         if (

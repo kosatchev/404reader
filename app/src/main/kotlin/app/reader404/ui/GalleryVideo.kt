@@ -53,6 +53,7 @@ internal data class VideoUiState(
     val seekable: Boolean = false,
     val time: String = "",
     val failure: String = "",
+    val rotated: Boolean = false,
 )
 
 /** One lazy player, one native texture and Compose controls for the centred local clip. */
@@ -140,8 +141,9 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
         }
         val rect = requireNotNull(bounds)
         area.set(rect)
-        val width = max(1, host.canvas.getWidth()).toFloat()
-        val height = width * rect.height() / max(1f, rect.width())
+        val rotated = host.canvas.rotated(host.canvas.currentPage())
+        val width = max(1, if (rotated) host.canvas.getHeight() else host.canvas.getWidth()).toFloat()
+        val height = width * if (rotated) rect.width() / max(1f, rect.height()) else rect.height() / max(1f, rect.width())
         val sample =
             min(1f, min(4096f / max(width, height), sqrt(4f * 1024 * 1024 / (width * height))))
         renderWidth = max(1, (width * sample).roundToInt())
@@ -481,6 +483,7 @@ internal class GalleryVideo(@JvmField val host: ImageReaderSession) : AutoClosea
                 loaded && backend?.seekable() == true && duration > 0,
                 clock(position) + " / " + clock(duration),
                 failure,
+                host.canvas.rotated(host.canvas.currentPage()),
             )
     }
 

@@ -121,7 +121,7 @@ internal class ReaderViewModel(application: Application, private val saved: Save
                 runBlocking { library.preparePortable(request.document) }
                 val prepared=DocumentLoader(application, storage, store, pdfFactory) { ref,logical,key ->
                     runBlocking { library.portablePreference(DocumentSnapshot.capture(ref),logical,key) }
-                }.prepare(request.document.restore(), token, request.password)
+                }.prepare(request.document.restore(), token, request.password, request.external)
                 try {
                 (prepared.pdf as? OcrPdfEngine)?.let { engine ->
                     val snapshot=DocumentSnapshot.capture(prepared.ref)

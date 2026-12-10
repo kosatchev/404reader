@@ -62,9 +62,10 @@ internal fun GalleryVideoSurface(video: GalleryVideo, modifier: Modifier = Modif
                 layout(constraints.maxWidth, constraints.maxHeight) {
                     texture.placeWithLayer(0, 0) {
                         transformOrigin = TransformOrigin(0f, 0f)
-                        scaleX = state.bounds.width / state.renderWidth
-                        scaleY = state.bounds.height / state.renderHeight
-                        translationX = state.bounds.left
+                        scaleX = (if (state.rotated) state.bounds.height else state.bounds.width) / state.renderWidth
+                        scaleY = (if (state.rotated) state.bounds.width else state.bounds.height) / state.renderHeight
+                        rotationZ = if (state.rotated) 90f else 0f
+                        translationX = if (state.rotated) state.bounds.right else state.bounds.left
                         translationY = state.bounds.top
                     }
                 }

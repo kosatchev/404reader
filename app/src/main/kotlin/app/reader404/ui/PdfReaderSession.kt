@@ -3,6 +3,8 @@ package app.reader404.ui
 import app.reader404.reader.ReadingHint
 
 import app.reader404.formats.SpreadPdfEngine
+import app.reader404.formats.RotatedPdfEngine
+import app.reader404.reader.ContentRotation
 
 import app.reader404.reader.SpreadSettings
 
@@ -128,8 +130,8 @@ internal class PdfReaderSession(
         sequence = PageSequence.create(engine.sizes().size, mode) {
             it.toString() in whole || spreadConfig.method == SpreadSettings.Method.AUTO && it.toString() !in forced
         }
-        pageEngine = if (mode == PageSequence.Mode.OFF) engine
-            else SpreadPdfEngine(engine, sequence)
+        pageEngine = RotatedPdfEngine(if (mode == PageSequence.Mode.OFF) engine
+            else SpreadPdfEngine(engine, sequence), null)
         canvas =
             PdfCanvas(
                 host.activity,
@@ -141,6 +143,7 @@ internal class PdfReaderSession(
                 preferences().getBoolean("pdf_crop_margins", false),
                 PdfReadMode.from(preferences().getString("pdf_read_mode", "continuous")),
                 sequence,
+                pageEngine as RotatedPdfEngine,
             )
         canvas.rasterUnits = DocumentKind.djvu(host.ref.name, host.ref.mime)
         canvas.active(foreground)
@@ -158,7 +161,7 @@ internal class PdfReaderSession(
 
     private fun analyzeSpread(view: PdfEngine, page: Int) {
         if (spreadConfig.method != SpreadSettings.Method.AUTO) return
-        val projection = (view as? SpreadPdfEngine)?.sequence ?: return
+        val projection = ((view as? RotatedPdfEngine)?.source as? SpreadPdfEngine)?.sequence ?: return
         val source = projection.part(page).source
         if (analyzed[source] || SpreadSettings.rule(preferences(), host.ref.id(), source.toString()) != SpreadSettings.Rule.DEFAULT) return
         val dimensions = rasterSize(engine.sizes()[source], 640, 260000)
@@ -187,9 +190,9 @@ internal class PdfReaderSession(
         pendingAnalysis.clear()
         if (next === sequence) return
         sequence = next
-        pageEngine = SpreadPdfEngine(engine, next)
+        pageEngine = RotatedPdfEngine(SpreadPdfEngine(engine, next), rotationViewport())
         links.clear(); linkRequests.clear(); failedTiles.clear(); textPage = -1
-        canvas.reproject(next, pageEngine.sizes())
+        canvas.reproject(next, pageEngine.sizes(), pageEngine as RotatedPdfEngine)
         pageChanged(canvas.currentPage())
     }
 
@@ -260,6 +263,22 @@ internal class PdfReaderSession(
             android.content.Context.MODE_PRIVATE,
         )
     }
+
+    private fun rotationViewport(width: Int = canvas.getWidth(), height: Int = canvas.getHeight()): Boolean? =
+        if (preferences().getBoolean(ContentRotation.DOCUMENTS, false) && width > 0 && height > 0 && width != height)
+            width > height else null
+
+    override fun viewport(width: Int, height: Int): RotatedPdfEngine? {
+        val current = pageEngine as RotatedPdfEngine
+        val next = rotationViewport(width, height)
+        if (current.matches(next)) return null
+        val view = RotatedPdfEngine(current.source, next)
+        pageEngine = view
+        links.clear(); linkRequests.clear(); failedTiles.clear(); textPage = -1
+        return view
+    }
+
+    fun rotationChanged() { canvas.rotationChanged() }
 
     fun dp(n: Float): Int {
         return java.lang.Math.round(n * host.activity.getResources().getDisplayMetrics().density)

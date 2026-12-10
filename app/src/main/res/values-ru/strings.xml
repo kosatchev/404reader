@@ -1,7 +1,11 @@
 <resources>
+    <string name="content_auto_rotate">Автоповорот содержимого</string>
+    <string name="external_open_fullscreen">Внешние файлы — в полном экране</string>
+    <string name="external_open_fullscreen_help">При открытии файла этой группы из Android или другого приложения включать полный экран. Если выключено — открывать в обычном режиме. Открытие из библиотеки, папок и истории не меняется.</string>
     <string name="file_folder_inside_error">Нельзя переместить папку в неё саму или в одну из её подпапок.</string>
     <string name="file_folder_move_unsupported">Это хранилище не поддерживает перемещение папки в выбранное место. Исходная папка сохранена.</string>
     <string name="file_folder_replace_error">Замена папки недоступна. Выберите «Сохранить оба» или «Пропустить».</string>
+    <string name="content_auto_rotate_help">Поворачивать изображение, страницу или видео на 90° по часовой стрелке, если так оно лучше помещается в области просмотра. Исходные файлы не изменяются.</string>
     <string name="file_select">Выделить</string>
     <string name="folder_actions_files_only">Эти действия доступны для файлов. Снимите выделение папок, чтобы продолжить.</string>
     <string name="list_covers">Обложки в списках</string>

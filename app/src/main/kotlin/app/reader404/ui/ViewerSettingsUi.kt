@@ -1,4 +1,5 @@
 package app.reader404.ui
+import app.reader404.reader.ContentRotation
 
 import app.reader404.MainActivity
 import app.reader404.R
@@ -113,7 +114,10 @@ internal object ViewerSettingsUi {
 
     fun preferenceChanged(app: MainActivity, key: String) {
         when (val reader = app.readerSession) {
-            is PdfReaderSession -> if (key == "pdf_crop_margins") reader.canvas.crop(app.prefs.getBoolean(key, false))
+            is PdfReaderSession -> when (key) {
+                "pdf_crop_margins" -> reader.canvas.crop(app.prefs.getBoolean(key, false))
+                ContentRotation.DOCUMENTS -> reader.rotationChanged()
+            }
             is ImageReaderSession -> when (key) {
                 "image_crop_margins" -> {
                     reader.canvas.crop = app.prefs.getBoolean(key, false)
@@ -121,6 +125,7 @@ internal object ViewerSettingsUi {
                 }
                 ImageSettings.AUTO_VIDEO, ImageSettings.AUTO_ANIMATION,
                 ImageSettings.LOOP, ImageSettings.CONTINUE -> reader.settingsChanged()
+                ContentRotation.IMAGES, ContentRotation.MEDIA -> reader.canvas.dataChanged()
             }
         }
     }

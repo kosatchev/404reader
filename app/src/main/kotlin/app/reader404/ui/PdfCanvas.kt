@@ -6,6 +6,8 @@ import app.reader404.reader.PageSequence
 
 import app.reader404.R
 import app.reader404.formats.PdfEngine
+import app.reader404.formats.RotatedPdfEngine
+import app.reader404.reader.ContentRotation
 import app.reader404.formats.PdfMargins
 import app.reader404.formats.PdfPageLayout
 import app.reader404.formats.PdfReadMode
@@ -38,6 +40,7 @@ internal class PdfCanvas @JvmOverloads constructor(
     crop: Boolean,
     mode: PdfReadMode,
     @JvmField var sequence: PageSequence = PageSequence.create(pages.size, PageSequence.Mode.OFF),
+    private var orientation: RotatedPdfEngine? = null,
 ) : ReaderCanvasController(context) {
     @JvmRecord
     data class Tile(
@@ -60,6 +63,7 @@ internal class PdfCanvas @JvmOverloads constructor(
     )
 
     interface Host {
+        fun viewport(width: Int, height: Int): RotatedPdfEngine? = null
         fun tile(tile: Tile)
 
         fun pageLabel(page: Int, total: Boolean): String? = null
@@ -366,6 +370,16 @@ internal class PdfCanvas @JvmOverloads constructor(
             position = DocRef("")
             save(position)
         }
+        host.viewport(width, height)?.let { view ->
+            orientation = view
+            pages = view.sizes()
+            margins = arrayOfNulls(pages.size)
+            cancelPageTransition(); clearSelection()
+            previews.evictAll(); tiles.evictAll(); tileKeys.clear(); pageMonochrome.evictAll()
+            pending.clear(); previewPending.clear(); previewFailed.clear(); cropPending.clear()
+            highlights = emptyList(); highlightPage = -1
+            thumbnailPages = emptySet(); thumbnailKey = null
+        }
         refreshPreset()
         rebuild()
         if (position != null) restore(position)
@@ -374,16 +388,22 @@ internal class PdfCanvas @JvmOverloads constructor(
         invalidate()
     }
 
+    fun rotationChanged() = resized(getWidth(), getHeight(), getWidth(), getHeight())
+
     fun restore(ref: DocRef) {
         focusedPage = sequence.index(ref.pdfPage, ref.pageHalf)
         if (layout.paged && layout.activePage != focusedPage) rebuild()
         val crop: PdfMargins.Bounds = layout.crops[focusedPage]
+        val part = sequence.part(focusedPage)
+        val x = (ref.pdfX - part.left) / part.width
+        val point = if (orientation?.rotated(focusedPage) == true) ContentRotation.forward(x, ref.pdfOffset)
+            else PointF(x, ref.pdfOffset)
         sy =
             (layout.top[focusedPage] +
-                (PdfPageLayout.clamp(ref.pdfOffset, crop.top, crop.bottom) - crop.top) *
+                (PdfPageLayout.clamp(point.y, crop.top, crop.bottom) - crop.top) *
                     layout.fullHeight[focusedPage])
         sx =
-            ((PdfPageLayout.clamp((ref.pdfX - sequence.part(focusedPage).left) / sequence.part(focusedPage).width, crop.left, crop.right) - crop.left) *
+            ((PdfPageLayout.clamp(point.x, crop.left, crop.right) - crop.left) *
                 layout.fullWidth[focusedPage])
         constrain()
     }
@@ -422,6 +442,11 @@ internal class PdfCanvas @JvmOverloads constructor(
                     1f,
                 )
             ref.pdfX = part.left + part.width * PdfPageLayout.clamp(layout.crops[p].left + sx / layout.fullWidth[p], 0f, 1f)
+            if (orientation?.rotated(p) == true) {
+                val point = ContentRotation.inverse((ref.pdfX - part.left) / part.width, ref.pdfOffset)
+                ref.pdfX = part.left + part.width * point.x
+                ref.pdfOffset = point.y
+            }
         }
     }
 
@@ -1658,8 +1683,9 @@ internal class PdfCanvas @JvmOverloads constructor(
         !pageMotionActive && thumbnailTransition == null && !zoomTransition.running()
 
     /** Rebase demanded geometry without losing the source point or unchanged cached pages. */
-    fun reproject(next: PageSequence, sizes: List<PdfEngine.PageSize>) {
+    fun reproject(next: PageSequence, sizes: List<PdfEngine.PageSize>, rotation: RotatedPdfEngine? = null) {
         val before = sequence
+        val previousRotation = orientation
         val gridAnchor = if (hasLayout && overview()) pageRect(currentPage()).let { anchorAt(it.centerX(), it.centerY()) } else null
         val saved = DocRef("")
         if (hasLayout) save(saved) else initial?.let(saved::copyProgress)
@@ -1675,7 +1701,8 @@ internal class PdfCanvas @JvmOverloads constructor(
             val part = before.part(page)
             val index = next.index(part.source, part.half)
             val changed = next.part(index)
-            return index.takeIf { changed.half == part.half && kotlin.math.abs(changed.cut - part.cut) < .00002f }
+            return index.takeIf { changed.half == part.half && kotlin.math.abs(changed.cut - part.cut) < .00002f &&
+                (previousRotation?.rotated(page) == true) == (rotation?.rotated(index) == true) }
         }
         val oldPreviews = previews.snapshot()
         val oldTiles = tiles.snapshot()
@@ -1685,6 +1712,7 @@ internal class PdfCanvas @JvmOverloads constructor(
         cancelPageTransition()
         clearSelection()
         sequence = next
+        orientation = rotation
         pages = sizes
         margins = arrayOfNulls(sizes.size)
         for (page in oldMargins.indices) mapped(page)?.let { margins[it] = oldMargins[page] }
@@ -1693,10 +1721,11 @@ internal class PdfCanvas @JvmOverloads constructor(
         oldPreviews.forEach { (page, bitmap) ->
             mapped(page)?.let { previews.put(it, bitmap) }
             // A new pair can immediately use the already displayed whole-page preview.
-            if (mapped(page) == null && before.part(page).half == 0) {
+            if (mapped(page) == null && before.part(page).half == 0 && previousRotation?.rotated(page) != true) {
                 val source = before.part(page).source
                 if (!next.isWhole(source)) for (half in 1..2) {
                     val index = next.index(source, half)
+                    if (rotation?.rotated(index) == true) continue
                     val part = next.part(index)
                     val left = (part.left * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
                     val right = ((part.left + part.width) * bitmap.width).toInt().coerceIn(left + 1, bitmap.width)
@@ -1716,11 +1745,15 @@ internal class PdfCanvas @JvmOverloads constructor(
             rebuild()
             if (gridAnchor != null) {
                 val old = before.part(gridAnchor.page)
-                val globalX = old.left + old.width * gridAnchor.x
+                val oldPoint = if (previousRotation?.rotated(gridAnchor.page) == true)
+                    ContentRotation.inverse(gridAnchor.x, gridAnchor.y) else PointF(gridAnchor.x, gridAnchor.y)
+                val globalX = old.left + old.width * oldPoint.x
                 val side = if (old.half != 0) old.half else if (globalX < next.cut(old.source)) 1 else 2
                 val page = next.index(old.source, side)
                 val part = next.part(page)
-                restoreAnchor(Anchor(page, ((globalX - part.left) / part.width).coerceIn(0f, 1f), gridAnchor.y,
+                val x = ((globalX - part.left) / part.width).coerceIn(0f, 1f)
+                val point = if (rotation?.rotated(page) == true) ContentRotation.forward(x, oldPoint.y) else PointF(x, oldPoint.y)
+                restoreAnchor(Anchor(page, point.x, point.y,
                     gridAnchor.screenX, gridAnchor.screenY))
             } else restore(saved)
             if (overview()) overviewFocus = focusedPage
