@@ -26,10 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
 internal data class SettingToggle(
-    val title: Int, val description: Int, val key: String, val enabled: Boolean, val reload: Boolean,
+    val title: Int, val key: String, val enabled: Boolean, val reload: Boolean,
 )
 
 internal data class SettingsSnapshot(val theme: Int, val readingTheme: Int, val deviceAccess: Boolean, val toggles: List<SettingToggle>,
@@ -39,8 +42,8 @@ internal data class SettingsSnapshot(val theme: Int, val readingTheme: Int, val 
     companion object {
         fun read(prefs: SharedPreferences, deviceAccess: Boolean) = SettingsSnapshot(
             prefs.getInt("theme", 0), ReadingTheme.selected(prefs).label, deviceAccess, listOf(
-                SettingToggle(R.string.autohide, 0, "autohide", prefs.getBoolean("autohide", false), false),
-                SettingToggle(R.string.fullscreen_exit_button, 0,
+                SettingToggle(R.string.autohide, "autohide", prefs.getBoolean("autohide", false), false),
+                SettingToggle(R.string.fullscreen_exit_button,
                     ReaderDisplay.EXIT_FAB, prefs.getBoolean(ReaderDisplay.EXIT_FAB, true), false),
             ),ReaderDataLocation.selected(prefs),prefs.getBoolean(ReadingHintOptions.ENABLED, false),
             NavigationMode.selected(prefs), ListCoverMode.selected(prefs))
@@ -51,7 +54,7 @@ internal enum class SettingsAction {
     FORMATS, PAGE_ZOOM, TEXT_ZOOM, TYPOGRAPHY, PINCH_LAYOUTS, READING_THEME, DEVICE_ACCESS,
     OCR_QUALITY, CLEAR_OCR, CLEAR_PROGRESS, LICENSES, STILL_TIME, ANIMATION_TIME, PRELOAD,
     TEXT_MODE, PDF_MODE, IMAGE_MODE, TEXT_SIZE, PDF_SCALE, IMAGE_SCALE, ENCODING, CHM_LAYOUT,
-    SCREEN, RATE, HELP, FEEDBACK, FULLSCREEN_HINT,
+    RATE, HELP, FEEDBACK, FULLSCREEN_HINT,
     SPREAD_DOCUMENTS, SPREAD_IMAGES, PORTABLE_FOLDER, DATA_LOCATION, NAVIGATION, LIST_COVERS,
 }
 
@@ -81,9 +84,7 @@ internal fun SettingsContent(
         item("zoom") { ZoomSettingsGroup(onAction) }
         item("viewing") {
             SettingsGroup(R.string.viewing) {
-                SettingAction(R.string.list_covers, stringResource(state.listCoverMode.label),
-                    help = R.string.list_covers_help) { onAction(SettingsAction.LIST_COVERS) }
-                SettingAction(R.string.screen_controls, help = R.string.screen_reading_only) { onAction(SettingsAction.SCREEN) }
+                SettingAction(R.string.list_covers, stringResource(state.listCoverMode.label)) { onAction(SettingsAction.LIST_COVERS) }
                 state.toggles.forEach { toggle -> SettingSwitch(toggle) { onToggle(toggle, it) } }
                 SettingAction(R.string.fullscreen_hint, stringResource(
                     if (state.hintEnabled) R.string.hint_on else R.string.hint_off)) {
@@ -132,10 +133,24 @@ internal fun ZoomSettingsGroup(onAction: (SettingsAction) -> Unit) {
 }
 
 @Composable
-internal fun SettingsGroup(title: Int, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsGroup(title: Int, expanded: Boolean = true,
+    onExpandedChange: ((Boolean) -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.testTag("settings-group:$title"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(title), Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
-            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+        if (onExpandedChange == null)
+            Text(stringResource(title), Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+        else {
+            val description = stringResource(if (expanded) R.string.format_group_expanded else R.string.format_group_collapsed)
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("format-group-toggle:$title")
+                .semantics { stateDescription = description }
+                .clickable(role = Role.Button) { onExpandedChange(!expanded) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(title), Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+                ReaderGlyph("chevron-right", modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = if (expanded) 90f else 0f })
+            }
+        }
+        if (expanded)
         Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Column(Modifier.fillMaxWidth(), content = content)
         }
@@ -172,13 +187,6 @@ internal fun SettingSwitch(toggle: SettingToggle, changed: (Boolean) -> Unit) {
         Spacer(Modifier.width(12.dp))
         Text(stringResource(toggle.title), Modifier.weight(1f).padding(end = 12.dp),
             style = MaterialTheme.typography.bodyLarge)
-        val help = if (toggle.description != 0) toggle.description else when (toggle.key) {
-            "pdf_crop_margins", "image_crop_margins" -> R.string.setting_help_crop
-            ImageSettings.LOOP -> R.string.setting_help_loop
-            ImageSettings.CONTINUE -> R.string.setting_help_continue
-            else -> 0
-        }
-        if (help != 0) SettingHelpButton(toggle.title, help)
         Switch(checked = toggle.enabled, onCheckedChange = null)
     }
 }
@@ -198,6 +206,7 @@ private fun settingGlyph(title: Int): String = when (title) {
     R.string.list_covers -> "image"
     R.string.reading_theme, R.string.theme -> "theme"
     R.string.navigation_mode -> "chapters"
+    R.string.document_panel_buttons -> "document-tools"
     R.string.zoom_text_settings, R.string.book_typography, R.string.chm_text_size -> "text"
     R.string.zoom_page_settings, R.string.zoom_pinch_settings, R.string.image_preload -> "image"
     R.string.spread_pages -> "chapters"
@@ -240,7 +249,9 @@ internal object SettingsUi {
         holder.SaveableStateProvider(app.formatSettings) {
         if (app.formatSettings) {
             val state = remember(revision, app.settingsRevision, app.readerSession) { FormatSettingsSnapshot.read(app) }
-            FormatSettingsContent(state, toggle, action)
+            FormatSettingsContent(state, toggle, action,
+                { DocumentButtonsUi.show(app, it) },
+                { group, expanded -> app.prefs.edit().putBoolean(group.collapsedKey, !expanded).apply() })
         } else {
             val state = remember(revision) { SettingsSnapshot.read(app.prefs, DeviceStorage.granted(app)) }
             SettingsContent(state, app.aboutText(), { theme ->
@@ -276,7 +287,6 @@ internal object SettingsUi {
             SettingsAction.CLEAR_OCR -> app.confirm(app.s(R.string.ocr_clear), app.s(R.string.ocr_clear_question), R.string.clear, app::clearOcrCache)
             SettingsAction.CLEAR_PROGRESS -> app.confirmResetProgress(true)
             SettingsAction.LICENSES -> app.showLicenses()
-            SettingsAction.SCREEN -> ScreenSettingsUi.show(app)
             SettingsAction.FULLSCREEN_HINT -> ReaderHintSettingsUi.show(app)
             SettingsAction.SPREAD_DOCUMENTS -> SpreadUi.chooseDefault(app, false)
             SettingsAction.SPREAD_IMAGES -> SpreadUi.chooseDefault(app, true)

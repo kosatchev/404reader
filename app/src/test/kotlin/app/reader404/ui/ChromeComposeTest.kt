@@ -129,12 +129,13 @@ internal class ChromeComposeTest {
     }
 
     @Test
-    fun fullscreenLivesInTheApplicationMenuAndSettingsAreSeparatedFromActions() {
+    fun fullscreenLivesInTheDocumentMenuAndSettingsAreSeparatedFromApplicationActions() {
         val app = compose.activity
         compose.onNodeWithTag("document-fullscreen").assertDoesNotExist()
         compose.runOnIdle {
             val initial = app.tools()
-            assertFalse(ReaderToolEntry.find(initial, R.string.fullscreen)!!.enabled)
+            assertNull(ReaderToolEntry.find(initial, R.string.fullscreen))
+            assertFalse(ReaderToolEntry.find(app.documentTools(), R.string.fullscreen)!!.enabled)
             for (id in listOf(R.string.rate_app, R.string.feedback, R.string.pdf_licenses, 6))
                 assertNull(ReaderToolEntry.find(initial, id))
             assertEquals(7, initial.last().id)
@@ -143,8 +144,7 @@ internal class ChromeComposeTest {
             app.ready = true
             app.updateHeader()
         }
-        compose.onNodeWithTag("application-menu").performClick()
-        compose.onNodeWithText(app.s(R.string.fullscreen)).performClick()
+        compose.runOnIdle { ReaderToolEntry.find(app.documentTools(), R.string.fullscreen)!!.activate() }
         compose.runOnIdle { assertTrue(app.display.active()) }
         compose.onNodeWithTag("application-menu").assertDoesNotExist()
         compose.runOnIdle { app.onBackPressedDispatcher.onBackPressed() }

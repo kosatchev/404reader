@@ -528,6 +528,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
 
     fun fullscreenReading(): Boolean = chrome.value.fullscreen
 
+    internal fun documentCommandsReady(): Boolean = chrome.value.ready
+
     fun updateHeader() {
         val aux = screen == "settings" || screen == "help"
         val bookmarkFolder = screen == "bookmarks" && bookmarkLibrary.document.isNotEmpty()
@@ -629,9 +631,6 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     }
                 }
             }
-        entry(R.string.screen_controls, R.string.screen_controls) { ScreenSettingsUi.show(this@MainActivity) }
-        if (screen == "home") entry(R.string.fullscreen,
-            if (display.active()) R.string.exit_fullscreen else R.string.fullscreen, ready) { display.set(!display.full) }
         if (screen != "settings") entry(7, R.string.settings, dividerBefore = true) { openAux("settings") }
     }
 

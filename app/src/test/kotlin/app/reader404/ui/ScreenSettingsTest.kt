@@ -29,14 +29,23 @@ internal class ScreenSettingsTest {
         app.updateHeader()
     }
 
-    @Test fun settingsOpenFromTheApplicationMenuAndPersistTheirChoices() {
+    @Test fun settingsOpenOnlyFromTheDocumentMenuAndPersistTheirChoices() {
         compose.runOnIdle {
             reading()
             app.screenControls.change(ReaderScreen.Options())
-            assertFalse(app.documentTools().any { it.id == R.string.screen_controls })
-            app.menuExpanded = true
+            for (screen in listOf("home", "folders", "bookmarks", "history", "settings")) {
+                app.screen = screen
+                assertFalse(app.tools().any { it.id == R.string.screen_controls || it.id == R.string.fullscreen })
+            }
+            app.screen = "home"
+            val tools = app.documentTools()
+            val instruments = tools.indexOfFirst { it.id == R.string.document_instruments }
+            assertEquals(R.string.document_auxiliary, tools[instruments + 1].id)
+            assertEquals(R.string.screen_controls, tools[instruments + 2].id)
+            assertTrue(tools[instruments + 2].dividerBefore)
+            assertEquals(R.string.fullscreen, tools[instruments + 3].id)
+            requireNotNull(ReaderToolEntry.find(tools, R.string.screen_controls)).activate()
         }
-        compose.onNodeWithTag("reader-tool:${R.string.screen_controls}").performClick()
         compose.onNodeWithTag("screen-system").assertIsOn().performClick()
         compose.onNodeWithTag("screen-brightness").assertIsEnabled()
         compose.onNodeWithTag("screen-gesture").assertIsOff().performClick()

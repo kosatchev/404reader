@@ -66,12 +66,13 @@ public final class CompactMenuAcceptance {
   public static void run(AcceptanceRunner r) throws Exception {
     r.bookOpen("reader.fb2");
     r.ui(() -> { if (r.a.sourceOpen) r.a.closeSource(); });
-    r.step("Document menu has five roots and no nested submenus", () -> {
+    r.step("Document commands have six roots and no nested submenus", () -> {
       r.ui(() -> {
         var entries = r.a.documentTools();
-        r.check(entries.size() == 5, "five root entries");
+        r.check(entries.size() == 6, "six root commands including source, backlight and fullscreen");
         r.check(ReaderToolEntry.find(entries, R.string.zoom_text_settings) == null, "zoom preferences only in settings");
-        r.check(ReaderToolEntry.find(entries, R.string.fullscreen) == null, "fullscreen belongs to the application menu");
+        r.check(ReaderToolEntry.find(entries, R.string.fullscreen) != null, "fullscreen belongs to the document menu");
+        r.check(ReaderToolEntry.find(r.a.tools(), R.string.fullscreen) == null, "fullscreen is absent from the application menu");
         r.check(ReaderToolEntry.find(entries, R.string.bookmark_navigation) == null, "navigation remains a toolbar action");
         for (var entry : entries) for (var child : entry.getChildren())
           r.check(child.getChildren().isEmpty(), "one submenu level");
@@ -83,9 +84,8 @@ public final class CompactMenuAcceptance {
       r.until(() -> r.accessibleBounds(r.a.s(R.string.chm_text_size)) != null);
       r.dismissDialog();
     });
-    r.step("The Tools submenu opens the current source", () -> {
+    r.step("The document menu opens the current source", () -> {
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.book_tools)));
-      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.document_instruments)));
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.show_source)));
       r.until(() -> r.state(() -> r.a.sourceReady));
       r.ui(() -> r.a.closeSource());

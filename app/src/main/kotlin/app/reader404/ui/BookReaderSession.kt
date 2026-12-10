@@ -308,7 +308,7 @@ internal class BookReaderSession(
 
         Column(Modifier.fillMaxSize()) {
             ReaderWebView(view, Modifier.fillMaxWidth().weight(1f))
-            if (!app.workspace.value.sourceVisible) ReaderFooter(
+            if (!app.workspace.value.sourceVisible) ReaderDocumentFooter(app,
                 footer,
                 ReaderFooterActions(
                     { turn(-1) },
@@ -317,9 +317,7 @@ internal class BookReaderSession(
                     { app.toggleSource() },
                     { menuExpanded = true },
                 ),
-            ) {
-                ReaderDocumentMenu(tools(), menuExpanded, { menuExpanded = false })
-            }
+                entries = ::tools, expanded = menuExpanded, dismiss = { menuExpanded = false })
         }
         BookDialogs(this@BookReaderSession)
     }

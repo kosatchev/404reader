@@ -89,8 +89,6 @@ class SettingsComposeTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(text(R.string.autohide)))
         compose.onNodeWithTag("setting-help:0").assertDoesNotExist()
         compose.runOnIdle {
-            assertEquals(0, state.toggles.first { it.key == "autohide" }.description)
-            assertEquals(0, state.toggles.first { it.key == ReaderDisplay.EXIT_FAB }.description)
             assertNull(changed)
         }
         compose.onNodeWithText(text(R.string.autohide)).performClick()

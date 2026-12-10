@@ -63,7 +63,8 @@ internal class WorkspaceComposeTest {
         html()
         val page = app.page
         repeat(3) { compose.runOnIdle { app.showScreen("home") } }
-        compose.onNodeWithTag("reader-source").performClick()
+        compose.onNodeWithTag("reader-source").assertIsEnabled().performClick()
+        compose.runOnIdle { assertTrue("Source button must open the source panel", app.sourceOpen) }
         finishSource()
         val source = app.code
         compose.onNodeWithTag("source-title").assertDoesNotExist()

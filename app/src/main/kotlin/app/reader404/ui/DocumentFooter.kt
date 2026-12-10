@@ -22,7 +22,7 @@ internal fun DocumentFooter(app: MainActivity, state: ReaderWorkspaceState) {
         nextLabel = R.string.bookmark_next,
         toolsLabel = R.string.document_menu,
     ) else web.footer
-    ReaderFooter(
+    ReaderDocumentFooter(app,
         footer.copy(sourceLabel = if (state.standalone) null
             else if (pdf != null) R.string.pdf_page_text else if (state.sourceVisible) R.string.close_source else R.string.show_source,
             sourceIcon = if (pdf != null) "text" else "code",
@@ -40,7 +40,5 @@ internal fun DocumentFooter(app: MainActivity, state: ReaderWorkspaceState) {
             HeaderSearchInput(state.query, app.searchFocusRequest, app::changeSearch,
                 androidx.compose.ui.Modifier.weight(1f), R.string.search_hint, "source-search-input")
         }) else null,
-    ) {
-        ReaderDocumentMenu(app.documentTools(), expanded, { expanded = false }, preferBelow = state.sourceVisible)
-    }
+        entries = app::documentTools, expanded = expanded, dismiss = { expanded = false }, preferBelow = state.sourceVisible)
 }

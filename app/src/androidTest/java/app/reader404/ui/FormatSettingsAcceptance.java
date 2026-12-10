@@ -72,22 +72,20 @@ public final class FormatSettingsAcceptance {
         r.check(Boolean.valueOf(!crop).equals(ReaderToolEntry.find(pdf.tools(), 13).getChecked()), "quick menu shows central crop");
       });
     });
-    r.step("Fullscreen is in the application menu and screen controls are shared with Settings", () -> {
-      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.application_menu)));
+    r.step("Fullscreen and screen controls are in the document menu", () -> {
+      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.document_menu)));
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.fullscreen)));
       r.check(r.state(() -> r.a.display.active()), "menu enables fullscreen");
       r.ui(() -> r.a.getOnBackPressedDispatcher().onBackPressed());
       r.check(r.state(() -> !r.a.display.active()), "Back exits fullscreen");
-      r.ui(() -> r.a.openAux("settings"));
-      r.until(() -> r.accessibleBounds(r.a.s(R.string.screen_controls)) != null);
+      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.document_menu)));
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.screen_controls)));
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.screen_system_brightness)));
       boolean system = r.state(() -> r.a.getScreenControls().getOptions().getSystem());
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.close)));
-      r.ui(() -> r.a.leaveAux());
-      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.application_menu)));
+      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.document_menu)));
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.screen_controls)));
-      r.check(r.state(() -> r.a.getScreenControls().getOptions().getSystem()) == system, "same screen options in both locations");
+      r.check(r.state(() -> r.a.getScreenControls().getOptions().getSystem()) == system, "screen options persist when reopened");
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.close)));
     });
     r.step("CHM layout can be changed from settings and restores the same chapter", () -> {

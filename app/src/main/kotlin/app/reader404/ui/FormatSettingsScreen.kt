@@ -3,6 +3,7 @@ package app.reader404.ui
 import app.reader404.reader.SpreadSettings
 import app.reader404.reader.ContentRotation
 import app.reader404.reader.ExternalOpening
+import app.reader404.reader.DocumentButtons
 
 import app.reader404.MainActivity
 import app.reader404.R
@@ -28,6 +29,8 @@ internal data class FormatSettingsSnapshot(
     val toggles: List<SettingToggle>, val pdfScale: String?, val imageScale: String?,
     val encoding: String?, val chmLayout: String?,
     val documentSpread: Int, val imageSpread: Int,
+    val buttonMasks: Map<DocumentButtons.Group, Int> = emptyMap(),
+    val collapsed: Set<DocumentButtons.Group> = emptySet(),
 ) {
     companion object {
         fun read(app: MainActivity): FormatSettingsSnapshot {
@@ -65,23 +68,25 @@ internal data class FormatSettingsSnapshot(
                 encoding, layout,
                 SpreadSettings.defaults(prefs, SpreadSettings.DOCUMENTS).method.label,
                 SpreadSettings.defaults(prefs, SpreadSettings.IMAGES).method.label,
+                DocumentButtons.Group.entries.associateWith { DocumentButtons.read(prefs, it) },
+                DocumentButtons.Group.entries.filterTo(HashSet()) { prefs.getBoolean(it.collapsedKey, false) },
             )
         }
 
         private fun toggles(prefs: SharedPreferences): List<SettingToggle> {
-            fun toggle(title: Int, key: String, default: Boolean = false, description: Int = 0, reload: Boolean = false) =
-                SettingToggle(title, description, key, prefs.getBoolean(key, default), reload)
+            fun toggle(title: Int, key: String, default: Boolean = false, reload: Boolean = false) =
+                SettingToggle(title, key, prefs.getBoolean(key, default), reload)
             return listOf(
                 toggle(R.string.pdf_crop_margins, "pdf_crop_margins"),
                 toggle(R.string.pdf_crop_margins, "image_crop_margins"),
-                toggle(R.string.content_auto_rotate, ContentRotation.DOCUMENTS, description = R.string.content_auto_rotate_help),
-                toggle(R.string.content_auto_rotate, ContentRotation.IMAGES, description = R.string.content_auto_rotate_help),
-                toggle(R.string.content_auto_rotate, ContentRotation.MEDIA, description = R.string.content_auto_rotate_help),
-                *ExternalOpening.keys.map { toggle(R.string.external_open_fullscreen, it, description = R.string.external_open_fullscreen_help) }.toTypedArray(),
-                toggle(R.string.javascript, "javascript", true, R.string.javascript_desc, true),
-                toggle(R.string.network, "network", false, R.string.network_desc, true),
-                toggle(R.string.video_autoplay, ImageSettings.AUTO_VIDEO, false, R.string.video_autoplay_desc),
-                toggle(R.string.animation_autoplay, ImageSettings.AUTO_ANIMATION, true, R.string.animation_autoplay_desc),
+                toggle(R.string.content_auto_rotate, ContentRotation.DOCUMENTS),
+                toggle(R.string.content_auto_rotate, ContentRotation.IMAGES),
+                toggle(R.string.content_auto_rotate, ContentRotation.MEDIA),
+                *ExternalOpening.keys.map { toggle(R.string.external_open_fullscreen, it) }.toTypedArray(),
+                toggle(R.string.javascript, "javascript", true, reload = true),
+                toggle(R.string.network, "network", false, reload = true),
+                toggle(R.string.video_autoplay, ImageSettings.AUTO_VIDEO),
+                toggle(R.string.animation_autoplay, ImageSettings.AUTO_ANIMATION, true),
                 toggle(R.string.media_loop, ImageSettings.LOOP), toggle(R.string.media_continue, ImageSettings.CONTINUE),
             )
         }
@@ -90,14 +95,16 @@ internal data class FormatSettingsSnapshot(
 
 @Composable
 internal fun FormatSettingsContent(state: FormatSettingsSnapshot,
-    onToggle: (SettingToggle, Boolean) -> Unit, onAction: (SettingsAction) -> Unit) {
+    onToggle: (SettingToggle, Boolean) -> Unit, onAction: (SettingsAction) -> Unit,
+    onButtons: (DocumentButtons.Group) -> Unit = {},
+    onExpand: (DocumentButtons.Group, Boolean) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     fun toggle(key: String): SettingToggle = state.toggles.first { it.key == key }
     LazyColumn(Modifier.fillMaxSize().testTag("format-settings"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item("text") {
-            SettingsGroup(R.string.format_text) {
+            FormatGroup(DocumentButtons.Group.TEXT, state, onButtons, onExpand) {
                 val opening = toggle(ExternalOpening.TEXT)
                 SettingSwitch(opening) { onToggle(opening, it) }
                 SettingAction(R.string.book_read_mode, stringResource(state.textMode), help = R.string.setting_help_text_mode) { onAction(SettingsAction.TEXT_MODE) }
@@ -108,13 +115,13 @@ internal fun FormatSettingsContent(state: FormatSettingsSnapshot,
             }
         }
         item("pdf") {
-            SettingsGroup(R.string.format_documents) {
+            FormatGroup(DocumentButtons.Group.DOCUMENTS, state, onButtons, onExpand) {
                 val opening = toggle(ExternalOpening.DOCUMENTS)
                 SettingSwitch(opening) { onToggle(opening, it) }
                 val rotate = toggle(ContentRotation.DOCUMENTS)
                 SettingSwitch(rotate) { onToggle(rotate, it) }
                 SettingAction(R.string.spread_pages, stringResource(state.documentSpread), help = R.string.spread_help) { onAction(SettingsAction.SPREAD_DOCUMENTS) }
-                SettingAction(R.string.book_read_mode, stringResource(state.pdfMode), help = R.string.setting_help_page_mode) { onAction(SettingsAction.PDF_MODE) }
+                SettingAction(R.string.book_read_mode, stringResource(state.pdfMode)) { onAction(SettingsAction.PDF_MODE) }
                 val crop = toggle("pdf_crop_margins")
                 SettingSwitch(crop) { onToggle(crop, it) }
                 SettingAction(R.string.zoom_menu, state.pdfScale.orEmpty(),
@@ -124,25 +131,24 @@ internal fun FormatSettingsContent(state: FormatSettingsSnapshot,
             }
         }
         item("images") {
-            SettingsGroup(R.string.format_images) {
+            FormatGroup(DocumentButtons.Group.IMAGES, state, onButtons, onExpand) {
                 val opening = toggle(ExternalOpening.IMAGES)
                 SettingSwitch(opening) { onToggle(opening, it) }
                 val rotate = toggle(ContentRotation.IMAGES)
                 SettingSwitch(rotate) { onToggle(rotate, it) }
                 SettingAction(R.string.spread_pages, stringResource(state.imageSpread), help = R.string.spread_help) { onAction(SettingsAction.SPREAD_IMAGES) }
-                SettingAction(R.string.book_read_mode, stringResource(state.imageMode), help = R.string.setting_help_page_mode) { onAction(SettingsAction.IMAGE_MODE) }
+                SettingAction(R.string.book_read_mode, stringResource(state.imageMode)) { onAction(SettingsAction.IMAGE_MODE) }
                 val crop = toggle("image_crop_margins")
                 SettingSwitch(crop) { onToggle(crop, it) }
                 SettingAction(R.string.zoom_menu, state.imageScale.orEmpty(),
                     enabled = state.imageScale != null, help = if (state.imageScale == null) R.string.format_open_images else 0) { onAction(SettingsAction.IMAGE_SCALE) }
                 SettingAction(R.string.image_preload,
                     if (state.preload == 0) stringResource(R.string.image_preload_none)
-                    else stringResource(R.string.image_preload_screens, state.preload),
-                    help = R.string.image_preload_desc) { onAction(SettingsAction.PRELOAD) }
+                    else stringResource(R.string.image_preload_screens, state.preload)) { onAction(SettingsAction.PRELOAD) }
             }
         }
         item("media") {
-            SettingsGroup(R.string.format_media) {
+            FormatGroup(DocumentButtons.Group.MEDIA, state, onButtons, onExpand) {
                 val opening = toggle(ExternalOpening.MEDIA)
                 SettingSwitch(opening) { onToggle(opening, it) }
                 for (key in listOf(ContentRotation.MEDIA, ImageSettings.AUTO_VIDEO, ImageSettings.AUTO_ANIMATION, ImageSettings.LOOP, ImageSettings.CONTINUE)) {
@@ -154,7 +160,7 @@ internal fun FormatSettingsContent(state: FormatSettingsSnapshot,
             }
         }
         item("web") {
-            SettingsGroup(R.string.format_web) {
+            FormatGroup(DocumentButtons.Group.WEB, state, onButtons, onExpand) {
                 val opening = toggle(ExternalOpening.WEB)
                 SettingSwitch(opening) { onToggle(opening, it) }
                 for (key in listOf("javascript", "network")) {
@@ -165,6 +171,21 @@ internal fun FormatSettingsContent(state: FormatSettingsSnapshot,
                     enabled = state.chmLayout != null, help = R.string.setting_help_chm_layout) { onAction(SettingsAction.CHM_LAYOUT) }
             }
         }
+    }
+}
+
+@Composable
+private fun FormatGroup(group: DocumentButtons.Group, state: FormatSettingsSnapshot,
+    onButtons: (DocumentButtons.Group) -> Unit, onExpand: (DocumentButtons.Group, Boolean) -> Unit,
+    content: @Composable ColumnScope.() -> Unit) {
+    SettingsGroup(group.label, expanded = group !in state.collapsed,
+        onExpandedChange = { onExpand(group, it) }) {
+        val mask = state.buttonMasks[group] ?: group.defaultMask
+        val count = group.actions.count { mask and it.bit != 0 }
+        SettingAction(R.string.document_panel_buttons,
+            if (count == 0) stringResource(R.string.document_panel_all_menu)
+            else androidx.compose.ui.res.pluralStringResource(R.plurals.document_panel_count, count, count)) { onButtons(group) }
+        content()
     }
 }
 

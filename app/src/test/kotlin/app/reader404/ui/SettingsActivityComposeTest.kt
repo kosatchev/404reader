@@ -300,17 +300,15 @@ internal class SettingsActivityComposeTest {
     }
 
     @Test
-    fun screenControlsSharePreferencesWithTheMenuAndHelpReturnsToSettings() {
+    fun screenControlsPersistThroughSettingsAndHelpReturnsToSettings() {
         val app = compose.activity
-        compose.runOnIdle { app.openAux("settings") }
-        compose.onNodeWithTag("app-settings").performScrollToNode(hasTestTag("setting:${R.string.screen_controls}"))
-        compose.onNodeWithTag("setting:${R.string.screen_controls}").performClick()
+        compose.runOnIdle { ScreenSettingsUi.show(app) }
         compose.onNodeWithTag("screen-system").performClick()
         compose.onNodeWithText(app.s(R.string.close)).performClick()
         val system = app.screenControls.options.system
-        compose.runOnIdle { app.leaveAux() }
-        compose.onNodeWithTag("application-menu").performClick()
-        compose.onNodeWithText(app.s(R.string.screen_controls)).performClick()
+        compose.runOnIdle { app.openAux("settings") }
+        compose.onNodeWithTag("setting:${R.string.screen_controls}").assertDoesNotExist()
+        compose.runOnIdle { app.leaveAux(); ScreenSettingsUi.show(app) }
         if (system) compose.onNodeWithTag("screen-system").assertIsOn()
         else compose.onNodeWithTag("screen-system").assertIsOff()
         compose.onNodeWithText(app.s(R.string.close)).performClick()
@@ -339,10 +337,10 @@ internal class SettingsActivityComposeTest {
         }
         compose.onNodeWithText(app.getString(android.R.string.ok)).performClick()
         compose.runOnIdle { app.openFormatSettings() }
-        setting(hasTestTag("setting-help:${R.string.setting_help_loop}")).performClick()
-        compose.onNodeWithText(app.s(R.string.setting_help_loop)).assertIsDisplayed()
-        compose.runOnIdle { assertFalse(app.prefs.getBoolean(ImageSettings.LOOP, false)) }
+        setting(hasTestTag("setting-help:${R.string.ocr_quality_desc}")).performClick()
+        compose.onNodeWithText(app.s(R.string.ocr_quality_desc)).assertIsDisplayed()
+        compose.runOnIdle { assertEquals("fast", app.prefs.getString("ocr_profile", "fast")) }
         compose.onNodeWithText(app.getString(android.R.string.ok)).performClick()
-        setting(hasTestTag("setting-toggle:${ImageSettings.LOOP}")).assertIsOff()
+        setting(hasTestTag("setting:${R.string.ocr_quality}")).assertIsDisplayed()
     }
 }

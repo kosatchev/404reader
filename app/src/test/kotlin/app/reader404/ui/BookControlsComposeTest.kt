@@ -4,6 +4,7 @@ import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.formats.EbookTest
 import app.reader404.reader.DocumentKind
+import app.reader404.reader.DocumentButtons
 
 import android.net.Uri
 import androidx.compose.ui.test.*
@@ -76,9 +77,11 @@ internal class BookControlsComposeTest {
 
     @Test
     fun sourceAndFullscreenKeepTheDocumentWebViewAndUseTheSharedFooter() {
+        compose.runOnIdle { app.prefs.edit().putInt(DocumentButtons.Group.TEXT.key, DocumentButtons.Action.SOURCE.bit).apply() }
         val reader = open()
         val web = reader.view
-        compose.onNodeWithTag("reader-source").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("reader-source").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.runOnIdle { assertTrue("Source button must open the source panel", app.sourceOpen) }
         await { app.sourceOpen && app.code != null }
         compose.runOnIdle {
             assertSame(web, app.page)

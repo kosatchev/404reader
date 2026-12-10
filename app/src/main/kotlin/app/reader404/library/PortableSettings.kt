@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import app.reader404.reader.SpreadSettings
 import app.reader404.reader.ContentRotation
 import app.reader404.reader.ExternalOpening
+import app.reader404.reader.DocumentButtons
 import app.reader404.reader.ReadingHintOptions
 import app.reader404.reader.NavigationMode
 import org.json.JSONObject
@@ -22,6 +23,7 @@ internal object PortableSettings {
         ContentRotation.DOCUMENTS to false,ContentRotation.IMAGES to false,ContentRotation.MEDIA to false,
         ExternalOpening.TEXT to false,ExternalOpening.DOCUMENTS to false,ExternalOpening.IMAGES to false,
         ExternalOpening.MEDIA to false,ExternalOpening.WEB to false,
+        *DocumentButtons.Group.entries.map { it.key to it.defaultMask }.toTypedArray(),
         "book_margin" to 16,"book_justify" to false,"book_indent" to false,
         "pdf_read_mode" to "continuous","image_read_mode" to "continuous","pdf_crop_margins" to false,"image_crop_margins" to false,
         "javascript" to true,"network" to false,"ocr_profile" to "fast","reading_theme" to "app","reading_theme_web" to false,

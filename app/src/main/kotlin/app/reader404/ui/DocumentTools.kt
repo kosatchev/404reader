@@ -3,6 +3,7 @@ package app.reader404.ui
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.reader.DocumentKind
+import app.reader404.reader.DocumentButtons
 import app.reader404.reader.ReadingTheme
 import android.content.ClipData
 import android.content.ComponentName
@@ -26,9 +27,9 @@ internal object DocumentTools {
         view: List<ReaderToolEntry>,
         instruments: List<ReaderToolEntry>,
     ): List<ReaderToolEntry> = buildList {
-        add(bookmark.copy(enabled = bookmark.enabled && app.ready))
+        add(bookmark.copy(enabled = bookmark.enabled && app.ready, documentAction = DocumentButtons.Action.BOOKMARK))
         if (view.isNotEmpty()) add(ReaderToolEntry(R.string.document_view,
-            app.s(R.string.document_view), app.ready, children = view + ReaderToolEntry(
+            app.s(R.string.document_view), app.ready, documentAction = DocumentButtons.Action.VIEW, children = view + ReaderToolEntry(
                 R.string.fullscreen_exit_button, app.s(R.string.fullscreen_exit_button),
                 checked = app.prefs.getBoolean(ReaderDisplay.EXIT_FAB, true), action = {
                     app.prefs.edit().putBoolean(ReaderDisplay.EXIT_FAB,
@@ -36,10 +37,27 @@ internal object DocumentTools {
                     app.display.refresh()
                 })))
         add(ReaderToolEntry(R.string.document_instruments, app.s(R.string.document_instruments), app.ready,
+            documentAction = DocumentButtons.Action.TOOLS,
             children = instruments + ReaderToolEntry(R.string.reset_document_progress,
                 app.s(R.string.reset_document_progress), dividerBefore = instruments.isNotEmpty(),
                 action = { app.confirmResetProgress(false) })))
-
+        if (app.current != null && !app.standalone && app.readerSession !is ImageReaderSession) {
+            val label = when (val reader = app.readerSession) {
+                is PdfReaderSession -> R.string.pdf_page_text
+                is BookReaderSession -> if (app.sourceOpen) R.string.close_source else reader.footer.sourceLabel ?: R.string.show_source
+                else -> if (app.sourceOpen) R.string.close_source else R.string.show_source
+            }
+            add(ReaderToolEntry(R.string.document_auxiliary, app.s(label),
+                app.ready && app.readerSession?.sourceAvailable() != false,
+                checked = app.sourceOpen, documentAction = DocumentButtons.Action.SOURCE, action = { app.toggleSource() }))
+        }
+        add(ReaderToolEntry(R.string.screen_controls, app.s(R.string.screen_controls), app.ready,
+            documentAction = DocumentButtons.Action.LIGHT,
+            dividerBefore = true, action = { ScreenSettingsUi.show(app) }))
+        add(ReaderToolEntry(R.string.fullscreen,
+            app.s(if (app.display.active()) R.string.exit_fullscreen else R.string.fullscreen), app.ready,
+            documentAction = DocumentButtons.Action.FULLSCREEN,
+            action = { app.display.set(!app.display.full) }))
     }
 
     private fun web(app: MainActivity): List<ReaderToolEntry> {

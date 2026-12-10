@@ -201,7 +201,7 @@ internal class PdfReaderSession(
         Column(Modifier.fillMaxSize()) {
             OcrProgressBar(ocr, ::cancelOcr, { host.ocr?.dismiss() })
             Box(Modifier.weight(1f)) { ReaderCanvas(canvas) }
-            if ((host.activity as? MainActivity)?.workspace?.value?.sourceVisible != true) ReaderFooter(
+            if ((host.activity as? MainActivity)?.workspace?.value?.sourceVisible != true) ReaderDocumentFooter(host.activity as? MainActivity,
                 footer.copy(sourceLabel = R.string.pdf_page_text, sourceIcon = "text"),
                 ReaderFooterActions(
                     { turn(-1) },
@@ -210,9 +210,7 @@ internal class PdfReaderSession(
                     { (host.activity as? MainActivity)?.toggleSource() },
                     { menuExpanded = true },
                 ),
-            ) {
-                ReaderDocumentMenu(tools(), menuExpanded, { menuExpanded = false })
-            }
+                entries = ::tools, expanded = menuExpanded, dismiss = { menuExpanded = false })
         }
         ReaderModalContent(modal, { modal = null })
     }

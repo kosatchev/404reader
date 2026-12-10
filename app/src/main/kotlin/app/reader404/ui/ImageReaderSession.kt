@@ -151,6 +151,8 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
     @Volatile @JvmField var closed: Boolean = false
     @Volatile @JvmField var foreground: Boolean = true
     @Volatile @JvmField var animationsEnabled: Boolean = true
+    var contentAnimated by mutableStateOf(false)
+        private set
     @JvmField
     val unavailableVideoPosters: android.util.LruCache<String, Int> =
         android.util.LruCache<String, Int>(512)
@@ -228,7 +230,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                 ReaderCanvas(canvas)
                 GalleryVideoSurface(video)
             }
-            ReaderFooter(
+            ReaderDocumentFooter(a,
                 footer,
                 ReaderFooterActions(
                     { turn(-1) },
@@ -237,9 +239,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
                     {},
                     { menuExpanded = true },
                 ),
-            ) {
-                ReaderDocumentMenu(tools(), menuExpanded, { menuExpanded = false })
-            }
+                entries = ::tools, expanded = menuExpanded, dismiss = { menuExpanded = false })
         }
         ReaderModalContent(modal, { modal = null })
     }
@@ -447,6 +447,7 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
             !canvas.playbackMoving && canvas.scroller.isFinished()
         if (settled) video.motionEnded()
         val animated = centerPhoto?.metadata?.animated == true
+        contentAnimated = animated
         val ready = centerPhoto != null && (!animated || !animationsEnabled || animation != null ||
             animationAttempt == identity && !draining.get())
         playback.presented(center, ready, animated, settled)

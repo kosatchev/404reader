@@ -1,6 +1,7 @@
 package app.reader404.ui
 
 import app.reader404.R
+import app.reader404.reader.DocumentButtons
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
@@ -49,10 +50,40 @@ internal fun ReaderFooter(
     compactPosition: Boolean = false,
     sourceControls: @Composable () -> Unit = {},
     sourceSearch: (@Composable RowScope.() -> Unit)? = null,
+    documentButtons: List<ReaderToolEntry> = emptyList(),
+    preferMenusBelow: Boolean = false,
+    menuVisible: Boolean = true,
     menu: @Composable () -> Unit = {},
 ) {
     MotionVisibility(state.visible) {
         Surface(color = MaterialTheme.colorScheme.surface) {
+            BoxWithConstraints {
+            val separateActions = documentButtons.isNotEmpty() && maxWidth < (240 + documentButtons.size * 40).dp
+            @Composable fun Commands() {
+                documentButtons.forEach { entry -> key(entry.documentAction) {
+                    DocumentPanelButton(entry, state.sourceIcon, preferMenusBelow)
+                } }
+                state.sourceLabel?.let { label ->
+                    ReaderTooltip(stringResource(label)) {
+                        IconToggleButton(checked = state.sourceSelected, onCheckedChange = { actions.source() },
+                            modifier = Modifier.size(40.dp).testTag("reader-source"),
+                            colors = IconButtonDefaults.iconToggleButtonColors(
+                                checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
+                            ReaderGlyph(state.sourceIcon, stringResource(label))
+                        }
+                    }
+                }
+                if (menuVisible) Box {
+                    menu()
+                    ReaderTooltip(stringResource(state.toolsLabel)) {
+                        IconButton(actions.tools, Modifier.size(48.dp).testTag("reader-tools")) {
+                            ReaderGlyph("document-tools", stringResource(state.toolsLabel))
+                        }
+                    }
+                }
+            }
+            Column {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -100,36 +131,42 @@ internal fun ReaderFooter(
                     if (compactPosition) Spacer(Modifier.weight(1f))
                 }
                 sourceControls()
-                state.sourceLabel?.let { label ->
-                    ReaderTooltip(stringResource(label)) {
-                        IconToggleButton(
-                            checked = state.sourceSelected,
-                            onCheckedChange = { actions.source() },
-                            modifier = Modifier.size(40.dp).testTag("reader-source"),
-                            colors = IconButtonDefaults.iconToggleButtonColors(
-                                checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ),
-                        ) {
-                            ReaderGlyph(state.sourceIcon, stringResource(label))
-                        }
-                    }
-                }
-                Box {
-                    menu()
-                    ReaderTooltip(stringResource(state.toolsLabel)) {
-                        IconButton(actions.tools, Modifier.size(48.dp).testTag("reader-tools")) {
-                            ReaderGlyph("document-tools", stringResource(state.toolsLabel))
-                        }
-                    }
-                }
+                if (!separateActions) Commands()
+            }
+            if (separateActions) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { Commands() }
+            }
             }
         }
     }
 }
 
+@Composable
+private fun DocumentPanelButton(entry: ReaderToolEntry, sourceIcon: String, preferBelow: Boolean) {
+    val action = requireNotNull(entry.documentAction)
+    val icon = if (action == DocumentButtons.Action.SOURCE) sourceIcon else action.icon
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        ReaderTooltip(entry.title) {
+            if (action == DocumentButtons.Action.SOURCE)
+                IconToggleButton(checked = entry.checked == true, onCheckedChange = { entry.activate() },
+                    enabled = entry.enabled, modifier = Modifier.size(40.dp).testTag("reader-source"),
+                    colors = IconButtonDefaults.iconToggleButtonColors(
+                        checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer)) {
+                    ReaderGlyph(icon, entry.title)
+                }
+            else IconButton(onClick = { if (entry.children.isNotEmpty()) expanded = true else entry.activate() },
+                enabled = entry.enabled, modifier = Modifier.size(40.dp).testTag("reader-button:${action.name}")) {
+                ReaderGlyph(icon, entry.title)
+            }
+        }
+        if (entry.children.isNotEmpty()) ReaderDocumentMenu(entry.children, expanded, { expanded = false }, preferBelow)
+    }
+}
+
 /** UI-only commands: no Android menu or View enters a state holder or worker. */
-internal data class ReaderToolEntry(
+internal data class ReaderToolEntry @JvmOverloads constructor(
     val id: Int,
     val title: String,
     val enabled: Boolean = true,
@@ -138,6 +175,7 @@ internal data class ReaderToolEntry(
     val action: (() -> Unit)? = null,
     val dividerBefore: Boolean = false,
     val exclusive: Boolean = false,
+    val documentAction: DocumentButtons.Action? = null,
 ) {
     fun activate(): Boolean {
         if (!enabled) return false
@@ -169,6 +207,9 @@ internal fun ReaderToolsMenu(
 
 @Composable
 private fun menuGlyph(entry: ReaderToolEntry): String {
+    entry.documentAction?.let { action ->
+        return if (action == DocumentButtons.Action.SOURCE && entry.title == stringResource(R.string.pdf_page_text)) "text" else action.icon
+    }
     val labels = listOf(
         R.string.home to "file", R.string.folders to "folder",
         R.string.bookmarks to "bookmark", R.string.history to "history",

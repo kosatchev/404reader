@@ -2367,10 +2367,10 @@ public final class AcceptanceRunner extends Instrumentation {
           until(() -> state(() -> a.ready && !a.canMoveInDocument(1)));
         });
     step(
-        "Application menu enters fullscreen and its exit control returns to the document",
+        "Document menu enters fullscreen and its exit control returns to the document",
         () -> {
           String identity = textState(() -> a.current.id());
-          until(() -> clickAccessibleDescription(a.s(R.string.application_menu)));
+          until(() -> clickAccessibleDescription(a.s(R.string.document_menu)));
           until(() -> clickAccessibleDescription(a.s(R.string.fullscreen)));
           until(() -> state(() -> a.display.active()));
           ui(
