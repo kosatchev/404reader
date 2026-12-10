@@ -16,12 +16,12 @@ def verification_phases(root, low_memory=False):
             compile_tests = [':app:compile' + title + 'UnitTestJavaWithJavac']
             if row['androidTestTask']:
                 compile_tests.append(':app:compile' + title + 'AndroidTestJavaWithJavac')
-            phases += [(512, compile_tests)]
+            phases += [(memory, compile_tests)]
             if row['unitTestTask']:
                 phases += [(384, [row['unitTestTask']])]
             phases += [(memory, [row['lintTask']])]
         for row in bi.variants(info, 'release'):
-            phases += [(512, row['compileTasks']), (memory, [row['lintTask']])]
+            phases += [(memory, row['compileTasks']), (memory, [row['lintTask']])]
         for row in bi.variants(info, 'debug'):
             tasks = [row['assembleTask']]
             if row['androidTestTask']:
@@ -46,9 +46,11 @@ def verification_phases(root, low_memory=False):
     ]
 
 
-def jvm_options(memory, low_memory=False):
+def jvm_options(memory, low_memory=False, tasks=()):
     value = f'-Xmx{memory}m -XX:+UseSerialGC -XX:ActiveProcessorCount={1 if low_memory else 2}'
-    if low_memory and memory >= 640:
+    compiling = any(str(task).rsplit(':', 1)[-1].startswith('compile') for task in tasks)
+    # Compiler phases need the JVM's normal metadata and generated-code caches.
+    if low_memory and memory >= 640 and not compiling:
         value += ' -XX:NewRatio=8 -XX:MaxMetaspaceSize=320m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=64m'
     return value
 

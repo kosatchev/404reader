@@ -742,6 +742,12 @@ public class GalleryVideoTest {
     GalleryCanvas.Cell cell = session.canvas.cells.stream().filter(c -> c.page() == 3).findFirst().orElseThrow();
     assertEquals(160, cell.content().centerY(), 1);
     finish(player);
+    // Reaching the end is confirmed by an asynchronous disk-index lookup.
+    long until = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(7);
+    while (session.getPlayback().getRunning() && System.nanoTime() < until) {
+      Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+      Thread.sleep(10);
+    }
     paint();
     assertFalse(player.playing);
     assertFalse(session.getPlayback().getRunning());

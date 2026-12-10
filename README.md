@@ -4,7 +4,7 @@
 
 **English** · [Русский](README_RU.md)
 
-**0.21.0** · Android 8.0 or later (API 26).
+**0.22.0** · Android 8.0 or later (API 26).
 
 An offline document and media reader for Android. Open books, scans, web archives, office documents and a whole folder of pictures or videos in one app. English and Russian interfaces are included; internet resources are disabled by default.
 
@@ -12,12 +12,13 @@ An offline document and media reader for Android. Open books, scans, web archive
 
 ## In this release
 
-- Choose no covers, small covers or double-height document rows in folders and Bookmarks. Filenames remain visible; large rows add available document information and saved reading progress.
-- Use anchored file menus and a File actions submenu that matches the document tools. Select files and subfolders without changing row heights; file-only commands are disabled when folders are selected.
-- Open RAR4 comics containing both compressed and stored images. Failed archive reads restart with a fresh decoder; cancellation and retired requests do not become permanent page errors.
-- Try the redistributable example pack with books, scans, comics, office documents, offline websites, Markdown and media.
+- Choose document panel buttons separately for each content group, with a checkbox, icon and label for each command. Format groups collapse and remember their state.
+- Rotate PDF/DjVu pages, images, comics, animations and video automatically when a 90° turn fits the viewing area better. Each format family has its own switch, off by default.
+- Choose whether files opened from Android or another app start in full screen, separately for each content group.
+- Find Backlight and Full screen in the document controls. Backlight replaces the previous Screen label; redundant settings explanations have been removed.
+- Rename and move folders in the file browser, with bookmarks, history and reading data following supported relocations.
 
-[Changes in 0.21.0](docs/releases/0.21.0.md) · [Architecture](docs/ARCHITECTURE_RU.md)
+[Changes in 0.22.0](docs/releases/0.22.0.md) · [Architecture](docs/ARCHITECTURE_RU.md)
 
 ## Screenshots
 
@@ -60,15 +61,21 @@ The pack includes mathematical articles in several book and office formats, PDF/
 - Search the document or restrict search to the current page/chapter. Matching text uses the theme accent. The source/page-text panel has its own search and a globally remembered line-wrap setting.
 - Save place bookmarks and switch between Chapters and Bookmarks in the bottom sheet. Header back/forward follows deliberate jumps inside the current document. Android Back closes the current interface layer, then returns to the library list.
 - Read fullscreen with a thin progress bar and page counter or percentage. The optional upper hint is off by default; choose its content, appearance and display time in Settings. Text selection and the auxiliary source/text panel are unavailable in fullscreen; code files remain readable as documents.
-- Adjust reader-only brightness, optionally by a left-edge gesture, and set a reading screen timeout. Animations follow the Android animation scale and complete immediately when system animations are disabled.
+- Use Backlight and Full screen as document panel buttons or menu commands. Adjust reader-only brightness, optionally by a left-edge gesture, and set a reading screen timeout. Animations follow the Android animation scale and complete immediately when system animations are disabled.
 
 ## Library and media
 
-Folders, bookmarks and history have quick title-bar filtering. Long-press files or subfolders for multiple selection. Header share and move commands require a selection containing only files; choose a destination from the folder tree. Copy, rename and folder creation respect write permissions and report name conflicts. Device storage appears only with Android’s optional all-files permission.
+Folders, bookmarks and history have quick title-bar filtering. Long-press files or subfolders for multiple selection. Rename files and folders, and move the selection to a destination in the folder tree. Folder moves require support from the filesystem or storage provider; folders cannot replace existing entries or move into their own descendants. Share and copy require a selection containing only files. File commands respect write permissions and report name conflicts. Device storage appears only with Android’s optional all-files permission.
 
 Settings → Reading → Covers in lists controls covers in folders and Bookmarks. Small covers retain compact rows; large covers show document information and saved progress. Filenames remain visible in every mode.
 
 Settings → Appearance offers Compact, Normal and With button labels navigation. App theme, Page theme and Format settings are separate entries. Format settings and the document’s View menu control the same preferences; Zoom configures double taps and pinch layouts independently.
+
+Tap a format group heading to collapse or expand it; the state is remembered. Document panel buttons offers a checkbox, icon and label for each root command. Selected commands appear on the panel; others stay in the menu in a fixed order: bookmark, View, Tools, text/source, Backlight, Full screen. View and Tools move as complete submenus. Defaults are bookmark for text/books, text for PDF/DjVu, fullscreen for images/comics and video/animation, and source for HTML/CHM. Wrapping, search and chapter/bookmark navigation retain their existing controls.
+
+Format settings offers independent Auto-rotate content switches for PDF/DjVu, images/comics and animations/video. Content turns 90° clockwise when it fits the viewing area better; the original file stays unchanged. All three switches are off by default.
+
+Each format group also offers Open external files in full screen. It chooses full screen or normal mode when Android or another app opens a file; opening from 404reader’s folders, history and bookmarks keeps its existing behaviour. The default is normal mode.
 
 Only the centred gallery animation or video plays. Scrolling pauses video; tap its centre for play/pause and its surface to show controls. Seek at the lower edge. Autoplay videos and animations are independent. Continue playback advances through the folder; Loop repeats one clip or the sequence. Intermediate stills and animations have separate display intervals.
 
@@ -78,7 +85,7 @@ Folder-local `.404reader` files carry progress, bookmarks, history, document/gal
 
 Download published APKs from [GitHub Releases](https://github.com/kosatchev/404reader/releases), or build this source tree. Android 8.0 (API 26) or later is required. Install updates with the same application ID and signing certificate to retain the app’s private library.
 
-Updating from 0.19.0 or 0.20.0 retains the `reader-library.db` library. The older `library.db` is not imported. Your document files are preserved. Keep `.404reader` beside its folder when transferring a library to another device; private on-device data is not transferred automatically.
+Updating from 0.19.0–0.21.0 retains the `reader-library.db` library. The older `library.db` is not imported. Your document files are preserved. Keep `.404reader` beside its folder when transferring a library to another device; private on-device data is not transferred automatically.
 
 ## Limitations
 

@@ -42,7 +42,7 @@ if args.isolated_device_tests:base.append('-PisolatedDeviceTest=true')
 subprocess.run(base+['-Dorg.gradle.jvmargs='+jvm_options(512,args.low_memory),':app:writeBuildInfo'],check=True,env=env)
 phases=verification_phases(root, low_memory=args.low_memory)
 for memory,tasks in phases:
-    vm=jvm_options(memory, low_memory=args.low_memory)
+    vm=jvm_options(memory, low_memory=args.low_memory, tasks=tasks)
     subprocess.run(base+['-Dorg.gradle.jvmargs='+vm]+tasks,check=True,env=env)
 
 reports=collect_reports(root, VERSION, artifact_root)

@@ -562,8 +562,8 @@ def gradle(root, tasks, signed=False, model=None, extra=(), memory=1024):
         raise ValueError('Historical tags use --variant all; individual selection requires writeBuildInfo')
     env = dict(os.environ)
     env['CI_SIGNED_BUILD'] = 'true' if signed else 'false'
-    args = [root / 'gradlew', '--no-daemon', '--max-workers=1',
-            '-Dorg.gradle.jvmargs=' + jvm_options(memory, low_memory=True),
+    args = [root / 'gradlew', '--no-daemon', '--max-workers=1', '--stacktrace',
+            '-Dorg.gradle.jvmargs=' + jvm_options(memory, low_memory=True, tasks=tasks),
             '-Pkotlin.compiler.execution.strategy=in-process',
             '--init-script', CONTROL_ROOT / REPOSITORIES_PATH,
             '--init-script', CONTROL_ROOT / LINT_PATH,
@@ -596,7 +596,7 @@ def build_from_info(root, mode):
     for chosen in bi.variants(info, mode):
         if mode == 'release':
             if chosen['compileTasks']:
-                gradle(root, chosen['compileTasks'], signed=True, memory=512)
+                gradle(root, chosen['compileTasks'], signed=True, memory=768)
             gradle(root, [chosen['lintTask']], signed=True)
             if chosen['minifyTask']:
                 gradle(root, [chosen['minifyTask']], signed=True)
