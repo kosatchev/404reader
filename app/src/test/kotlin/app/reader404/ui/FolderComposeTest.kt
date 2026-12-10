@@ -53,18 +53,22 @@ internal class FolderComposeTest {
         compose.onNodeWithTag("file-menu:Child").assertDoesNotExist()
         folder.performTouchInput { longClick() }
         await { app.folderLibrary.selectedCount == 1 }
+        compose.waitUntil(15000) {
+            compose.onAllNodes(hasTestTag("folder-row:${Uri.fromFile(child)}") and isSelected())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         folder.assertIsSelected()
         listOf(rootRow, folder, fileRow).forEachIndexed { index, row ->
             assertEquals(heights[index], row.fetchSemanticsNode().boundsInRoot.height, .1f)
         }
         compose.onNodeWithTag("selection-share").assertIsNotEnabled()
-        compose.onNodeWithTag("selection-move").assertIsNotEnabled()
+        compose.onNodeWithTag("selection-move").assertIsEnabled()
         compose.onNodeWithTag("folder-row:${Uri.fromFile(file)}").performClick()
         await { app.folderLibrary.selectedCount == 2 }
         compose.runOnIdle { assertNull(app.current) }
         compose.onNodeWithTag("application-menu").performClick()
         compose.onNodeWithTag("file-action:copy").assertIsNotEnabled()
-        compose.onNodeWithTag("file-action:move").assertIsNotEnabled()
+        compose.onNodeWithTag("file-action:move").assertIsEnabled()
         compose.onNodeWithTag("file-action:rename").assertIsNotEnabled()
         compose.runOnIdle { app.libraryState.fileWorkflow.dismiss() }
         folder.performClick()

@@ -95,11 +95,13 @@ internal class FileTasks(
             state.update { it.copy(completed = 1) }
         }
 
-    fun rename(storage: StorageAccess, source: DocumentSnapshot, name: String): Boolean =
+    @JvmOverloads
+    fun rename(storage: StorageAccess, source: DocumentSnapshot, name: String, tracked: Set<String> = emptySet()): Boolean =
         start(R.string.file_rename) { cancel ->
             cancel.throwIfCanceled()
             val ref = source.restore()
-            library.prepareFileState(source)
+            val folder = ref.mime == DocumentsContract.Document.MIME_TYPE_DIR
+            if (folder) library.prepareFolderState(source) else library.prepareFileState(source)
             val sourceUri = Uri.parse(ref.uri)
             val parent = if (ref.tree.isNotEmpty()) storage.resolve(ref.tree, SafePaths.parent(ref.path))
                 else if (sourceUri.scheme == "file") java.io.File(sourceUri.path!!).parentFile?.let(Uri::fromFile) else null
@@ -112,8 +114,9 @@ internal class FileTasks(
                     path = if (parent.isEmpty()) this.name else "$parent/${this.name}"
                 }
             val snapshot = DocumentSnapshot.capture(next)
-            library.relocate(ref.uri, snapshot)
-            state.update { it.copy(completed = 1, relocated = mapOf(ref.id() to snapshot)) }
+            val changes = if (folder) library.relocateFolder(source, snapshot, storage, tracked)
+                else { library.relocate(ref.uri, snapshot); emptyMap() }
+            state.update { it.copy(completed = 1, relocated = changes + (ref.id() to snapshot)) }
         }
 
     /** Ownership of the retained index is transferred, including when a command is refused. */
@@ -135,10 +138,21 @@ internal class FileTasks(
                     var lastProgress = 0L
                     suspend fun copy(ref: DocRef) {
                         cancel.throwIfCanceled()
-                        library.prepareFileState(DocumentSnapshot.capture(ref))
+                        val folder = ref.mime == DocumentsContract.Document.MIME_TYPE_DIR
+                        if (folder) {
+                            if (!move) throw java.io.IOException("file_regular_only")
+                            if (ref.tree == destination.tree && (destination.path == ref.path || destination.path.startsWith(ref.path + "/")))
+                                throw java.io.IOException("file_folder_inside")
+                            library.prepareFolderState(DocumentSnapshot.capture(ref))
+                        } else library.prepareFileState(DocumentSnapshot.capture(ref))
                         state.update { it.copy(name = ref.name, bytes = 0) }
                         val result =
-                            operations.copy(
+                            if (folder) operations.moveDirectory(Uri.parse(ref.uri),
+                                if (ref.tree.isNotEmpty()) storage.resolve(ref.tree, SafePaths.parent(ref.path))
+                                else Uri.fromFile(requireNotNull(java.io.File(Uri.parse(ref.uri).path!!).parentFile)),
+                                destination.uri, ref.name, collision, cancel,
+                                sameTreePathsChecked = ref.tree.isNotEmpty() && ref.tree == destination.tree)
+                            else operations.copy(
                                 Uri.parse(ref.uri),
                                 destination.uri,
                                 ref.name,
@@ -164,7 +178,11 @@ internal class FileTasks(
                                         else "${destination.path}/$name"
                                 }
                             val snapshot = DocumentSnapshot.capture(next)
-                            if(result.moved) library.relocate(ref.uri, snapshot)
+                            if (folder) {
+                                val changes = library.relocateFolder(DocumentSnapshot.capture(ref), snapshot, storage, tracked)
+                                state.update { it.copy(relocated = it.relocated + changes) }
+                            }
+                            else if(result.moved) library.relocate(ref.uri, snapshot)
                             else library.copyState(DocumentSnapshot.capture(ref),snapshot)
                             if (result.moved && ref.id() in tracked)
                                 state.update {
@@ -177,19 +195,58 @@ internal class FileTasks(
                         }
                     }
                     if (single != null) copy(single.restore())
-                    else for (index in indexes)
-                        index.selectedRows().use { cursor ->
-                            while (cursor.moveToNext()) {
-                                val row = DirectoryIndex.row(cursor)
-                                copy(rowRef(index, row))
-                            }
-                        }
+                    else selected(storage, indexes, cancel, ::copy)
                 } finally {
                     indexes.forEach { it.close() }
                 }
             }
         if (!accepted) indexes.forEach { it.close() }
         return accepted
+    }
+
+    /** Disk order groups descendants behind their selected parent, including overlapping roots. */
+    private suspend fun selected(storage: StorageAccess, indexes: List<DirectoryIndex>, cancel: CancellationSignal,
+        action: suspend (DocRef) -> Unit) {
+        val file = storage.temporaryFile("file-selection-", ".db")
+        try {
+            android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+                db.execSQL("PRAGMA cache_size=-512")
+                db.execSQL("PRAGMA temp_store=FILE")
+                db.execSQL("CREATE TABLE commands(uri TEXT PRIMARY KEY,data TEXT NOT NULL,scope TEXT NOT NULL,path TEXT NOT NULL,sort_key TEXT NOT NULL)")
+                db.beginTransaction()
+                try {
+                    db.compileStatement("INSERT OR IGNORE INTO commands VALUES(?,?,?,?,?)").use { insert ->
+                        for (index in indexes) index.selectedRows().use { cursor ->
+                            while (cursor.moveToNext()) {
+                                cancel.throwIfCanceled()
+                                val ref = rowRef(index, DirectoryIndex.row(cursor))
+                                val uri = Uri.parse(ref.uri)
+                                val path = if (uri.scheme == "file") java.io.File(uri.path!!).canonicalPath else ref.path
+                                val scope = if (uri.scheme == "file") "file:" else ref.tree
+                                val sort = path + if (ref.mime == DocumentsContract.Document.MIME_TYPE_DIR) "/" else ""
+                                insert.bindString(1, ref.id()); insert.bindString(2, ref.json().toString())
+                                insert.bindString(3, scope); insert.bindString(4, path); insert.bindString(5, sort)
+                                insert.executeInsert()
+                            }
+                        }
+                    }
+                    db.setTransactionSuccessful()
+                } finally { db.endTransaction() }
+                var folderScope = ""
+                var folderPath = ""
+                db.rawQuery("SELECT data,scope,path FROM commands ORDER BY scope,sort_key", null, cancel).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        cancel.throwIfCanceled()
+                        val scope = cursor.getString(1)
+                        val path = cursor.getString(2)
+                        if (scope == folderScope && path.startsWith(folderPath + "/")) continue
+                        val ref = DocRef.fromJson(org.json.JSONObject(cursor.getString(0)))
+                        if (ref.mime == DocumentsContract.Document.MIME_TYPE_DIR) { folderScope = scope; folderPath = path }
+                        action(ref)
+                    }
+                }
+            }
+        } finally { android.database.sqlite.SQLiteDatabase.deleteDatabase(file) }
     }
 
     fun cancel() {
@@ -230,6 +287,9 @@ internal class FileTasks(
                     "file_name_invalid" -> R.string.file_name_error
                     "file_source_changed" -> R.string.file_changed_error
                     "file_verify_failed" -> R.string.file_verify_error
+                    "file_folder_inside" -> R.string.file_folder_inside_error
+                    "file_folder_move_unsupported" -> R.string.file_folder_move_unsupported
+                    "file_folder_replace" -> R.string.file_folder_replace_error
                     else -> R.string.file_operation_failed
                 }
     }

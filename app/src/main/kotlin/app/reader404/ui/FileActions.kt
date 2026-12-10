@@ -43,7 +43,6 @@ internal class FileActions(private val app: MainActivity) : Closeable {
 
     fun moveSelection() {
         if (busy) return
-        if (app.libraryState.folders.selectedFolderCount.value > 0) { app.toast(R.string.folder_actions_files_only); return }
         app.libraryState.fileWorkflow.transferSelection(app.libraryState.folders.selectedDirectories(), true,
             app.navigation.entries.mapTo(HashSet()) { it.id() }.apply { app.current?.let { add(it.id()) } })
     }
@@ -108,8 +107,8 @@ internal class FileActions(private val app: MainActivity) : Closeable {
         return listOf(command("create", R.string.file_create_folder), command("all", R.string.file_select_all),
             command("clear", R.string.file_selection_cancel, selected > 0),
             command("copy", R.string.file_copy, selected > 0 && filesOnly, true),
-            command("move", R.string.file_move, selected > 0 && filesOnly),
-            command("rename", R.string.file_rename, selected == 1 && filesOnly))
+            command("move", R.string.file_move, selected > 0),
+            command("rename", R.string.file_rename, selected == 1))
     }
 
     fun documentMenu() {

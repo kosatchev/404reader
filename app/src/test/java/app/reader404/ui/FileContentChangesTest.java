@@ -168,6 +168,7 @@ public class FileContentChangesTest {
     File page = png(from, "only.png", Color.RED);
     app.openUri(Uri.fromFile(page), "image/png");
     await(() -> app.ready && app.readerSession instanceof ImageReaderSession
+        && ((ImageReaderSession) app.readerSession).index != null
         && ((ImageReaderSession) app.readerSession).count == 1);
     var images = (ImageReaderSession) app.readerSession;
     images.canvas.zoom = 2f;

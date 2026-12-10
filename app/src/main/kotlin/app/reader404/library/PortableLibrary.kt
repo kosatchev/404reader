@@ -800,6 +800,61 @@ internal class PortableLibrary(
             while(cursor.moveToNext()) location(DocRef.fromJson(JSONObject(cursor.getString(0))))?.let(::ensure)
         }
     }
+
+    fun prepareFolderRelocation(change: app.reader404.storage.FolderRelocation) = synchronized(lock) {
+        library.readableDatabase.rawQuery("SELECT data FROM docs", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                val ref = DocRef.fromJson(JSONObject(cursor.getString(0)))
+                if (change.contains(ref)) location(ref)?.let(::ensure)
+            }
+        }
+        // Finish pending writes while the old paths still exist; the directory move carries them.
+        flush()
+    }
+
+    fun folderRelocated(change: app.reader404.storage.FolderRelocation) = synchronized(lock) {
+        val source = change.source
+        val target = change.target
+        val db = index.writableDatabase
+        db.beginTransaction()
+        try {
+            db.rawQuery("SELECT tree,path FROM folders ORDER BY id", null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val from = Folder(cursor.getString(0), cursor.getString(1))
+                    val to = if (from.tree == source.tree && source.tree.isNotEmpty() &&
+                        (from.path == source.path || from.path.startsWith(source.path + "/")))
+                        Folder(target.tree, target.path + from.path.removePrefix(source.path))
+                    else if (Uri.parse(source.uri).scheme == "file" && Uri.parse(from.tree).scheme == "file") {
+                        val oldRoot = File(Uri.parse(source.uri).path!!).toPath().normalize()
+                        val root = File(Uri.parse(from.tree).path!!).toPath().normalize()
+                        if (!root.startsWith(oldRoot)) continue
+                        val newRoot = File(Uri.parse(target.uri).path!!).toPath().normalize()
+                        Folder(Uri.fromFile(newRoot.resolve(oldRoot.relativize(root)).toFile()).toString(), from.path)
+                    } else continue
+                    if (from == to) continue
+                    db.execSQL("UPDATE OR REPLACE records SET folder=? WHERE folder=?", arrayOf(to.key, from.key))
+                    db.execSQL("UPDATE OR REPLACE documents SET folder=? WHERE folder=?", arrayOf(to.key, from.key))
+                    db.updateWithOnConflict("folders", ContentValues().apply {
+                        put("id", to.key); put("tree", to.tree); put("path", to.path)
+                    }, "id=?", arrayOf(from.key), android.database.sqlite.SQLiteDatabase.CONFLICT_REPLACE)
+                    if (selected == from) selected = to
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        index.invalidateOcr()
+        directory?.close(); directory = null
+        storage.invalidate()
+        active = active?.restore()?.let { if (change.contains(it)) DocumentSnapshot.capture(change.apply(it, storage)) else DocumentSnapshot.capture(it) }
+        selected?.let { state.value = state.value.copy(folder = it.key) }
+    }
+
+    fun folderDocumentRelocated(old: String, ref: DocRef) = synchronized(lock) {
+        val folder = location(ref) ?: return@synchronized
+        if (old != ref.id()) index.writableDatabase.delete("documents", "uri=?", arrayOf(old))
+        index.map(ref.id(), folder.key, ref.name)
+        restoreSettings(folder, ref)
+    }
     /** Transfer metadata after the already verified user file command completes. */
     fun copiedBookmark(source: DocRef,destination: DocRef,original: String,copied: String,created: Long)=synchronized(lock) {
         val from=location(source) ?: return@synchronized

@@ -169,6 +169,44 @@ internal class LibraryRepository(private val store: LibraryStore) : Closeable {
     suspend fun prepareFolder(tree: String,path: String) = read { portable.prepareFolder(tree,path) }
     suspend fun preparePortable(snapshot: DocumentSnapshot) = read { portable.prepare(snapshot.restore()) }
     suspend fun prepareFileState(snapshot: DocumentSnapshot) = read { portable.ensureDocument(snapshot.restore()) }
+
+    suspend fun prepareFolderState(source: DocumentSnapshot) = read {
+        val ref = source.restore()
+        portable.prepareFolderRelocation(app.reader404.storage.FolderRelocation(ref, ref))
+    }
+
+    suspend fun relocateFolder(source: DocumentSnapshot, destination: DocumentSnapshot,
+        storage: app.reader404.storage.StorageAccess, tracked: Set<String>): Map<String, DocumentSnapshot> = write {
+        val change = app.reader404.storage.FolderRelocation(source.restore(), destination.restore())
+        storage.invalidate()
+        portable.folderRelocated(change)
+        val relocated = LinkedHashMap<String, DocumentSnapshot>()
+        readableDatabase.rawQuery("SELECT uri,data FROM docs ORDER BY uri", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                val old = cursor.getString(0)
+                val ref = DocRef.fromJson(JSONObject(cursor.getString(1)))
+                if (!change.contains(ref)) continue
+                val next = change.apply(ref, storage)
+                val snapshot = DocumentSnapshot.capture(next)
+                relocate(old, next)
+                locations.relocate(old, snapshot)
+                portable.folderDocumentRelocated(old, next)
+                if (old in tracked) relocated[old] = snapshot
+            }
+        }
+        // A connected local root may itself be inside the renamed/moved directory.
+        readableDatabase.rawQuery("SELECT uri,name FROM folders ORDER BY uri", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                val uri = cursor.getString(0)
+                val ref = DocRef(uri)
+                if (!change.contains(ref)) continue
+                val next = change.apply(ref, storage)
+                remove("folders", uri)
+                folder(next.uri, if (uri == source.restore().uri) destination.restore().name else cursor.getString(1))
+            }
+        }
+        relocated
+    }
     suspend fun portablePreference(snapshot: DocumentSnapshot,logical: String,key: String): String? = read {
         portable.preference(snapshot.restore(),logical,key)
     }

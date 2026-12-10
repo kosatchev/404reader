@@ -36,6 +36,7 @@ internal object CacheMaintenance {
                         listOf(
                                 "directory-index-",
                                 "file-names-",
+                                "file-selection-",
                                 "comic-source-",
                                 "list-preview-",
                                 "image-animation-",

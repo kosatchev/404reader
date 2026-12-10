@@ -112,6 +112,91 @@ internal class FileTasksTest {
         }
     }
 
+    private fun directory(file: File) = DocRef(Uri.fromFile(file).toString()).apply {
+        name = file.name
+        mime = android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+        tree = Uri.fromFile(scratch).toString()
+        path = file.relativeTo(scratch).invariantSeparatorsPath
+    }
+
+    @Test fun renamingAFolderRebasesNestedHistoryBookmarksAndLiveDocumentLocations() = runBlocking {
+        val source = File(scratch, "before").apply { mkdir() }
+        val chapter = File(source, "chapter").apply { mkdir() }
+        val file = File(chapter, "book.txt").apply { writeText("A nested document") }
+        val ref = DocRef(Uri.fromFile(file).toString()).apply {
+            name = file.name; tree = Uri.fromFile(scratch).toString(); path = "before/chapter/book.txt"; y = 52f
+        }
+        library.visit(DocumentSnapshot.capture(ref))
+        library.addBookmark(LibraryBookmark("", DocumentSnapshot.capture(ref), "Reading", "", "text", false, 0, 0, 1))
+        library.locations.attach(DocumentSnapshot.capture(ref)).use { lease ->
+            assertTrue(tasks.rename(StorageAccess(context), DocumentSnapshot.capture(directory(source)), "after", setOf(ref.id())))
+            val result = completed()
+            assertNull(result.failure)
+            val next = requireNotNull(result.relocated[ref.id()]).restore()
+            assertEquals("after/chapter/book.txt", next.path)
+            assertEquals("A nested document", File(scratch, next.path).readText())
+            assertFalse(source.exists())
+            assertEquals(52f, library.document(next.id())!!.restore().y, 0f)
+            assertEquals(1, library.bookmarkCount(next.id(), ""))
+            assertEquals(next.id(), library.window(true, "", 0, 32).single().id)
+            assertEquals(next.id(), lease.apply(DocumentSnapshot.capture(ref)).restore().id())
+        }
+    }
+
+    @Test fun movingAFolderKeepsNestedAndHiddenFilesEmptyDirectoriesAndAnExistingDestination() = runBlocking {
+        val source = File(scratch, "album").apply { mkdir() }
+        File(source, "empty").mkdir()
+        File(source, ".hidden").writeText("metadata")
+        File(source, "image.jpg").writeText("image")
+        val target = File(scratch, "target").apply { mkdir() }
+        File(target, "album").apply { mkdir(); File(this, "existing.txt").writeText("untouched") }
+        assertTrue(tasks.transfer(StorageAccess(context), emptyList(), DocumentSnapshot.capture(directory(source)),
+            FileDestination(Uri.fromFile(scratch).toString(), "target", Uri.fromFile(target)), true,
+            FileOperations.Collision.KEEP_BOTH, emptySet()))
+        val result = completed()
+        assertNull(result.failure)
+        assertEquals(1, result.completed)
+        assertFalse(source.exists())
+        val moved = File(target, "album (1)")
+        assertTrue(File(moved, "empty").isDirectory)
+        assertEquals("metadata", File(moved, ".hidden").readText())
+        assertEquals("image", File(moved, "image.jpg").readText())
+        assertEquals("untouched", File(target, "album/existing.txt").readText())
+    }
+
+    @Test fun movingAFolderIntoItsDescendantIsRejectedBeforeChangingFiles() = runBlocking {
+        val source = File(scratch, "album").apply { mkdir() }
+        val child = File(source, "child").apply { mkdir() }
+        val file = File(source, "book.txt").apply { writeText("keep me") }
+        assertTrue(tasks.transfer(StorageAccess(context), emptyList(), DocumentSnapshot.capture(directory(source)),
+            FileDestination(Uri.fromFile(scratch).toString(), "album/child", Uri.fromFile(child)), true,
+            FileOperations.Collision.KEEP_BOTH, emptySet()))
+        assertEquals(app.reader404.R.string.file_folder_inside_error, completed().failure)
+        assertEquals("keep me", file.readText())
+        assertTrue(child.listFiles()!!.isEmpty())
+    }
+
+    @Test fun selectingAFolderAndItsChildMovesTheSubtreeOnlyOnceAndClosesTheIndexes() = runBlocking {
+        val source = File(scratch, "album").apply { mkdir() }
+        val file = File(source, "book.txt").apply { writeText("selected twice") }
+        val target = File(scratch, "target").apply { mkdir() }
+        val storage = StorageAccess(context)
+        val indexes = listOf(scratch to "album", source to file.name).map { (parent, selected) ->
+            DirectoryIndex.build(context, storage, Uri.fromFile(parent).toString(), "", android.os.CancellationSignal()) {}.apply {
+                select(requireNotNull(named(selected)), true)
+            }
+        }
+        assertTrue(tasks.transfer(storage, indexes, null,
+            FileDestination(Uri.fromFile(scratch).toString(), "target", Uri.fromFile(target)), true,
+            FileOperations.Collision.KEEP_BOTH, emptySet()))
+        val result = completed()
+        assertNull(result.failure)
+        assertEquals(1, result.completed)
+        assertEquals("selected twice", File(target, "album/book.txt").readText())
+        indexes.forEach { assertEquals(0, it.owners.get()) }
+        assertTrue(context.cacheDir.listFiles()!!.none { it.name.startsWith("file-selection-") })
+    }
+
     @Test
     fun cancellationLeavesTheSourceIntactAndRemovesTheIncompleteCopy() = runBlocking {
         val source = File(scratch, "source.txt").apply { writeText("Reader ".repeat(30000)) }

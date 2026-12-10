@@ -1,4 +1,7 @@
 <resources>
+    <string name="file_folder_inside_error">A folder cannot be moved into itself or one of its subfolders.</string>
+    <string name="file_folder_move_unsupported">This storage provider cannot move this folder to the selected location. The source folder has been kept.</string>
+    <string name="file_folder_replace_error">Replacing a folder is unavailable. Choose Keep both or Skip.</string>
     <string name="file_select">Select</string>
     <string name="folder_actions_files_only">These actions are available for files. Clear the folder selection to continue.</string>
     <string name="list_covers">Covers in lists</string>

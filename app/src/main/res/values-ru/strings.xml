@@ -1,4 +1,7 @@
 <resources>
+    <string name="file_folder_inside_error">Нельзя переместить папку в неё саму или в одну из её подпапок.</string>
+    <string name="file_folder_move_unsupported">Это хранилище не поддерживает перемещение папки в выбранное место. Исходная папка сохранена.</string>
+    <string name="file_folder_replace_error">Замена папки недоступна. Выберите «Сохранить оба» или «Пропустить».</string>
     <string name="file_select">Выделить</string>
     <string name="folder_actions_files_only">Эти действия доступны для файлов. Снимите выделение папок, чтобы продолжить.</string>
     <string name="list_covers">Обложки в списках</string>

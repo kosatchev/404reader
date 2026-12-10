@@ -90,7 +90,7 @@ internal fun ChromeHeader(
                     Modifier.weight(1f).padding(horizontal = 8.dp).testTag("selection-count"),
                     style = MaterialTheme.typography.titleLarge)
                 ChromeButton("share", R.string.share_document, "selection-share", actions.shareSelection, state.selectionEnabled && state.selectionFilesOnly)
-                ChromeButton("move", R.string.file_move, "selection-move", actions.moveSelection, state.selectionEnabled && state.selectionFilesOnly)
+                ChromeButton("move", R.string.file_move, "selection-move", actions.moveSelection, state.selectionEnabled)
                 Box {
                     ChromeButton("more", R.string.application_menu, "application-menu", actions.menu)
                     menu()

@@ -35,6 +35,7 @@ internal sealed interface FileDialog {
         val submitting: Boolean = false,
         val failure: Int? = null,
         val failureName: String = "",
+        val tracked: Set<String> = emptySet(),
     ) : FileDialog
 
     data class Collision(val plan: FileTransferPlan) : FileDialog
@@ -102,7 +103,7 @@ internal class FileWorkflow(
 
     fun transferSelection(sources: List<DirectorySource>, move: Boolean, tracked: Set<String>) {
         if (closed || tasks.busy || sources.isEmpty()) return
-        if (sources.any { it.progress.value.selectedFolders > 0 }) return
+        if (!move && sources.any { it.progress.value.selectedFolders > 0 }) return
         dismiss()
         val token = epoch
         launch {
@@ -139,7 +140,7 @@ internal class FileWorkflow(
         val dialog = state.value ?: return
         when (dialog) {
             is FileDialog.FolderMenu -> {
-                if (id in setOf("copy", "move", "rename") && dialog.sources.any { it.progress.value.selectedFolders > 0 }) return
+                if (id == "copy" && dialog.sources.any { it.progress.value.selectedFolders > 0 }) return
                 val page = dialog.page
                 val source = page.directory ?: return
                 if (id == "copy" || id == "move") {
@@ -155,7 +156,7 @@ internal class FileWorkflow(
                         page.rows.select(page.rows.changes.value.query, refresh = true)
                     }
                     "rename" -> {
-                        val selected = dialog.sources.singleOrNull() ?: return
+                        val selected = dialog.sources.singleOrNull { it.progress.value.selected > 0 } ?: return
                         val token = epoch
                         launch {
                             val lease = selected.retainSelection()
@@ -166,17 +167,17 @@ internal class FileWorkflow(
                                     }
                                 }
                                 if (token == epoch && snapshot != null)
-                                    state.value = FileDialog.Input(R.string.file_rename, document = snapshot)
+                                    state.value = FileDialog.Input(R.string.file_rename, document = snapshot, tracked = tracked)
                             } finally { withContext(NonCancellable + Dispatchers.IO) { lease.close() } }
                         }
                     }
                 }
             }
             is FileDialog.DocumentMenu -> {
-                if (dialog.document.restore().mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR) return
+                if (dialog.document.restore().mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR && id !in setOf("move", "rename")) return
                 dismiss()
                 if (id == "rename")
-                    state.value = FileDialog.Input(R.string.file_rename, document = dialog.document)
+                    state.value = FileDialog.Input(R.string.file_rename, document = dialog.document, tracked = tracked)
                 else {
                     val plan = FileTransferPlan(emptyList(), dialog.document, id == "move", tracked)
                     selection = plan
@@ -239,7 +240,7 @@ internal class FileWorkflow(
         if (current.submitting || tasks.busy) return
         val token = epoch
         state.value = current.copy(value = name, submitting = true, failure = null)
-        val accepted = if (current.document != null) tasks.rename(storage, current.document, name)
+        val accepted = if (current.document != null) tasks.rename(storage, current.document, name, current.tracked)
             else tasks.create(storage, requireNotNull(current.location), name)
         if (!accepted) { state.value = current; return }
         val id = tasks.changes.value.id

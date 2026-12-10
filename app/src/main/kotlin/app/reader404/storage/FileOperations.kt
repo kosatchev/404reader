@@ -114,6 +114,63 @@ internal open class FileOperations @JvmOverloads constructor(
             ?: throw IOException("file_rename_failed")
     }
 
+    /** A provider/filesystem move preserves the complete subtree without copy/delete fallback. */
+    fun moveDirectory(source: Uri, sourceParent: Uri, parent: Uri, name: String,
+        policy: Collision, cancel: CancellationSignal, sameTreePathsChecked: Boolean = false): Result {
+        validName(name)
+        checkCancelled(cancel)
+        if (!directory(source)) throw IOException("file_is_directory")
+        if (local(source) && local(parent)) {
+            val from = File(source.path!!).canonicalFile.toPath()
+            val to = File(parent.path!!).canonicalFile.toPath()
+            if (to.startsWith(from)) throw IOException("file_folder_inside")
+        } else if (!local(source) && !local(parent) && source.authority == parent.authority) {
+            if (DocumentsContract.getDocumentId(source) == DocumentsContract.getDocumentId(parent))
+                throw IOException("file_folder_inside")
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                if (DocumentsContract.isChildDocument(storage.resolver, source, parent))
+                    throw IOException("file_folder_inside")
+            } else if (!sameTreePathsChecked) throw IOException("file_folder_move_unsupported")
+        } else throw IOException("file_folder_move_unsupported")
+        var targetName = name
+        val existing = find(parent, name, cancel)
+        if (existing != null) {
+            if (DocRef(existing.toString()).id() == DocRef(source.toString()).id()) throw IOException("file_same")
+            when (policy) {
+                Collision.SKIP -> return Result(null, name, false, true)
+                Collision.REPLACE -> throw IOException("file_folder_replace")
+                Collision.KEEP_BOTH -> targetName = unique(parent, name, cancel)
+            }
+        }
+        checkCancelled(cancel)
+        val target = if (local(source)) {
+            val file = File(parent.path!!, targetName)
+            try { Files.move(File(source.path!!).toPath(), file.toPath()) }
+            catch (error: java.nio.file.FileSystemException) {
+                if (error is java.nio.file.FileAlreadyExistsException) throw FileNameConflict(targetName)
+                throw IOException("file_folder_move_unsupported", error)
+            }
+            Uri.fromFile(file)
+        } else {
+            // Renaming first permits Keep both without overwriting a destination sibling.
+            var moving = source
+            if (targetName != name) moving = renameChecked(source, sourceParent, targetName)
+            try {
+                val moved = DocumentsContract.moveDocument(storage.resolver, moving, sourceParent, parent)
+                    ?: throw IOException("file_folder_move_unsupported")
+                DocumentsContract.buildDocumentUriUsingTree(parent, DocumentsContract.getDocumentId(moved))
+            } catch (error: Exception) {
+                if (moving != source || targetName != name) {
+                    try { renameChecked(moving, sourceParent, name) }
+                    catch (rollback: Exception) { error.addSuppressed(rollback) }
+                }
+                if (error is SecurityException) throw error
+                throw IOException("file_folder_move_unsupported", error)
+            }
+        }
+        return Result(target, storage.name(target), true, false)
+    }
+
     @Throws(IOException::class)
     fun delete(uri: Uri) {
         if (local(uri)) Files.delete(File(uri.path!!).toPath())

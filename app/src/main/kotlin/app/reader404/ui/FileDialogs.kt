@@ -141,8 +141,8 @@ internal fun FileMenus(
                 FileMenuItem("all", R.string.file_select_all),
                 FileMenuItem("clear", R.string.file_selection_clear, selected > 0, selected),
                 FileMenuItem("copy", R.string.file_copy, selected > 0 && filesOnly),
-                FileMenuItem("move", R.string.file_move, selected > 0 && filesOnly),
-                FileMenuItem("rename", R.string.file_rename, selected == 1 && filesOnly),
+                FileMenuItem("move", R.string.file_move, selected > 0),
+                FileMenuItem("rename", R.string.file_rename, selected == 1),
             )
             action = { workflow.action(it, tracked()) }
         }
@@ -150,7 +150,8 @@ internal fun FileMenus(
             val ref = menu.document.restore()
             if (anchor != menu.anchor) return
             val folder = ref.mime == android.provider.DocumentsContract.Document.MIME_TYPE_DIR
-            items = if (folder) listOf(FileMenuItem("select", R.string.file_select, selectRow != null)) else
+            items = if (folder) listOf(FileMenuItem("select", R.string.file_select, selectRow != null),
+                FileMenuItem("move", R.string.file_move), FileMenuItem("rename", R.string.file_rename)) else
                 listOf(FileMenuItem("open", R.string.open_with), FileMenuItem("share", R.string.share_document)) +
                 (if (ref.uri.startsWith("http")) emptyList() else listOf(
                     FileMenuItem("copy", R.string.file_copy), FileMenuItem("move", R.string.file_move),
