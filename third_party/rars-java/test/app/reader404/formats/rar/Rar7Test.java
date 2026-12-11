@@ -41,6 +41,8 @@ final class Rar7Test {
         }
         compression();
         System.out.println("PASS RAR7 fractional dictionaries, compatibility flag and reserved compression fields"); passed++;
+        mixedImages(root);
+        System.out.println("PASS RAR7 solid mixed image containers match independent originals in reverse and sequential order"); passed++;
         budget(fixtures);
         System.out.println("PASS RAR7 stored entries and dictionary budget fail before decoder allocation"); passed++;
         wideBits();
@@ -50,6 +52,21 @@ final class Rar7Test {
         cancellation(root);
         System.out.println("PASS RAR7 solid cancellation resets state for subsequent extraction"); passed++;
         return passed;
+    }
+
+    private static void mixedImages(Path root) throws Exception {
+        String[] names = {"1.png", "2.jpg", "11.bmp", "12.webp", "14-rotated.jpg", "15.gif",
+                "16-animated.webp", "17.apng", "20-deflate.tiff", "30.svg", "31.svgz"};
+        try (RarArchive archive = open(root, "mixed-images7.cbr")) {
+            require(archive.entries().size() == names.length, "Mixed image index");
+            for (int reverse = 1; reverse >= 0; reverse--) for (int i = 0; i < names.length; i++) {
+                int index = reverse == 1 ? names.length - i - 1 : i;
+                RarEntry entry = archive.entries().get(index);
+                require(entry.name().equals("images/" + names[index]) && entry.version() == 70, "Mixed image metadata");
+                require(Arrays.equals(Files.readAllBytes(root.resolve("testdata/images/" + names[index])),
+                        extract(archive, index)), "Mixed image bytes: " + names[index]);
+            }
+        }
     }
 
     private static void compression() throws Exception {

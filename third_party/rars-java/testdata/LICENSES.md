@@ -24,3 +24,5 @@ is redistributed or required to build or test this port. See `../LICENSE`.
 generator is `tools/fixtures/create_rar7_fixtures.py`; each stream was decoded
 with an independently installed UNRAR 7.00. `rar7-provenance.json` records the
 generator and reference hashes, archive paths and independently checked payloads.
+This also covers `mixed-images7.cbr`, whose original images are retained under
+`testdata/images/` and listed individually in that manifest.

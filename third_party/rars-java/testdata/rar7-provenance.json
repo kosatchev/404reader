@@ -1,7 +1,7 @@
 {
   "license": "Apache-2.0",
   "generator": "tools/fixtures/create_rar7_fixtures.py",
-  "generatorSha256": "4fbdee057e33df59d956076f55b1c12d04600c92b5e3cad3fa29f83d643f6ab8",
+  "generatorSha256": "26d35f89f86be94e279188133c156995d785d3e6a3552a11dc78da234667977e",
   "referenceSha256": "c02de05961b3d6f2a6309b4c40faaaad7891b1a44acdf0f57b882cf2b3612c26",
   "referenceVersion": "UNRAR 7.00 freeware      Copyright (c) 1993-2024 Alexander Roshal",
   "archives": [
@@ -127,6 +127,79 @@
           "bytes": 5463,
           "sha256": "551eaae1898b335046b50fdd13113979e0498499b7266a2b752b0f56745ba56f",
           "expectedPath": "testdata/comics/pages/11.png"
+        }
+      ]
+    },
+    {
+      "archive": "mixed-images7.cbr",
+      "path": "testdata/comics/mixed-images7.cbr",
+      "sha256": "8e2028c515fb9cdd858ca3879ae07693d95d7f831a6c0fbad2a8ec9813e7868e",
+      "members": [
+        {
+          "name": "images/1.png",
+          "bytes": 2990,
+          "sha256": "455e134288311b57cc58feddaee67488790d163dfaff299332d52731a350cc5d",
+          "expectedPath": "testdata/images/1.png"
+        },
+        {
+          "name": "images/2.jpg",
+          "bytes": 8403,
+          "sha256": "d990db9fd9b22a9d081d3205e87e77d008b5027536f1d1928cdd949c1b77ff38",
+          "expectedPath": "testdata/images/2.jpg"
+        },
+        {
+          "name": "images/11.bmp",
+          "bytes": 583254,
+          "sha256": "7997bdf8a11ec1f3a6faf324c78791dc67c42ed130a7f86178329156611405cb",
+          "expectedPath": "testdata/images/11.bmp"
+        },
+        {
+          "name": "images/12.webp",
+          "bytes": 1592,
+          "sha256": "5e4c5c457595e5ecd269bd64994f4441119103e297f8e4ec77d1f617fd3f1d01",
+          "expectedPath": "testdata/images/12.webp"
+        },
+        {
+          "name": "images/14-rotated.jpg",
+          "bytes": 11631,
+          "sha256": "0533743d330e1ec4c444d169d5c3a6c883e3f0cedcb0ea123df0f7f1b8a8229a",
+          "expectedPath": "testdata/images/14-rotated.jpg"
+        },
+        {
+          "name": "images/15.gif",
+          "bytes": 6588,
+          "sha256": "9dd0378634407c3fb603b2911fd73df0ef22de7cd6758212364d98a515c8eef2",
+          "expectedPath": "testdata/images/15.gif"
+        },
+        {
+          "name": "images/16-animated.webp",
+          "bytes": 3044,
+          "sha256": "df6f49aac2cd6a5383a92f36ecb4438eddd15636c0cf5e2b853ddfe3df4ab470",
+          "expectedPath": "testdata/images/16-animated.webp"
+        },
+        {
+          "name": "images/17.apng",
+          "bytes": 3771,
+          "sha256": "2dfcea8153af86dd2c6c832fa65017b858a1123a14092fd98d5595242821c3be",
+          "expectedPath": "testdata/images/17.apng"
+        },
+        {
+          "name": "images/20-deflate.tiff",
+          "bytes": 6188,
+          "sha256": "1cd7c610f50b8c7b5f79469b04782436114741ba6a5c112eeed7d4b5a6d7d09a",
+          "expectedPath": "testdata/images/20-deflate.tiff"
+        },
+        {
+          "name": "images/30.svg",
+          "bytes": 305,
+          "sha256": "2dbe8333310c0361a8684e372173ccab432ff495bbb1492a2cfe042cd6b29af8",
+          "expectedPath": "testdata/images/30.svg"
+        },
+        {
+          "name": "images/31.svgz",
+          "bytes": 214,
+          "sha256": "ca6edaa78342db61ff0cab7d125e27c8880afc4c39e163423b22a350b8c7b9a3",
+          "expectedPath": "testdata/images/31.svgz"
         }
       ]
     },

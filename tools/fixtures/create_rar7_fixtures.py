@@ -213,7 +213,7 @@ def main():
                 'referenceVersion': next(n.strip() for n in subprocess.run([str(reference)], capture_output=True, text=True).stdout.splitlines() if n.strip()),
                 'archives': []}
 
-    def verify(file, expected):
+    def verify(file, expected, origins=None):
         rows = []
         for name, payload in expected:
             result = subprocess.run([str(reference), 'p', '-inul', '-p-', str(file), name], capture_output=True, timeout=30)
@@ -221,6 +221,8 @@ def main():
             if payload is not None:
                 assert result.stdout == payload, (file.name, name, 'independent output differs')
             expected_path = 'testdata/comics/' + name if file.suffix == '.cbr' else 'third_party/rars-java/testdata/' + file.with_suffix('.bin').name
+            if origins is not None:
+                expected_path = origins[name]
             rows.append({'name': name, 'bytes': len(result.stdout), 'sha256': hashlib.sha256(result.stdout).hexdigest(), 'expectedPath': expected_path})
         archive_path = ('testdata/comics/' if file.suffix == '.cbr' else 'third_party/rars-java/testdata/') + file.name
         manifest['archives'].append({'archive': file.name, 'path': archive_path, 'sha256': hashlib.sha256(file.read_bytes()).hexdigest(), 'members': rows})
@@ -250,6 +252,22 @@ def main():
         file = out / (title + '.cbr')
         file.write_bytes(archive(result, title != 'reader7'))
         verify(file, pages)
+
+    names = ('1.png', '2.jpg', '11.bmp', '12.webp', '14-rotated.jpg', '15.gif',
+             '16-animated.webp', '17.apng', '20-deflate.tiff', '30.svg', '31.svgz')
+    originals = [('images/' + name, (ROOT / 'testdata/images' / name).read_bytes()) for name in names]
+    members, history = [], b''
+    encoder = Encoder(tables(1))
+    for index, (name, data) in enumerate(originals):
+        has_tables = index == 0
+        writer = table_bits(encoder.shape) if has_tables else Bits()
+        encoder.data(writer, data, history)
+        members.append(member(name, data, packed_block(writer, has_tables, True), 1,
+                              index != 0, fraction=1, expected=data))
+        history = (history + data)[-135168:]
+    file = out / 'mixed-images7.cbr'
+    file.write_bytes(archive(members, True))
+    verify(file, originals, {name: 'testdata/' + name for name, _ in originals})
 
     for kind, title in enumerate(('delta', 'e8', 'e8e9', 'arm')):
         if kind == 0:

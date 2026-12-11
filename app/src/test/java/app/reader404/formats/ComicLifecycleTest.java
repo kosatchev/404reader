@@ -228,4 +228,23 @@ public class ComicLifecycleTest {
       assertEquals(pages.size() + 1, archive.extractedPages);
     }
   }
+
+  @Test public void mixedRar7ImagesKeepTheirBytesAndExtensionsAfterCacheLoss() throws Exception {
+    ComicArchive archive = open(copy("mixed-images7.cbr"));
+    assertEquals(11, archive.pages.size());
+    for (int round = 0; round < 2; round++) {
+      for (int i = 0; i < archive.pages.size(); i++) {
+        int page = round == 0 ? archive.pages.size() - i - 1 : i;
+        var entry = archive.pages.get(page);
+        File expected = new File("../testdata/" + entry.name());
+        assertArrayEquals(entry.name(), Files.readAllBytes(expected.toPath()),
+            Files.readAllBytes(new File(archive.extract(page).getPath()).toPath()));
+        assertTrue(archive.file(page).getName().endsWith("." + expected.getName().substring(expected.getName().lastIndexOf('.') + 1)));
+        assertEquals(archive.cacheBytes, archive.cached.values().stream().mapToLong(ComicArchive.Cached::bytes).sum());
+        assertTrue(archive.cacheBytes <= ComicArchive.CACHE_LIMIT);
+        if (round == 0) assertTrue(archive.file(page).delete());
+      }
+    }
+    assertEquals(22, archive.extractedPages);
+  }
 }

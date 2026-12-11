@@ -163,6 +163,11 @@ def main():
     for path in sorted((ROOT / 'testdata/comics').rglob('*')):
         if path.is_file():
             inputs[str(path.relative_to(ROOT))] = hashlib.sha256(path.read_bytes()).hexdigest()
+    provenance = json.loads((PORT / 'testdata/rar7-provenance.json').read_text())
+    for archive in provenance['archives']:
+        for member in archive['members']:
+            path = ROOT / member['expectedPath']
+            inputs[str(path.relative_to(ROOT))] = hashlib.sha256(path.read_bytes()).hexdigest()
     inputs[str(Path(__file__).resolve().relative_to(ROOT))] = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     project_base = None
     try:

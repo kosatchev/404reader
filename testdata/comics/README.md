@@ -20,3 +20,9 @@ python3 tools/fixtures/create_rar7_fixtures.py --unrar /usr/bin/unrar --output-d
 Exact archive paths, payload hashes and reference identity are in
 `third_party/rars-java/testdata/rar7-provenance.json`. The reference executable
 is never included in source exports, APKs or runtime/build dependencies.
+
+`mixed-images7.cbr` is an additional solid RAR7 fixture with eleven original
+images from `testdata/images`: PNG, JPEG (including EXIF orientation), BMP,
+WebP, GIF, animated WebP, APNG, TIFF, SVG and SVGZ. The same generator and
+provenance manifest cover every member. It exercises archive extraction,
+the application image decoders, animation lifetime and cache regeneration.
