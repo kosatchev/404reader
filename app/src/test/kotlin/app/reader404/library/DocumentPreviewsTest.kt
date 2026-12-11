@@ -66,6 +66,26 @@ internal class DocumentPreviewsTest {
         assertFalse(File(context.cacheDir, "document-previews").exists())
     }
 
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun realComicCoversReleaseTheirDecoderAndDoNotCreateReadingProgress() = runBlocking {
+        val previews = DocumentPreviews(context, StorageAccess(context), repository, CompletableDeferred(Unit))
+        for (name in listOf("reader.cbz", "reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr")) {
+            val source = File(context.filesDir, name).apply { writeBytes(File("../testdata/comics/$name").readBytes()) }
+            val bytes = source.readBytes()
+            val ref = DocRef(Uri.fromFile(source).toString()).apply { this.name = name }
+            val item = previews.load(DocumentSnapshot.capture(ref), ListCoverMode.SMALL)
+            assertEquals(name, item.name)
+            assertEquals(3, item.preview.pages)
+            assertNotNull(item.preview.bitmap)
+            assertTrue(item.preview.bitmap!!.width in 1..160 && item.preview.bitmap.height in 1..224)
+            assertNull(item.progress())
+            assertNull(repository.document(ref.id()))
+            assertArrayEquals(bytes, source.readBytes())
+            assertTrue(context.cacheDir.listFiles()!!.none { it.name.startsWith("comic-") || it.name.startsWith("list-preview-") })
+        }
+    }
+
     @Test fun aTemporaryReadFailureDoesNotPoisonTheCoverCache() = runBlocking {
         var reads = 0
         val bytes = File("../testdata/books/reader3.epub").readBytes()

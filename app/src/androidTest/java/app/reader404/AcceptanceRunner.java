@@ -73,6 +73,7 @@ public final class AcceptanceRunner extends Instrumentation {
   public MainActivity a;
   public int passed;
   public String suite = "";
+  private String rarSample = "";
   public final StringBuilder report = new StringBuilder();
   public String tree;
   public String fixtureAuthority;
@@ -91,6 +92,7 @@ public final class AcceptanceRunner extends Instrumentation {
     fixtureAuthority = getTargetContext().getPackageName() + ".fixtures";
     tree = "content://" + fixtureAuthority + "/tree/root%2Fsite";
     if (args != null) suite = args.getString("suite", "");
+    if (args != null) rarSample = args.getString("archive", "");
     start();
   }
 
@@ -439,6 +441,14 @@ public final class AcceptanceRunner extends Instrumentation {
                   new Intent(getTargetContext(), MainActivity.class)
                       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
       ui(() -> a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+      if ("rar-benchmark".equals(suite)) {
+        ui(() -> a.showScreen("home"));
+        Thread.sleep(1000);
+        RarBenchmark.run(this, rarSample);
+        result.putString("stream", "RAR benchmark passed; files/rar-benchmark.json\n");
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("native".equals(suite)) {
         pdfOpenTests();
         nativeEngineTests();

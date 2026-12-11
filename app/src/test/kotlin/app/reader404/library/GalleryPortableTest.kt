@@ -119,6 +119,38 @@ class GalleryPortableTest {
         freshDevice(); repository.prepareFolder(documents.first().tree, "")
         assertEquals(documents.map { it.id() }.toSet(), repository.window(true, "", 0, 64).map { it.id }.toSet())
     }
+
+    @Test fun realSolidComicsKeepIndependentPageProgressAndBookmarksAcrossFolderTransfer() = runBlocking {
+        val comics = listOf("solid4.cbr", "solid5.cbr").mapIndexed { index, name ->
+            val source = File(scratch, name).apply { writeBytes(File("../testdata/comics/$name").readBytes()) }
+            DocRef(Uri.fromFile(source).toString()).apply {
+                this.name = name; mime = DocumentKind.mime(name)
+                tree = Uri.fromFile(scratch).toString(); path = name
+                pdfPage = index + 1; pdfZoom = 1.5f + index; readingPositionKnown = true
+            }
+        }
+        for (comic in comics) {
+            repository.visit(snapshot(comic))
+            mark(comic)
+        }
+        repository.flushPortable()
+        val data = exported()
+        for (comic in comics) assertTrue(data.getJSONObject("documents").has(comic.name))
+        freshDevice()
+        for (comic in comics) {
+            val restored = repository.document(snapshot(reference(comic)))!!.restore()
+            assertEquals(comic.id(), restored.id())
+            assertEquals(comic.pdfPage, restored.pdfPage)
+            assertEquals(comic.pdfZoom, restored.pdfZoom, 0f)
+            assertEquals(1, repository.bookmarkCount(restored.id(), ""))
+            app.reader404.formats.ComicArchive.open(context, app.reader404.storage.StorageAccess(context),
+                Uri.parse(restored.uri)).use { archive ->
+                assertArrayEquals(File("../testdata/comics/${archive.pages[restored.pdfPage].name}").readBytes(),
+                    File(archive.extract(restored.pdfPage).path!!).readBytes())
+            }
+        }
+        assertTrue(scratch.listFiles()!!.none { it.name.startsWith("comic-") })
+    }
     @Test fun internalGalleryHistorySurvivesARepositoryRestart() = runBlocking {
         repository.setReaderDataLocation(ReaderDataLocation.INTERNAL)
         val images = (1..3).map { doc("0$it.png") }

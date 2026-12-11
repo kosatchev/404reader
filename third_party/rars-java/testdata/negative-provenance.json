@@ -1,0 +1,16 @@
+[
+  {
+    "archive": "custom4-static.rar",
+    "source": "crates/rars/tests/fixtures/rar15_40/rarvm/generic_static_data_call_ret.rar",
+    "sha256": "78d56c7b9c566f72eb5fa3859df0b27ce090acf539e7f7a991ff6b71138d767b",
+    "expectedError": "UNSUPPORTED",
+    "license": "Apache-2.0"
+  },
+  {
+    "archive": "custom4-mutation.rar",
+    "source": "crates/rars/tests/fixtures/rar15_40/rarvm/generic_delta_padding_mutation.rar",
+    "sha256": "9376dd0c31f8b8c335921352b471b3549aa1e53167cce9a3484fb364251fb2e8",
+    "expectedError": "UNSUPPORTED",
+    "license": "Apache-2.0"
+  }
+]

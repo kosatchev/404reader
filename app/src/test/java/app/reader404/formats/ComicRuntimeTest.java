@@ -26,7 +26,7 @@ public class ComicRuntimeTest {
                 || name.startsWith("java.lang.StackWalker")
                 || name.startsWith("java.lang.ProcessHandle"))
               throw new ClassNotFoundException(name);
-            if (name.startsWith("com.github.junrar.")) {
+            if (name.startsWith("app.reader404.formats.rar.")) {
               Class<?> type = findLoadedClass(name);
               if (type == null) type = findClass(name);
               if (resolve) resolveClass(type);
@@ -35,12 +35,12 @@ public class ComicRuntimeTest {
             return super.loadClass(name, resolve);
           }
         }) {
-      Class<?> type = loader.loadClass("com.github.junrar.Archive"),
-          header = loader.loadClass("com.github.junrar.rarfile.FileHeader");
+      Class<?> type = loader.loadClass("app.reader404.formats.rar.RarArchive"),
+          header = loader.loadClass("app.reader404.formats.rar.RarEntry");
       Constructor<?> constructor = type.getConstructor(File.class);
-      Method entries = type.getMethod("getFileHeaders"),
-          extract = type.getMethod("extractFile", header, OutputStream.class),
-          name = header.getMethod("getFileName");
+      Method entries = type.getMethod("entries"),
+          extract = type.getMethod("extract", int.class, OutputStream.class),
+          name = header.getMethod("name");
       for (String archive : List.of("reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr"))
         try (AutoCloseable opened =
             (AutoCloseable) constructor.newInstance(new File("../testdata/comics/" + archive))) {
@@ -49,7 +49,7 @@ public class ComicRuntimeTest {
           for (int page : new int[] {2, 0, 1}) {
             Object entry = pages.get(page);
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            extract.invoke(opened, entry, bytes);
+            extract.invoke(opened, page, bytes);
             assertArrayEquals(
                 Files.readAllBytes(
                     new File(

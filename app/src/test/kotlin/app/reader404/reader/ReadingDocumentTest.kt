@@ -1,7 +1,10 @@
 package app.reader404.reader
 
 import app.reader404.library.DocumentSnapshot
+import app.reader404.formats.ComicArchive
 import app.reader404.storage.DocRef
+import app.reader404.storage.StorageAccess
+import android.net.Uri
 import app.reader404.ui.PdfReaderTest
 
 import java.io.File
@@ -108,5 +111,35 @@ internal class ReadingDocumentTest {
         assertFalse(file.exists())
         document.close()
         assertEquals(1, engine.closes.get())
+    }
+
+    @Test
+    fun aRetainedComicKeepsItsDecoderUntilEveryUiLeaseIsReleased() = runBlocking {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val original = File("../testdata/comics/solid5.cbr")
+        val storage = object : StorageAccess(context) {
+            override fun open(uri: Uri) = original.inputStream()
+        }
+        val ref = DocRef("content://retained-comic/solid5.cbr")
+        val comic = ComicArchive.open(context, storage, Uri.parse(ref.uri))
+        val prepared = DocumentLoader.Prepared(ref, false, false, false, null, null, null, image = true, comic = comic)
+        val document = ReadingDocument(prepared, this, DocumentLocations().attach(DocumentSnapshot.capture(ref)))
+        val first = document.attach()
+        first.ref.pdfPage = 2
+        document.remember(DocumentSnapshot.capture(first.ref))
+        val second = document.attach()
+        assertEquals(2, second.ref.pdfPage)
+        assertSame(comic, second.prepared.comic)
+        document.close()
+        second.close()
+        assertTrue(comic.source.exists())
+        assertTrue(comic.directory.exists())
+        assertArrayEquals(File("../testdata/comics/${comic.pages[2].name}").readBytes(),
+            File(comic.extract(2).path!!).readBytes())
+        first.close()
+        withTimeout(5000) { document.awaitClosed() }
+        assertFalse(comic.source.exists())
+        assertFalse(comic.directory.exists())
+        assertTrue(original.exists())
     }
 }

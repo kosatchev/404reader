@@ -9,6 +9,7 @@ import app.reader404.reader.PageZoom;
 import app.reader404.storage.StorageAccess;
 
 import android.net.Uri;
+import android.provider.DocumentsContract;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.Arrays;
@@ -18,22 +19,31 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Real Android archive decoding and the shared Compose page viewer, using private QA fixtures. */
 public final class ComicAcceptance {
   public static void run(AcceptanceRunner runner) throws Exception {
+    runSources(runner, false);
+    runSources(runner, true);
+  }
+
+  private static void runSources(AcceptanceRunner runner, boolean saf) throws Exception {
     MainActivity app = runner.a;
     File directory = new File(app.getFilesDir(), "fixtures/comics");
     for (String name :
         new String[] {"reader.cbz", "reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr"}) {
       runner.step(
-          "Comic real decoder and Compose page surface: " + name,
+          "Comic " + (saf ? "SAF" : "file") + " decoder, navigation and Compose page surface: " + name,
           () -> {
             File fixture = new File(directory, name);
+            Uri source = saf
+                ? DocumentsContract.buildDocumentUri(runner.fixtureAuthority, "root/comics/" + name)
+                : Uri.fromFile(fixture);
             try (ComicArchive archive =
                 ComicArchive.open(
                     runner.getTargetContext(),
                     new StorageAccess(runner.getTargetContext()),
-                    Uri.fromFile(fixture))) {
+                    source)) {
               runner.check(
                   archive.pages.size() == 3 && archive.extractedPages == 0,
                   "metadata index without extraction");
+              runner.check(archive.owned == saf, "provider copy ownership");
               runner.check(
                   archive.pages.get(1).name().equals("pages/2.png")
                       && archive.pages.get(2).name().equals("pages/11.png"),
@@ -56,7 +66,7 @@ public final class ComicAcceptance {
             runner.ui(
                 () -> {
                   previous.set(app.readerSession);
-                  app.openUri(Uri.fromFile(fixture), DocumentKind.mime(name));
+                  app.openUri(source, DocumentKind.mime(name));
                 });
             runner.until(
                 () ->
@@ -67,23 +77,25 @@ public final class ComicAcceptance {
                                 && app.readerSession instanceof ImageReaderSession
                                 && ((ImageReaderSession) app.readerSession).comic != null));
             ImageReaderSession reader = (ImageReaderSession) app.readerSession;
-            runner.ui(
-                () -> {
-                  reader.canvas.setMode(PdfReadMode.PAGED);
-                  reader.go(2);
-                });
-            runner.until(() -> runner.state(() -> reader.poster(2) != null));
+            runner.ui(() -> reader.canvas.setMode(PdfReadMode.PAGED));
+            for (int page : new int[] {2, 0, 1, 2}) {
+              runner.ui(() -> reader.go(page));
+              runner.until(() -> runner.state(() -> reader.canvas.currentPage() == page && reader.poster(page) != null));
+              runner.check(
+                  runner.state(() -> reader.photo(page) != null && reader.photo(page).error().isEmpty()),
+                  "decoded page without error");
+            }
             runner.check(
                 runner.state(
                     () ->
                         reader.count == 3
-                            && app.current.uri.equals(Uri.fromFile(fixture).toString())
+                            && app.current.uri.equals(source.toString())
                             && reader.canvas.currentPage() == 2),
                 "archive identity and decoded page");
           });
     }
     runner.step(
-        "Comic bookmark, reopen and fit preserve the selected archive page",
+        "Comic " + (saf ? "SAF" : "file") + " bookmark, reopen and fit preserve the selected archive page",
         () -> {
           ImageReaderSession previous = (ImageReaderSession) app.readerSession;
           runner.ui(

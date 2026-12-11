@@ -1,0 +1,854 @@
+{
+  "upstreamCommit": "65eb9496f3ec7100f259b6fab12253fe59efd89b",
+  "license": "Apache-2.0",
+  "licenseBasis": "Pinned upstream crates/rars/tests/fixtures/LICENSES.md: selected synthetic files made for rars; no exception-listed path is included.",
+  "referenceDecoder": "Host-installed UNRAR 7.00; not copied or used by the Java kernel.",
+  "files": [
+    {
+      "source": "crates/rars/tests/fixtures/rar50/filter_delta.rar",
+      "archive": "filter_delta.rar",
+      "member": "delta_4ch_ramp.bin",
+      "archiveSha256": "459855c462014bc5e48943c37157674b044a9618ed12bc9b9a8c26aa4139cd2c",
+      "expected": "filter_delta.bin",
+      "expectedSha256": "6cfed042719f3b10399ac389b340993f4653b498a9ce2a0c89e13724f5b9ccf8",
+      "expectedBytes": 262144
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/filter_e8.rar",
+      "archive": "filter_e8.rar",
+      "member": "x86_e8_stream.bin",
+      "archiveSha256": "5c39a744c6ecc878489ccbdfa141731f4a8a29244f207513279da773a7e3ea6d",
+      "expected": "filter_e8.bin",
+      "expectedSha256": "7efff592ab2da266eae9d09d5805dd2820fbb5794f6c7d3b5d48278cf83ba0ba",
+      "expectedBytes": 196608
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/filter_e8e9.rar",
+      "archive": "filter_e8e9.rar",
+      "member": "x86_e8e9_stream.bin",
+      "archiveSha256": "ee93973eac8a3cef96982050cef5fce8a182780efa3ed06063bae62938c0f01e",
+      "expected": "filter_e8e9.bin",
+      "expectedSha256": "5bf15ef0f2df7c777610ad9813200527325a0e60e2d7339388e0023923b7acf8",
+      "expectedBytes": 196608
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/filter_arm.rar",
+      "archive": "filter_arm.rar",
+      "member": "arm_synthetic.bin",
+      "archiveSha256": "80fccbce0c0e40dc12e2295be9119fd861ec7565b44d547e5f4717a73df4feeb",
+      "expected": "filter_arm.bin",
+      "expectedSha256": "0f9e89de82a843ad6321f7fbeae3810170c3878f777f98ee764597bae87575a0",
+      "expectedBytes": 4096
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/m1_fastest.rar",
+      "archive": "modern5-fast.rar",
+      "member": "bigtext_64k.bin",
+      "archiveSha256": "0eb9c4a36f506c336c31c47bcc6dc66594c27121bd1ad1370377a66dffa52306",
+      "expected": "modern5-fast-0.bin",
+      "expectedSha256": "ed70a3812333daa70dfdbc167cb009049fd6aed3aeef0902ad5326d245892209",
+      "expectedBytes": 65536,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/m3_default.rar",
+      "archive": "modern5-normal.rar",
+      "member": "bigtext_64k.bin",
+      "archiveSha256": "3029e7d1a03e9afaf9d5384caa929cf1fe10165e8b15e38a6e509364a300ad59",
+      "expected": "modern5-normal-0.bin",
+      "expectedSha256": "ed70a3812333daa70dfdbc167cb009049fd6aed3aeef0902ad5326d245892209",
+      "expectedBytes": 65536,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/m5_max.rar",
+      "archive": "modern5-best.rar",
+      "member": "bigtext_64k.bin",
+      "archiveSha256": "2c6053454e287806caa92bb02214122daa17f056f821bd9e644c651a4819d6c0",
+      "expected": "modern5-best-0.bin",
+      "expectedSha256": "ed70a3812333daa70dfdbc167cb009049fd6aed3aeef0902ad5326d245892209",
+      "expectedBytes": 65536,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/solid.rar",
+      "archive": "modern5-solid.rar",
+      "member": "hello.txt",
+      "archiveSha256": "9cfd4aee0a82ff825b65cb348daf0970af683a6092fd9ae937f96a47780a1bf3",
+      "expected": "modern5-solid-0.bin",
+      "expectedSha256": "a291257d14e55204e3d38ee1bf4a3256a32a2630a76e3bf28953ed6fae2c7e8b",
+      "expectedBytes": 30,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/solid.rar",
+      "archive": "modern5-solid.rar",
+      "member": "tiny.txt",
+      "archiveSha256": "9cfd4aee0a82ff825b65cb348daf0970af683a6092fd9ae937f96a47780a1bf3",
+      "expected": "modern5-solid-1.bin",
+      "expectedSha256": "62de6306211cb0e6bd25c6fa452659e65f759b01fce630d027f5b781b14bd858",
+      "expectedBytes": 9,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/with_quickopen.rar",
+      "archive": "modern5-quickopen.rar",
+      "member": "hello.txt",
+      "archiveSha256": "c8c282b53f060c91c287280c1a018de2852048097cd9bd533186622775e5aa2e",
+      "expected": "modern5-quickopen-0.bin",
+      "expectedSha256": "a291257d14e55204e3d38ee1bf4a3256a32a2630a76e3bf28953ed6fae2c7e8b",
+      "expectedBytes": 30,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/with_quickopen.rar",
+      "archive": "modern5-quickopen.rar",
+      "member": "tiny.txt",
+      "archiveSha256": "c8c282b53f060c91c287280c1a018de2852048097cd9bd533186622775e5aa2e",
+      "expected": "modern5-quickopen-1.bin",
+      "expectedSha256": "62de6306211cb0e6bd25c6fa452659e65f759b01fce630d027f5b781b14bd858",
+      "expectedBytes": 9,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/with_comment.rar",
+      "archive": "modern5-comment.rar",
+      "member": "hello.txt",
+      "archiveSha256": "469ad2f9b19f21a324193116ca2bddc3810208dd1894c9ca9c88cb44cc3f31d2",
+      "expected": "modern5-comment-0.bin",
+      "expectedSha256": "a291257d14e55204e3d38ee1bf4a3256a32a2630a76e3bf28953ed6fae2c7e8b",
+      "expectedBytes": 30,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/with_recovery.rar",
+      "archive": "modern5-recovery.rar",
+      "member": "hello.txt",
+      "archiveSha256": "fb83d9823b2bbfecb618f6769954d10a159ba05626be638f00c9f8270924c9e7",
+      "expected": "modern5-recovery-0.bin",
+      "expectedSha256": "a291257d14e55204e3d38ee1bf4a3256a32a2630a76e3bf28953ed6fae2c7e8b",
+      "expectedBytes": 30,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/zero_fill_out_of_window.rar",
+      "archive": "modern5-zero-fill.rar",
+      "member": "zerofill.bin",
+      "archiveSha256": "cfa8e3a7a7cf12f519f1ad6b9af9ade5e4f908d13ddb69169a3ecb7e4a78c7a5",
+      "expected": "modern5-zero-fill-0.bin",
+      "expectedSha256": "b21981ec853ad7f00862c9055e281c9fafd7dee71391b5218b7cd9fa725b1087",
+      "expectedBytes": 240,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/final_match_overrun.rar",
+      "archive": "modern5-overrun.rar",
+      "member": "first.bin",
+      "archiveSha256": "18a592c4bfc383d2b850cb70f413417da0a76eceadae13c218d3622759ba55f1",
+      "expected": "modern5-overrun-0.bin",
+      "expectedSha256": "316d443f2f23648419627ae120407b93e3cf6ee94f016de30bfff3e56f8eb237",
+      "expectedBytes": 1990,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar50/final_match_overrun.rar",
+      "archive": "modern5-overrun.rar",
+      "member": "second.bin",
+      "archiveSha256": "18a592c4bfc383d2b850cb70f413417da0a76eceadae13c218d3622759ba55f1",
+      "expected": "modern5-overrun-1.bin",
+      "expectedSha256": "66b15033df9d2af20c73439de1be24f35fff46a6b696dc1693457eccb3bbba6f",
+      "expectedBytes": 1050,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/zero_padding/rar29.rar",
+      "archive": "legacy29-zero-padding.rar",
+      "member": "first.bin",
+      "archiveSha256": "2d056dfb57374ed954534f3542f19c2072d6a04deab41bbc28427c14e2c9074c",
+      "expected": "legacy29-zero-padding-0.bin",
+      "expectedSha256": "1d90ef3359cdfb743ceea043edacea0d5bd106645a0b22ee736ae5e8e5d5fc2f",
+      "expectedBytes": 1712,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/zero_padding/rar29.rar",
+      "archive": "legacy29-zero-padding.rar",
+      "member": "second.txt",
+      "archiveSha256": "2d056dfb57374ed954534f3542f19c2072d6a04deab41bbc28427c14e2c9074c",
+      "expected": "legacy29-zero-padding-1.bin",
+      "expectedSha256": "631f86dcb6349e3611de370d0aad921682acac18ea674569e59a0f2ffbc8918e",
+      "expectedBytes": 2850,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/empty_compressed_payload_rar30.rar",
+      "archive": "legacy29-empty.rar",
+      "member": "empty.bin",
+      "archiveSha256": "393368ee6aa477d770a6483ab9045a70d85c550a93ff22ffbf239fae2aba3741",
+      "expected": "legacy29-empty-0.bin",
+      "expectedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "expectedBytes": 0,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_escape_rar300.rar",
+      "archive": "ppmd-escape.rar",
+      "member": "escape_64k.bin",
+      "archiveSha256": "ffa325591ae0ebf81aae256597a74dd6aeccb2fe94f27d1fdb418178c62a1103",
+      "expected": "ppmd-escape-0.bin",
+      "expectedSha256": "e8f80cf2cb3f73455a625237f5d0ce3d0facdb0b0e5138ee99bbe14541f2e3f7",
+      "expectedBytes": 65536,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/readme_154_normal.rar",
+      "archive": "legacy15-normal.rar",
+      "member": "README.md",
+      "archiveSha256": "d9d504970d565c784cf9146715f2c68885fd7b4ce825b35e0023ea1cf3c26445",
+      "expected": "legacy15-normal-0.bin",
+      "expectedSha256": "f3d51f2d627fdb20b876e61f9e7772d7b8bf869ca03aeea49d8a9b3153de6eff",
+      "expectedBytes": 4198,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/readme_154_store_solid.rar",
+      "archive": "legacy15-solid.rar",
+      "member": "README.md",
+      "archiveSha256": "9cc2f52e29e5d00ac3bff156c1f89bffc052bcfaccab29f77e62026f1d7afaa0",
+      "expected": "legacy15-solid-0.bin",
+      "expectedSha256": "f3d51f2d627fdb20b876e61f9e7772d7b8bf869ca03aeea49d8a9b3153de6eff",
+      "expectedBytes": 4198,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "ARCH~Y3X.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-0.bin",
+      "expectedSha256": "a3d263d847b52b0441a81ddd5f85084a3a6c4be85e51573e6d37dbd4bca8d61d",
+      "expectedBytes": 53262,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "CRC3~F4U.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-1.bin",
+      "expectedSha256": "3b7d4254e9f6cbcf6f335ea0cc4edb4d74d568ce2e0bec96968d58f0d6ad0f39",
+      "expectedBytes": 5271,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "ENCR~BXO.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-2.bin",
+      "expectedSha256": "87402af869a8c6104c45218156de72138cb5bf4b89c40048dad31f7970872614",
+      "expectedBytes": 30796,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "FILT~XX0.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-3.bin",
+      "expectedSha256": "c6c00a82d26c0e2558b08cbf3ae0c165ce45814bfaae25d4369dcddf335315be",
+      "expectedBytes": 27069,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "HUFF~BID.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-4.bin",
+      "expectedSha256": "43614d72283a318837b8b8c617294a18b022caa015b4401cfaf4bfc9d9b64fa5",
+      "expectedBytes": 11958,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "IMPL~KS0.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-5.bin",
+      "expectedSha256": "5669606badd038adde14f185deb90b8b3c843a5acb4453a0147971584179f05b",
+      "expectedBytes": 8846,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "INTE~BSL.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-6.bin",
+      "expectedSha256": "dfbb6838bd77a80aef202fc580b2bd55b4937db33d68e8ea75f60aa0db2ad663",
+      "expectedBytes": 32722,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "LZ_M~HYW.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-7.bin",
+      "expectedSha256": "7820933b60e593d695d793bc1c8c8e65ebaf0f9055970ad734534396d96fcf5a",
+      "expectedBytes": 14181,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "PATH~EJS.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-8.bin",
+      "expectedSha256": "52122eed1556fe7e4a29ac2d525d044cd4bd793065e9b9725f52fb4c4f271c87",
+      "expectedBytes": 13819,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "PPMD~D4Q.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-9.bin",
+      "expectedSha256": "602a686462992646583d69794d36927dabf43ea088633d3734a4c87520f4f0e7",
+      "expectedBytes": 38140,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "RAR1~FHU.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-10.bin",
+      "expectedSha256": "d3f32d4f20b5ea64ad5debd76643d421c07ba8b53780df94acbb7358aa19cfe5",
+      "expectedBytes": 40371,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "RAR1~OEK.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-11.bin",
+      "expectedSha256": "eb6e6b0812df6da30816951d089e34aa31e5e2a8b6a30fb9a8bd88aadf12548c",
+      "expectedBytes": 101788,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "RAR5~YP0.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-12.bin",
+      "expectedSha256": "c736a94051e8168581af47e5838e2ae190aaf7ef7c61fcdb3c64ebf8f6873ad8",
+      "expectedBytes": 71276,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "RARV~0F3.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-13.bin",
+      "expectedSha256": "db274b0e9a751f83299982ceacb2ba7004c5a54d32fbe11f93323e5db58a208d",
+      "expectedBytes": 12429,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "README.md",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-14.bin",
+      "expectedSha256": "f3d51f2d627fdb20b876e61f9e7772d7b8bf869ca03aeea49d8a9b3153de6eff",
+      "expectedBytes": 4198,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "READ~0WB.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-15.bin",
+      "expectedSha256": "83e6e9a5f17a99c242b021552c7f22971c89267f820b78c80a81ef2b0de6cc83",
+      "expectedBytes": 22024,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/doc_154_best.rar",
+      "archive": "legacy15-corpus.rar",
+      "member": "TEST~FAD.MD",
+      "archiveSha256": "faa2b922d3ac7ae5bb4d7660e2b7da5169ab79295574f1ba63bd72b59d2c407a",
+      "expected": "legacy15-corpus-16.bin",
+      "expectedSha256": "02956ad935e2445f1fce2773dc43462f25b1f38ad87774cbfff5d1327b95fabf",
+      "expectedBytes": 14811,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/audio_win_names_unpack15.rar",
+      "archive": "legacy15-audio.rar",
+      "member": "SyntheticSpeech.wav",
+      "archiveSha256": "17223901562849197cd55e8374a3222b58b8021295df24a41c45c905ece8c2ed",
+      "expected": "legacy15-audio-0.bin",
+      "expectedSha256": "bfcd07060c111264b5b0d76c14e6e4ffc15b43b15e6e019d70fafe84f8a23515",
+      "expectedBytes": 56464,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/audio_win_names_unpack15.rar",
+      "archive": "legacy15-audio.rar",
+      "member": "NOTES.txt",
+      "archiveSha256": "17223901562849197cd55e8374a3222b58b8021295df24a41c45c905ece8c2ed",
+      "expected": "legacy15-audio-1.bin",
+      "expectedSha256": "7444ee01eb6751f4546a19b2fa350eca350399898500f473817e7d3d075b0ddf",
+      "expectedBytes": 69,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/audio_dos_names_unpack15.rar",
+      "archive": "legacy15-audio-dos.rar",
+      "member": "SYNTHE~1.WAV",
+      "archiveSha256": "5f64849bae948f68fcf1fca1b3a76feb6efe846329551f36fd52b8724eedee6b",
+      "expected": "legacy15-audio-dos-0.bin",
+      "expectedSha256": "bfcd07060c111264b5b0d76c14e6e4ffc15b43b15e6e019d70fafe84f8a23515",
+      "expectedBytes": 56464,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar154/audio_dos_names_unpack15.rar",
+      "archive": "legacy15-audio-dos.rar",
+      "member": "NOTES.TXT",
+      "archiveSha256": "5f64849bae948f68fcf1fca1b3a76feb6efe846329551f36fd52b8724eedee6b",
+      "expected": "legacy15-audio-dos-1.bin",
+      "expectedSha256": "7444ee01eb6751f4546a19b2fa350eca350399898500f473817e7d3d075b0ddf",
+      "expectedBytes": 69,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/final_match_overrun/rar15.rar",
+      "archive": "legacy15-overrun.rar",
+      "member": "first.bin",
+      "archiveSha256": "5763d3498099f6eb7d3e8b35382dfc91d363787f446fad155aafd132bc714ab1",
+      "expected": "legacy15-overrun-0.bin",
+      "expectedSha256": "316d443f2f23648419627ae120407b93e3cf6ee94f016de30bfff3e56f8eb237",
+      "expectedBytes": 1990,
+      "referenceNote": "Pinned upstream README declares a 2000-to-1990 size cut. Host UNRAR emits 2000 and reports CRC failure; expected output is its declared-size prefix, separately validated against the rewritten member CRC. The successor is decoded independently by UNRAR."
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/final_match_overrun/rar15.rar",
+      "archive": "legacy15-overrun.rar",
+      "member": "second.bin",
+      "archiveSha256": "5763d3498099f6eb7d3e8b35382dfc91d363787f446fad155aafd132bc714ab1",
+      "expected": "legacy15-overrun-1.bin",
+      "expectedSha256": "66b15033df9d2af20c73439de1be24f35fff46a6b696dc1693457eccb3bbba6f",
+      "expectedBytes": 1050,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar300/with_comment_rar300.rar",
+      "archive": "comment4-modern.rar",
+      "member": "hello.txt",
+      "archiveSha256": "6511ec1f693e672f210afa0800cf1abb873f604ae8b9ce8eb3513a7e52eae7fd",
+      "expected": "comment4-modern-0.bin",
+      "expectedSha256": "71c66fb47aa972a496cce5ea8be77f28ceb6733a7687d3247472350dec3b0120",
+      "expectedBytes": 30,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar300/rarvm_x86_e8_rar300.rar",
+      "archive": "filter4-e8.rar",
+      "member": "x86_e8_stream.bin",
+      "archiveSha256": "96d63e59c5534a15530e7c6799f31723f4207abffcbd1a4cd65a4ab237589261",
+      "expected": "filter4-e8-0.bin",
+      "expectedSha256": "7efff592ab2da266eae9d09d5805dd2820fbb5794f6c7d3b5d48278cf83ba0ba",
+      "expectedBytes": 196608,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar300/rarvm_x86_e8e9_rar300.rar",
+      "archive": "filter4-e8e9.rar",
+      "member": "x86_e8e9_stream.bin",
+      "archiveSha256": "8458579840e24ade4423e93790088e9ca7887b829c274faf243c29ecb91b2ca2",
+      "expected": "filter4-e8e9-0.bin",
+      "expectedSha256": "5bf15ef0f2df7c777610ad9813200527325a0e60e2d7339388e0023923b7acf8",
+      "expectedBytes": 196608,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar300/rarvm_audio_stereo_rar300.rar",
+      "archive": "filter4-audio.rar",
+      "member": "audio_stereo_pcm.wav",
+      "archiveSha256": "62df7b593a465181b157af53035c5e8bc108e0ad275786eea31e078f5360970b",
+      "expected": "filter4-audio-0.bin",
+      "expectedSha256": "a8b0c328d34bd22585b0332fb7e5deb8b76f1318497a6ac6dbbe98903420129c",
+      "expectedBytes": 705644,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar300/rarvm_rgb_gradient_rar300.rar",
+      "archive": "filter4-rgb.rar",
+      "member": "rgb_gradient_24bit.bmp",
+      "archiveSha256": "4ebe1f4d500f4b2aa092fe2f8718776a01b5afd8c9e001669159dc617988a6d3",
+      "expected": "filter4-rgb-0.bin",
+      "expectedSha256": "211a7a298a4b9eb8b72f5e8a052782f865d4fb8788920c578744e9b512fd3c68",
+      "expectedBytes": 196662,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar300/rarvm_itanium_synthetic_rar300.rar",
+      "archive": "filter4-itanium.rar",
+      "member": "itanium_synthetic_bundles.bin",
+      "archiveSha256": "4287ed06a7aab1563c1c0359f222192211af69447cc6c59a48c74dfd883ae6c1",
+      "expected": "filter4-itanium-0.bin",
+      "expectedSha256": "0b345c7a7c5978dbbbf79c5cc7fcc5b2092ed5dc018cff0d626bd740481c98d4",
+      "expectedBytes": 1048576,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar300/rarvm_delta_4ch_rar300.rar",
+      "archive": "filter4-delta.rar",
+      "member": "delta_4ch_ramp.bin",
+      "archiveSha256": "c2a4b7a7acd8c83670ad2aada27b6e6519dab925a574dea26224cb0b0fe1045b",
+      "expected": "filter4-delta-0.bin",
+      "expectedSha256": "6cfed042719f3b10399ac389b340993f4653b498a9ce2a0c89e13724f5b9ccf8",
+      "expectedBytes": 262144,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rarvm/delta_64_channels.rar",
+      "archive": "filter4-delta64.rar",
+      "member": "delta64.bin",
+      "archiveSha256": "2fe5fe22ac155ff37ccbd9bcb6cd2b2226927e098e8f10ee58c76ce78098c05c",
+      "expected": "filter4-delta64-0.bin",
+      "expectedSha256": "93cb80d628fb9f579583e76a8225a885ab5d5134059ca192cf4e61095fba561d",
+      "expectedBytes": 25600,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rarvm/ppmd_embedded_vm_filter.rar",
+      "archive": "filter4-ppmd.rar",
+      "member": "ppmd_branch_mix.bin",
+      "archiveSha256": "056b52147fd317608d5f6891a4259402bdc9d1638b85feae13740b5a72da90a9",
+      "expected": "filter4-ppmd-0.bin",
+      "expectedSha256": "be97bd718baff7ebad2b1e0036a3689d976d36edd96d7983663bdb5443e64430",
+      "expectedBytes": 710400,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rarvm/solid_e8_filter_member_offset.rar",
+      "archive": "filter4-solid-e8.rar",
+      "member": "lead.txt",
+      "archiveSha256": "539fd33190e27d589f7148b522cb665926ec2f804e91f289144931a73f06d3cb",
+      "expected": "filter4-solid-e8-0.bin",
+      "expectedSha256": "7cdae3e68b8379994e787aef44ebbefd91e16a48954888d32bea69fc0df7cb28",
+      "expectedBytes": 800,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rarvm/solid_e8_filter_member_offset.rar",
+      "archive": "filter4-solid-e8.rar",
+      "member": "tiny_e8e9.exe",
+      "archiveSha256": "539fd33190e27d589f7148b522cb665926ec2f804e91f289144931a73f06d3cb",
+      "expected": "filter4-solid-e8-1.bin",
+      "expectedSha256": "f9ae9a5415fe03487e48c6e2a5d2f6eba804045c41598521801e24017ac5df09",
+      "expectedBytes": 5884,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rarvm/x86_e8e9_64k_blocks_rar602.rar",
+      "archive": "filter4-e8e9-blocks.rar",
+      "member": "synthetic.exe",
+      "archiveSha256": "b6e656673f68f96ccccf4df98b691649f8b6411d896d9c30a590a4031a8cf16b",
+      "expected": "filter4-e8e9-blocks-0.bin",
+      "expectedSha256": "a575c6a81c027fa0ab93ac58596fb189d8ae2429a9f50bab4bfbab4a371352b1",
+      "expectedBytes": 204288,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_lorem_rar300.rar",
+      "archive": "ppmd-lorem.rar",
+      "member": "lorem_127k.txt",
+      "archiveSha256": "2c263bf552de74d0a4d36142ae83fe44563a6fc18d1910b0ffcce3958aa24574",
+      "expected": "ppmd-lorem-0.bin",
+      "expectedSha256": "a434d9be88dd0f9d314776f4bca0f0022695c46d09a9c59e8c77c337f843fa92",
+      "expectedBytes": 130048,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_mixed_rar300.rar",
+      "archive": "ppmd-mixed.rar",
+      "member": "lorem_127k.txt",
+      "archiveSha256": "3242be7c327e3b33b3ca6fb618f721cc5ca55d1303d97080063b523b0cb8c21e",
+      "expected": "ppmd-mixed-0.bin",
+      "expectedSha256": "a434d9be88dd0f9d314776f4bca0f0022695c46d09a9c59e8c77c337f843fa92",
+      "expectedBytes": 130048,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_mixed_rar300.rar",
+      "archive": "ppmd-mixed.rar",
+      "member": "binary_64k.bin",
+      "archiveSha256": "3242be7c327e3b33b3ca6fb618f721cc5ca55d1303d97080063b523b0cb8c21e",
+      "expected": "ppmd-mixed-1.bin",
+      "expectedSha256": "98ab4a906155364503cc6c16205c1e4468289ea8c7733291b3e5e01746cf7cf6",
+      "expectedBytes": 65536,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_solid_rar300.rar",
+      "archive": "ppmd-solid.rar",
+      "member": "solid_lorem_a.txt",
+      "archiveSha256": "be1c3a34306b184bbd6c18d2bb44a98013edad3e7097e25d04d256b0ada1e242",
+      "expected": "ppmd-solid-0.bin",
+      "expectedSha256": "5fd15ccd2fd256f2491c20c6736c6634907004b6a7b4415036885e469b457a44",
+      "expectedBytes": 98304,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_solid_rar300.rar",
+      "archive": "ppmd-solid.rar",
+      "member": "solid_lorem_b.txt",
+      "archiveSha256": "be1c3a34306b184bbd6c18d2bb44a98013edad3e7097e25d04d256b0ada1e242",
+      "expected": "ppmd-solid-1.bin",
+      "expectedSha256": "49252795557688b56e90755d0e8bc17e633d4c1f3bb8a7c5b9716d1abe23a1fd",
+      "expectedBytes": 98304,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_lz_match_rar300.rar",
+      "archive": "ppmd-lz.rar",
+      "member": "repeated_phrase_64k.txt",
+      "archiveSha256": "8c556e62a0718c7fb12cc76a0cc9ae270d7a123ba0f27ffeda9ba489725adc95",
+      "expected": "ppmd-lz-0.bin",
+      "expectedSha256": "3633c9649f486bbf055f5bc0a21e8ece25c38578945b0fd0750c60ca0cc7c275",
+      "expectedBytes": 44544,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_solid_restarts_rar393.rar",
+      "archive": "ppmd-restarts.rar",
+      "member": "part0.txt",
+      "archiveSha256": "3dfd9aba519d56e78242e962b6f2d91ea9acdcfad3cd1d5495416b72cbacd9f2",
+      "expected": "ppmd-restarts-0.bin",
+      "expectedSha256": "82c3e49623286bcdb3bea20c8a4530cc5593f0edb443e5a55a884e437bdc122b",
+      "expectedBytes": 49152,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_solid_restarts_rar393.rar",
+      "archive": "ppmd-restarts.rar",
+      "member": "part1.txt",
+      "archiveSha256": "3dfd9aba519d56e78242e962b6f2d91ea9acdcfad3cd1d5495416b72cbacd9f2",
+      "expected": "ppmd-restarts-1.bin",
+      "expectedSha256": "f2a637eef2ee01373242c1050251a4c41c364e783c35363b2c733c978fb1958e",
+      "expectedBytes": 49152,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_solid_restarts_rar393.rar",
+      "archive": "ppmd-restarts.rar",
+      "member": "part2.txt",
+      "archiveSha256": "3dfd9aba519d56e78242e962b6f2d91ea9acdcfad3cd1d5495416b72cbacd9f2",
+      "expected": "ppmd-restarts-2.bin",
+      "expectedSha256": "5e3c110a1ae44e3e88c52f2284021a5104011457b93c98402dab2615076cff31",
+      "expectedBytes": 49152,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_solid_restarts_rar393.rar",
+      "archive": "ppmd-restarts.rar",
+      "member": "part3.txt",
+      "archiveSha256": "3dfd9aba519d56e78242e962b6f2d91ea9acdcfad3cd1d5495416b72cbacd9f2",
+      "expected": "ppmd-restarts-3.bin",
+      "expectedSha256": "43dd452a58db96aefd2111ce26c54787d6ffb70fff57e5b32271c9cf389ba77b",
+      "expectedBytes": 49152,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_solid_restarts_rar393.rar",
+      "archive": "ppmd-restarts.rar",
+      "member": "part4.txt",
+      "archiveSha256": "3dfd9aba519d56e78242e962b6f2d91ea9acdcfad3cd1d5495416b72cbacd9f2",
+      "expected": "ppmd-restarts-4.bin",
+      "expectedSha256": "58cac1e5e43cd9402f0c6caf00c646d86fda2ea6c55a3f4a3d19577aa9bf6a9e",
+      "expectedBytes": 49152,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_solid_restarts_rar393.rar",
+      "archive": "ppmd-restarts.rar",
+      "member": "part5.txt",
+      "archiveSha256": "3dfd9aba519d56e78242e962b6f2d91ea9acdcfad3cd1d5495416b72cbacd9f2",
+      "expected": "ppmd-restarts-5.bin",
+      "expectedSha256": "e736f98b9251e52192e19951fc92481a37d02a3543e4f2bd25f6323a3e286b7d",
+      "expectedBytes": 49152,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_solid_restarts_rar393.rar",
+      "archive": "ppmd-restarts.rar",
+      "member": "part6.txt",
+      "archiveSha256": "3dfd9aba519d56e78242e962b6f2d91ea9acdcfad3cd1d5495416b72cbacd9f2",
+      "expected": "ppmd-restarts-6.bin",
+      "expectedSha256": "3fd57abca6f0809df79462a0cc871a410348192383ec1298478d63bd01526ced",
+      "expectedBytes": 49152,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/ppmd/ppmd_solid_restarts_rar393.rar",
+      "archive": "ppmd-restarts.rar",
+      "member": "part7.txt",
+      "archiveSha256": "3dfd9aba519d56e78242e962b6f2d91ea9acdcfad3cd1d5495416b72cbacd9f2",
+      "expected": "ppmd-restarts-7.bin",
+      "expectedSha256": "5f64346e9a4d01b4423aec15c18476dbb2f8b782203684871268765a7385349a",
+      "expectedBytes": 49152,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar250/unpack20_multiblock.rar",
+      "archive": "legacy20-multiblock.rar",
+      "member": "multiblock.bin",
+      "archiveSha256": "187798f46fac82ccce3d2257010ab6e4aa7019b2f4e687350b5a737ffbadc8a0",
+      "expected": "legacy20-multiblock-0.bin",
+      "expectedSha256": "d1b9e937fa2016b03f987c980df519becd0c9acde59f6f8273e1234614504082",
+      "expectedBytes": 16384,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar250/unpack20_keep_tables.rar",
+      "archive": "legacy20-keep-tables.rar",
+      "member": "SHIFT.BIN",
+      "archiveSha256": "70b9aa1861073f55063d03270e292dbe6a64f6ce4ee778b8ff73983a44764ec6",
+      "expected": "legacy20-keep-tables-0.bin",
+      "expectedSha256": "45f33c998b6e6c7ad448d8fc6929ba3e99e39c2798ac1c8ffb350d4611006d59",
+      "expectedBytes": 88000,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar250/unpack20_keep_tables.rar",
+      "archive": "legacy20-keep-tables.rar",
+      "member": "NOTES.TXT",
+      "archiveSha256": "70b9aa1861073f55063d03270e292dbe6a64f6ce4ee778b8ff73983a44764ec6",
+      "expected": "legacy20-keep-tables-1.bin",
+      "expectedSha256": "fe4d40c6c8264198611aff8ab6a1927b811af23db94b818cde148e70f8d7d700",
+      "expectedBytes": 395,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar250/unpack20_audio_text.rar",
+      "archive": "legacy20-audio-text.rar",
+      "member": "SyntheticSpeech.wav",
+      "archiveSha256": "9c53162ed1b8b3b4276ac0747e5b00e1204ae0a843b1e3b7be980d25b4dff7e7",
+      "expected": "legacy20-audio-text-0.bin",
+      "expectedSha256": "bfcd07060c111264b5b0d76c14e6e4ffc15b43b15e6e019d70fafe84f8a23515",
+      "expectedBytes": 56464,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar250/unpack20_audio_text.rar",
+      "archive": "legacy20-audio-text.rar",
+      "member": "NOTES.txt",
+      "archiveSha256": "9c53162ed1b8b3b4276ac0747e5b00e1204ae0a843b1e3b7be980d25b4dff7e7",
+      "expected": "legacy20-audio-text-1.bin",
+      "expectedSha256": "7444ee01eb6751f4546a19b2fa350eca350399898500f473817e7d3d075b0ddf",
+      "expectedBytes": 69,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar250/AUDIO.RAR",
+      "archive": "legacy20-audio.rar",
+      "member": "PCM_LR.WAV",
+      "archiveSha256": "da2fae3d029ad656f6aba78bf31bc8411404c71548aa4d8d6e4f5f815afa3856",
+      "expected": "legacy20-audio-0.bin",
+      "expectedSha256": "f05349da7dda900dca87ef9e197a3732196454e0be4b12c0ab409b527fa4afa9",
+      "expectedBytes": 32768,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar250/SOLID.RAR",
+      "archive": "legacy20-solid.rar",
+      "member": "SOLID1.TXT",
+      "archiveSha256": "de2a9a528350dbaa33acce814021d860cc750c0defe28c8376ab278dce5e36d7",
+      "expected": "legacy20-solid-0.bin",
+      "expectedSha256": "728a75735f7b98ed13c6416c03a60c6436593944ba47b91deee84771ce5619f2",
+      "expectedBytes": 15840,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/rar250/SOLID.RAR",
+      "archive": "legacy20-solid.rar",
+      "member": "SOLID2.TXT",
+      "archiveSha256": "de2a9a528350dbaa33acce814021d860cc750c0defe28c8376ab278dce5e36d7",
+      "expected": "legacy20-solid-1.bin",
+      "expectedSha256": "548a9e748a8a7ced5c4872a87a4e47e12902c9f1f634e21952a7424b0b67a209",
+      "expectedBytes": 13800,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/zero_fill/rar20.rar",
+      "archive": "legacy20-zero-fill.rar",
+      "member": "zerofill.bin",
+      "archiveSha256": "e32f2c96741ac73838c889d1ebe079d2f32039d7c0962b49282617f01ba20681",
+      "expected": "legacy20-zero-fill-0.bin",
+      "expectedSha256": "b21981ec853ad7f00862c9055e281c9fafd7dee71391b5218b7cd9fa725b1087",
+      "expectedBytes": 240,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/final_match_overrun/rar20.rar",
+      "archive": "legacy20-overrun.rar",
+      "member": "first.bin",
+      "archiveSha256": "5d3c3939e6621ef6bf30ff100cd16f8a8159382af1576e7ef72f49fb987bbf54",
+      "expected": "legacy20-overrun-0.bin",
+      "expectedSha256": "316d443f2f23648419627ae120407b93e3cf6ee94f016de30bfff3e56f8eb237",
+      "expectedBytes": 1990,
+      "referenceNote": "Pinned upstream README declares a 2000-to-1990 size cut. Host UNRAR emits 2000 and reports CRC failure; expected output is its declared-size prefix, separately validated against the rewritten member CRC. The successor is decoded independently by UNRAR."
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/final_match_overrun/rar20.rar",
+      "archive": "legacy20-overrun.rar",
+      "member": "second.bin",
+      "archiveSha256": "5d3c3939e6621ef6bf30ff100cd16f8a8159382af1576e7ef72f49fb987bbf54",
+      "expected": "legacy20-overrun-1.bin",
+      "expectedSha256": "66b15033df9d2af20c73439de1be24f35fff46a6b696dc1693457eccb3bbba6f",
+      "expectedBytes": 1050,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/zero_fill/rar29.rar",
+      "archive": "legacy29-zero-fill.rar",
+      "member": "zerofill.bin",
+      "archiveSha256": "17445f108cecdbc1a9c4a101014fd5d9699c250e6ba031a017b49b6f6447d000",
+      "expected": "legacy29-zero-fill-0.bin",
+      "expectedSha256": "b21981ec853ad7f00862c9055e281c9fafd7dee71391b5218b7cd9fa725b1087",
+      "expectedBytes": 240,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/final_match_overrun/rar29.rar",
+      "archive": "legacy29-overrun.rar",
+      "member": "first.bin",
+      "archiveSha256": "2ffdff5347e99c893dae2c4c1654206545efcedf9698e29270d63817038e6dfc",
+      "expected": "legacy29-overrun-0.bin",
+      "expectedSha256": "316d443f2f23648419627ae120407b93e3cf6ee94f016de30bfff3e56f8eb237",
+      "expectedBytes": 1990,
+      "referenceNote": null
+    },
+    {
+      "source": "crates/rars/tests/fixtures/rar15_40/final_match_overrun/rar29.rar",
+      "archive": "legacy29-overrun.rar",
+      "member": "second.bin",
+      "archiveSha256": "2ffdff5347e99c893dae2c4c1654206545efcedf9698e29270d63817038e6dfc",
+      "expected": "legacy29-overrun-1.bin",
+      "expectedSha256": "66b15033df9d2af20c73439de1be24f35fff46a6b696dc1693457eccb3bbba6f",
+      "expectedBytes": 1050,
+      "referenceNote": null
+    }
+  ]
+}

@@ -159,14 +159,13 @@ public class ComicTest {
     for (String name : List.of("solid4.cbr", "solid5.cbr")) {
       ComicArchive a = open(name);
       a.rar.close();
-      class FailingArchive extends com.github.junrar.Archive {
+      class FailingArchive extends app.reader404.formats.rar.RarArchive {
         boolean closed;
         int attempts;
         FailingArchive() throws Exception { super(a.source); }
-        @Override public void extractFile(com.github.junrar.rarfile.FileHeader header, OutputStream output)
-            throws com.github.junrar.exception.RarException {
+        @Override public void extract(int index, OutputStream output) throws IOException {
           attempts++;
-          super.extractFile(header, new OutputStream() {
+          super.extract(index, new OutputStream() {
             @Override public void write(int b) throws IOException { output.write(b); throw new IOException("Transient output failure"); }
             @Override public void write(byte[] bytes, int offset, int length) throws IOException {
               output.write(bytes, offset, Math.min(1, length));

@@ -39,10 +39,14 @@ public class ComicActivityTest {
     java.io.File file = new java.io.File(a.getFilesDir(), name);
     java.nio.file.Files.copy(ComicTest.fixture(name).toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     a.openUri(Uri.fromFile(file), DocumentKind.mime(name));
+    return awaitComic(null);
+  }
+
+  private ImageReaderSession awaitComic(ImageReaderSession previous) throws Exception {
     long until = System.currentTimeMillis() + 5000;
     while (System.currentTimeMillis() < until) {
       Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-      if (a.readerSession instanceof ImageReaderSession image && image.comic != null) return image;
+      if (a.ready && a.readerSession != previous && a.readerSession instanceof ImageReaderSession image && image.comic != null) return image;
       Thread.sleep(10);
     }
     throw new AssertionError("Comic did not open");
@@ -88,5 +92,30 @@ public class ComicActivityTest {
     Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS);
     assertFalse(reader.canvas.grid());
     assertEquals("fit", reader.canvas.zoomMode);
+  }
+
+  @Test public void reopeningSolidComicsRestoresTheArchivePageAndKeepsBookmarksOutOfThePageCache() throws Exception {
+    for (String name : java.util.List.of("solid4.cbr", "solid5.cbr")) {
+      ImageReaderSession previous = open(name);
+      previous.active(false);
+      String identity = a.current.uri;
+      previous.canvas.resize(390, 844);
+      previous.canvas.setMode(PdfReadMode.PAGED);
+      previous.canvas.go(2);
+      previous.focus(2);
+      a.store.places.addPage(a.current, 1);
+      a.savePosition();
+      a.store.save(a.current);
+      DocRef saved = a.store.get(identity);
+      assertEquals(2, saved.pdfPage);
+      a.open(saved.copy(), false, false, false);
+      ImageReaderSession restored = awaitComic(previous);
+      restored.active(false);
+      assertEquals(identity, a.current.uri);
+      assertEquals(2, restored.canvas.currentPage());
+      assertEquals(java.util.List.of(1), a.store.places.pages(a.current));
+      assertEquals("pages/11.png", restored.comic.pages.get(2).name());
+      assertFalse(a.current.uri.contains("comic-pages-"));
+    }
   }
 }

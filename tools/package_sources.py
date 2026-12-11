@@ -130,13 +130,16 @@ def main():
         'docs/ARCHITECTURE_RU.md', build_file(ROOT).relative_to(ROOT).as_posix(),
         'app/src/main/AndroidManifest.xml', 'gradlew',
         'gradle/wrapper/gradle-wrapper.jar', 'tools/build_release.py',
-        'tools/checks/verify_apk.py', 'tools/package_sources.py',
+        'tools/checks/verify_apk.py', 'tools/checks/check_rars_java.py', 'tools/package_sources.py',
         'tools/lib/android_environment.py', 'tools/env.sh',
     ]
     required += ['app/src/main/assets/ocr/' + profile + '/tessdata/' + language + '.traineddata'
                  for profile in ['fast', 'best'] for language in ['rus', 'eng']]
     required += ['third_party/' + path for path in [
-        'jchmlib/LICENSE', 'junrar/LICENSE', 'libmobi/COPYING', 'djvudec/LICENSE.md',
+        'jchmlib/LICENSE', 'rars-java/LICENSE', 'rars-java/UPSTREAM.txt',
+        'rars-java/upstream-manifest.json', 'rars-java/src/app/reader404/formats/rar/RarArchive.java',
+        'rars-java/test/app/reader404/formats/rar/RarKernelTest.java', 'rars-java/testdata/provenance.json',
+        'libmobi/COPYING', 'djvudec/LICENSE.md',
         'libtiff/LICENSE.md', 'libjpeg-turbo/LICENSE.md', 'rtfparserkit/LICENSE.txt',
         'tuink-markdown/LICENSE',
     ]]

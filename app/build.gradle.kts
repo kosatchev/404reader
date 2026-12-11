@@ -43,9 +43,10 @@ android {
     sourceSets {
         getByName("main") {
             jniLibs.srcDirs(layout.buildDirectory.dir("generated/mobi/jniLibs").get().asFile, layout.buildDirectory.dir("generated/djvu/jniLibs").get().asFile, layout.buildDirectory.dir("generated/images/jniLibs").get().asFile)
-            java.srcDirs("../third_party/jchmlib/src", "../third_party/rtfparserkit/src", "../third_party/junrar/src")
+            java.srcDirs("../third_party/jchmlib/src", "../third_party/rtfparserkit/src", "../third_party/rars-java/src")
         }
         getByName("debug") { assets.srcDir("../testdata") }
+        getByName("androidTest") { assets.srcDir("../third_party/rars-java/testdata") }
     }
     signingConfigs {
         create("local") {
@@ -83,7 +84,6 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
-    implementation(libs.slf4j.api)
     implementation(libs.poi.scratchpad) { exclude(group = "org.apache.commons", module = "commons-math3") }
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.vectordrawable.animated)
@@ -106,7 +106,26 @@ dependencies {
     testImplementation(libs.robolectric)
 }
 
+val checkRarKernel = tasks.register<Exec>("checkRarKernel") {
+    group = "verification"
+    description = "Verify the independent Java RAR kernel on a bounded JVM."
+    val report = layout.buildDirectory.dir("reports/rar-kernel")
+    inputs.files(rootProject.fileTree("third_party/rars-java") {
+        include("src/**/*.java", "test/**/*.java", "testdata/**")
+    }, rootProject.fileTree("testdata/comics"), rootProject.file("tools/checks/check_rars_java.py"))
+    inputs.property("readerVersion", providers.gradleProperty("app.versionName"))
+    inputs.property("javaVersion", System.getProperty("java.version"))
+    outputs.dir(report)
+    workingDir(rootProject.projectDir)
+    doFirst {
+        check(!report.get().asFile.exists() || report.get().asFile.deleteRecursively()) { "Cannot replace generated RAR check output" }
+        environment("JAVA_HOME", System.getProperty("java.home"))
+        commandLine("python3", rootProject.file("tools/checks/check_rars_java.py"), "--output-dir", report.get().asFile)
+    }
+}
+
 tasks.withType<Test>().configureEach {
+    dependsOn(checkRarKernel)
     maxHeapSize = "512m"
     jvmArgs("-XX:+UseSerialGC", "-XX:ActiveProcessorCount=2")
     maxParallelForks = 1

@@ -93,6 +93,7 @@ Updating from 0.19.0–0.21.0 retains the `reader-library.db` library. The older
 - HEIF and video codec support depends on Android and the device hardware.
 - Office documents reflow; complex print layouts and some drawings may differ.
 - Password-protected and multipart comic archives must be extracted separately.
+- CBR supports RAR4/RAR5; RAR13 containers, RAR7, SFX and custom VM programs are unsupported.
 - Separate OCR for DjVu, images and comics is not included.
 
 ## Build and feedback
@@ -108,3 +109,6 @@ python3 tools/build_release.py
 Report problems and suggestions through [GitHub Issues](https://github.com/kosatchev/404reader/issues) or Settings → About → Feedback, which opens an email to [Dmitry Kosatchev](mailto:kosatchev@yandex.com).
 
 Project code is licensed under [Apache-2.0](LICENSE); see [NOTICE](NOTICE). Third-party components retain their own licenses.
+
+RAR decoding uses a read-only [Java port of bitplane/rars](third_party/rars-java/README.md),
+under Apache-2.0, with the upstream authorship and PPMd attribution preserved.

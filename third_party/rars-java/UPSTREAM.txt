@@ -1,0 +1,37 @@
+rars 0.13.3 — https://github.com/bitplane/rars
+Commit: 65eb9496f3ec7100f259b6fab12253fe59efd89b
+Source: https://github.com/bitplane/rars/tree/65eb9496f3ec7100f259b6fab12253fe59efd89b
+License: Apache-2.0; upstream COPYING is preserved verbatim as LICENSE.
+Original project and authorship: bitplane/rars and its contributors.
+Java port and new caller contract: Dmitry Kosatchev, 2026.
+This is a derived Java port, not an original reimplementation or an official upstream Java release.
+
+Ported/adapted: bounded RAR4/RAR5 framing and legacy Unicode names; RAR4 unpack-15, unpack-20/26 and unpack-29 LZ/Huffman, audio and PPMd; six native RAR4 standard filters; RAR5 LZ/Huffman and DELTA/E8/E8E9/ARM; scalar streaming BLAKE2sp.
+Changes: Java/JVM source, bounded streaming input/output and model pool, explicit caller cancellation and limits, retained sequential solid state with reset after failure. No Rust, Android, JNI, writer, recovery, CLI, parallel or native allocation dependencies.
+Structure: RarArchive owns file/index/session lifetime; RarHeaderReader bounds header fields and child records; Rar5Metadata owns optional-field and compatibility policy; all extraction failures share one decoder-reset boundary.
+Not included: passwords, multipart, RAR13 containers, SFX, RAR7, generic VM bytecode execution or salvage. Standard RAR4 VM programs are fingerprinted and dispatched to native Java filters; unknown programs are explicitly refused.
+PPMd retains the upstream acknowledgement of public-domain 7-Zip Ppmd7.c/Ppmd7aDec.c by Igor Pavlov, after Dmitry Shkarin's PPMd var.H and Dmitry Subbotin's carryless range coder.
+Selected Apache-2.0 synthetic rars archives and their independently extracted payloads are listed in testdata/provenance.json and testdata/negative-provenance.json. No third-party SFX binary or exception-listed fixture is redistributed. Other tests use original 404reader fixtures, synthetic headers and independent frozen 7-Zip BLAKE2sp vectors. UNRAR/7-Zip are development references only and are never kernel/build dependencies.
+The Java source directory is included in the Android app; the independent test runner uses only a JDK. See docs/rar/JAVA_PORT_RU.md for validation and remaining evidence limits.
+
+Pinned source file SHA-256 values:
+cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  COPYING
+e84e73a28498432c1fbabfb0a86782589d9c74bd7cd032ca0c2cc20e7995c03d  Cargo.toml
+7a7d2f82deaaf54ad8857eca16c1d6bbcbb2af2df24170f32e57bdf227eea35b  crates/rars/Cargo.toml
+54325861ec1e33d8609dc213ceb769d96755c7a55e63401f30af7e7f16ba246e  crates/rars/src/detect.rs
+41cf6da93f648d21b5b9d401038935d3751368335d57cdd09f086f5bf639061b  crates/rars/src/rar15_40.rs
+e4ca4f0366eac4ea5808818618b20c9f525ca191650a2519d2fdfae517f03971  crates/rars/src/rar50.rs
+10aa315771387fd6e31b6a0852271178a1eb58e667e6067fee71a275ba85a94f  crates/rars/src/codec/rar50.rs
+a1ec3593558fcfd089289df86b70939ead1c8563878d7eee4b5118c8adc4e6f1  crates/rars/src/codec/bit_reader.rs
+acd1e786899628327ec97d4f390eb0687d4514d464573ecebffe05116f4e4a35  crates/rars/src/codec/canonical.rs
+0330abb2ee1419e45ae5303091ff7a59549d102917bda16b8f87a2922c318d87  crates/rars/src/codec/ppmd.rs
+d629548705e34c4f5c6c21bed3226c47c608ac99342098695a7177d96811e17b  crates/rars/tests/fixtures/LICENSES.md
+5874b24a3a15b76a539ea9c8ae261e56dc6a3ccf8001f9264fca691e1c02002e  crates/rars/src/codec/rar29.rs
+b16fbd315883c63b351cdcebbb2747be6480aa47a393bc5500635e0a80d29563  crates/rars/src/codec/lz_slots.rs
+d85949603bbd74f625bd85b0ee52f1de0aadd14872ef964f7ea1fd4d190eae84  crates/rars/src/codec/filters.rs
+feaebc8b8bc8c9b4a5ae7e5c0a9531e539a917ed29b477c414eec2beb941df6d  crates/rars/src/rar50/blake2sp.rs
+3a29e5fbb18c18f5e08f439af5dbbb1ce170461539c7e3723790703019fbc113  crates/rars/src/simd/blake2s.rs
+3e77b673573fa6def864bcf137bff94aef540888e864a295f8ee6d286b9ad70a  crates/rars/src/codec/rar13.rs
+75c692ed40f675e90b9be0b6924c215f1cd2dcc47c9986a6e3db6bcd617ec497  crates/rars/src/codec/rar20.rs
+2b33c556f313c433b5ee873b4a1215df7fcd439f26be53f00eec63489a4d24a4  crates/rars/src/codec/ppmd/pool.rs
+f343a6778d34644a38d9e8b77e3177e5205b271569b67813aee4cbdbe4d92d1e  crates/rars/src/codec/rar29/standard_filters.rs

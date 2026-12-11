@@ -7,7 +7,6 @@ androidGradlePlugin = "9.4.0"
 kotlin = "2.4.21"
 androidx_activity_compose = "1.13.0"
 androidx_compose_material3 = "1.5.0"
-slf4j_api = "2.0.17"
 poi_scratchpad = "5.5.1"
 androidx_media3_exoplayer = "1.11.1"
 androidx_vectordrawable_animated = "1.2.0"
@@ -29,7 +28,6 @@ androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4", version.ref = "compose" }
 androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "compose" }
-slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j_api" }
 poi-scratchpad = { module = "org.apache.poi:poi-scratchpad", version.ref = "poi_scratchpad" }
 androidx-media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "androidx_media3_exoplayer" }
 androidx-vectordrawable-animated = { module = "androidx.vectordrawable:vectordrawable-animated", version.ref = "androidx_vectordrawable_animated" }

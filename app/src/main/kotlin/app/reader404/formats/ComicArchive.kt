@@ -10,9 +10,10 @@ import app.reader404.storage.StorageAccess
 
 import android.content.Context
 import android.net.Uri
-import com.github.junrar.Archive
-import com.github.junrar.ArchiveOptions
-import com.github.junrar.rarfile.FileHeader
+import app.reader404.formats.rar.RarArchive
+import app.reader404.formats.rar.RarEntry
+import app.reader404.formats.rar.RarException
+import app.reader404.formats.rar.RarLimits
 import java.io.*
 import java.nio.charset.Charset
 import java.nio.file.Files
@@ -31,22 +32,21 @@ private constructor(
     @JvmField val owned: Boolean,
 ) : AutoCloseable {
     @JvmRecord
-    data class Entry(val name: String, val size: Long, val zip: ZipEntry?, val rar: FileHeader?, val rarIndex: Int = -1)
+    data class Entry(val name: String, val size: Long, val zip: ZipEntry?, val rar: RarEntry?, val rarIndex: Int = -1)
 
     @JvmRecord data class Cached(val file: File, val bytes: Long)
 
     @JvmField val pages = ArrayList<Entry>()
     @JvmField val cached = LinkedHashMap<Int, Cached>(16, .75f, true)
     @JvmField var zip: ZipFile? = null
-    @JvmField var rar: Archive? = null
+    @JvmField var rar: RarArchive? = null
     @Volatile @JvmField var canceled = false
     @Volatile @JvmField var extracting: Thread? = null
     @JvmField var cacheBytes = 0L
     @JvmField var extractedPages = 0
     private var resetRar = false
-    private var rarHeaderCount = 0
-    private var headerArchive: Archive? = null
-    private var rarHeaders: List<FileHeader> = emptyList()
+    private var headerArchive: RarArchive? = null
+    private var rarHeaders: List<RarEntry> = emptyList()
 
     fun check() {
         checkThread()
@@ -89,29 +89,20 @@ private constructor(
                 head[2] == 'r'.code.toByte() &&
                 head[3] == '!'.code.toByte()
         ) {
-            val archive =
-                Archive(
-                    source,
-                    ArchiveOptions.builder().maxDictionarySize(64L * 1024 * 1024).build(),
-                )
+            val archive = RarArchive(source, RarLimits.DEFAULT) { canceled }
             rar = archive
             headerArchive = archive
-            rarHeaders = archive.fileHeaders
-            rarHeaderCount = rarHeaders.size
-            if (archive.isPasswordProtected) throw IOException("comic_password")
-            if (archive.mainHeader?.isMultiVolume == true) throw IOException("comic_volumes")
-            if (archive.hasBrokenHeaders()) throw IOException("comic_invalid")
+            rarHeaders = archive.entries()
             for ((ordinal, entry) in rarHeaders.withIndex()) {
                 check()
                 if (++count > ENTRY_LIMIT) throw IOException("comic_limit")
-                val name = safeName(entry.fileName)
-                if (entry.isSplitBefore || entry.isSplitAfter) throw IOException("comic_volumes")
-                if (entry.isDirectory) continue
-                val size = entry.fullUnpackSize
+                val name = safeName(entry.name())
+                if (entry.directory()) continue
+                val size = entry.size()
                 expanded += size
                 if (size < 0 || size > PAGE_LIMIT || expanded > EXPANDED_LIMIT)
                     throw IOException("comic_limit")
-                if (image(name) && entry.redirection == null)
+                if (image(name) && entry.regular())
                     pages.add(Entry(name, size, null, entry, ordinal))
             }
         } else throw IOException("comic_invalid")
@@ -200,7 +191,7 @@ private constructor(
             rar?.close()
             rar = null
             check()
-            rar = Archive(source, ArchiveOptions.builder().maxDictionarySize(64L * 1024 * 1024).build())
+            rar = RarArchive(source, RarLimits.DEFAULT) { canceled }
             resetRar = false
         }
         val crc = CRC32()
@@ -234,19 +225,17 @@ private constructor(
                     val archive = requireNotNull(rar)
                     // Scan archive metadata once per decoder, not once per displayed page.
                     if (headerArchive !== archive) {
-                        val headers = archive.fileHeaders
-                        if (archive.isPasswordProtected || archive.mainHeader?.isMultiVolume == true ||
-                            archive.hasBrokenHeaders() || headers.size != rarHeaderCount)
+                        val headers = archive.entries()
+                        if (headers != rarHeaders)
                             throw IOException("comic_invalid")
                         rarHeaders = headers
                         headerArchive = archive
                     }
                     val header = rarHeaders.getOrNull(entry.rarIndex)
                     if (header == null ||
-                        safeName(header.fileName) != entry.name || header.fullUnpackSize != entry.size ||
-                        header.isSplitBefore || header.isSplitAfter || header.redirection != null)
+                        safeName(header.name()) != entry.name || header.size() != entry.size || !header.regular())
                         throw IOException("comic_invalid")
-                    archive.extractFile(header, out)
+                    archive.extract(header.index(), out)
                 }
                 check()
                 if (bytes != entry.size || (entry.zip != null && entry.zip.crc != crc.value))
@@ -318,67 +307,70 @@ private constructor(
         @JvmStatic
         @Throws(IOException::class)
         fun open(context: Context, storage: StorageAccess, uri: Uri): ComicArchive {
+            checkThread()
             val owned = uri.scheme != "file"
             val source =
                 if (owned) File.createTempFile("comic-source-", ".data", context.cacheDir)
                 else File(requireNotNull(uri.path))
-            if (owned)
-                try {
-                    storage.open(uri).use { input ->
-                        FileOutputStream(source).use { output ->
-                            val buffer = ByteArray(65536)
-                            var total = 0L
-                            while (true) {
-                                val n = input.read(buffer)
-                                if (n == -1) break
-                                checkThread()
-                                total += n
-                                if (
-                                    total > INPUT_LIMIT ||
-                                        source.parentFile!!.usableSpace < 16L * 1024 * 1024
-                                )
-                                    throw IOException("comic_limit")
-                                output.write(buffer, 0, n)
-                            }
-                        }
-                    }
-                } catch (failure: Exception) {
-                    source.delete()
-                    throw failure
-                }
-            if (source.length() > INPUT_LIMIT) {
-                if (owned) source.delete()
-                throw IOException("comic_limit")
-            }
-            val directory =
-                try {
-                    Files.createTempDirectory(context.cacheDir.toPath(), "comic-pages-").toFile()
-                } catch (failure: IOException) {
-                    if (owned) source.delete()
-                    throw failure
-                }
-            val comic = ComicArchive(source, directory, owned)
+            var directory: File? = null
+            var comic: ComicArchive? = null
             try {
-                comic.index()
-                return comic
-            } catch (failure: IOException) {
-                comic.close()
-                if (failure.message?.startsWith("comic_") == true) throw failure
-                throw IOException(comicError(failure), failure)
-            } catch (failure: RuntimeException) {
-                comic.close()
-                throw failure
-            } catch (failure: Exception) {
-                comic.close()
-                throw IOException(comicError(failure), failure)
-            } catch (failure: OutOfMemoryError) {
-                comic.close()
-                throw IOException("comic_limit", failure)
+                if (owned) copySource(storage, uri, source)
+                checkThread()
+                if (source.length() > INPUT_LIMIT) throw IOException("comic_limit")
+                val pages = Files.createTempDirectory(context.cacheDir.toPath(), "comic-pages-").toFile()
+                directory = pages
+                val opened = ComicArchive(source, pages, owned)
+                comic = opened
+                opened.index()
+                return opened
+            } catch (failure: Throwable) {
+                // Acquisition is one transaction, including provider copying and index creation.
+                // Until the completed archive is returned, every resource belongs to this call.
+                if (comic != null) comic.close()
+                else {
+                    directory?.let { EbookBook.delete(it) }
+                    if (owned) source.delete()
+                }
+                throw when (failure) {
+                    is CancellationException -> failure
+                    is OutOfMemoryError -> IOException("comic_limit", failure)
+                    is IOException -> if (failure.message?.startsWith("comic_") == true) failure
+                        else IOException(comicError(failure), failure)
+                    is RuntimeException -> failure
+                    is Exception -> IOException(comicError(failure), failure)
+                    else -> failure
+                }
+            }
+        }
+
+        private fun copySource(storage: StorageAccess, uri: Uri, source: File) {
+            storage.open(uri).use { input ->
+                FileOutputStream(source).use { output ->
+                    val buffer = ByteArray(65536)
+                    var total = 0L
+                    while (true) {
+                        checkThread()
+                        val count = input.read(buffer)
+                        if (count == -1) break
+                        total += count
+                        if (total > INPUT_LIMIT || source.parentFile!!.usableSpace < 16L * 1024 * 1024)
+                            throw IOException("comic_limit")
+                        output.write(buffer, 0, count)
+                    }
+                }
             }
         }
 
         @JvmStatic
         fun comicError(error: Throwable): String {
+            if (error is RarException) return when (error.reason()) {
+                RarException.Reason.PASSWORD -> "comic_password"
+                RarException.Reason.VOLUMES -> "comic_volumes"
+                RarException.Reason.LIMIT -> "comic_limit"
+                RarException.Reason.UNSUPPORTED -> "comic_unsupported"
+                else -> "comic_invalid"
+            }
             val message = error.message.toString().lowercase(Locale.ROOT)
             return when {
                 "password" in message || "encrypt" in message -> "comic_password"
