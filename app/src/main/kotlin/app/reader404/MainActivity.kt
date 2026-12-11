@@ -37,6 +37,7 @@ import app.reader404.ui.ReaderDestination
 import app.reader404.reader.NavigationMode
 import app.reader404.ui.ChromeState
 import app.reader404.ui.CodeLayout
+import app.reader404.ui.ComicErrors
 import app.reader404.ui.DocumentTools
 import app.reader404.ui.FileActions
 import app.reader404.ui.FolderLibrary
@@ -1124,6 +1125,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
 
     fun openFailure(e: Exception, retry: Runnable) {
         val reason = e.message
+        val comicMessage = ComicErrors.message(reason)
 
         android.util.Log.e("404reader", "Document opening failed", e)
         var error: Int = R.string.open_error
@@ -1137,12 +1139,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         else if ("djvu_engine".equals(reason)) error = R.string.djvu_engine
         else if ("djvu_timeout".equals(reason)) error = R.string.djvu_timeout
         else if ("djvu_invalid".equals(reason)) error = R.string.djvu_invalid
-        else if ("comic_limit".equals(reason)) error = R.string.comic_limit
-        else if ("comic_password".equals(reason)) error = R.string.comic_password
-        else if ("comic_empty".equals(reason)) error = R.string.comic_empty
-        else if ("comic_volumes".equals(reason)) error = R.string.comic_volumes
-        else if ("comic_unsupported".equals(reason) || "comic_invalid".equals(reason))
-            error = R.string.comic_invalid
+        else if (comicMessage != null) error = comicMessage
         else if ("document_password".equals(reason)) error = R.string.document_password
         else if ("document_limit".equals(reason)) error = R.string.document_limit
         else if ("document_unsupported".equals(reason)) error = R.string.document_unsupported

@@ -26,3 +26,10 @@ images from `testdata/images`: PNG, JPEG (including EXIF orientation), BMP,
 WebP, GIF, animated WebP, APNG, TIFF, SVG and SVGZ. The same generator and
 provenance manifest cover every member. It exercises archive extraction,
 the application image decoders, animation lifetime and cache regeneration.
+
+`password.cbz` is an original encrypted ZIP containing `pages/1.png` as `1.png`.
+Its public, test-only password is `reader404-fixture`. The archive was produced
+with the existing Info-ZIP program and independently extracted by 7-Zip; the
+plaintext matches the original image. Exact hashes and tool identities are in
+`encrypted-zip-provenance.json`. The app deliberately refuses password-protected
+comics; this fixture verifies that diagnosis without confusing ordinary I/O paths.

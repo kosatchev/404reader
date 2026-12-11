@@ -640,9 +640,9 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
             if (regionWanted(want.page, rasterKey(entry.uri, want.area, want.pixels, revision)))
                 failedRegions.put(rasterKey(entry.uri, want.area, want.pixels, revision), true)
         } else {
-            val error = when {
+            val error = ComicErrors.reason(failure) ?: when {
                 failure is OutOfMemoryError -> "image_limit"
-                failure.message in setOf("comic_invalid", "comic_limit", "comic_password", "comic_volumes", "image_limit") -> failure.message!!
+                failure.message == "image_limit" -> "image_limit"
                 else -> "image_invalid"
             }
             photos.put(entry.uri, Photo(ImageCodec.Metadata(800, 1100, 1, false, ""), PdfMargins.Bounds.FULL, error))

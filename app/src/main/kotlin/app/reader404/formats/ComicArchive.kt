@@ -373,8 +373,8 @@ private constructor(
             }
             val message = error.message.toString().lowercase(Locale.ROOT)
             return when {
-                "password" in message || "encrypt" in message -> "comic_password"
-                "dictionary" in message || "comic_limit" in message -> "comic_limit"
+                error is ZipException && ("password" in message || "encrypt" in message) -> "comic_password"
+                message == "comic_limit" -> "comic_limit"
                 else -> "comic_invalid"
             }
         }

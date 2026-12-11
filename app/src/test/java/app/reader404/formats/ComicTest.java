@@ -116,6 +116,7 @@ public class ComicTest {
     invalid("traversal.cbz", "comic_invalid");
     invalid("empty.cbz", "comic_empty");
     invalid("password.cbr", "comic_password");
+    invalid("password.cbz", "comic_password");
     invalid("header-limit.cbz", "comic_limit");
   }
 

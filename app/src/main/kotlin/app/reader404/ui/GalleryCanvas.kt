@@ -1138,18 +1138,16 @@ internal class GalleryCanvas(
                         paint.colorFilter = null
                         if (photo != null && !photo.error.isEmpty()) {
                             paint.setTextSize(host.a.dp(14f).toFloat())
-                            canvas.drawText(
-                                host.a.s(when (photo.error) {
-                                    "comic_invalid" -> R.string.comic_invalid
-                                    "comic_limit" -> R.string.comic_limit
-                                    "comic_password" -> R.string.comic_password
-                                    "comic_volumes" -> R.string.comic_volumes
+                            CanvasMessage.draw(
+                                canvas,
+                                host.a.s(ComicErrors.message(photo.error) ?: when (photo.error) {
                                     "image_limit" -> R.string.image_limit
                                     else -> R.string.image_invalid
                                 }),
-                                rect.left + host.a.dp(8f),
-                                max(host.a.dp(24f).toFloat(), rect.centerY()),
+                                rect,
+                                RectF(0f, 0f, getWidth().toFloat(), h),
                                 paint,
+                                host.a.dp(8f).toFloat(),
                             )
                         }
                         if (host.isVideo(page) && grid) {

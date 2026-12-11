@@ -1,0 +1,16 @@
+{
+  "license": "Apache-2.0",
+  "purpose": "Original encrypted ZIP rejection fixture; public fixture password is not a secret.",
+  "password": "reader404-fixture",
+  "archive": "testdata/comics/password.cbz",
+  "archiveSha256": "8e69622267bd9091a6a666786ed567cc3ef52381507d28ec6376fcc2cc965510",
+  "member": "1.png",
+  "expectedPath": "testdata/comics/pages/1.png",
+  "expectedSha256": "f02ce938c25832c45c601ff947bc05e8cbc758fb65a7a08b5fada62041d7e23a",
+  "encoder": "Existing Info-ZIP zip; -j -X -0 -P reader404-fixture; randomized encryption header.",
+  "encoderSha256": "7e79c60c3d1e182664a1bce9a70a13462e5da4a087ae5aa75950695ce7431b0a",
+  "independentDecoder": "Existing 7-Zip",
+  "independentDecoderSha256": "b2a12fa672bc38fc33af43a99fa499533253236feb30e4f755a73fb64f01861d",
+  "independentDecoderLauncherSha256": "60fc00b4e1ed37668972c51f03426973d8006db3c7224075878f6d66196d7c27",
+  "independentDecoderBinary": "/usr/lib/7zip/7z"
+}

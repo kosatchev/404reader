@@ -5,7 +5,10 @@ import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Looper;
 import app.reader404.MainActivity;
+import app.reader404.R;
 import app.reader404.formats.ComicArchive;
+import app.reader404.formats.rar.RarArchive;
+import app.reader404.formats.rar.RarException;
 import app.reader404.storage.DocRef;
 import app.reader404.storage.StorageAccess;
 import java.io.*;
@@ -95,5 +98,22 @@ public class GalleryFailureRecoveryTest {
     assertNull(session.photo(0));
     session.drain(); idle();
     assertEquals("", session.photo(0).error()); assertNotNull(session.poster(0));
+  }
+
+  @Test public void unsupportedArchivePageRemainsAnArchiveFailureInTheViewer() throws Exception {
+    storage.fail = false;
+    archive.rar.close();
+    archive.rar = new RarArchive(archive.source) {
+      @Override public void extract(int index, OutputStream output) throws IOException {
+        throw new RarException(RarException.Reason.UNSUPPORTED, "Unsupported page filter");
+      }
+    };
+    session.drain(); idle();
+    assertNotNull(session.photo(0));
+    assertEquals("comic_unsupported", session.photo(0).error());
+    assertEquals(Integer.valueOf(R.string.comic_invalid),
+        ComicErrors.INSTANCE.message(session.photo(0).error()));
+    assertNull(session.poster(0));
+    assertEquals(0, archive.extractedPages);
   }
 }

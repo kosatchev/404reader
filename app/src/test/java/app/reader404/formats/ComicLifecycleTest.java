@@ -247,4 +247,21 @@ public class ComicLifecycleTest {
     }
     assertEquals(22, archive.extractedPages);
   }
+
+  @Test public void missingArchiveNamesCannotImpersonatePasswordsOrDictionaryLimits() throws Exception {
+    Set<String> before = cacheFiles();
+    File parent = Files.createTempDirectory("comic-missing-").toFile();
+    sources.add(parent);
+    for (String name : List.of("plain", "dictionary", "password", "encrypted")) {
+      File missing = new File(parent, "missing-" + name + ".cbr");
+      assertFalse(missing.exists());
+      try {
+        ComicArchive.open(context, storage, Uri.fromFile(missing));
+        fail("Missing archive opened");
+      } catch (IOException expected) {
+        assertEquals("An I/O failure must not be classified from words in its file path", "comic_invalid", expected.getMessage());
+      }
+      assertEquals(before, cacheFiles());
+    }
+  }
 }
