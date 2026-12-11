@@ -15,18 +15,25 @@ Implemented:
 
 - bounded RAR4/RAR5 header indexing, CRC validation and legacy Unicode names;
 - stored entries, RAR4 unpack-15, unpack-20/26 LZ/audio, unpack-29 LZ/PPMd,
-  and RAR5-v0 LZ/Huffman decoding;
+  and RAR5-v0/RAR7-v1 LZ/Huffman decoding;
 - retained sequential solid history and replay for backwards or late requests;
+- RAR7's 80-code distance alphabet, wide fields and fractional dictionaries,
+  RAR5 compatibility headers and mixed-version solid streams;
 - the six native RAR4 standard filters, including records embedded in PPMd;
 - streaming RAR5 DELTA, E8, E8E9 and ARM filters with bounded buffers;
 - CRC32 and BLAKE2sp verification, including archives that supply only BLAKE2sp;
 - interruption/caller cancellation, limited metadata/dictionaries/output, explicit
   resource ownership and propagation of source/sink failures.
 
-Passwords, multipart archives, RAR13 containers, SFX, RAR7, generic VM programs,
-unsupported hashes and unsupported filter layouts have explicit errors.
+Passwords, multipart archives, RAR13 containers, SFX, generic VM programs
+and unsupported filter layouts have explicit errors. Unknown optional hash types
+are skipped; declared BLAKE2sp hashes must be complete and match the output.
 Archive names are returned as metadata; the kernel never creates archive paths.
 The caller owns output streams and must discard partial output after an error.
+The default dictionary limit remains 64 MiB. A solid stream retains its allocated
+history when later headers declare smaller dictionaries; growth beyond the
+initial allocation is explicitly refused. RAR7 fixtures are original generated
+streams independently checked by UNRAR; see `testdata/rar7-provenance.json`.
 
 Run the isolated tests with the installed project JDK:
 

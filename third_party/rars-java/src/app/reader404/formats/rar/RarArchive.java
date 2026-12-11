@@ -274,16 +274,12 @@ public class RarArchive implements Closeable {
                 String name = text(cursor.bytes((int) nameSize), StandardCharsets.UTF_8);
                 Rar5Metadata.FileInfo info = Rar5Metadata.file(new RarHeaderReader(header, extraStart, size), type == 3);
                 if (info.version() != 0) name += ";" + info.version();
-                int version = (int) (compression & 63);
-                int dictionaryPower = (int) ((compression >>> 10) & 31);
-                if (version != 0) throw RarException.unsupported("RAR7/unknown compression version");
-                if (dictionaryPower > 15 || (compression >>> 15) != 0) {
-                    throw RarException.invalid("Invalid RAR5 dictionary encoding");
-                }
+                boolean directory = (fileFlags & 1) != 0;
+                Rar5Compression coding = Rar5Compression.read(compression, directory);
                 if ((fileFlags & 8) != 0) throw RarException.unsupported("Unknown unpacked size");
-                if (type == 2) add(name, packed, unpacked, crc, (int) ((compression >>> 7) & 7),
-                        50, 128L * 1024 << dictionaryPower, (fileFlags & 1) != 0,
-                        (compression & 64) != 0, info.regular() && (fileFlags & 1) == 0, info.hash(), offset + size);
+                if (type == 2) add(name, packed, unpacked, crc, coding.method(),
+                        coding.version(), coding.dictionarySize(), directory,
+                        coding.solid(), info.regular() && !directory, info.hash(), offset + size);
             } else if (type == 5) {
                 if ((Rar5Metadata.endFlags(cursor) & 1) != 0) throw new RarException(RarException.Reason.VOLUMES, "Next volume required");
                 end = true;

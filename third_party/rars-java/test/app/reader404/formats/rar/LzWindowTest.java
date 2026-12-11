@@ -22,13 +22,15 @@ final class LzWindowTest {
         System.out.println("PASS LZ filters preserve raw history across chained, adjacent and staging boundaries");
         solidOverrun();
         System.out.println("PASS LZ final-match overrun remains available to the next solid member");
+        solidCapacity();
+        System.out.println("PASS LZ solid history survives smaller dictionary headers without a second allocation");
         cancellation();
         System.out.println("PASS LZ long matches retain bounded cancellation checkpoints");
         huffman();
         System.out.println("PASS Huffman peek and decode preserve exact short and long-code bit boundaries");
         literalRuns();
         System.out.println("PASS Huffman literal runs stop at control symbols, output budgets and block ends");
-        return 7;
+        return 8;
     }
 
     private static RarEntry entry(int size, int dictionary, boolean solid) {
@@ -154,6 +156,28 @@ final class LzWindowTest {
                 return;
             }
             throw new AssertionError("Missing LZ cancellation");
+        }
+    }
+
+    private static void solidCapacity() throws Exception {
+        int capacity = 135168;
+        byte[] first = new byte[capacity];
+        for (int i = 0; i < first.length; i++) first[i] = (byte) (i * 53 + i / 11);
+        try (LzWindow window = new LzWindow(RarLimits.DEFAULT, () -> { })) {
+            window.begin(entry(first.length, capacity, false), java.io.OutputStream.nullOutputStream());
+            window.literals(first, first.length); window.finish();
+            window.begin(entry(2048, 131072, true), java.io.OutputStream.nullOutputStream());
+            window.literals(new byte[2048], 2048); window.finish();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            window.begin(entry(4000, capacity, true), output);
+            window.match(133000, 4000); window.finish();
+            require(Arrays.equals(Arrays.copyOfRange(first, 4216, 8216), output.toByteArray()), "Retained fractional solid dictionary");
+            try { window.begin(entry(1, capacity + 4096, true), output); }
+            catch (RarException expected) {
+                require(expected.reason() == RarException.Reason.UNSUPPORTED, "Solid growth boundary");
+                return;
+            }
+            throw new AssertionError("Solid dictionary grew unexpectedly");
         }
     }
 

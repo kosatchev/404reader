@@ -95,7 +95,7 @@ public class ComicActivityTest {
   }
 
   @Test public void reopeningSolidComicsRestoresTheArchivePageAndKeepsBookmarksOutOfThePageCache() throws Exception {
-    for (String name : java.util.List.of("solid4.cbr", "solid5.cbr")) {
+    for (String name : app.reader404.formats.ComicFixtures.SOLID_ARCHIVES) {
       ImageReaderSession previous = open(name);
       previous.active(false);
       String identity = a.current.uri;

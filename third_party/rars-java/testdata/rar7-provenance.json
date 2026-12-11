@@ -1,0 +1,199 @@
+{
+  "license": "Apache-2.0",
+  "generator": "tools/fixtures/create_rar7_fixtures.py",
+  "generatorSha256": "4fbdee057e33df59d956076f55b1c12d04600c92b5e3cad3fa29f83d643f6ab8",
+  "referenceSha256": "c02de05961b3d6f2a6309b4c40faaaad7891b1a44acdf0f57b882cf2b3612c26",
+  "referenceVersion": "UNRAR 7.00 freeware      Copyright (c) 1993-2024 Alexander Roshal",
+  "archives": [
+    {
+      "archive": "reader7.cbr",
+      "path": "testdata/comics/reader7.cbr",
+      "sha256": "b8be6e200b26e1a1c082916f65b6ec3bed6db2fa07afb2f86094090fd65880d2",
+      "members": [
+        {
+          "name": "pages/1.png",
+          "bytes": 8994,
+          "sha256": "f02ce938c25832c45c601ff947bc05e8cbc758fb65a7a08b5fada62041d7e23a",
+          "expectedPath": "testdata/comics/pages/1.png"
+        },
+        {
+          "name": "pages/2.png",
+          "bytes": 5373,
+          "sha256": "34667b6dffd7e6a0af6ae3cc28e37f15f4ce91f5fa65c133946a2c5d752a8672",
+          "expectedPath": "testdata/comics/pages/2.png"
+        },
+        {
+          "name": "pages/11.png",
+          "bytes": 5463,
+          "sha256": "551eaae1898b335046b50fdd13113979e0498499b7266a2b752b0f56745ba56f",
+          "expectedPath": "testdata/comics/pages/11.png"
+        }
+      ]
+    },
+    {
+      "archive": "solid7.cbr",
+      "path": "testdata/comics/solid7.cbr",
+      "sha256": "c8dad6861bcd9fb6511b95b99ef39a0a6d925beaf1e5cea1b9f167177e89b23a",
+      "members": [
+        {
+          "name": "pages/1.png",
+          "bytes": 8994,
+          "sha256": "f02ce938c25832c45c601ff947bc05e8cbc758fb65a7a08b5fada62041d7e23a",
+          "expectedPath": "testdata/comics/pages/1.png"
+        },
+        {
+          "name": "pages/2.png",
+          "bytes": 5373,
+          "sha256": "34667b6dffd7e6a0af6ae3cc28e37f15f4ce91f5fa65c133946a2c5d752a8672",
+          "expectedPath": "testdata/comics/pages/2.png"
+        },
+        {
+          "name": "pages/11.png",
+          "bytes": 5463,
+          "sha256": "551eaae1898b335046b50fdd13113979e0498499b7266a2b752b0f56745ba56f",
+          "expectedPath": "testdata/comics/pages/11.png"
+        }
+      ]
+    },
+    {
+      "archive": "mixed57.cbr",
+      "path": "testdata/comics/mixed57.cbr",
+      "sha256": "c7974df9171e4bf6dc51aed8d13bf277a7f3c71aa769bee36e88ba2a7cfe4ca9",
+      "members": [
+        {
+          "name": "pages/1.png",
+          "bytes": 8994,
+          "sha256": "f02ce938c25832c45c601ff947bc05e8cbc758fb65a7a08b5fada62041d7e23a",
+          "expectedPath": "testdata/comics/pages/1.png"
+        },
+        {
+          "name": "pages/2.png",
+          "bytes": 5373,
+          "sha256": "34667b6dffd7e6a0af6ae3cc28e37f15f4ce91f5fa65c133946a2c5d752a8672",
+          "expectedPath": "testdata/comics/pages/2.png"
+        },
+        {
+          "name": "pages/11.png",
+          "bytes": 5463,
+          "sha256": "551eaae1898b335046b50fdd13113979e0498499b7266a2b752b0f56745ba56f",
+          "expectedPath": "testdata/comics/pages/11.png"
+        }
+      ]
+    },
+    {
+      "archive": "compat7.cbr",
+      "path": "testdata/comics/compat7.cbr",
+      "sha256": "ee4c30018ec194ef87301ff148f3418546df630719fca19a600f7c267ee65db7",
+      "members": [
+        {
+          "name": "pages/1.png",
+          "bytes": 8994,
+          "sha256": "f02ce938c25832c45c601ff947bc05e8cbc758fb65a7a08b5fada62041d7e23a",
+          "expectedPath": "testdata/comics/pages/1.png"
+        },
+        {
+          "name": "pages/2.png",
+          "bytes": 5373,
+          "sha256": "34667b6dffd7e6a0af6ae3cc28e37f15f4ce91f5fa65c133946a2c5d752a8672",
+          "expectedPath": "testdata/comics/pages/2.png"
+        },
+        {
+          "name": "pages/11.png",
+          "bytes": 5463,
+          "sha256": "551eaae1898b335046b50fdd13113979e0498499b7266a2b752b0f56745ba56f",
+          "expectedPath": "testdata/comics/pages/11.png"
+        }
+      ]
+    },
+    {
+      "archive": "fractional7.cbr",
+      "path": "testdata/comics/fractional7.cbr",
+      "sha256": "c5c00812d61e651e8d518aeafbb052dc6b0e71de7614be73b19d2f3f2cdfb369",
+      "members": [
+        {
+          "name": "pages/1.png",
+          "bytes": 8994,
+          "sha256": "f02ce938c25832c45c601ff947bc05e8cbc758fb65a7a08b5fada62041d7e23a",
+          "expectedPath": "testdata/comics/pages/1.png"
+        },
+        {
+          "name": "pages/2.png",
+          "bytes": 5373,
+          "sha256": "34667b6dffd7e6a0af6ae3cc28e37f15f4ce91f5fa65c133946a2c5d752a8672",
+          "expectedPath": "testdata/comics/pages/2.png"
+        },
+        {
+          "name": "pages/11.png",
+          "bytes": 5463,
+          "sha256": "551eaae1898b335046b50fdd13113979e0498499b7266a2b752b0f56745ba56f",
+          "expectedPath": "testdata/comics/pages/11.png"
+        }
+      ]
+    },
+    {
+      "archive": "filter7-delta.rar",
+      "path": "third_party/rars-java/testdata/filter7-delta.rar",
+      "sha256": "35555e2112f77c3860879cb42e3b8719cf882be6ca1dee4eeac3c1e69e754714",
+      "members": [
+        {
+          "name": "payload.bin",
+          "bytes": 4096,
+          "sha256": "f453c5a1b0f3d4a54d4e07f840ba2bef683aa02ea09b5682e63657a637060604",
+          "expectedPath": "third_party/rars-java/testdata/filter7-delta.bin"
+        }
+      ]
+    },
+    {
+      "archive": "filter7-e8.rar",
+      "path": "third_party/rars-java/testdata/filter7-e8.rar",
+      "sha256": "0cda7aa1591d2dd94a757f93aa4265c9c52ff771324676ce12d06089dee21362",
+      "members": [
+        {
+          "name": "payload.bin",
+          "bytes": 2400,
+          "sha256": "6ac22ed6d8c3405b8e13661f7583f9e2c46196e38d4316763eaa3a065bb5872e",
+          "expectedPath": "third_party/rars-java/testdata/filter7-e8.bin"
+        }
+      ]
+    },
+    {
+      "archive": "filter7-e8e9.rar",
+      "path": "third_party/rars-java/testdata/filter7-e8e9.rar",
+      "sha256": "5e85a604b2cbf63e94c8f921850f8eba6de106a961e67332655702767ebfe559",
+      "members": [
+        {
+          "name": "payload.bin",
+          "bytes": 2400,
+          "sha256": "d2568424f7501e9122822859e328ac94f0e4b7a1b52d1b812157d70a68e3b589",
+          "expectedPath": "third_party/rars-java/testdata/filter7-e8e9.bin"
+        }
+      ]
+    },
+    {
+      "archive": "filter7-arm.rar",
+      "path": "third_party/rars-java/testdata/filter7-arm.rar",
+      "sha256": "157b565b2f6db45dfe00622886f0168b1ac9fc9cc9090a028946a098a17594eb",
+      "members": [
+        {
+          "name": "payload.bin",
+          "bytes": 400,
+          "sha256": "08750a7ce01e29b80f8154e9eafff1ece5b4d2e899429e6dc3a384507648966e",
+          "expectedPath": "third_party/rars-java/testdata/filter7-arm.bin"
+        }
+      ]
+    },
+    {
+      "archive": "blocks7.rar",
+      "path": "third_party/rars-java/testdata/blocks7.rar",
+      "sha256": "81e4b4c6d8f213ed05fee77ccdb8a2cf0e47e928be1a34696f9f027a589f5178",
+      "members": [
+        {
+          "name": "payload.bin",
+          "bytes": 3584,
+          "sha256": "dabf62ea1f895f348692bc7eab40af1863b857d592d54a33a5028a1550d9b876",
+          "expectedPath": "third_party/rars-java/testdata/blocks7.bin"
+        }
+      ]
+    }
+  ]
+}

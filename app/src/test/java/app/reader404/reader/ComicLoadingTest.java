@@ -43,7 +43,7 @@ public class ComicLoadingTest {
   }
 
   @Test public void safFolderAndExternalMimeRoutesKeepTheArchiveUriAndReleaseTheirOwnedCopy() throws Exception {
-    for (String name : List.of("reader.cbz", "reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr")) {
+    for (String name : app.reader404.formats.ComicFixtures.ALL_ARCHIVES) {
       File source = new File(folder, name);
       Files.copy(new File("../testdata/comics/" + name).toPath(), source.toPath());
       Uri uri = DocumentsContract.buildDocumentUriUsingTree(tree, "root/" + name);

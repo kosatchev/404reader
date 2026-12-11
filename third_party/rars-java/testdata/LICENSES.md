@@ -18,3 +18,9 @@ refused, with no decoded payload supplied.
 `blake2sp-vectors.txt` contains frozen digests of the documented synthetic byte
 pattern, obtained with an independently installed 7-Zip. Neither reference binary
 is redistributed or required to build or test this port. See `../LICENSE`.
+
+`filter7-*.rar`, `blocks7.rar`, their `.bin` payloads and the RAR7 CBRs under
+`testdata/comics/` are original 404reader fixtures under Apache-2.0. The source
+generator is `tools/fixtures/create_rar7_fixtures.py`; each stream was decoded
+with an independently installed UNRAR 7.00. `rar7-provenance.json` records the
+generator and reference hashes, archive paths and independently checked payloads.

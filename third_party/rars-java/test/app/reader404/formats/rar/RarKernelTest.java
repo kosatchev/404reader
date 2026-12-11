@@ -342,6 +342,7 @@ public final class RarKernelTest {
             error(RarException.Reason.INVALID, () -> input.bits(1));
         });
         passed += LzWindowTest.run();
+        passed += Rar7Test.run(root, fixtures);
         passed += RarAdversarialTest.run(root,fixtures);
         System.out.println("RESULT " + passed + " passed");
     }

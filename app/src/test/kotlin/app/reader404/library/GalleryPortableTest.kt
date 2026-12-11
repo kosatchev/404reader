@@ -2,6 +2,7 @@ package app.reader404.library
 
 import android.content.Context
 import android.net.Uri
+import app.reader404.formats.ComicFixtures
 import app.reader404.reader.DocumentKind
 import app.reader404.storage.DocRef
 import java.io.File
@@ -121,12 +122,12 @@ class GalleryPortableTest {
     }
 
     @Test fun realSolidComicsKeepIndependentPageProgressAndBookmarksAcrossFolderTransfer() = runBlocking {
-        val comics = listOf("solid4.cbr", "solid5.cbr").mapIndexed { index, name ->
+        val comics = ComicFixtures.SOLID_ARCHIVES.mapIndexed { index, name ->
             val source = File(scratch, name).apply { writeBytes(File("../testdata/comics/$name").readBytes()) }
             DocRef(Uri.fromFile(source).toString()).apply {
                 this.name = name; mime = DocumentKind.mime(name)
                 tree = Uri.fromFile(scratch).toString(); path = name
-                pdfPage = index + 1; pdfZoom = 1.5f + index; readingPositionKnown = true
+                pdfPage = 1 + index % 2; pdfZoom = 1.5f + index; readingPositionKnown = true
             }
         }
         for (comic in comics) {

@@ -2,6 +2,7 @@ package app.reader404.library
 
 import android.content.Context
 import android.net.Uri
+import app.reader404.formats.ComicFixtures
 import app.reader404.storage.DocRef
 import app.reader404.storage.StorageAccess
 import java.io.File
@@ -70,7 +71,7 @@ internal class DocumentPreviewsTest {
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun realComicCoversReleaseTheirDecoderAndDoNotCreateReadingProgress() = runBlocking {
         val previews = DocumentPreviews(context, StorageAccess(context), repository, CompletableDeferred(Unit))
-        for (name in listOf("reader.cbz", "reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr")) {
+        for (name in ComicFixtures.ALL_ARCHIVES) {
             val source = File(context.filesDir, name).apply { writeBytes(File("../testdata/comics/$name").readBytes()) }
             val bytes = source.readBytes()
             val ref = DocRef(Uri.fromFile(source).toString()).apply { this.name = name }

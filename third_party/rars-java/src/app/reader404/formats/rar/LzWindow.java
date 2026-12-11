@@ -37,8 +37,11 @@ final class LzWindow implements Closeable {
         check.run();
         if (dictionary <= 0 || dictionary > limits.dictionaryBytes()) throw RarException.limit("Dictionary limit");
         if (!entry.solid()) { history = 0; at = 0; }
-        if (window == null || window.length != dictionary) {
-            if (entry.solid() && history != 0) throw RarException.unsupported("Changing a solid dictionary size");
+        if (window != null && entry.solid() && history != 0) {
+            // A header declares the minimum required dictionary. Retain the already
+            // allocated solid history when later headers require less capacity.
+            if (dictionary > window.length) throw RarException.unsupported("Growing a solid dictionary size");
+        } else if (window == null || window.length != dictionary) {
             window = null;
             window = new byte[(int) dictionary];
         }

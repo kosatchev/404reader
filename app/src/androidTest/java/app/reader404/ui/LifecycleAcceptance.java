@@ -159,43 +159,50 @@ public final class LifecycleAcceptance {
           runner.until(
               () -> runner.state(() -> runner.a.ready && first.equals(runner.a.current.chmPath)));
         });
-    runner.step(
-        "Real solid CBR remains usable on the selected page after Activity recreation",
-        () -> {
-          File fixture = new File(runner.a.getFilesDir(), "fixtures/comics/solid5.cbr");
-          runner.ui(
-              () -> {
-                runner.a.prefs.edit().putString("image_read_mode", "paged").apply();
-                runner.a.openUri(Uri.fromFile(fixture), "application/vnd.comicbook-rar");
-              });
-          runner.until(
-              () ->
-                  runner.state(
-                      () ->
-                          runner.a.ready && runner.a.readerSession instanceof ImageReaderSession));
-          ImageReaderSession previous = (ImageReaderSession) runner.a.readerSession;
-          runner.ui(
-              () -> {
-                previous.go(2);
-                runner.a.savePosition();
-              });
-          recreate(runner);
-          runner.until(
-              () ->
-                  runner.state(
-                      () ->
-                          runner.a.ready
-                              && runner.a.readerSession instanceof ImageReaderSession
-                              && ((ImageReaderSession) runner.a.readerSession).poster(2) != null));
-          runner.ui(
-              () -> {
-                ImageReaderSession next = (ImageReaderSession) runner.a.readerSession;
-                runner.check(
-                    previous != next && previous.comic == next.comic && !next.comic.canceled,
-                    "retained live RAR archive");
-                runner.check(next.canvas.currentPage() == 2, "same comic page");
-              });
-        });
+    for (String comic : new String[] {"solid5.cbr", "solid7.cbr", "mixed57.cbr", "fractional7.cbr"}) {
+      runner.step(
+          "Real solid CBR remains usable after Activity recreation: " + comic,
+          () -> {
+            File fixture = new File(runner.a.getFilesDir(), "fixtures/comics/" + comic);
+            ReaderSession before = runner.a.readerSession;
+            Uri source = Uri.fromFile(fixture);
+            runner.ui(
+                () -> {
+                  runner.a.prefs.edit().putString("image_read_mode", "paged").apply();
+                  runner.a.openUri(source, "application/vnd.comicbook-rar");
+                });
+            runner.until(
+                () ->
+                    runner.state(
+                        () ->
+                            runner.a.ready
+                                && runner.a.readerSession != before
+                                && runner.a.current.uri.equals(source.toString())
+                                && runner.a.readerSession instanceof ImageReaderSession));
+            ImageReaderSession previous = (ImageReaderSession) runner.a.readerSession;
+            runner.ui(
+                () -> {
+                  previous.go(2);
+                  runner.a.savePosition();
+                });
+            recreate(runner);
+            runner.until(
+                () ->
+                    runner.state(
+                        () ->
+                            runner.a.ready
+                                && runner.a.readerSession instanceof ImageReaderSession
+                                && ((ImageReaderSession) runner.a.readerSession).poster(2) != null));
+            runner.ui(
+                () -> {
+                  ImageReaderSession next = (ImageReaderSession) runner.a.readerSession;
+                  runner.check(
+                      previous != next && previous.comic == next.comic && !next.comic.canceled,
+                      "retained live RAR archive");
+                  runner.check(next.canvas.currentPage() == 2, "same comic page");
+                });
+          });
+    }
     runner.step(
         "Real offline OCR continues after Activity recreation and publishes its result",
         () -> {

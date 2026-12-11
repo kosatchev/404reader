@@ -60,7 +60,7 @@ public class ComicLifecycleTest {
   }
 
   @Test public void contentUrisOwnOnlyTheirLocalCopyAndCloseTheProviderStream() throws Exception {
-    for (String name : List.of("reader.cbz", "reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr")) {
+    for (String name : ComicFixtures.ALL_ARCHIVES) {
       File original = ComicTest.fixture(name);
       byte[] expected = Files.readAllBytes(original.toPath());
       boolean[] closed = {false};
@@ -125,7 +125,7 @@ public class ComicLifecycleTest {
   }
 
   @Test public void canceledSolidOutputIsDiscardedAndALaterRequestCanRecover() throws Exception {
-    for (String name : List.of("solid4.cbr", "solid5.cbr")) {
+    for (String name : ComicFixtures.SOLID_ARCHIVES) {
       ComicArchive archive = open(copy(name));
       archive.rar.close();
       archive.rar = new RarArchive(archive.source) {
@@ -144,23 +144,25 @@ public class ComicLifecycleTest {
   }
 
   @Test public void sourceReplacementCannotMixAnOldIndexWithANewDecoder() throws Exception {
-    File source = copy("reader4.cbr");
-    ComicArchive archive = open(source);
-    assertPage(archive, 0);
-    archive.rar.close();
-    Files.copy(ComicTest.fixture("reader5.cbr").toPath(), source.toPath(), StandardCopyOption.REPLACE_EXISTING);
-    try { archive.extract(2); fail("Replacement was read with a stale index"); }
-    catch (IOException expected) { assertEquals("comic_invalid", expected.getMessage()); }
-    assertEquals(1, archive.extractedPages);
-    assertFalse(archive.file(2).exists());
-    assertTrue(Arrays.stream(archive.directory.list()).noneMatch(name -> name.startsWith("partial-")));
-    Files.copy(ComicTest.fixture("reader4.cbr").toPath(), source.toPath(), StandardCopyOption.REPLACE_EXISTING);
-    assertPage(archive, 2);
-    assertPage(archive, 1);
+    for (String replacement : List.of("reader5.cbr", "reader7.cbr", "compat7.cbr")) {
+      File source = copy("reader4.cbr");
+      ComicArchive archive = open(source);
+      assertPage(archive, 0);
+      archive.rar.close();
+      Files.copy(ComicTest.fixture(replacement).toPath(), source.toPath(), StandardCopyOption.REPLACE_EXISTING);
+      try { archive.extract(2); fail("Replacement was read with a stale index"); }
+      catch (IOException expected) { assertEquals("comic_invalid", expected.getMessage()); }
+      assertEquals(1, archive.extractedPages);
+      assertFalse(archive.file(2).exists());
+      assertTrue(Arrays.stream(archive.directory.list()).noneMatch(name -> name.startsWith("partial-")));
+      Files.copy(ComicTest.fixture("reader4.cbr").toPath(), source.toPath(), StandardCopyOption.REPLACE_EXISTING);
+      assertPage(archive, 2);
+      assertPage(archive, 1);
+    }
   }
 
   @Test public void deletedCachePagesRegenerateAndInvalidRequestsDoNotEvictUsablePages() throws Exception {
-    for (String name : List.of("reader.cbz", "solid4.cbr", "solid5.cbr")) {
+    for (String name : ComicFixtures.ALL_ARCHIVES) {
       ComicArchive archive = open(copy(name));
       assertPage(archive, 0);
       assertPage(archive, 1);

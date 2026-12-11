@@ -7,8 +7,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.zip.CRC32;
 
-/** Original stored archives for adapter tests. Compressed/solid coverage uses the frozen real CBRs. */
-final class ComicFixtures {
+/** Shared format matrix and original stored archives for adapter tests. */
+public final class ComicFixtures {
+  public static final List<String> RAR_ARCHIVES = List.of(
+      "reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr",
+      "reader7.cbr", "solid7.cbr", "mixed57.cbr", "compat7.cbr", "fractional7.cbr");
+  public static final List<String> SOLID_ARCHIVES = List.of(
+      "solid4.cbr", "solid5.cbr", "solid7.cbr", "mixed57.cbr", "compat7.cbr", "fractional7.cbr");
+  public static final List<String> ALL_ARCHIVES = java.util.stream.Stream.concat(
+      java.util.stream.Stream.of("reader.cbz"), RAR_ARCHIVES.stream()).toList();
+  private ComicFixtures() { }
   record Page(String name, byte[] bytes) {}
 
   private static byte[] join(byte[]... parts) {

@@ -1,6 +1,6 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
- * Java adaptation of the sequential RAR5 LZ/Huffman reader in bitplane/rars.
+ * Java adaptation of the sequential RAR5/RAR7 LZ/Huffman reader in bitplane/rars.
  * It omits writer, parallel, salvage and native-memory paths. See UPSTREAM.txt.
  */
 package app.reader404.formats.rar;
@@ -15,7 +15,7 @@ final class Rar5Decoder implements Closeable {
     private final Runnable check;
     private final LzWindow window;
     private final Huffman.Literals literals = new Huffman.Literals();
-    private final int[] distances = new int[4];
+    private final long[] distances = new long[4];
     private int lastLength;
     private Huffman main, distance, align, length;
     private boolean alignMode;
@@ -23,7 +23,9 @@ final class Rar5Decoder implements Closeable {
 
     void extract(RarEntry entry, InputStream source, OutputStream output) throws IOException {
         check.run();
-        if (entry.method() < 1 || entry.method() > 5) throw RarException.unsupported("Unknown RAR5 method");
+        if (entry.method() < 1 || entry.method() > 5 || entry.version() != 50 && entry.version() != 70) {
+            throw RarException.unsupported("Unknown RAR5/RAR7 compression method");
+        }
         if (!entry.solid()) {
             Arrays.fill(distances, 0);
             lastLength = 0;
@@ -46,7 +48,7 @@ final class Rar5Decoder implements Closeable {
             if (checksum != 0x5a) throw new RarException(RarException.Reason.CHECKSUM, "Compressed block checksum");
             long payloadBits = blockSize == 0 ? 0 : (blockSize - 1L) * 8 + (flags & 7) + 1;
             BitInput bits = new BitInput(source, payloadBits);
-            if ((flags & 128) != 0) tables(bits);
+            if ((flags & 128) != 0) tables(bits, entry.version() == 70 ? 80 : 64);
             if (main == null) throw RarException.invalid("Missing RAR5 Huffman tables");
             int symbols = 4096;
             while (bits.remaining() > 0 && window.produced() < entry.size()) {
@@ -61,7 +63,7 @@ final class Rar5Decoder implements Closeable {
                     if (lastLength != 0) window.match(distances[0], lastLength);
                 } else if (symbol <= 261) {
                     int index = symbol - 258;
-                    int selected = distances[index];
+                    long selected = distances[index];
                     if (selected == 0) throw RarException.invalid("Uninitialized repeat distance");
                     int size = length(bits, length.decode(bits));
                     System.arraycopy(distances, 0, distances, 1, index);
@@ -73,12 +75,12 @@ final class Rar5Decoder implements Closeable {
                     int slot = distance.decode(bits);
                     int count = slot < 4 ? 0 : (slot - 2) >>> 1;
                     long extra;
-                    if (count >= 4 && alignMode) extra = ((long) bits.bits(count - 4) << 4) | align.decode(bits);
-                    else extra = bits.bits(count) & 0xffffffffL;
+                    if (count >= 4 && alignMode) extra = (bits.wideBits(count - 4) << 4) | align.decode(bits);
+                    else extra = bits.wideBits(count);
                     long selected = slot < 4 ? slot + 1L : (((2L | (slot & 1)) << count) | extra) + 1;
                     size += (selected > 0x100 ? 1 : 0) + (selected > 0x2000 ? 1 : 0) + (selected > 0x40000 ? 1 : 0);
                     System.arraycopy(distances, 0, distances, 1, 3);
-                    distances[0] = (int) Math.min(Integer.MAX_VALUE, selected);
+                    distances[0] = selected;
                     lastLength = size;
                     window.match(selected, size);
                 }
@@ -90,7 +92,7 @@ final class Rar5Decoder implements Closeable {
         window.finish();
     }
 
-    private void tables(BitInput bits) throws IOException {
+    private void tables(BitInput bits, int distanceSymbols) throws IOException {
         int[] levels = new int[20];
         for (int index = 0; index < levels.length;) {
             int value = bits.bits(4);
@@ -101,7 +103,9 @@ final class Rar5Decoder implements Closeable {
             } else levels[index++] = value;
         }
         Huffman level = new Huffman(levels);
-        int[] lengths = new int[306 + 64 + 16 + 44];
+        int distanceEnd = 306 + distanceSymbols;
+        int alignEnd = distanceEnd + 16;
+        int[] lengths = new int[alignEnd + 44];
         for (int index = 0; index < lengths.length;) {
             int number = level.decode(bits);
             if (number < 16) lengths[index++] = number;
@@ -118,11 +122,11 @@ final class Rar5Decoder implements Closeable {
             }
         }
         main = new Huffman(Arrays.copyOfRange(lengths, 0, 306));
-        distance = new Huffman(Arrays.copyOfRange(lengths, 306, 370));
-        align = new Huffman(Arrays.copyOfRange(lengths, 370, 386));
-        length = new Huffman(Arrays.copyOfRange(lengths, 386, 430));
+        distance = new Huffman(Arrays.copyOfRange(lengths, 306, distanceEnd));
+        align = new Huffman(Arrays.copyOfRange(lengths, distanceEnd, alignEnd));
+        length = new Huffman(Arrays.copyOfRange(lengths, alignEnd, lengths.length));
         alignMode = false;
-        for (int index = 370; index < 386; index++) {
+        for (int index = distanceEnd; index < alignEnd; index++) {
             if (lengths[index] != 0 && lengths[index] != 4) alignMode = true;
         }
     }

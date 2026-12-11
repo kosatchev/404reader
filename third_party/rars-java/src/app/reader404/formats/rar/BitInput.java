@@ -34,6 +34,20 @@ final class BitInput {
         return value;
     }
 
+    /** Unsigned fields wider than the canonical decoder's 31-bit lookahead. */
+    long wideBits(int count) throws IOException {
+        if (count <= 31) return bits(count);
+        if (count > 63) throw RarException.invalid("Invalid wide bit width");
+        if (count > remaining()) throw RarException.truncated("Truncated compressed bit stream");
+        long value = 0;
+        while (count > 0) {
+            int part = Math.min(count, 31);
+            value = (value << part) | bits(part);
+            count -= part;
+        }
+        return value;
+    }
+
     /** Consume a prefix already validated and buffered by peek (also used by Huffman). */
     void consume(int count) {
         buffered -= count;

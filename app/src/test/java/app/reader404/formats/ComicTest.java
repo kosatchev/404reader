@@ -45,9 +45,9 @@ public class ComicTest {
   }
 
   @Test
-  public void zipRar4Rar5AndBothSolidFormatsIndexWithoutExtractingImages() throws Exception {
+  public void allComicFormatsIndexWithoutExtractingImages() throws Exception {
     for (String name :
-        List.of("reader.cbz", "reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr")) {
+        ComicFixtures.ALL_ARCHIVES) {
       ComicArchive a = open(name);
       assertEquals(name, 3, a.pages.size());
       assertEquals(0, a.extractedPages);
@@ -62,7 +62,7 @@ public class ComicTest {
   public void randomAccessAndBacktrackingMatchOriginalBytesIncludingSolidStreams()
       throws Exception {
     for (String name :
-        List.of("reader.cbz", "reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr")) {
+        ComicFixtures.ALL_ARCHIVES) {
       ComicArchive a = open(name);
       for (int page : new int[] {2, 0, 1, 2, 0}) {
         byte[] actual = Files.readAllBytes(new File(a.extract(page).getPath()).toPath());
@@ -156,7 +156,7 @@ public class ComicTest {
 
   @Test
   public void failedSolidOutputRestartsTheDecoderWithoutLosingFollowingPages() throws Exception {
-    for (String name : List.of("solid4.cbr", "solid5.cbr")) {
+    for (String name : ComicFixtures.SOLID_ARCHIVES) {
       ComicArchive a = open(name);
       a.rar.close();
       class FailingArchive extends app.reader404.formats.rar.RarArchive {

@@ -42,7 +42,7 @@ Books shown: Edwin A. Abbott’s [Flatland](https://standardebooks.org/ebooks/ed
 | Books | EPUB, FB2/FB2.ZIP, DRM-free MOBI/AZW3, CHM, Markdown and TXT |
 | Gallery | Images, animations and local videos from a folder, sorted naturally: 2 before 11 |
 | Documents | DOCX, DOC, RTF, ODT and FODT |
-| Comics | CBZ and CBR/RAR4/RAR5, with pages extracted on demand |
+| Comics | CBZ and CBR/RAR4/RAR5/RAR7, with pages extracted on demand |
 
 Markdown tables, formulas, Mermaid diagrams and highlighted code work offline. Wide blocks open in a separate zoomable view. Word and OpenDocument files use mobile text reflow.
 
@@ -93,7 +93,7 @@ Updating from 0.19.0–0.21.0 retains the `reader-library.db` library. The older
 - HEIF and video codec support depends on Android and the device hardware.
 - Office documents reflow; complex print layouts and some drawings may differ.
 - Password-protected and multipart comic archives must be extracted separately.
-- CBR supports RAR4/RAR5; RAR13 containers, RAR7, SFX and custom VM programs are unsupported.
+- CBR supports RAR4/RAR5/RAR7 with a dictionary limit of 64 MiB; RAR13 containers, SFX and custom VM programs are unsupported.
 - Separate OCR for DjVu, images and comics is not included.
 
 ## Build and feedback

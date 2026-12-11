@@ -27,7 +27,8 @@ public final class ComicAcceptance {
     MainActivity app = runner.a;
     File directory = new File(app.getFilesDir(), "fixtures/comics");
     for (String name :
-        new String[] {"reader.cbz", "reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr"}) {
+        new String[] {"reader.cbz", "reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr",
+            "reader7.cbr", "solid7.cbr", "mixed57.cbr", "compat7.cbr", "fractional7.cbr"}) {
       runner.step(
           "Comic " + (saf ? "SAF" : "file") + " decoder, navigation and Compose page surface: " + name,
           () -> {

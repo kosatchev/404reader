@@ -9,6 +9,8 @@ This is a derived port, not an official upstream Java release.
 
 Changes: JVM streaming input/output; bounded metadata, dictionaries, PPMd pool
 and filters; cancellation; retained sequential solid state and reset after errors.
+RAR5/RAR7 share decoding, including extended distances, fractional dictionaries
+and RAR5 compatibility headers, with the existing dictionary memory budget.
 No writer, recovery, CLI, generic VM interpreter, Rust, Cargo or JNI dependency.
 Source provenance and file hashes: third_party/rars-java/UPSTREAM.txt and upstream-manifest.json.
 

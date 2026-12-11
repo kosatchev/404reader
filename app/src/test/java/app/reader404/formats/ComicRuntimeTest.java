@@ -41,7 +41,7 @@ public class ComicRuntimeTest {
       Method entries = type.getMethod("entries"),
           extract = type.getMethod("extract", int.class, OutputStream.class),
           name = header.getMethod("name");
-      for (String archive : List.of("reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr"))
+      for (String archive : ComicFixtures.RAR_ARCHIVES)
         try (AutoCloseable opened =
             (AutoCloseable) constructor.newInstance(new File("../testdata/comics/" + archive))) {
           List<?> pages = (List<?>) entries.invoke(opened);

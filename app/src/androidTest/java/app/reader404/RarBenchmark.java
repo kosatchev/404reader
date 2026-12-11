@@ -46,7 +46,8 @@ final class RarBenchmark {
     result.put("limits", "Original CBRs and synthetic codec/stress payloads; PSS and Java heap sampled between runs include UI and garbage; CPU time is not an energy measurement.");
     JSONArray timings = new JSONArray();
     List<Sample> samples = new ArrayList<>();
-    for (String file : new String[] {"reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr"}) {
+    for (String file : new String[] {"reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr",
+        "reader7.cbr", "solid7.cbr", "mixed57.cbr", "compat7.cbr", "fractional7.cbr"}) {
       LinkedHashMap<String,String> hashes = new LinkedHashMap<>();
       for (String page : new String[] {"pages/1.png", "pages/2.png", "pages/11.png"}) {
         try (InputStream source = runner.getTargetContext().getAssets().open("comics/" + page)) {
