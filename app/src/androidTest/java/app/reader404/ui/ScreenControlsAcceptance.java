@@ -18,7 +18,7 @@ public final class ScreenControlsAcceptance {
     try {
       r.step("Screen settings are accessible in the document menu", () -> {
         r.ui(() -> { r.a.display.set(false); control.change(new ReaderScreen.Options(true, 40, false, 5)); });
-        r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.document_menu)));
+        r.until(r::clickDocumentMenu);
         r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.screen_controls)));
         r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.screen_system_brightness)));
         r.check(r.state(() -> !control.getOptions().getSystem()), "system brightness can be disabled");

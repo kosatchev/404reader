@@ -1717,6 +1717,15 @@ public final class AcceptanceRunner extends Instrumentation {
         description, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null);
   }
 
+  /** The document toolbar keeps a localized, format-specific label; source mode uses the generic one. */
+  public boolean clickDocumentMenu() {
+    for (int label : new int[] {R.string.document_menu, R.string.pdf_tools,
+        R.string.image_tools, R.string.book_tools, R.string.chm_tools}) {
+      if (clickAccessibleDescription(a.s(label))) return true;
+    }
+    return false;
+  }
+
   private String scrollTarget = "";
   private boolean scrollBackward;
 
@@ -2380,7 +2389,7 @@ public final class AcceptanceRunner extends Instrumentation {
         "Document menu enters fullscreen and its exit control returns to the document",
         () -> {
           String identity = textState(() -> a.current.id());
-          until(() -> clickAccessibleDescription(a.s(R.string.document_menu)));
+          until(this::clickDocumentMenu);
           until(() -> clickAccessibleDescription(a.s(R.string.fullscreen)));
           until(() -> state(() -> a.display.active()));
           ui(
@@ -2942,16 +2951,27 @@ public final class AcceptanceRunner extends Instrumentation {
           if (session instanceof PdfReaderSession pdf) {
             check(!pdf.canvas.overview() && pdf.canvas.getLayout().columns == 1
                 && Math.abs(pdf.canvas.zoom - .5f) < .001f, "PDF half-width strip is one continuous column");
-            pdf.canvas.scroll(0f, viewport.getHeight() * .8f);
+            pdf.go(17, false);
+            check(pdf.canvas.currentPage() == 17, "PDF strip scroll starts on the requested page");
+            float pageStep = pdf.canvas.pageRect(18).top - pdf.canvas.pageRect(17).top;
+            pdf.canvas.scroll(0f, pageStep + 1f);
           } else {
             ImageReaderSession images = (ImageReaderSession) session;
             check(!images.canvas.grid() && images.canvas.step() == 1 && Math.abs(images.canvas.zoom - .5f) < .001f,
                 "gallery half-width strip is one continuous column");
-            images.canvas.move(viewport.getHeight() * .8f);
+            images.go(17);
+            check(images.canvas.currentPage() == 17, "gallery strip scroll starts on the requested page");
+            images.canvas.move(images.canvas.rowHeight(17) + images.canvas.gap() + 1f);
           }
         });
-        until(() -> state(() -> (session instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
-            : ((ImageReaderSession) session).canvas.currentPage()) > 17));
+        try {
+          until(() -> state(() -> (session instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
+              : ((ImageReaderSession) session).canvas.currentPage()) > 17));
+        } catch (AssertionError failure) {
+          throw new AssertionError(textState(() -> asset + " strip scroll: page=" +
+              (session instanceof PdfReaderSession pdf ? pdf.canvas.currentPage()
+                  : ((ImageReaderSession) session).canvas.currentPage())), failure);
+        }
         ui(() -> a.display.set(false));
       });
     }
