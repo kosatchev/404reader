@@ -5,6 +5,7 @@ import app.reader404.formats.ComicTest;
 import app.reader404.formats.PdfReadMode;
 import app.reader404.reader.DocumentKind;
 import app.reader404.reader.PageZoom;
+import app.reader404.reader.SpreadSettings;
 import app.reader404.storage.DocRef;
 
 import static org.junit.Assert.*;
@@ -36,10 +37,14 @@ public class ComicActivityTest {
   }
 
   public ImageReaderSession open(String name) throws Exception {
+    ImageReaderSession previous = a.readerSession instanceof ImageReaderSession images ? images : null;
     java.io.File file = new java.io.File(a.getFilesDir(), name);
     java.nio.file.Files.copy(ComicTest.fixture(name).toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     a.openUri(Uri.fromFile(file), DocumentKind.mime(name));
-    return awaitComic(null);
+    ImageReaderSession next = awaitComic(previous);
+    assertEquals(Uri.fromFile(file).toString(), a.current.uri);
+    assertEquals(file.getCanonicalFile(), next.comic.source.getCanonicalFile());
+    return next;
   }
 
   private ImageReaderSession awaitComic(ImageReaderSession previous) throws Exception {
@@ -116,6 +121,38 @@ public class ComicActivityTest {
       assertEquals(java.util.List.of(1), a.store.places.pages(a.current));
       assertEquals("pages/11.png", restored.comic.pages.get(2).name());
       assertFalse(a.current.uri.contains("comic-pages-"));
+    }
+  }
+
+  @Test public void comicHalvesRestoreThePhysicalPageAndBookmarkInBothReadingOrders() throws Exception {
+    a.prefs.edit().putInt(SpreadSettings.IMAGES, SpreadSettings.Method.HALF.ordinal())
+        .putString("image_read_mode", "paged").apply();
+    for (int order : new int[] {0, 1}) {
+      a.prefs.edit().putInt(SpreadSettings.IMAGES + ":order", order).apply();
+      for (String name : java.util.List.of("solid5.cbr", "solid7.cbr", "mixed57.cbr", "fractional7.cbr")) {
+        ImageReaderSession reader = open(name);
+        reader.active(false);
+        assertEquals(6, reader.count);
+        reader.canvas.resize(390, 844);
+        reader.canvas.setMode(PdfReadMode.PAGED);
+        int selected = reader.sequence.index(2, 2);
+        reader.canvas.go(selected); reader.focus(selected);
+        a.savePosition(); a.store.save(a.current);
+        DocRef saved = a.store.get(a.current.uri);
+        assertEquals(2, saved.pdfPage); assertEquals(2, saved.pageHalf);
+        var mark = new app.reader404.library.ReadingBookmark(
+            "comic-half", saved.copy(), "Right half", "Right half", "page", false, 0, 0, 1);
+        reader.canvas.go(0); reader.focus(0);
+        assertTrue(reader.openBookmark(mark));
+        assertEquals(selected, reader.canvas.currentPage());
+        a.open(saved.copy(), false, false, false);
+        ImageReaderSession restored = awaitComic(reader);
+        restored.active(false);
+        assertEquals(2, restored.sequence.part(restored.canvas.currentPage()).getSource());
+        assertEquals(2, restored.sequence.part(restored.canvas.currentPage()).getHalf());
+        assertEquals(saved.uri, a.current.uri);
+        assertEquals("pages/11.png", restored.comic.pages.get(2).name());
+      }
     }
   }
 }
