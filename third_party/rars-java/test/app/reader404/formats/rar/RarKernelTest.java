@@ -341,6 +341,7 @@ public final class RarKernelTest {
             require(input.bits(8) == 255, "Bit value");
             error(RarException.Reason.INVALID, () -> input.bits(1));
         });
+        passed += LzWindowTest.run();
         passed += RarAdversarialTest.run(root,fixtures);
         System.out.println("RESULT " + passed + " passed");
     }

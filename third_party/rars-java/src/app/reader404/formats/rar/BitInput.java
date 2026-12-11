@@ -30,9 +30,14 @@ final class BitInput {
 
     int bits(int count) throws IOException {
         int value = peek(count);
+        consume(count);
+        return value;
+    }
+
+    /** Consume a prefix already validated and buffered by peek (also used by Huffman). */
+    void consume(int count) {
         buffered -= count;
         position += count;
-        return value;
     }
 
     int peek(int count) throws IOException {

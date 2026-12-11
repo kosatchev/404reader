@@ -19,6 +19,7 @@ final class Rar29Decoder implements Closeable {
     private final LzWindow window;
     private final Ppmd7 ppmd;
     private final Rar4Filters filters;
+    private final Huffman.Literals literals = new Huffman.Literals();
     private final int[] oldOffsets = new int[4];
     private int[] levels = new int[404];
     private int lastOffset, lastLength, lastLow, lowRepeats;
@@ -52,12 +53,13 @@ final class Rar29Decoder implements Closeable {
         window.begin(entry, output, 4 * 1024 * 1024);
         BitInput bits = new BitInput(source, entry.packedSize() * 8);
         boolean ended = false;
-        int symbols = 0;
+        int symbols = 4096;
         while (!ended) {
-            if ((symbols++ & 4095) == 0) check.run();
+            if (symbols == 4096) { check.run(); symbols = 0; }
             if (!ppmdBlock && window.produced() == entry.size() && bits.zeroTail()) break;
             if (!inBlock) { tables(bits); inBlock = true; }
             if (ppmdBlock) {
+                symbols++;
                 int symbol = ppmdByte(bits);
                 if (symbol != ppmdEscape) window.literal(symbol);
                 else {
@@ -78,7 +80,14 @@ final class Rar29Decoder implements Closeable {
                 continue;
             }
             if (main == null) throw RarException.invalid("Missing solid RAR4 tables");
-            int symbol = main.decode(bits);
+            int symbol;
+            if (window.produced() < entry.size()) {
+                symbol = literals.read(main, bits, Math.min(4096 - symbols, entry.size() - window.produced()));
+                window.literals(literals.data, literals.size);
+                symbols += literals.size;
+                if (symbol < 0) continue;
+            } else symbol = main.decode(bits);
+            symbols++;
             if (symbol == 256) {
                 if (bits.bits(1) != 0) inBlock = false;
                 else {
@@ -93,8 +102,7 @@ final class Rar29Decoder implements Closeable {
                 continue;
             }
             if (window.produced() >= entry.size()) throw RarException.invalid("RAR4 stream exceeds declared size");
-            if (symbol < 256) window.literal(symbol);
-            else if (symbol == 258) {
+            if (symbol == 258) {
                 if (lastLength != 0) window.match(lastOffset, lastLength);
             } else if (symbol <= 262) {
                 int index = symbol - 259;

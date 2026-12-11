@@ -194,7 +194,7 @@ private constructor(
             rar = RarArchive(source, RarLimits.DEFAULT) { canceled }
             resetRar = false
         }
-        val crc = CRC32()
+        val crc = if (entry.zip != null) CRC32() else null
         var bytes = 0L
         FileOutputStream(part).use { file ->
             val output =
@@ -207,7 +207,7 @@ private constructor(
                         if (bytes > entry.size || bytes > PAGE_LIMIT)
                             throw IOException("comic_limit")
                         file.write(b, offset, size)
-                        crc.update(b, offset, size)
+                        crc?.update(b, offset, size)
                     }
                 }
             output.use { out ->
@@ -238,7 +238,7 @@ private constructor(
                     archive.extract(header.index(), out)
                 }
                 check()
-                if (bytes != entry.size || (entry.zip != null && entry.zip.crc != crc.value))
+                if (bytes != entry.size || (entry.zip != null && entry.zip.crc != requireNotNull(crc).value))
                     throw IOException("comic_invalid")
             }
         }

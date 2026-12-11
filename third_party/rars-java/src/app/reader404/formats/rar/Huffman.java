@@ -9,6 +9,23 @@ import java.util.Arrays;
 
 /** Small canonical decoder; empty or incomplete alphabets fail on an invalid prefix. */
 final class Huffman {
+    /** Decoder-owned scratch space; read a positive symbol budget and stop at the first command. */
+    static final class Literals {
+        final byte[] data = new byte[256];
+        int size;
+
+        int read(Huffman table, BitInput input, long maximum) throws IOException {
+            int count = (int) Math.min(data.length, maximum);
+            size = 0;
+            do {
+                int symbol = table.decode(input);
+                if (symbol >= 256) return symbol;
+                data[size++] = (byte) symbol;
+            } while (size < count && input.remaining() > 0);
+            return -1;
+        }
+    }
+
     private final int[] counts = new int[16];
     private final int[] firstCode = new int[16];
     private final int[] firstIndex = new int[16];
@@ -50,7 +67,7 @@ final class Huffman {
 
     int decode(BitInput input) throws IOException {
         int decoded = prefix(input);
-        input.bits(decoded >>> 16);
+        input.consume(decoded >>> 16);
         return decoded & 65535;
     }
 

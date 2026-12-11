@@ -14,6 +14,7 @@ import java.util.Arrays;
 final class Rar5Decoder implements Closeable {
     private final Runnable check;
     private final LzWindow window;
+    private final Huffman.Literals literals = new Huffman.Literals();
     private final int[] distances = new int[4];
     private int lastLength;
     private Huffman main, distance, align, length;
@@ -47,12 +48,15 @@ final class Rar5Decoder implements Closeable {
             BitInput bits = new BitInput(source, payloadBits);
             if ((flags & 128) != 0) tables(bits);
             if (main == null) throw RarException.invalid("Missing RAR5 Huffman tables");
-            int symbols = 0;
+            int symbols = 4096;
             while (bits.remaining() > 0 && window.produced() < entry.size()) {
-                if ((symbols++ & 4095) == 0) check.run();
-                int symbol = main.decode(bits);
-                if (symbol < 256) window.literal(symbol);
-                else if (symbol == 256) filter(bits);
+                if (symbols == 4096) { check.run(); symbols = 0; }
+                int symbol = literals.read(main, bits, Math.min(4096 - symbols, entry.size() - window.produced()));
+                window.literals(literals.data, literals.size);
+                symbols += literals.size;
+                if (symbol < 0) continue;
+                symbols++;
+                if (symbol == 256) filter(bits);
                 else if (symbol == 257) {
                     if (lastLength != 0) window.match(distances[0], lastLength);
                 } else if (symbol <= 261) {
