@@ -73,17 +73,17 @@ public final class FormatSettingsAcceptance {
       });
     });
     r.step("Fullscreen and screen controls are in the document menu", () -> {
-      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.document_menu)));
+      r.until(r::clickDocumentMenu);
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.fullscreen)));
       r.check(r.state(() -> r.a.display.active()), "menu enables fullscreen");
       r.ui(() -> r.a.getOnBackPressedDispatcher().onBackPressed());
       r.check(r.state(() -> !r.a.display.active()), "Back exits fullscreen");
-      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.document_menu)));
+      r.until(r::clickDocumentMenu);
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.screen_controls)));
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.screen_system_brightness)));
       boolean system = r.state(() -> r.a.getScreenControls().getOptions().getSystem());
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.close)));
-      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.document_menu)));
+      r.until(r::clickDocumentMenu);
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.screen_controls)));
       r.check(r.state(() -> r.a.getScreenControls().getOptions().getSystem()) == system, "screen options persist when reopened");
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.close)));
