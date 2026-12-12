@@ -467,6 +467,13 @@ public final class AcceptanceRunner extends Instrumentation {
               + "; WebView "
               + (web == null ? "unknown" : web.versionName)
               + "\n");
+      if ("upgrade-seed".equals(suite) || "upgrade-verify".equals(suite)) {
+        app.reader404.ui.UpgradeAcceptance.run(this, "upgrade-seed".equals(suite));
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("page-colors".equals(suite)) {
         PageColorsAcceptance.run(this);
         report.append("Completed " + passed + " page theme scenarios.\n");
