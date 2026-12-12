@@ -2996,6 +2996,11 @@ public final class AcceptanceRunner extends Instrumentation {
       step(
           "Markdown " + kind + " expanded Compose viewer, source and clipboard",
           () -> {
+            if (kind.equals("code")) {
+              // A requested block can leave the viewport before its payload reaches the dialog.
+              js("document.querySelector('.md-block[data-md-kind=code]').style.marginTop='10000px';"
+                  + "window.scrollTo(0,0);true");
+            }
             js(
                 "document.querySelector('.md-block[data-md-kind=\""
                     + kind
@@ -3067,7 +3072,8 @@ public final class AcceptanceRunner extends Instrumentation {
                 });
             check(
                 !org.jsoup.Jsoup.parse(document.get()).select(selector).isEmpty(),
-                "rendered block markup");
+                "rendered block markup for " + kind + ": "
+                    + document.get().substring(Math.max(0, document.get().length() - 800)));
             CountDownLatch painted = new CountDownLatch(1);
             ui(
                 () ->

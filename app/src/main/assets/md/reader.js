@@ -61,7 +61,10 @@
   function request(action,block){
     function send(){var raw=block.querySelector('.md-raw'),view=block.querySelector('.md-view');
       window.prompt('reader404-md-v1',JSON.stringify({action:action,id:block.getAttribute('data-md-id'),kind:block.getAttribute('data-md-kind'),source:raw?raw.value.substring(1):'',html:view?view.innerHTML:''}));}
-    if(action==='open')render(block).then(send);else send();
+    if(action==='open'){
+      var release=retain(block);
+      render(block).then(function(){try{send();}finally{release();}},release);
+    }else send();
   }
   // Preserve highlighting across newlines, including multiline tokens, in one linear DOM walk.
   function numberCode(code){
