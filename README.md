@@ -4,23 +4,20 @@
 
 **English** · [Русский](README_RU.md)
 
-**Development after 0.22.0** · Android 8.0 or later (API 26).
+**1.0.0** · Android 8.0 or later (API 26).
 
 An offline document and media reader for Android. Open books, scans, web archives, office documents and a whole folder of pictures or videos in one app. English and Russian interfaces are included; internet resources are disabled by default.
 
 404reader began as a small viewer for saved websites: it opened HTML folders with their images, styles and local links, and let you read the source code. It gradually grew into a reader for books, documents, scans and comics.
 
-Current development adds RAR7 comics, replaces the RAR decoder and improves archive error messages. These changes are available in this source tree; the published 0.22.0 APK uses the previous decoder. See [unreleased changes](docs/releases/unreleased.md).
+## In this release
 
-## Latest published release: 0.22.0
+- Read RAR7 comics, including solid archives and mixed RAR5/RAR7 streams, with a built-in Apache-2.0 RAR decoder.
+- RAR4/RAR5 page extraction is optimized; [comparative measurements](docs/rar/PERFORMANCE_RU.md) describe the tested archives and phone.
+- Archive failures retain their actual category through page loading. Long error messages wrap within the visible page or thumbnail.
+- Existing reading controls, format settings, folder operations and portable reading data carry forward into 1.0 without a library schema change.
 
-- Choose document panel buttons separately for each content group, with a checkbox, icon and label for each command. Format groups collapse and remember their state.
-- Rotate PDF/DjVu pages, images, comics, animations and video automatically when a 90° turn fits the viewing area better. Each format family has its own switch, off by default.
-- Choose whether files opened from Android or another app start in full screen, separately for each content group.
-- Find Backlight and Full screen in the document controls. Backlight replaces the previous Screen label; redundant settings explanations have been removed.
-- Rename and move folders in the file browser, with bookmarks, history and reading data following supported relocations.
-
-[Changes in 0.22.0](docs/releases/0.22.0.md) · [Architecture](docs/ARCHITECTURE_RU.md)
+[Changes in 1.0.0](docs/releases/1.0.0.md) · [Architecture](docs/ARCHITECTURE_RU.md)
 
 ## Screenshots
 
@@ -87,7 +84,7 @@ Folder-local `.404reader` files carry progress, bookmarks, history, document/gal
 
 Download published APKs from [GitHub Releases](https://github.com/kosatchev/404reader/releases), or build this source tree. Android 8.0 (API 26) or later is required. Install updates with the same application ID and signing certificate to retain the app’s private library.
 
-Updating from 0.19.0–0.21.0 retains the `reader-library.db` library. The older `library.db` is not imported. Your document files are preserved. Keep `.404reader` beside its folder when transferring a library to another device; private on-device data is not transferred automatically.
+Updating from 0.19.0–0.22.0 retains the `reader-library.db` library. The older `library.db` is not imported. Your document files are preserved. Keep `.404reader` beside its folder when transferring a library to another device; private on-device data is not transferred automatically.
 
 ## Limitations
 

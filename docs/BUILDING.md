@@ -65,8 +65,9 @@ supply the key; runner copies are temporary and removed after signing.
 
 Native decoder details: [DjVu](build/DJVU_RU.md),
 [images](build/IMAGES_RU.md), [Kindle](build/MOBI_RU.md).
-Third-party sources and authoritative licenses are in `third_party/`; RAR
-licensing restrictions are separate from ordinary GitHub build readiness.
+Third-party sources and authoritative licenses are in `third_party/`. The
+RAR decoder is the Apache-2.0 Java port of rars; the whole application's
+[F-Droid readiness](rar/FDROID_REVIEW_RU.md) is reviewed separately.
 
 ## Dependency repositories
 

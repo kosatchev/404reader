@@ -67,7 +67,8 @@ python3 tools/package_sources.py
 Подробности нативных декодеров: [DjVu](build/DJVU_RU.md),
 [изображения](build/IMAGES_RU.md), [Kindle](build/MOBI_RU.md).
 Сторонние исходники и авторитетные лицензии находятся в `third_party/`;
-лицензионные ограничения RAR оцениваются отдельно от готовности GitHub-сборки.
+декодер RAR — Java-порт rars под Apache-2.0. [Готовность всего приложения к
+F-Droid](rar/FDROID_REVIEW_RU.md) проверяется отдельно.
 
 ## Репозитории зависимостей
 
