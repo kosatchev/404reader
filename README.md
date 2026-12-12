@@ -4,13 +4,15 @@
 
 **English** · [Русский](README_RU.md)
 
-**0.22.0** · Android 8.0 or later (API 26).
+**Development after 0.22.0** · Android 8.0 or later (API 26).
 
 An offline document and media reader for Android. Open books, scans, web archives, office documents and a whole folder of pictures or videos in one app. English and Russian interfaces are included; internet resources are disabled by default.
 
 404reader began as a small viewer for saved websites: it opened HTML folders with their images, styles and local links, and let you read the source code. It gradually grew into a reader for books, documents, scans and comics.
 
-## In this release
+Current development adds RAR7 comics, replaces the RAR decoder and improves archive error messages. These changes are available in this source tree; the published 0.22.0 APK uses the previous decoder. See [unreleased changes](docs/releases/unreleased.md).
+
+## Latest published release: 0.22.0
 
 - Choose document panel buttons separately for each content group, with a checkbox, icon and label for each command. Format groups collapse and remember their state.
 - Rotate PDF/DjVu pages, images, comics, animations and video automatically when a 90° turn fits the viewing area better. Each format family has its own switch, off by default.
