@@ -236,31 +236,24 @@ public final class ComicAcceptance {
     runner.step(
         "Comic " + (saf ? "SAF" : "file") + " bookmark, reopen and fit preserve the selected archive page",
         () -> {
-          ImageReaderSession previous = (ImageReaderSession) app.readerSession;
+          AtomicReference<app.reader404.storage.DocRef> saved = new AtomicReference<>();
           runner.ui(
               () -> {
                 app.savePosition();
-                app.store.places.clear(app.current);
-                app.store.places.addPage(app.current, 2);
-                app.open(app.current.copy(), false, false, false);
+                saved.set(app.current.copy());
               });
-          runner.until(
-              () ->
-                  runner.state(
-                      () ->
-                          app.ready
-                              && app.readerSession != previous
-                              && app.readerSession instanceof ImageReaderSession));
-          ImageReaderSession reader = (ImageReaderSession) app.readerSession;
+          runner.check(saved.get().pdfPage == 2, "physical page captured before reopen");
+          ComicTestState.savePageBookmark(runner, saved.get());
+          ImageReaderSession reader = open(runner, Uri.parse(saved.get().uri),
+              () -> app.open(saved.get().copy(), false, false, false));
           runner.until(
               () ->
                           runner.state(() -> reader.sequence.part(reader.canvas.currentPage()).getSource() == 2
                               && reader.poster(reader.canvas.currentPage()) != null));
+          runner.check(ComicTestState.bookmarkPages(runner, saved.get()).equals(Collections.singletonList(2)),
+              "page bookmark");
           runner.ui(
               () -> {
-                runner.check(
-                    app.store.places.pages(app.current).equals(Collections.singletonList(2)),
-                    "page bookmark");
                 reader.canvas.zoomTo(PageZoom.Mode.FIT);
               });
           runner.until(

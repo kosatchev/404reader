@@ -2,6 +2,7 @@ package app.reader404.ui;
 
 import app.reader404.AcceptanceRunner;
 import app.reader404.R;
+import app.reader404.reader.DocumentButtons;
 import java.io.InputStream;
 import android.os.ParcelFileDescriptor;
 
@@ -64,13 +65,22 @@ public final class CompactMenuAcceptance {
   }
 
   public static void run(AcceptanceRunner r) throws Exception {
+    r.ui(() -> r.a.prefs.edit().putInt(DocumentButtons.Group.TEXT.getKey(),
+        DocumentButtons.Action.BOOKMARK.getBit()).apply());
     r.bookOpen("reader.fb2");
     r.ui(() -> { if (r.a.sourceOpen) r.a.closeSource(); });
-    r.step("Document commands have six roots and no nested submenus", () -> {
+    r.step("Document commands keep six roots and complete View and Tools submenus", () -> {
       r.ui(() -> {
         var entries = r.a.documentTools();
         r.check(entries.size() == 6, "six root commands including source, backlight and fullscreen");
-        r.check(ReaderToolEntry.find(entries, R.string.zoom_text_settings) == null, "zoom preferences only in settings");
+        var view = ReaderToolEntry.find(entries, R.string.document_view);
+        r.check(view != null && ReaderToolEntry.find(view.getChildren(), R.string.zoom_text_settings) != null,
+            "View includes text zoom settings");
+        r.check(entries.stream().noneMatch(entry -> entry.getId() == R.string.zoom_text_settings),
+            "zoom settings stay within View");
+        for (int index = 0; index < entries.size(); index++)
+          r.check(entries.get(index).getDocumentAction() == DocumentButtons.Action.values()[index],
+              "stable document command order");
         r.check(ReaderToolEntry.find(entries, R.string.fullscreen) != null, "fullscreen belongs to the document menu");
         r.check(ReaderToolEntry.find(r.a.tools(), R.string.fullscreen) == null, "fullscreen is absent from the application menu");
         r.check(ReaderToolEntry.find(entries, R.string.bookmark_navigation) == null, "navigation remains a toolbar action");
@@ -79,21 +89,26 @@ public final class CompactMenuAcceptance {
         var reset = ReaderToolEntry.find(entries, R.string.reset_document_progress);
         r.check(reset != null && reset.getDividerBefore(), "document reset separated from tools");
       });
-      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.book_tools)));
+      r.until(r::clickDocumentMenu);
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.document_view)));
       r.until(() -> r.accessibleBounds(r.a.s(R.string.chm_text_size)) != null);
       r.dismissDialog();
     });
     r.step("The document menu opens the current source", () -> {
-      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.book_tools)));
+      r.until(r::clickDocumentMenu);
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.show_source)));
       r.until(() -> r.state(() -> r.a.sourceReady));
       r.ui(() -> r.a.closeSource());
     });
-    r.step("File actions include Open with and the chooser can be cancelled", () -> {
-      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.book_tools)));
-      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.document_file)));
-      r.until(() -> r.accessibleBounds(r.a.s(R.string.file_copy)) != null);
+    r.step("The application menu owns Open with and its chooser can be cancelled", () -> {
+      r.ui(() -> {
+        r.check(ReaderToolEntry.find(r.a.tools(), R.string.open_with) != null
+            && ReaderToolEntry.find(r.a.tools(), R.string.share_document) != null,
+            "file commands belong to the application menu");
+        r.check(ReaderToolEntry.find(r.a.documentTools(), R.string.document_file) == null,
+            "document commands do not duplicate the file menu");
+      });
+      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.application_menu)));
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.open_with)));
       r.until(() -> {
         String owner = foregroundPackage(r);
@@ -117,17 +132,26 @@ public final class CompactMenuAcceptance {
     });
     r.step("Global thumbnail and typography preferences persist", () -> {
       r.ui(() -> r.a.openAux("settings"));
-      r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.format_settings)));
+      var columns = app.reader404.reader.PageLayouts.INSTANCE.columns(r.a.prefs);
       r.until(() -> r.clickAccessibleDescriptionOrScroll(r.a.s(R.string.zoom_pinch_settings)));
-      r.until(() -> chooseDialogValue(r, r.a.getString(R.string.zoom_thumbnail_columns, 3)));
-      r.until(() -> chooseDialogValue(r, r.a.getString(R.string.zoom_thumbnail_columns, 4)));
+      for (int column : columns) if (column != 4)
+        r.until(() -> chooseDialogValue(r, r.a.getString(R.string.zoom_thumbnail_columns, column)));
+      if (!columns.contains(4))
+        r.until(() -> chooseDialogValue(r, r.a.getString(R.string.zoom_thumbnail_columns, 4)));
       r.until(() -> r.clickAccessibleDescription(r.a.s(android.R.string.ok)));
       r.until(() -> r.state(() -> app.reader404.reader.PageLayouts.INSTANCE.columns(r.a.prefs).equals(java.util.Collections.singletonList(4))));
+      r.until(() -> r.clickAccessibleDescriptionOrScroll(r.a.s(R.string.format_settings)));
+      if (r.state(() -> r.a.prefs.getBoolean(DocumentButtons.Group.TEXT.getCollapsedKey(), false))) {
+        r.until(() -> r.clickAccessibleDescriptionOrScroll(r.a.s(R.string.format_text)));
+        r.until(() -> r.state(() -> !r.a.prefs.getBoolean(DocumentButtons.Group.TEXT.getCollapsedKey(), false)));
+      }
       r.until(() -> r.clickAccessibleDescriptionOrScroll(r.a.s(R.string.book_typography)));
       r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.book_font)));
       r.until(() -> chooseDialogValue(r, r.a.s(R.string.book_mono)));
       r.until(() -> r.accessibleBounds(r.a.s(R.string.cancel)) == null);
       r.until(() -> r.state(() -> r.a.prefs.getInt("book_font", -1) == 3));
+      r.ui(() -> r.a.getOnBackPressedDispatcher().onBackPressed());
+      r.until(() -> r.state(() -> r.a.screen.equals("settings") && !r.a.getFormatSettings()));
       r.ui(() -> r.a.getOnBackPressedDispatcher().onBackPressed());
       r.until(() -> r.state(() -> r.a.screen.equals("home") && r.a.ready));
     });

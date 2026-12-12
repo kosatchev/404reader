@@ -3,9 +3,8 @@ package app.reader404.ui;
 import app.reader404.AcceptanceRunner;
 import app.reader404.R;
 import app.reader404.reader.ReadingDocument;
+import app.reader404.reader.DocumentButtons;
 
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 
@@ -51,32 +50,34 @@ public final class WorkspaceAcceptance {
           runner.until(() -> runner.state(() -> runner.a.screen.equals("home") && runner.a.ready));
         });
     runner.step(
-        "Compose source split expands, collapses and copies the original markup",
+        "Compose source split preserves markup and supports wrapping and search",
         () -> {
-          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.show_source)));
+          runner.clickDocumentAction(DocumentButtons.Action.SOURCE);
           runner.until(() -> runner.state(() -> runner.a.sourceReady));
           var page = runner.a.page;
           var code = runner.a.code;
-          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.expand)));
-          runner.until(() -> runner.state(() -> runner.a.expanded));
-          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.collapse)));
-          runner.until(() -> runner.state(() -> !runner.a.expanded));
-          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.copy)));
+          String original = runner.textState(() -> runner.a.sourceText);
+          var token = java.util.regex.Pattern.compile("[A-Za-z]{4,}").matcher(original);
+          runner.check(token.find(), "the chapter source contains searchable markup");
+          String needle = token.group();
+          runner.until(() -> original.equals(new org.json.JSONTokener(
+              runner.js(code, "document.querySelector('pre')?document.querySelector('pre').textContent:null")).nextValue()));
+          String wrapped = runner.js(code, "document.body.classList.contains('code-wrap')");
+          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.source_wrap)));
+          runner.until(() -> !wrapped.equals(runner.js(code, "document.body.classList.contains('code-wrap')")));
+          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.source_wrap)));
+          runner.until(() -> wrapped.equals(runner.js(code, "document.body.classList.contains('code-wrap')")));
+          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.search_code)));
+          runner.until(() -> runner.setAccessibleText(runner.a.s(R.string.search_hint), needle));
+          runner.until(() -> runner.state(() -> runner.a.finding && runner.a.searchCode
+              && !runner.a.busySearch && runner.a.searchTotal > 0));
+          runner.until(() -> runner.clickAccessibleDescription(runner.a.s(R.string.search_code)));
+          runner.until(() -> runner.state(() -> !runner.a.finding));
           runner.ui(
               () -> {
-                var clipboard =
-                    (ClipboardManager) runner.a.getSystemService(Context.CLIPBOARD_SERVICE);
                 runner.check(
                     page == runner.a.page && code == runner.a.code, "unchanged document WebViews");
-                runner.check(
-                    clipboard.hasPrimaryClip()
-                        && clipboard
-                            .getPrimaryClip()
-                            .getItemAt(0)
-                            .getText()
-                            .toString()
-                            .equals(runner.a.sourceText),
-                    "clipboard contains the exact source");
+                runner.check(original.equals(runner.a.sourceText), "the source remains unchanged");
               });
         });
     runner.step(

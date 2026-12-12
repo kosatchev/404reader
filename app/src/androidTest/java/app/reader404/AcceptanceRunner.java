@@ -22,6 +22,7 @@ import app.reader404.library.LibraryStore;
 import app.reader404.media.ImageCodec;
 import app.reader404.media.ImageSettings;
 import app.reader404.reader.DocumentKind;
+import app.reader404.reader.DocumentButtons;
 import app.reader404.reader.DocumentLoader;
 import app.reader404.reader.PageLayouts;
 import app.reader404.reader.PageZoom;
@@ -1733,6 +1734,21 @@ public final class AcceptanceRunner extends Instrumentation {
     return false;
   }
 
+  /** A configurable command can be on the toolbar or inside its document menu. */
+  public void clickDocumentAction(DocumentButtons.Action action) throws Exception {
+    String title = textState(() -> a.documentTools().stream()
+        .filter(entry -> entry.getDocumentAction() == action).findFirst().orElseThrow().getTitle());
+    if (clickAccessibleDescription(title)) return;
+    until(this::clickDocumentMenu);
+    until(() -> clickAccessibleDescription(title));
+  }
+
+  /** The header toggle and its editable input intentionally share a localized label. */
+  public boolean clickAccessibleButton(String description) {
+    return accessibleAction(description, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK,
+        null, node -> !node.isEditable());
+  }
+
   private String scrollTarget = "";
   private boolean scrollBackward;
 
@@ -1763,6 +1779,11 @@ public final class AcceptanceRunner extends Instrumentation {
   }
 
   public boolean accessibleAction(String description, int requestedAction, Bundle args) {
+    return accessibleAction(description, requestedAction, args, node -> true);
+  }
+
+  private boolean accessibleAction(String description, int requestedAction, Bundle args,
+      java.util.function.Predicate<android.view.accessibility.AccessibilityNodeInfo> targetFilter) {
     android.view.accessibility.AccessibilityNodeInfo root =
         getUiAutomation().getRootInActiveWindow();
     if (root == null) return false;
@@ -1795,7 +1816,8 @@ public final class AcceptanceRunner extends Instrumentation {
                 boolean click =
                     target.getActionList().stream()
                         .anyMatch(action -> action.getId() == requestedAction);
-                if (target.isEnabled() && click && target.performAction(requestedAction, args))
+                if (target.isEnabled() && click && targetFilter.test(target)
+                    && target.performAction(requestedAction, args))
                   return true;
                 android.view.accessibility.AccessibilityNodeInfo parent = target.getParent();
                 target.recycle();
@@ -2361,7 +2383,7 @@ public final class AcceptanceRunner extends Instrumentation {
                                   .mapToObj(i -> a.historyList.getData().row(i).getId())
                                   .collect(java.util.stream.Collectors.toList())
                                   .equals(expected.get())));
-          until(() -> clickAccessibleDescription(a.s(R.string.clear_filter)));
+          until(() -> setAccessibleText(a.s(R.string.filter_current_list), ""));
           try {
             until(() -> state(() -> a.listFilter.query().isEmpty() && a.listFilter.active()));
           } catch (AssertionError failure) {
@@ -2372,7 +2394,7 @@ public final class AcceptanceRunner extends Instrumentation {
                     + state(() -> a.listFilter.active()),
                 failure);
           }
-          until(() -> clickAccessibleDescription(a.s(R.string.close_list_filter)));
+          until(() -> clickAccessibleButton(a.s(R.string.filter_current_list)));
           until(() -> state(() -> !a.listFilter.active()));
         });
     step(
@@ -2383,7 +2405,10 @@ public final class AcceptanceRunner extends Instrumentation {
           ui(
               () -> {
                 a.bookmarks.mode(false);
-                ((BookReaderSession) a.readerSession).step(1);
+                BookReaderSession reader = (BookReaderSession) a.readerSession;
+                String target = reader.book.chapters.stream().filter(path -> !path.equals(original))
+                    .findFirst().orElseThrow();
+                reader.withPosition(() -> reader.open(new BookContent.Target(target, ""), ""));
               });
           until(() -> state(() -> a.ready && a.canMoveInDocument(-1)));
           until(() -> clickAccessibleDescription(a.s(R.string.document_back)));
@@ -3132,6 +3157,8 @@ public final class AcceptanceRunner extends Instrumentation {
                 });
             until(() -> clickAccessibleDescription(a.s(R.string.close)));
             until(() -> state(() -> !inspector.isShowing()));
+            if (kind.equals("code"))
+              js("document.querySelector('.md-block[data-md-kind=code]').style.marginTop='';true");
             ui(
                 () ->
                     check(
@@ -3144,7 +3171,7 @@ public final class AcceptanceRunner extends Instrumentation {
         () -> {
           jsTrue(
               "(function(){var s=ReaderMd.stats();return"
-                  + " s.cacheBytes<=4194304&&s.cacheEntries<=32&&s.live<=48})()");
+                  + " s.cacheBytes<=4194304&&s.cacheEntries<=32&&s.live<=48&&s.retained===0})()");
         });
   }
 

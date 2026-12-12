@@ -52,13 +52,15 @@ internal object UpgradeAcceptance {
         if (seed) {
             r.check(info.versionName == "0.22.0", "seed must run on the preceding 0.22.0 APK")
             root.mkdirs()
+            val sample = File(root, "sample-${System.currentTimeMillis()}").apply { mkdirs() }
+            data.put("sample", sample.absolutePath)
             r.ui {
                 r.a.prefs.edit().putString("image_read_mode", "paged").apply()
                 SpreadSettings.saveDefaults(r.a.prefs, SpreadSettings.IMAGES,
                     SpreadSettings.Configuration(SpreadSettings.Method.OFF, SpreadSettings.Order.LEFT))
             }
             for (mode in modes) r.step("Seed upgrade progress and bookmark in ${mode.id}") {
-                val folder = File(root, mode.id).apply { mkdirs() }
+                val folder = File(sample, mode.id).apply { mkdirs() }
                 val file = File(folder, "reader4.cbr")
                 r.getTargetContext().assets.open("comics/reader4.cbr").use { input ->
                     file.outputStream().use { input.copyTo(it) }
@@ -98,18 +100,19 @@ internal object UpgradeAcceptance {
                 r.check(File(folder, ".404reader").isFile == (mode == ReaderDataLocation.FOLDERS),
                     "seed uses the requested storage owner")
             }
-            val portable = File(root, "folders/.404reader")
+            val portable = File(sample, "folders/.404reader")
             data.put("portableSha256", digest(portable))
             marker.writeText(data.toString(2) + "\n")
         } else {
             r.step("Package update retains device preferences and both data owners") {
+                val sample = File(data.getString("sample"))
                 r.check(versionCode > data.getLong("versionCode"), "the target APK version advanced")
                 r.check(ReaderDataLocation.selected(r.a.prefs) == ReaderDataLocation.INTERNAL,
                     "device storage preference survived installation")
                 r.check(r.a.prefs.getString("image_read_mode", "") == "paged", "reader preference survived installation")
-                r.check(digest(File(root, "folders/.404reader")) == data.getString("portableSha256"),
+                r.check(digest(File(sample, "folders/.404reader")) == data.getString("portableSha256"),
                     "folder data preserved before opening")
-                r.check(!File(root, "internal/.404reader").exists(), "internal mode has not written folder data")
+                r.check(!File(sample, "internal/.404reader").exists(), "internal mode has not written folder data")
             }
             for (mode in modes) r.step("Updated reader restores ${mode.id} progress and bookmark") {
                 val expected = data.getJSONObject(mode.id)
