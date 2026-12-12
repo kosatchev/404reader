@@ -169,6 +169,8 @@ public final class ComicAcceptance {
 
   private static void runSources(AcceptanceRunner runner, boolean saf) throws Exception {
     MainActivity app = runner.a;
+    // Reopening must use the same mode as capture, including after continuous-mode suites.
+    runner.ui(() -> app.prefs.edit().putString("image_read_mode", "paged").apply());
     File directory = new File(app.getFilesDir(), "fixtures/comics");
     for (String name :
         new String[] {"reader.cbz", "reader4.cbr", "reader5.cbr", "solid4.cbr", "solid5.cbr",
