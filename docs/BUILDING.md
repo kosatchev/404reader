@@ -131,7 +131,7 @@ Use the same repository/lint profiles for direct wrapper commands:
 `assemble` is the quick APK command; `build` also runs the attached checks.
 `export` depends on assembly, so a separate `assemble` command is unnecessary.
 Gradle reuses unchanged outputs; do not run `clean` for ordinary repeated builds.
-Release tasks require the existing external signing configuration. Gradle exports
+Signed release tasks require the existing external signing configuration. Gradle exports
 APKs and any R8 mappings, while the controller adds sources, public signatures,
 `build.json` and `SHA256SUMS`. Debug exports go to
 `artifacts/debug/<version>/`; an isolated `.qa` package uses `artifacts/qa/<version>/`.
@@ -142,6 +142,18 @@ selects another export root without moving Gradle's intermediate files.
 APK and mapping paths. The controller consumes this JSON instead of parsing
 Kotlin DSL. The small public `app.*` inputs also let CI select an installed SDK
 before Gradle starts. Neither file contains signing credentials.
+
+### Unsigned release for F-Droid
+
+```sh
+./gradlew --init-script tools/gradle/repositories.init.gradle --init-script tools/gradle/lint-policy.init.gradle -PunsignedRelease=true :app:assembleRelease
+```
+
+This explicitly skips loading private signing parameters and produces
+`app/build/outputs/apk/release/app-release-unsigned.apk`. The repository must sign
+this APK before installation. Ordinary release commands retain their existing
+signing requirements. The F-Droid recipe and dependency provenance are described
+in [tools/fdroid/README.md](../tools/fdroid/README.md).
 
 ### All variants or one
 

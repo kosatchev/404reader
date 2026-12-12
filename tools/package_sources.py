@@ -22,7 +22,7 @@ SOURCE_FILES = (
 )
 SOURCE_DIRS = (
     '.github/workflows', '.github/actions', 'gradle', 'app/src', 'third_party',
-    'art', 'docs', 'testdata', 'tools',
+    'art', 'docs', 'testdata', 'tools', 'fastlane',
 )
 LOCAL_PARTS = {
     '.git', '.agents', '.codex', '.claude', '.cursor', '.gemini',

@@ -24,6 +24,10 @@ class SourcePackagingTest(unittest.TestCase):
                 'app/src/main/assets/ocr/fast/tessdata/rus.traineddata',
                 'third_party/libtiff/LICENSE.md', 'testdata/book.pdf',
                 'tools/tests/test_example.py', '.github/workflows/android.yml',
+                'fastlane/metadata/android/en-US/full_description.txt',
+                'fastlane/metadata/android/ru-RU/full_description.txt',
+                'fastlane/metadata/android/en-US/images/icon.png',
+                'fastlane/metadata/android/ru-RU/images/phoneScreenshots/1.png',
             ]
             exclude = [
                 'local/plans/private.md', 'local/notes/session.md', 'local/audits/commits.json',

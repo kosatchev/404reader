@@ -1,0 +1,69 @@
+Categories:
+  - Multimedia
+  - Reading
+License: Apache-2.0
+AuthorName: Dmitry Kosatchev
+AuthorEmail: kosatchev@yandex.com
+SourceCode: https://github.com/kosatchev/404reader
+IssueTracker: https://github.com/kosatchev/404reader/issues
+Changelog: https://github.com/kosatchev/404reader/releases
+
+AutoName: 404reader
+
+RepoType: git
+Repo: https://github.com/kosatchev/404reader.git
+
+Builds:
+  - versionName: 1.0.0
+    versionCode: 30
+    commit: 5794ab2cdf2ab984fbf51b00e429b4cfeb62511e
+    subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y openjdk-21-jdk-headless
+      - update-java-alternatives --set java-1.21.0-openjdk-amd64
+      - sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0' 'cmake;3.22.1'
+    gradle:
+      - yes
+    prebuild:
+      - sed -i '/getByName("release")/s/signingConfig.*; //' build.gradle.kts
+      - python3 ../tools/assets/fetch_markdown_assets.py --verify
+      - python3 ../tools/assets/fetch_ocr_models.py --verify
+    scandelete:
+      - docs/examples/404reader-examples-1.zip
+      - testdata/books/multiple.fb2.zip
+      - testdata/books/reader.fb2.zip
+      - testdata/books/font-original.bin
+      - testdata/site/unknown.bin
+      - testdata/site/excluded.exe
+      - third_party/rars-java/testdata/*.bin
+    ndk: 28.2.13676358
+    preassemble:
+      - --init-script
+      - ../tools/gradle/repositories.init.gradle
+      - --init-script
+      - ../tools/gradle/lint-policy.init.gradle
+    gradleprops:
+      - unsignedRelease=true
+
+MaintainerNotes: |-
+  The first prebuild command removes the 1.0.0 inline signing assignment which
+  fdroidserver cannot strip. Later source versions support unsignedRelease
+  directly and put signingConfig assignments on separate lines.
+
+  Native MOBI, DjVu and TIFF/JPEG engines are built from vendored sources by
+  Gradle preBuild. Maven Central, Google Maven and JitPack provide the other
+  freely licensed dependencies. Upstream third-party notices remain in the APK.
+
+  The example ZIP, two FB2 test ZIPs and synthetic binary test payloads are
+  unused by release builds. No runtime binary is exempted from scanning.
+
+  UpdateCheckName only skips static extraction of the applicationId property
+  expression; fdroid build still verifies the actual APK identity.
+
+AutoUpdateMode: Version v%v
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+UpdateCheckName: Ignore
+UpdateCheckData: gradle.properties|versionCode=(\d+)|.|versionName=(.+)
+CurrentVersion: 1.0.0
+CurrentVersionCode: 30

@@ -1,0 +1,6 @@
+RAR7 comics, including solid archives and mixed RAR5/RAR7 streams.
+Apache-2.0 RAR decoder and faster RAR4/RAR5 extraction.
+Fixed empty final RAR5 blocks, archive error reporting and cleanup after interrupted opening.
+Long page errors wrap within the page or thumbnail.
+Expanded Markdown blocks retain content during cache eviction.
+Existing library and folder reading data are preserved.

@@ -132,7 +132,7 @@ HTTPS-адрес одновременно для Gradle и Robolectric. Исто
 `assemble` — быстрая команда получения APK; `build` также запускает связанные
 проверки. `export` зависит от сборки: отдельный запуск `assemble` перед ним не
 нужен. Gradle повторно использует неизменившиеся результаты; для обычной сборки
-не запускайте `clean`. Release требует существующую внешнюю конфигурацию подписи.
+не запускайте `clean`. Подписанный release требует существующую внешнюю конфигурацию подписи.
 Gradle экспортирует APK и используемые R8 mappings; контроллер добавляет
 исходники, публичные подписи, `build.json` и `SHA256SUMS`. Debug экспортируется в
 `artifacts/debug/<version>/`, изолированный пакет `.qa` — в `artifacts/qa/<version>/`,
@@ -143,6 +143,18 @@ release — в `artifacts/<version>/`. `-Papp.artifactsDir=/absolute/path` вы�
 пути APK и mappings. Контроллер читает JSON вместо разбора Kotlin DSL. Публичные
 входы `app.*` также позволяют CI выбрать установленный SDK до запуска Gradle.
 Секретных параметров подписи в этих файлах нет.
+
+### Неподписанный release для F-Droid
+
+```sh
+./gradlew --init-script tools/gradle/repositories.init.gradle --init-script tools/gradle/lint-policy.init.gradle -PunsignedRelease=true :app:assembleRelease
+```
+
+Этот явный режим пропускает загрузку приватных параметров подписи и создаёт
+`app/build/outputs/apk/release/app-release-unsigned.apk`. Перед установкой
+репозиторий должен подписать этот APK. Обычные команды release сохраняют
+существующие требования к подписи. Рецепт F-Droid и происхождение зависимостей
+описаны в [tools/fdroid/README.md](../tools/fdroid/README.md).
 
 ### Все варианты или один
 

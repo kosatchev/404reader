@@ -1,0 +1,26 @@
+404reader opens local books, documents, scans, saved websites and folders of pictures or videos. English and Russian interfaces are included. Android 8.0 or later is required.
+
+<b>Formats</b>
+• Books: EPUB, FB2/FB2.ZIP, DRM-free MOBI/AZW3, CHM, Markdown and TXT.
+• Scans: PDF with text search and offline English/Russian OCR; DjVu with an embedded text layer.
+• Saved websites: HTML/XHTML folders with local images, styles, JavaScript and links; MHT/MHTML archives.
+• Documents: DOCX, DOC, RTF, ODT and FODT with text reflow.
+• Comics: CBZ and CBR/RAR4/RAR5/RAR7, including solid archives.
+• Media: images, animations and local videos in naturally sorted folders.
+• Source files: XML, SVG, CSS, JavaScript and JSON.
+
+Markdown tables, formulas, Mermaid diagrams and highlighted code work offline. Wide blocks can open in a separate zoomable view.
+
+<b>Reading</b>
+Choose paged or continuous reading, adjust text and page themes, crop page margins, split spreads into halves and browse thumbnails. Search text, save place bookmarks and return to your reading progress. Fullscreen reading and reader brightness controls are included.
+
+<b>Your folders</b>
+Browse folders through Android's file picker. Rename, move, copy and share files where the storage provider allows it. Keep progress, bookmarks, document settings and saved OCR in folder-local .404reader files, or choose private on-device storage for reading data.
+
+Network resources are disabled by default. You can enable them for web documents.
+
+<b>Limitations</b>
+DRM, fixed-layout EPUB, Kindle KFX and Print Replica are unsupported. Password-protected and multipart comics must be extracted separately; the RAR dictionary limit is 64 MiB. Complex office layouts may differ after reflow. HEIF and video codec support depends on Android and the device. Separate OCR for DjVu, images and comics is not included.
+
+<b>Screenshot credits</b>
+Flatland by Edwin A. Abbott and The Time Machine by H. G. Wells, in Standard Ebooks editions; Earth at Night by NASA. PDF imagery is credited to NASA's Earth Observatory and the International Space Station, with full credits in the book.

@@ -11,16 +11,19 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+val unsignedRelease = providers.gradleProperty("unsignedRelease").getOrElse("false").toBooleanStrict()
 val releaseSigning = Properties()
 val secretDirectory = providers.environmentVariable("READER_SECRETS_DIR").getOrElse(
     File(providers.environmentVariable("DEV_SECRETS_HOME").getOrElse(
         File(System.getProperty("user.home"), "dev-secrets").path), "404reader").path)
 val signingInputs = rootProject.file(providers.environmentVariable("READER_SIGNING_PROPERTIES")
     .getOrElse(File(secretDirectory, "signing.properties").path))
-if (signingInputs.isFile) signingInputs.inputStream().use { releaseSigning.load(it) }
-listOf("storePassword", "keyPassword", "keyAlias").forEach { name ->
-    providers.environmentVariable("READER_SIGNING_" + name.uppercase(Locale.ROOT)).orNull
-        ?.let { releaseSigning.setProperty(name, it) }
+if (!unsignedRelease) {
+    if (signingInputs.isFile) signingInputs.inputStream().use { releaseSigning.load(it) }
+    listOf("storePassword", "keyPassword", "keyAlias").forEach { name ->
+        providers.environmentVariable("READER_SIGNING_" + name.uppercase(Locale.ROOT)).orNull
+            ?.let { releaseSigning.setProperty(name, it) }
+    }
 }
 
 android {
@@ -30,6 +33,10 @@ android {
     buildToolsVersion = "36.0.0"
     ndkVersion = "28.2.13676358"
     buildFeatures { resValues = true; compose = true }
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
     defaultConfig {
         applicationId = providers.gradleProperty("app.applicationId").get()
         minSdk = providers.gradleProperty("app.minSdk").get().toInt()
@@ -58,13 +65,20 @@ android {
     }
     buildTypes {
         getByName("debug") {
-            if (releaseSigning.getProperty("storePassword") != null) signingConfig = signingConfigs.getByName("local")
+            if (releaseSigning.getProperty("storePassword") != null) {
+                signingConfig = signingConfigs.getByName("local")
+            }
             if (providers.gradleProperty("isolatedDeviceTest").getOrElse("false").toBoolean()) {
                 applicationIdSuffix = ".qa"
                 resValue("string", "app_display_name", "404reader QA")
             }
         }
-        getByName("release") { signingConfig = signingConfigs.getByName("local"); isMinifyEnabled = false }
+        getByName("release") {
+            if (!unsignedRelease) {
+                signingConfig = signingConfigs.getByName("local")
+            }
+            isMinifyEnabled = false
+        }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     testOptions { unitTests.isIncludeAndroidResources = true }
