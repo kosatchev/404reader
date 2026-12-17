@@ -72,7 +72,7 @@ Settings → Appearance offers Compact, Normal and With button labels navigation
 
 Tap a format group heading to collapse or expand it; the state is remembered. Document panel buttons offers a checkbox, icon and label for each root command. Selected commands appear on the panel; others stay in the menu in a fixed order: bookmark, View, Tools, text/source, Backlight, Full screen. View and Tools move as complete submenus. Defaults are bookmark for text/books, text for PDF/DjVu, fullscreen for images/comics and video/animation, and source for HTML/CHM. Wrapping, search and chapter/bookmark navigation retain their existing controls.
 
-Format settings offers independent Auto-rotate content switches for PDF/DjVu, images/comics and animations/video. Content turns 90° clockwise when it fits the viewing area better; the original file stays unchanged. All three switches are off by default.
+Use **View → Auto-rotate content** or **Format settings** to change the same switch. PDF/DjVu, images/comics and animations/video each have their own switch. In mixed folders, View follows the current item. Matching controls use the same icons in both places. Content turns 90° clockwise when it fits the viewing area better; the original file stays unchanged. All three switches are off by default.
 
 Each format group also offers Open external files in full screen. It chooses full screen or normal mode when Android or another app opens a file; opening from 404reader’s folders, history and bookmarks keeps its existing behaviour. The default is normal mode.
 

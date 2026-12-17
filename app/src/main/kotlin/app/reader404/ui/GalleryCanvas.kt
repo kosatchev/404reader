@@ -255,7 +255,7 @@ internal class GalleryCanvas(
 
     fun rotated(page: Int): Boolean {
         val photo = host.photo(page) ?: return false
-        val key = if (host.isVideo(page) || photo.metadata.animated) ContentRotation.MEDIA else ContentRotation.IMAGES
+        val key = host.rotationKey(page, photo)
         if (!host.a.prefs.getBoolean(key, false)) return false
         val crop = bounds(page)
         return ContentRotation.needed(photo.metadata.width * crop.width(), photo.metadata.height * crop.height(),

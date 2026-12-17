@@ -202,22 +202,39 @@ internal fun SettingHelpButton(title: Int, help: Int) {
         confirmButton = { TextButton(onClick = { visible = false }) { Text(stringResource(android.R.string.ok)) } })
 }
 
-private fun settingGlyph(title: Int): String = when (title) {
+internal val viewGlyphs = mapOf(
+    R.string.book_read_mode to "chapters", R.string.spread_pages to "chapters",
+    R.string.pdf_crop_margins to "crop", R.string.zoom_menu to "search",
+    R.string.fullscreen_exit_button to "fullscreen-exit",
+    R.string.content_auto_rotate to "rotate", R.string.reading_theme to "theme",
+    R.string.chm_encoding to "text", R.string.chm_text_size to "text",
+    R.string.zoom_text_settings to "text", R.string.chm_layout to "layout",
+    R.string.media_loop to "repeat", R.string.media_continue to "play-next",
+)
+
+internal fun settingGlyph(title: Int): String = viewGlyphs[title] ?: when (title) {
     R.string.list_covers -> "image"
-    R.string.reading_theme, R.string.theme -> "theme"
+    R.string.theme -> "theme"
     R.string.navigation_mode -> "chapters"
     R.string.document_panel_buttons -> "document-tools"
-    R.string.zoom_text_settings, R.string.book_typography, R.string.chm_text_size -> "text"
+    R.string.book_typography -> "text"
     R.string.zoom_page_settings, R.string.zoom_pinch_settings, R.string.image_preload -> "image"
-    R.string.spread_pages -> "chapters"
+    R.string.external_open_fullscreen -> "fullscreen"
+    R.string.ocr_quality -> "scan"
+    R.string.ocr_clear -> "trash"
+    R.string.video_autoplay, R.string.animation_autoplay -> "play"
+    R.string.media_still_time, R.string.media_animation_time -> "timer"
+    R.string.javascript -> "code"
+    R.string.network -> "globe"
+    R.string.autohide -> "fullscreen"
+    R.string.reader_data_location, R.string.portable_folder -> "folder"
+    R.string.format_settings -> "document-tools"
     R.string.device_access -> "phone"
     R.string.reset_all_progress -> "bookmark"
     R.string.pdf_licenses, R.string.help, R.string.fullscreen_hint -> "info"
     R.string.rate_app -> "thumb-up"
     R.string.feedback -> "feedback"
     R.string.screen_controls -> "brightness"
-    R.string.media_loop -> "repeat"
-    R.string.media_continue -> "play-next"
     else -> "settings"
 }
 

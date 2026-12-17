@@ -1,4 +1,5 @@
 package app.reader404.ui
+import app.reader404.reader.ContentRotation
 
 import app.reader404.reader.ReadingHint
 
@@ -763,6 +764,9 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         if (foreground) canvas.invalidate()
     }
 
+    fun rotationKey(page: Int, photo: Photo?): String =
+        if (isVideo(page) || photo?.metadata?.animated == true) ContentRotation.MEDIA else ContentRotation.IMAGES
+
     fun isVideo(page: Int): Boolean {
         val row: DirectoryIndex.Row? = row(page)
         return row != null && VideoKinds.supported(row.name, row.mime)
@@ -921,6 +925,8 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
             a.prefs.edit().putBoolean("image_crop_margins", canvas.crop).apply()
             canvas.dataChanged()
         }))
+        val current = canvas.currentPage()
+        view.add(ViewerSettingsUi.rotationEntry(a, rotationKey(current, photo(current))))
         view.add(ReaderToolEntry(6000, a.s(R.string.zoom_menu), action = {
             PageZoomCommands.choose(a, true, canvas.mode == PdfReadMode.CONTINUOUS, canvas::zoomTo, canvas::thumbnails)
         }))
@@ -929,7 +935,6 @@ constructor(activity: MainActivity, initial: DocRef, archive: ComicArchive? = nu
         view.add(ReaderToolEntry(R.string.spread_pages, a.s(R.string.spread_pages),
             action = { SpreadUi.document(a, true, spreadIdentity) }))
         if (sequence.mode != PageSequence.Mode.OFF && count > 0) {
-            val current = canvas.currentPage()
             val source = if (comic == null) row(current)?.uri ?: document.uri else sequence.part(current).source.toString()
             view.add(ReaderToolEntry(R.string.spread_page_rule, a.s(R.string.spread_page_rule),
                 enabled = !isVideo(current) && photo(current)?.metadata?.animated != true,

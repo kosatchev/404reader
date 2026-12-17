@@ -1,6 +1,7 @@
 package app.reader404.ui
 
 import app.reader404.reader.PageThemeScope
+import app.reader404.reader.ContentRotation
 
 import app.reader404.MainActivity
 import app.reader404.R
@@ -93,6 +94,20 @@ internal class PdfControlsComposeTest {
         compose.onNodeWithTag("reader-page-number").assertDoesNotExist()
         compose.onNodeWithTag("reader-previous").assertIsEnabled().performClick()
         await { pdf.canvas.currentPage() == 1 }
+    }
+
+    @Test
+    fun viewMenuChangesTheDocumentRotationSwitchInFormatSettings() {
+        open()
+        compose.onNodeWithTag("reader-tools").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.document_view}").performClick()
+        compose.onNodeWithTag("reader-tool:${R.string.content_auto_rotate}").performScrollTo().performClick()
+        compose.runOnIdle {
+            val toggles = FormatSettingsSnapshot.read(app).toggles
+            assertTrue(toggles.single { it.key == ContentRotation.DOCUMENTS }.enabled)
+            assertFalse(toggles.single { it.key == ContentRotation.IMAGES }.enabled)
+            assertFalse(toggles.single { it.key == ContentRotation.MEDIA }.enabled)
+        }
     }
 
     @Test

@@ -71,6 +71,42 @@ internal class GlyphArtwork {
                 line(c, 4f, 4f, 6f, 6f); line(c, 18f, 18f, 20f, 20f)
                 line(c, 4f, 20f, 6f, 18f); line(c, 18f, 6f, 20f, 4f)
             }
+            "rotate" -> {
+                c.drawRoundRect(3f, 9f, 13f, 21f, 1f, 1f, p)
+                c.drawArc(1f, 3f, 21f, 23f, -105f, 105f, false, p)
+                line(c, 17f, 10f, 21f, 14f, 23f, 9f)
+            }
+            "layout" -> {
+                c.drawRect(3f, 4f, 21f, 20f, p)
+                line(c, 3f, 9f, 21f, 9f)
+                line(c, 10f, 9f, 10f, 20f)
+            }
+            "scan" -> {
+                for (i in 0..3) {
+                    line(c, 3f, 8f, 3f, 3f, 8f, 3f)
+                    c.rotate(90f, 12f, 12f)
+                }
+                line(c, 8f, 9f, 16f, 9f)
+                line(c, 12f, 9f, 12f, 16f)
+            }
+            "trash" -> {
+                line(c, 4f, 6f, 20f, 6f)
+                line(c, 9f, 6f, 9f, 3f, 15f, 3f, 15f, 6f)
+                line(c, 6f, 6f, 7f, 21f, 17f, 21f, 18f, 6f)
+                line(c, 10f, 10f, 10f, 17f)
+                line(c, 14f, 10f, 14f, 17f)
+            }
+            "play" -> line(c, 6f, 4f, 19f, 12f, 6f, 20f, 6f, 4f)
+            "timer" -> {
+                c.drawCircle(12f, 14f, 8f, p)
+                line(c, 10f, 2f, 14f, 2f)
+                line(c, 12f, 14f, 12f, 9f)
+            }
+            "globe" -> {
+                c.drawCircle(12f, 12f, 9f, p)
+                c.drawOval(8f, 3f, 16f, 21f, p)
+                line(c, 3f, 12f, 21f, 12f)
+            }
             "crop" -> { line(c, 6f, 2f, 6f, 18f, 22f, 18f); line(c, 2f, 6f, 18f, 6f, 18f, 22f) }
             "share" -> {
                 line(c, 7f, 11f, 17f, 5f); line(c, 7f, 13f, 17f, 19f)

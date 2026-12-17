@@ -112,6 +112,15 @@ internal object ViewerSettingsUi {
         app.settingsRevision++
     }
 
+    fun rotationEntry(app: MainActivity, key: String): ReaderToolEntry {
+        val checked = app.prefs.getBoolean(key, false)
+        return ReaderToolEntry(R.string.content_auto_rotate, app.s(R.string.content_auto_rotate),
+            checked = checked, action = {
+                app.prefs.edit().putBoolean(key, !checked).apply()
+                preferenceChanged(app, key)
+            })
+    }
+
     fun preferenceChanged(app: MainActivity, key: String) {
         when (val reader = app.readerSession) {
             is PdfReaderSession -> when (key) {

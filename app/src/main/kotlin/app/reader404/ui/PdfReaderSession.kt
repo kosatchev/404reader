@@ -634,6 +634,7 @@ internal class PdfReaderSession(
                 canvas::zoomTo, canvas::thumbnails)
         }))
         (host.activity as? MainActivity)?.let { app ->
+            view.add(ViewerSettingsUi.rotationEntry(app, ContentRotation.DOCUMENTS))
             view.add(ReaderToolEntry(R.string.spread_pages, s(R.string.spread_pages),
                 action = { SpreadUi.document(app, false, host.ref.id()) }))
             if (sequence.mode != PageSequence.Mode.OFF) {

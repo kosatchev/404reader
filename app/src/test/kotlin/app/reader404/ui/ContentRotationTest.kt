@@ -1,6 +1,7 @@
 package app.reader404.ui
 
 import app.reader404.MainActivity
+import app.reader404.R
 import app.reader404.formats.PdfMargins
 import app.reader404.formats.PdfEngine
 import app.reader404.formats.SpreadPdfEngineTest
@@ -35,6 +36,36 @@ internal class ContentRotationTest {
         return reader
     }
 
+    private fun rotationItem(entries: List<ReaderToolEntry>): ReaderToolEntry =
+        requireNotNull(ReaderToolEntry.find(entries, R.string.document_view))
+            .children.single { it.id == R.string.content_auto_rotate }
+
+    @Test fun viewMenuFollowsTheCurrentImageOrAnimationAndSharesFormatSettings() {
+        val reader = open("landscape.png")
+        val item = rotationItem(reader.tools())
+        assertEquals(false, item.checked)
+        assertTrue(item.activate())
+        assertTrue(reader.canvas.rotated(0))
+        assertEquals(true, rotationItem(reader.tools()).checked)
+        reader.photos.put(app.current!!.uri, ImageReaderSession.Photo(
+            ImageCodec.Metadata(1200, 800, 1, true, "gif"), PdfMargins.Bounds.FULL, ""))
+        val animation = rotationItem(reader.tools())
+        assertEquals(false, animation.checked)
+        assertTrue(animation.activate())
+        assertTrue(reader.canvas.rotated(0))
+        assertTrue(app.prefs.getBoolean(ContentRotation.IMAGES, false))
+        assertTrue(app.prefs.getBoolean(ContentRotation.MEDIA, false))
+        assertFalse(app.prefs.getBoolean(ContentRotation.DOCUMENTS, false))
+    }
+
+    @Test fun formatSwitchesUseSpecificIconsAndMatchViewCommands() {
+        for (toggle in FormatSettingsSnapshot.read(app).toggles) {
+            assertNotEquals(toggle.key, "settings", settingGlyph(toggle.title))
+        }
+        for ((title, glyph) in viewGlyphs) assertEquals(glyph, settingGlyph(title))
+        assertEquals("rotate", settingGlyph(R.string.content_auto_rotate))
+    }
+
     @Test fun imagesRotateWithoutEnablingRotationForAnimationOrVideo() {
         app.prefs.edit().putBoolean(ContentRotation.IMAGES, true).putBoolean(ContentRotation.MEDIA, false).apply()
         val reader = open("landscape.png")
@@ -54,6 +85,7 @@ internal class ContentRotationTest {
         app.prefs.edit().putBoolean(ContentRotation.IMAGES, false).putBoolean(ContentRotation.MEDIA, true).apply()
         val reader = open("landscape.mp4")
         assertTrue(reader.canvas.rotated(0))
+        assertEquals(true, rotationItem(reader.tools()).checked)
         reader.video.bind(reader.row(0), android.graphics.RectF(0f, 0f, 400f, 600f), false, 10000)
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         assertTrue(reader.video.viewState.rotated)
