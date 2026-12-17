@@ -1,0 +1,2 @@
+Toggle Auto-rotate content from the View menu. PDF/DjVu, images/comics and animations/video keep separate preferences. In a mixed folder, the switch follows the current item.
+Matching options in View and Format settings now share icons. New icons identify playback, OCR, network access and other settings.

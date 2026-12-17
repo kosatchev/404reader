@@ -46,6 +46,37 @@ Builds:
     gradleprops:
       - unsignedRelease=true
 
+  - versionName: 1.1.0
+    versionCode: 31
+    commit: v1.1.0
+    subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y openjdk-21-jdk-headless
+      - update-java-alternatives --set java-1.21.0-openjdk-amd64
+      - sdkmanager 'platforms;android-37.1' 'build-tools;36.0.0' 'cmake;3.22.1'
+    gradle:
+      - yes
+    prebuild:
+      - python3 ../tools/assets/fetch_markdown_assets.py --verify
+      - python3 ../tools/assets/fetch_ocr_models.py --verify
+    scandelete:
+      - docs/examples/404reader-examples-1.zip
+      - testdata/books/multiple.fb2.zip
+      - testdata/books/reader.fb2.zip
+      - testdata/books/font-original.bin
+      - testdata/site/unknown.bin
+      - testdata/site/excluded.exe
+      - third_party/rars-java/testdata/*.bin
+    ndk: 28.2.13676358
+    preassemble:
+      - --init-script
+      - ../tools/gradle/repositories.init.gradle
+      - --init-script
+      - ../tools/gradle/lint-policy.init.gradle
+    gradleprops:
+      - unsignedRelease=true
+
 MaintainerNotes: |-
   The first prebuild command removes the 1.0.0 inline signing assignment which
   fdroidserver cannot strip. Later source versions support unsignedRelease
@@ -65,5 +96,5 @@ AutoUpdateMode: Version v%v
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
 UpdateCheckName: Ignore
 UpdateCheckData: gradle.properties|versionCode=(\d+)|.|versionName=(.+)
-CurrentVersion: 1.0.0
-CurrentVersionCode: 30
+CurrentVersion: 1.1.0
+CurrentVersionCode: 31

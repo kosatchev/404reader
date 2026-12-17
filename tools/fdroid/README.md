@@ -1,7 +1,7 @@
 # F-Droid build recipe
 
 The recipe in [metadata/app.reader404.yml](metadata/app.reader404.yml) targets the
-public 1.0.0 source commit, version code 30. It can be copied into an `fdroiddata`
+v1.1.0 tag, version code 31, and retains the 1.0.0 build. It can be copied into an `fdroiddata`
 checkout; it does not submit or publish the application.
 
 ```sh
@@ -9,7 +9,7 @@ cp tools/fdroid/metadata/app.reader404.yml /path/to/fdroiddata/metadata/
 cd /path/to/fdroiddata
 fdroid lint app.reader404
 fdroid rewritemeta app.reader404
-fdroid build --test --stop --scan-binary app.reader404:30
+fdroid build --test --stop --scan-binary app.reader404:31
 ```
 
 ## App listing
@@ -32,7 +32,7 @@ mkdir -p /path/to/fdroiddata/metadata/app.reader404
 cp -R fastlane/metadata/android/. /path/to/fdroiddata/metadata/app.reader404/
 ```
 
-For a later release containing the listing, use its upstream files and remove
+For 1.1.0 and later releases containing the listing, use its upstream files and remove
 the corresponding per-app locale copies from fdroiddata to avoid stale
 overrides. The local source packager includes `fastlane/`; Git-based source
 archives include it once committed. Existing release tags are unchanged.
@@ -50,8 +50,7 @@ Do not use `--on-server` on a development host.
 
 F-Droid strips signing configuration before building. The first `prebuild`
 command also removes the old inline signing assignment from 1.0.0, which cannot
-be stripped automatically. It is a no-op on later sources with separate
-`signingConfig` lines. Current sources support an explicit
+be stripped automatically. The 1.1.0 recipe omits this step. Current sources support an explicit
 `-PunsignedRelease=true` without loading private signing parameters.
 They also disable AGP's dependency metadata in APK/AAB output. F-Droid's scanner
 rejects the extra encrypted dependency block present in developer-signed 1.0.0

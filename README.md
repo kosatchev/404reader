@@ -4,7 +4,7 @@
 
 **English** · [Русский](README_RU.md)
 
-**1.0.0** · Android 8.0 or later (API 26).
+**1.1.0** · Android 8.0 or later (API 26).
 
 An offline document and media reader for Android. Open books, scans, web archives, office documents and a whole folder of pictures or videos in one app. English and Russian interfaces are included; internet resources are disabled by default.
 
@@ -17,7 +17,7 @@ An offline document and media reader for Android. Open books, scans, web archive
 - Archive failures retain their actual category through page loading. Long error messages wrap within the visible page or thumbnail.
 - Existing reading controls, format settings, folder operations and portable reading data carry forward into 1.0 without a library schema change.
 
-[Changes in 1.0.0](docs/releases/1.0.0.md) · [Architecture](docs/ARCHITECTURE_RU.md)
+[Changes in 1.1.0](docs/releases/1.1.0.md) · [Architecture](docs/ARCHITECTURE_RU.md)
 
 ## Screenshots
 
