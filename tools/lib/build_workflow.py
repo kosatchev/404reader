@@ -66,12 +66,14 @@ def collect_reports(root, version, artifacts=None):
         report = root / 'app/build/reports' / name
         if report.is_file():
             shutil.copy2(report, target / name)
-    if (root / 'third_party/rars-java/src').is_dir():
+    for module, directory in [('rars-java', 'rar-kernel'), ('zim-java', 'zim-kernel')]:
+        if not (root / 'third_party' / module / 'src').is_dir():
+            continue
         for name in ('result.json', 'stdout.txt', 'stderr.txt'):
-            report = root / 'app/build/reports/rar-kernel' / name
+            report = root / 'app/build/reports' / directory / name
             if report.is_file():
-                (target / 'rar-kernel').mkdir(exist_ok=True)
-                shutil.copy2(report, target / 'rar-kernel' / name)
+                (target / directory).mkdir(exist_ok=True)
+                shutil.copy2(report, target / directory / name)
     return target
 
 

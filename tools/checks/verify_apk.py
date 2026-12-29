@@ -121,6 +121,14 @@ with zipfile.ZipFile(apk) as z:
     rar_notice=z.read('assets/NOTICE_COMICS.txt').decode('utf-8')
     assert 'bitplane/rars 0.13.3' in rar_notice and '65eb9496f3ec7100f259b6fab12253fe59efd89b' in rar_notice
     assert 'Apache License' in rar_notice
+    zim = 'Lapp/reader404/formats/zim/'
+    assert {zim + name + ';' for name in (
+        'ZimArchive', 'ZimEntry', 'ZimBlob', 'ZimCluster',
+    )} <= defined_classes
+    assert not any(name.startswith(zim) and 'Test' in name for name in defined_classes)
+    zim_notice = z.read('assets/NOTICE_ZIM.txt')
+    assert zim_notice == (root / 'app/src/main/assets/NOTICE_ZIM.txt').read_bytes()
+    assert not any(name.endswith('.zim') for name in z.namelist()), 'Test ZIM in release APK'
     assert {'Lapp/reader404/ui/ListFilter;','Lapp/reader404/ui/HistoryList;','Lapp/reader404/library/ReadingBookmark;','Lapp/reader404/library/BookmarkStore;','Lapp/reader404/ui/BookmarkController;','Lapp/reader404/ui/BookmarkNavigationDialog;','Lapp/reader404/ui/BookmarkLibrary;','Lapp/reader404/ui/ReaderDisplay;','Lapp/reader404/ui/PdfCanvas;','Lapp/reader404/ui/WrapTransition;','Lapp/reader404/reader/ReadingTheme;','Lapp/reader404/reader/ReadingStyle;','Lapp/reader404/formats/ThemeArchive;','Lapp/reader404/formats/MarkdownBook;','Lapp/reader404/formats/MarkdownAssets;','Lorg/commonmark/ext/footnotes/FootnotesExtension;'}<=defined_classes
     assert 'assets/NOTICE_MARKDOWN.txt' in z.namelist()
     for asset in ['reader.js','reader.css','mermaid.min.js','highlight.min.js','katex/katex.min.js','katex/katex.min.css']:

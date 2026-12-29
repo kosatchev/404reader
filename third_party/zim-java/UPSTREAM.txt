@@ -1,0 +1,25 @@
+dignifiedquire/zim 0.5.0
+https://github.com/dignifiedquire/zim/tree/82b897e479254601efdabc0f37c1cb9e7e20f7d3
+Commit 82b897e479254601efdabc0f37c1cb9e7e20f7d3
+Authors listed in Cargo.toml include Friedel Ziegelmayer and Andrew Chin.
+The upstream README offers Apache-2.0 or MIT at the recipient's option.
+This derivative uses Apache-2.0. LICENSE preserves LICENSE-APACHE verbatim.
+No separate upstream NOTICE file was present at this commit.
+
+404reader contributors, 2026. Partial read-only Java port.
+The source hashes in upstream-manifest.json cover the license, project
+metadata and Rust files used for this port.
+
+src/zim.rs -> ZimHeader.java and ZimArchive.java
+    Header checks, on-demand pointers, lookup by namespace and UTF-8 path,
+    redirects and main page. The old title list is outside the current API.
+src/directory_entry.rs -> ZimEntry.java
+    Bounded directory records, strict UTF-8 and explicit target checks.
+src/cluster.rs -> ZimCluster.java
+    Cluster flags and offsets. The Java reader fetches only the requested
+    pair of offsets for an uncompressed blob and copies a bounded range.
+ZimInput, ZimBlob, ZimException, the Java tests and synthetic fixture
+builder are written for 404reader. The Java reader owns a positional FileChannel,
+supports bounded assets, streaming reads, explicit container verification and
+cooperative cancellation. No Rust runtime, native codec, CLI,
+third-party test archive or openZIM implementation is bundled.

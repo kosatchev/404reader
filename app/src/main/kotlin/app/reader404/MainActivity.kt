@@ -2042,6 +2042,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                                 "WORD",
                                 "OFFICE",
                                 "COMICS",
+                                "ZIM",
                                 "MARKDOWN",
                             )
                             .joinToString("\n\n") { name ->

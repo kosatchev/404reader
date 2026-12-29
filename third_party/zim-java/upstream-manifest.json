@@ -1,0 +1,14 @@
+{
+  "repository": "https://github.com/dignifiedquire/zim",
+  "version": "0.5.0",
+  "commit": "82b897e479254601efdabc0f37c1cb9e7e20f7d3",
+  "license": "Apache-2.0",
+  "files": {
+    "LICENSE-APACHE": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+    "Cargo.toml": "1466d97fab5e0d840b2726a3a2b9919c8548c78a529f7970506dfe34994b8a99",
+    "README.md": "b06b321d6642805f449d67f10749b5b7ca0373e87021cd6a8bb06d8edff4f6e4",
+    "src/zim.rs": "d9b07e96c0415105687801132ac037e70fcfd607536bae7fc43a260a6f915229",
+    "src/directory_entry.rs": "5a596398484bb65ab3905623a702370e90a2d6d411a0cd1b795566f7e839d79b",
+    "src/cluster.rs": "6a536c270cef00061270a4d27adbf2ee855f3b32879fddf191c7b1a3ee6a1e2e"
+  }
+}

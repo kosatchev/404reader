@@ -50,7 +50,8 @@ android {
     sourceSets {
         getByName("main") {
             jniLibs.srcDirs(layout.buildDirectory.dir("generated/mobi/jniLibs").get().asFile, layout.buildDirectory.dir("generated/djvu/jniLibs").get().asFile, layout.buildDirectory.dir("generated/images/jniLibs").get().asFile)
-            java.srcDirs("../third_party/jchmlib/src", "../third_party/rtfparserkit/src", "../third_party/rars-java/src")
+            java.srcDirs("../third_party/jchmlib/src", "../third_party/rtfparserkit/src",
+                "../third_party/rars-java/src", "../third_party/zim-java/src")
         }
         getByName("debug") { assets.srcDir("../testdata") }
         getByName("androidTest") { assets.srcDir("../third_party/rars-java/testdata") }
@@ -138,8 +139,21 @@ val checkRarKernel = tasks.register<Exec>("checkRarKernel") {
     }
 }
 
+val checkZimKernel = tasks.register<Exec>("checkZimKernel") {
+    group = "verification"
+    description = "Verify the independent Java ZIM reader and its source attribution."
+    val report = layout.buildDirectory.dir("reports/zim-kernel")
+    val runner = rootProject.file("tools/checks/check_zim_java.py")
+    inputs.files(rootProject.fileTree("third_party/zim-java"), file("src/main/assets/NOTICE_ZIM.txt"), runner)
+    inputs.property("javaVersion", System.getProperty("java.version"))
+    outputs.dir(report)
+    workingDir(rootProject.projectDir)
+    environment("JAVA_HOME", System.getProperty("java.home"))
+    commandLine("python3", runner, "--output-dir", report.get().asFile)
+}
+
 tasks.withType<Test>().configureEach {
-    dependsOn(checkRarKernel)
+    dependsOn(checkRarKernel, checkZimKernel)
     maxHeapSize = "512m"
     jvmArgs("-XX:+UseSerialGC", "-XX:ActiveProcessorCount=2")
     maxParallelForks = 1

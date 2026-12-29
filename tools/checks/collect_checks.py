@@ -51,11 +51,16 @@ summary = {
     'releasePerformance': json.loads(performance.read_text()) if performance.exists() else 'not_run',
     'evidenceBoundary': 'QA uses a separate package and bundled fixtures; its APK hashes are recorded. Release installation and measurements are separate evidence.'
 }
-rar_kernel = out / 'rar-kernel/result.json'
-if (root / 'third_party/rars-java/src').is_dir() and rar_kernel.is_file():
-    receipt = json.loads(rar_kernel.read_text())
-    summary['rarJavaKernel'] = {key: receipt[key] for key in ('passed', 'upstreamCommit', 'jvmHeapMiB', 'java')}
-    summary['rarJavaKernel']['receiptSha256'] = hashlib.sha256(rar_kernel.read_bytes()).hexdigest()
+for module, kind in [('rars-java', 'rar'), ('zim-java', 'zim')]:
+    kernel = out / f'{kind}-kernel/result.json'
+    if (root / 'third_party' / module / 'src').is_dir() and kernel.is_file():
+        receipt = json.loads(kernel.read_text())
+        result = {key: receipt[key] for key in ('passed', 'upstreamCommit', 'jvmHeapMiB', 'java')}
+        for key in ('unzstdCommit', 'xzCommit'):
+            if key in receipt:
+                result[key] = receipt[key]
+        result['receiptSha256'] = hashlib.sha256(kernel.read_bytes()).hexdigest()
+        summary[kind + 'JavaKernel'] = result
 (out / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2) + '\n')
 (out / 'runtime-environment.txt').write_text(
     f'404reader {VERSION} ({VERSION_CODE})\n'

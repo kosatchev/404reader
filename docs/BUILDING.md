@@ -69,6 +69,11 @@ Third-party sources and authoritative licenses are in `third_party/`. The
 RAR decoder is the Apache-2.0 Java port of rars; the whole application's
 [F-Droid readiness](rar/FDROID_REVIEW_RU.md) is reviewed separately.
 
+The [Java ZIM kernel](../third_party/zim-java/README.md) is a partial
+Apache-2.0 port of dignifiedquire/zim. The independent JVM checks
+`:app:checkRarKernel` and `:app:checkZimKernel` run before unit tests.
+The kernel reads directories and extracts stored entries.
+
 ## Dependency repositories
 
 Local build tools and GitHub Actions load the same checked-in

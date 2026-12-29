@@ -70,6 +70,11 @@ python3 tools/package_sources.py
 декодер RAR — Java-порт rars под Apache-2.0. [Готовность всего приложения к
 F-Droid](rar/FDROID_REVIEW_RU.md) проверяется отдельно.
 
+[Java-ядро ZIM](../third_party/zim-java/README.md) — частичный порт
+dignifiedquire/zim под Apache-2.0. Перед unit-тестами запускаются автономные
+проверки JVM `:app:checkRarKernel` и `:app:checkZimKernel`.
+Ядро читает каталог и извлекает несжатые записи.
+
 ## Репозитории зависимостей
 
 Локальные инструменты сборки и GitHub Actions подключают один версионный
