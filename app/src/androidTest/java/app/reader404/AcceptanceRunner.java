@@ -74,7 +74,8 @@ public final class AcceptanceRunner extends Instrumentation {
   public MainActivity a;
   public int passed;
   public String suite = "";
-  private String rarSample = "";
+  private String archive = "";
+  private String article = "";
   public final StringBuilder report = new StringBuilder();
   public String tree;
   public String fixtureAuthority;
@@ -93,7 +94,8 @@ public final class AcceptanceRunner extends Instrumentation {
     fixtureAuthority = getTargetContext().getPackageName() + ".fixtures";
     tree = "content://" + fixtureAuthority + "/tree/root%2Fsite";
     if (args != null) suite = args.getString("suite", "");
-    if (args != null) rarSample = args.getString("archive", "");
+    if (args != null) archive = args.getString("archive", "");
+    if (args != null) article = args.getString("article", "");
     start();
   }
 
@@ -445,7 +447,7 @@ public final class AcceptanceRunner extends Instrumentation {
       if ("rar-benchmark".equals(suite)) {
         ui(() -> a.showScreen("home"));
         Thread.sleep(1000);
-        RarBenchmark.run(this, rarSample);
+        RarBenchmark.run(this, archive);
         result.putString("stream", "RAR benchmark passed; files/rar-benchmark.json\n");
         finish(Activity.RESULT_OK, result);
         return;
@@ -468,8 +470,15 @@ public final class AcceptanceRunner extends Instrumentation {
               + "; WebView "
               + (web == null ? "unknown" : web.versionName)
               + "\n");
-      if ("zim".equals(suite)) {
-        app.reader404.ui.ZimAcceptance.run(this);
+      if ("zim".equals(suite) || "zim-recovery".equals(suite)
+          || "zim-real".equals(suite) || "zim-real-restore".equals(suite)) {
+        if ("zim".equals(suite)) {
+          app.reader404.ui.ZimAcceptance.run(this);
+        } else if ("zim-recovery".equals(suite)) {
+          app.reader404.ui.ZimAcceptance.recovery(this);
+        } else {
+          app.reader404.ui.ZimArchiveAcceptance.run(this, archive, article, "zim-real-restore".equals(suite));
+        }
         result.putString("stream", report.toString());
         writeReport();
         finish(Activity.RESULT_OK, result);

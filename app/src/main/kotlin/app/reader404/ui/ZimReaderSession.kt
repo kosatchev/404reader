@@ -30,6 +30,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -45,6 +46,9 @@ internal class ZimReaderSession(
     private val site = ZimSite(zim, app.s(R.string.zim_articles),
         app.s(R.string.back), app.s(R.string.forward), style())
     private var lookup: Job? = null
+    private var titleJob: Job? = null
+    var titleSearch by mutableStateOf<ZimTitleSearch?>(null)
+        private set
     private var generation = 0
     private var closed = false
     override val released = CompletableDeferred<Unit>()
@@ -61,6 +65,7 @@ internal class ZimReaderSession(
     @Composable
     override fun Content() {
         ReaderWebView(view, Modifier.fillMaxSize())
+        titleSearch?.let { ZimTitleDialog(it, ::showTitles, ::chooseTitle, ::dismissTitles) }
     }
 
     fun start() {
@@ -84,22 +89,19 @@ internal class ZimReaderSession(
         load(ref.copy(), restore = true)
     }
 
-    private fun load(target: DocRef, restore: Boolean) {
+    private fun load(target: DocRef, restore: Boolean, commitRoute: (() -> Unit)? = null) {
+        dismissTitles()
         lookup?.cancel()
         lookup = null
         val token = ++generation
         app.detachFinder()
         app.ready = false
         app.loading = true
-        ref.chmPath = target.chmPath
-        ref.fragment = target.fragment
-        ref.x = target.x
-        ref.y = target.y
-        ref.bookProgress = target.bookProgress
-        val uri = site.url(target.chmPath, target.fragment).buildUpon()
+        // A saved offset, including zero, takes precedence over the link's original anchor.
+        val uri = site.url(target.chmPath, if (restore) "" else target.fragment).buildUpon()
             .appendQueryParameter("load", token.toString()).build()
         view.stopLoading()
-        view.webViewClient = Client(token, uri, restore)
+        view.webViewClient = Client(token, uri, target, restore, commitRoute)
         view.loadUrl(uri.toString())
         app.updateHeader()
     }
@@ -107,14 +109,20 @@ internal class ZimReaderSession(
     private inner class Client(
         private val token: Int,
         private val uri: Uri,
+        private val target: DocRef,
         private val restore: Boolean,
+        private val commitRoute: (() -> Unit)?,
     ) : WebViewClient() {
         private var done = false
         private fun current() = active() && token == generation
+        private fun matches(url: String) = url.substringBefore('#') == uri.toString().substringBefore('#')
 
         override fun shouldInterceptRequest(web: WebView, request: WebResourceRequest): WebResourceResponse {
             val response = site.intercept(request.url, request.isForMainFrame, request.method)
-            if (request.isForMainFrame && response.statusCode >= 400) app.main.post { failed() }
+            if (request.isForMainFrame && response.statusCode >= 400 && matches(request.url.toString())) {
+                val reason = if (response.statusCode == 413) R.string.zim_limit else R.string.zim_missing
+                app.main.post { failed(reason) }
+            }
             return response
         }
 
@@ -124,20 +132,33 @@ internal class ZimReaderSession(
         }
 
         override fun onReceivedError(web: WebView, request: WebResourceRequest, error: WebResourceError) {
-            if (request.isForMainFrame && request.url == uri) failed()
+            if (request.isForMainFrame && matches(request.url.toString())) failed(R.string.zim_missing)
         }
 
-        private fun failed() {
-            if (current() && !done) {
-                done = true
-                app.loadPageError(R.string.zim_missing)
+        private fun failed(reason: Int) {
+            if (!current() || done) return
+            done = true
+            if (commitRoute == null) {
+                app.loadPageError(reason)
+                return
             }
+            // The failed request replaced WebView's contents. Reload the last successful
+            // article once, leaving the route and any forward entries intact.
+            load(ref.copy(), restore = true)
+            app.loadPageError(reason, recovering = true)
         }
 
         override fun onPageFinished(web: WebView, url: String) {
-            if (!current() || done || url.substringBefore('#') != uri.toString().substringBefore('#')) return
+            if (!current() || done || !matches(url)) return
             done = true
             view.clearHistory()
+            ref.chmPath = target.chmPath
+            ref.fragment = target.fragment
+            ref.x = target.x
+            ref.y = target.y
+            ref.bookProgress = target.bookProgress
+            ref.overallProgress = target.bookProgress
+            commitRoute?.invoke()
             val x = ref.x
             val y = ref.y
             app.ready = true
@@ -148,7 +169,7 @@ internal class ZimReaderSession(
             app.updateHeader()
             if (app.finding) app.attachFinder()
             refreshFooter()
-            if (restore && (x > 0 || y > 0 || ref.fragment.isEmpty())) {
+            if (restore) {
                 view.postVisualStateCallback(token.toLong(), object : WebView.VisualStateCallback() {
                     @Suppress("DEPRECATION")
                     override fun onComplete(requestId: Long) {
@@ -191,8 +212,52 @@ internal class ZimReaderSession(
             y = 0f
             bookProgress = 0f
         }
-        route.accept(target, true)
-        load(target, restore = false)
+        load(target, restore = false) { route.accept(ref, true) }
+    }
+
+    fun showTitles(query: String = "") {
+        if (!active() || !app.ready) return
+        lookup?.cancel()
+        lookup = null
+        titleJob?.cancel()
+        val text = query.take(128)
+        titleSearch = ZimTitleSearch(text)
+        titleJob = app.lifecycleScope.launch {
+            if (text.isNotBlank()) delay(180)
+            val result = try {
+                val found = zim.searchTitles(text)
+                if (found == null) ZimTitleSearch(text, message = R.string.zim_no_index)
+                else ZimTitleSearch(text, found.items, when {
+                    found.limited -> R.string.zim_refine
+                    text.isBlank() -> null
+                    found.items.isEmpty() -> R.string.no_matches
+                    else -> null
+                })
+            } catch (_: IOException) {
+                ZimTitleSearch(text, message = R.string.zim_search_failed)
+            } catch (_: SecurityException) {
+                ZimTitleSearch(text, message = R.string.access_error)
+            }
+            if (active() && titleSearch?.query == text) titleSearch = result
+        }
+    }
+
+    fun chooseTitle(hit: ZimDocument.Hit) {
+        if (titleSearch?.items?.contains(hit) != true) return
+        if (app.finding) app.closeSearch()
+        jump(hit.key)
+    }
+
+    fun dismissTitles() {
+        titleJob?.cancel()
+        titleJob = null
+        titleSearch = null
+    }
+
+    override fun dismissTransientUI(): Boolean {
+        if (titleSearch == null) return false
+        dismissTitles()
+        return true
     }
 
     fun home() = jump(zim.catalog.home)
@@ -204,19 +269,37 @@ internal class ZimReaderSession(
     override fun navigate(direction: Int) {
         if (!active() || !app.ready || !canNavigate(direction)) return
         app.savePosition()
-        route.index += direction
-        load(route.entries[route.index].copy(), restore = true)
+        val destination = route.index + direction
+        load(route.entries[destination].copy(), restore = true) { route.index = destination }
     }
 
     override fun openBookmark(mark: ReadingBookmark): Boolean {
         if (!active() || mark.ref.chmPath.isEmpty()) return false
-        app.savePosition()
-        route.accept(mark.ref, true)
-        load(mark.ref, restore = true)
+        val target = mark.ref.copy()
+        lookup?.cancel()
+        lookup = app.lifecycleScope.launch {
+            val key = try {
+                withContext(Dispatchers.IO) { zim.catalog.page(target.chmPath) }
+            } catch (_: IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            }
+            if (!active()) return@launch
+            lookup = null
+            if (key == null) {
+                app.toast(R.string.zim_missing)
+                return@launch
+            }
+            app.savePosition()
+            target.chmPath = key
+            load(target, restore = true) { route.accept(ref, true) }
+        }
         return true
     }
 
     override fun sections() = listOf(
+        BookmarkController.Section(app.s(R.string.zim_find_title), "", 0) { showTitles() },
         BookmarkController.Section(app.s(R.string.zim_home), "", 0, ::home),
         BookmarkController.Section(app.s(R.string.zim_articles), "", 0, ::articles),
     )
@@ -236,6 +319,7 @@ internal class ZimReaderSession(
         ref.x = view.scrollX / view.scale
         ref.y = view.scrollY / view.scale
         ref.bookProgress = documentProgress().fraction
+        ref.overallProgress = ref.bookProgress
         route.update(ref)
     }
 
@@ -291,6 +375,7 @@ internal class ZimReaderSession(
     override fun close() {
         if (closed) return
         closed = true
+        dismissTitles()
         lookup?.cancel()
         view.stopLoading()
         view.destroy()

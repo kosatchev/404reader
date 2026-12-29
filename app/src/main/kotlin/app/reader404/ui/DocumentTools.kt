@@ -25,6 +25,7 @@ internal object DocumentTools {
                 ReaderToolEntry(10, app.s(R.string.reading_theme), action = { ReadingThemeUi.choose(app) }),
             ),
             listOf(
+                ReaderToolEntry(R.string.zim_find_title, app.s(R.string.zim_find_title), action = { session.showTitles() }),
                 ReaderToolEntry(R.string.zim_home, app.s(R.string.zim_home), action = session::home),
                 ReaderToolEntry(R.string.zim_articles, app.s(R.string.zim_articles), action = session::articles),
             ))

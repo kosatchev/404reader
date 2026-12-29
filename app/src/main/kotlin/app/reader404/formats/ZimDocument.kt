@@ -5,19 +5,24 @@ import android.os.CancellationSignal
 import app.reader404.formats.zim.ZimArchive
 import app.reader404.formats.zim.ZimBlob
 import app.reader404.formats.zim.ZimEntry
+import app.reader404.formats.zim.ZimException
 import app.reader404.storage.SeekableSource
 import app.reader404.storage.StorageAccess
 import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
 import java.nio.channels.ClosedChannelException
+import java.text.Normalizer
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** On-demand document for background resource requests. No book copy or directory materialization. */
@@ -44,6 +49,7 @@ internal class ZimDocument private constructor(
 
     private val lifecycle = ReentrantReadWriteLock(true)
     private val closing = AtomicBoolean()
+    private val titleSearch = Mutex()
     private var closed = false
     private val streams = mutableSetOf<Resource>()
     private var retained = 0
@@ -77,6 +83,51 @@ internal class ZimDocument private constructor(
     fun resolve(index: Long): ZimEntry = access { archive.resolve(index) }
     fun find(namespace: Char, path: String): ZimEntry? =
         access { archive.find(namespace, path).orElse(null) }
+
+    data class Hit(val title: String, val key: String)
+    data class Matches(val items: List<Hit>, val limited: Boolean)
+
+    /** A null response means that this archive has no usable title table. */
+    suspend fun searchTitles(text: String): Matches? = withContext(Dispatchers.IO) {
+        val caller = coroutineContext.job
+        titleSearch.withLock {
+            access {
+                val titles = archive.titles().orElse(null) ?: return@access null
+                val query = text.trim().take(128)
+                val hits = linkedMapOf<String, Hit>()
+                var limited = false
+                // Never fold keys inside the binary search. Each spelling has its own sorted range.
+                val lower = query.lowercase()
+                val prefixes = linkedSetOf(query, lower.replaceFirstChar { it.titlecase() }, lower, query.uppercase())
+                val variants = prefixes.flatMap {
+                    listOf(it, Normalizer.normalize(it, Normalizer.Form.NFC), Normalizer.normalize(it, Normalizer.Form.NFD))
+                }.distinct()
+                search@ for (prefix in variants) {
+                    if (prefix.isEmpty() || prefix.length > 1024) continue
+                    val entries = titles.prefix(prefix, 64) { !caller.isActive || closing.get() }
+                    if (entries.size == 64) limited = true
+                    for (entry in entries) {
+                        caller.ensureActive()
+                        val target = try {
+                            if (entry.isRedirect) archive.resolve(entry.index()) else entry
+                        } catch (_: ZimException) {
+                            continue
+                        }
+                        if (!ZimCatalog.article(target)) continue
+                        val key = ZimCatalog.key(target)
+                        if (key in hits) continue
+                        if (hits.size == MAX_HITS) {
+                            limited = true
+                            break@search
+                        }
+                        hits[key] = Hit(entry.title().take(512), key)
+                    }
+                }
+                checkVersion()
+                Matches(hits.values.toList(), limited)
+            }
+        }
+    }
 
     /** The caller supplies a decoded archive key. Redirects use the target's MIME type. */
     fun resource(namespace: Char, path: String, limit: Long): Resource? = access {
@@ -162,6 +213,7 @@ internal class ZimDocument private constructor(
     }
 
     companion object {
+        private const val MAX_HITS = 32
         private const val MAX_STREAMS = 32
         private const val MAX_RETAINED = 32 * 1024 * 1024
 

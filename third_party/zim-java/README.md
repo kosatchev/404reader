@@ -49,6 +49,15 @@ owns the output stream and discards partial output on failure or cancellation.
   Pass the namespace separately, e.g. `find('C', "main.html")`. Empty titles
   fall back to the path. `mainPage()` prefers the well-known W entry and
   falls back to the header. `resolve(index)` follows up to 50 redirects.
+- `titles()` returns an optional `ZimTitles` view that borrows the open
+  archive. It prefers a directly readable `X/listing/titleOrdered/v1`,
+  then v0, then the legacy header pointer. Empty or non-seekable lists
+  are skipped. The view reads individual 32-bit pointers on demand.
+  `prefix(text, limit, canceled)` performs a binary search in the content
+  namespace using the original unsigned UTF-8 order. The prefix is
+  case-sensitive and limited to 1024 UTF-16 units. Limits range from
+  1 to 64 entries. Redirects retain their own titles. Resolve the target
+  before displaying it. An invalid pointer fails only the current lookup.
 - MIME list and directory record size are each limited to 64 KiB.
   `extract` follows redirects and streams a stored blob in blocks of up to
   32 KiB. It checks the requested offset pair, including extended 64-bit
@@ -70,7 +79,7 @@ owns the output stream and discards partial output on failure or cancellation.
 - Invalid records, resource limits and unsupported features produce
   `ZimException` with a stable reason. Cancellation uses `CancellationException`.
   Underlying I/O errors propagate. External dictionaries, concatenated
-  streams or frames, retired record types, split archives and title or full-text search
+  streams or frames, retired record types, split archives and full-text indexes
   are outside this stage.
 
 ## Compressed cluster limits
@@ -97,7 +106,9 @@ Closing waits for accepted reads and releases any remaining streams.
 The Android catalog resolves the home page and metadata and lists entries
 in windows of 128 records. Each WebView session has a separate local HTTPS
 origin. The reader disables scripts and external requests and searches the
-current article. Title and full-text indexes remain outside the Java API.
+current article. Title search tries the typed prefix and bounded variants
+of capitalization and Unicode composition, preserving accents. It resolves
+redirects, filters non-HTML resources and shows up to 32 distinct articles.
 
 ## Reproduce the checks
 
@@ -119,3 +130,144 @@ the files in the 404reader source archive.
 The Gradle task `:app:checkZimKernel` runs before Android unit tests and writes
 its report to `app/build/reports/zim-kernel/`. See the project's
 [build instructions](../../docs/BUILDING.md) for the Gradle profiles.
+
+## Measurements
+
+The [Kiwix Russian Wikipedia mini archive](https://download.kiwix.org/zim/wikipedia/)
+`wikipedia_ru_all_mini_2026-10.zim` has 5,980,164,091 bytes, 4,988,732 entries
+and 4,966,742 titles. Its v1 title index lies beyond the 4 GiB mark. The file's
+SHA-256 is `cd6513e5ffee00d0cbfb993ba8c851ee936ec1cdc7b87077cd715e44573ed5e1`.
+An independent scan of all titles confirmed the first 32 matches in order
+for each prefix, including shorter result sets and a miss. A separate reader
+using libzstd 1.5.5 confirmed the sizes and SHA-256 digests of the home page
+and 24 articles.
+
+These are medians across three fresh JVMs on Linux x86-64, Ryzen AI Max+ 395,
+JBR 21.0.10, with the flags below. The filesystem cache was left in place.
+Times cover Java archive operations only. The Android title dialog also
+waits for typing to pause, tries spelling variants and resolves redirects.
+
+| Operation | Time | Input read by the archive |
+| --- | ---: | ---: |
+| Open the archive | 13.25 ms | 336 bytes |
+| Open and extract the home page | 69.42 ms | 165,157 bytes |
+| Locate the title index | 9.11 ms | 9,832 additional bytes |
+| Repeat a literal prefix search, 200 samples per JVM | 0.342 ms median, 0.510 ms p95 | At most 28,820 bytes per query |
+| Find an article by path and extract it, 192 samples per JVM | 3.969 ms median, 6.283 ms p95 | Depends on the cluster |
+
+The reader opened the archive in place without creating an index on disk.
+The largest cached cluster observed was 2,093,835 bytes. Peak process RSS
+across the three runs reached 137,912 KiB, including the JVM with a 64 MiB
+heap limit.
+
+To reproduce, supply a local copy of the archive and run from the project root.
+[ZimBenchmark](test/app/reader404/formats/zim/ZimBenchmark.java) prints article
+digests and matching entry IDs before the eight timed rounds. Other inputs
+need a main page, a title index and at least one HTML hit among 1–64 prefixes.
+
+```sh
+. tools/env.sh
+classes=$(mktemp -d)
+javac --release 17 -encoding UTF-8 -d "$classes" \
+    $(find third_party/zim-java/src -name '*.java') \
+    third_party/zim-java/test/app/reader404/formats/zim/ZimBenchmark.java
+/usr/bin/time -f 'peak RSS %M KiB' java -Xmx64m -XX:+UseSerialGC -XX:ActiveProcessorCount=2 \
+    -cp "$classes" app.reader404.formats.zim.ZimBenchmark wikipedia_ru_all_mini_2026-10.zim \
+    Москва Екатеринбург Русский История Байкал Космос Пермь Земля Река Театр Физика \
+    Санкт-Петербург Россия Азия Вода Море Луна Лес День Ёлка Япония Библиотека Алтай Волга яяяяяяяНетСтатьи
+```
+
+### Android storage and bookmarks
+
+The [isolated Android tests](../../app/src/androidTest/java/app/reader404/ui/ZimAcceptance.kt)
+use generated archives. Two runs on a Huawei VOG-L29 running Android 10
+restored the article, anchor and scroll position after copying a ZIM and
+its folder's `.404reader` file to a new directory.
+
+The `zim-recovery` suite follows an anchor, returns through history at offsets
+of 360 and zero pixels, then opens an article one byte over the 4 MiB limit.
+It checks the error message, the previous readable page and both directions
+of navigation. Run it with the matching isolated debug and AndroidTest APKs.
+
+```sh
+adb -s "$SERIAL" shell am instrument -w -e suite zim-recovery \
+  app.reader404.qa.test/app.reader404.AcceptanceRunner
+```
+
+For the 64-bit offset test, a sparse file placed a small uncompressed archive's
+data above 4 GiB. It occupied 16 KiB on disk. Through the Storage Access
+Framework the adapter read 3,314 bytes through the first page in 2.71–2.74 ms
+and 105,614 bytes in total including 20 searches and article reads.
+These numbers describe random access to a small fixture. They exclude
+fixture generation, WebView rendering and the Wikipedia workload.
+
+### Check a real archive on Android
+
+The optional [archive test](../../app/src/androidTest/java/app/reader404/ui/ZimArchiveAcceptance.kt)
+uses a disposable copy supplied by the tester. The standard test suite and
+the APKs contain no encyclopedia data. Use the isolated `app.reader404.qa`
+build and its matching AndroidTest APK with a specific device serial.
+Choose an indexed, scrollable article with a local stylesheet, image and
+link to a different article. The example uses the October 2026 Belarusian
+[Wikibooks archive](https://download.kiwix.org/zim/wikibooks/).
+
+```sh
+set -e
+folder="qa-zim-$(python3 -c 'import secrets; print(secrets.token_hex(8))')"
+file=wikibooks_be_all_maxi_2026-10.zim
+sample="files/fixtures/$folder/$file"
+adb -s "$SERIAL" shell run-as app.reader404.qa mkdir -p files/fixtures
+adb -s "$SERIAL" shell run-as app.reader404.qa mkdir "files/fixtures/$folder"
+adb -s "$SERIAL" shell -T "run-as app.reader404.qa sh -c 'cat > $sample'" < "$file"
+sha256sum "$file"
+adb -s "$SERIAL" shell run-as app.reader404.qa sha256sum "$sample"
+```
+
+Check that the two hashes match. Run each suite once, in order, and check
+for five numbered passes in the first report and two in the second.
+
+```sh
+for suite in zim-real zim-real-restore; do
+    adb -s "$SERIAL" shell am instrument -w -e suite "$suite" \
+        -e archive "$folder/$file" -e article XHTML \
+        app.reader404.qa.test/app.reader404.AcceptanceRunner
+done
+adb -s "$SERIAL" shell run-as app.reader404.qa unlink "$sample"
+adb -s "$SERIAL" shell run-as app.reader404.qa rmdir "files/fixtures/$folder"
+```
+
+The first process opens the home page via SAF, searches for the article,
+reads its resources through the local site handler, follows an internal
+link and saves a bookmark after scrolling. The second process checks both
+progress and bookmark restoration and clears the test document's reading
+data. Compare the process IDs and positions in the two `ZIM_REAL` records.
+UI times include polling and the search delay. Memory readings are process
+PSS samples before and after each run.
+
+### Results on six Kiwix archives
+
+On a Huawei VOG-L29 running Android 10 with WebView 158.0.8127.92, all six
+archives passed the five reading checks and the two restoration checks.
+Each pair used separate app processes. Both the saved position and the
+bookmark returned to the same article at 120 CSS pixels from the top.
+The SHA-256 digests of the installed QA APKs matched before and after the
+run. The largest observed cluster cache held 2,095,933 bytes.
+
+Each time below is one observation in milliseconds. Home and Reopen start
+when the app receives the URI and end after a WebView visual state callback.
+Search includes the typing delay. These times depend on the device, the
+document provider and the selected article.
+
+| Kiwix archive | Article title | Home | Search | Article | Reopen |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `wikibooks_be_all_maxi_2026-10.zim` | XHTML | 755 | 405 | 499 | 775 |
+| `wikipedia_ru_physics_mini_2026-10.zim` | Вода | 1,217 | 398 | 657 | 1,022 |
+| `wikiversity_ru_all_maxi_2026-10.zim` | PHP/Условные операторы | 945 | 348 | 576 | 995 |
+| `wikipedia_ru_chemistry_maxi_2026-10.zim` | Атом | 1,198 | 397 | 914 | 1,302 |
+| `wikivoyage_uk_all_maxi_2026-12.zim` | Київ | 1,034 | 400 | 676 | 1,053 |
+| `russian.stackexchange.com_mul_all_2026-10.zim` | A Russian translation for "privacy" | 851 | 409 | 510 | 880 |
+
+The physics mini archive contains SVG placeholders for some illustrations.
+Two links in the water article point to absent entries for dynamic and
+kinematic viscosity. On this phone some values in the right column of the
+infobox extended beyond the visible area.

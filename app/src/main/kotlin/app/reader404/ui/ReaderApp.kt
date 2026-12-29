@@ -223,7 +223,11 @@ private fun DocumentSearch(app: MainActivity, state: ReaderWorkspaceState) {
     Surface {
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (!state.searchInCode) {
+                if (state.session is ZimReaderSession) {
+                    TextButton({ state.session.showTitles(state.query) }, Modifier.weight(1f)) {
+                        Text(stringResource(R.string.zim_find_title), maxLines = 2)
+                    }
+                } else if (!state.searchInCode) {
                     Row(Modifier.weight(1f).heightIn(min = 48.dp)
                         .toggleable(state.searchWholeDocument, role = androidx.compose.ui.semantics.Role.Checkbox,
                             onValueChange = app::setSearchScope),

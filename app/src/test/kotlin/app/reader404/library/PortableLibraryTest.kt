@@ -2,10 +2,12 @@ package app.reader404.library
 
 import android.content.Context
 import android.net.Uri
+import app.reader404.fixtures.ZimFixture
 import app.reader404.formats.OcrCache
 import app.reader404.formats.OcrPage
 import app.reader404.formats.OcrProfile
 import app.reader404.reader.SpreadSettings
+import app.reader404.reader.DocumentLoader
 import app.reader404.storage.DocRef
 import app.reader404.storage.StorageAccess
 import app.reader404.storage.FileOperations
@@ -179,6 +181,71 @@ internal class PortableLibraryTest {
         assertEquals(1,JSONObject(file(physical).readText()).getJSONObject("documents").getJSONObject(ref.name).getJSONArray("bookmarks").length())
         assertEquals(1,repository.bookmarkCount(ref.id(),""))
     }
+    @Test fun zimHistoryAndBookmarksSurviveRestartFolderTransferAndArchiveReplacement() = runBlocking {
+        fun archive(folder: String) = doc(folder, "dictionary.zim").apply { mime = "application/x-zim" }
+        fun path(ref: DocRef) = File(Uri.parse(ref.uri).path!!)
+        fun prepare(ref: DocRef) = DocumentLoader(context, StorageAccess(context), store, { _, _ -> error("PDF") })
+            .prepare(ref, 1, null)
+        val source = archive("original").apply {
+            chmPath = "C/" + ZimFixture.SECOND
+            fragment = "part"
+            x = 7f
+            y = 321f
+            bookProgress = .25f
+            overallProgress = .25f
+        }
+        ZimFixture.write(path(source), true, true)
+        repository.setReaderDataLocation(ReaderDataLocation.INTERNAL)
+        repository.visit(DocumentSnapshot.capture(source))
+        repository.addBookmark(LibraryBookmark.capture(
+            ReadingBookmark("", source.copy(), "ZIM second", "25%", "text", false, 0, 0, 0)))
+        repository.flushPortable()
+        assertFalse(file(source).exists())
+        restart()
+        suspend fun checkSaved(ref: DocRef) {
+            val stored = repository.document(DocumentSnapshot.capture(ref))!!.restore()
+            val mark = repository.bookmarkWindow(ref.id(), "", 0, 2).single().restore()
+            assertEquals("ZIM second", mark.title)
+            for (saved in listOf(stored, mark.ref)) {
+                assertEquals(ref.id(), saved.id())
+                val prepared = prepare(saved)
+                try {
+                    assertFalse(prepared.missingZimPosition)
+                    assertEquals(source.chmPath, prepared.ref.chmPath)
+                    assertEquals("part", prepared.ref.fragment)
+                    assertEquals(321f, prepared.ref.y)
+                    assertEquals(7f, prepared.ref.x)
+                    assertEquals(.25f, prepared.ref.overallProgress)
+                } finally { prepared.discard() }
+            }
+        }
+        checkSaved(source)
+        repository.setReaderDataLocation(ReaderDataLocation.FOLDERS)
+        repository.flushPortable()
+        assertFalse(file(source).readText().contains(scratch.path))
+        val moved = archive("another")
+        path(source).copyTo(path(moved), overwrite = true)
+        file(source).copyTo(file(moved))
+        restart()
+        checkSaved(moved)
+        ZimFixture.write(path(moved), false, true)
+        val before = repository.bookmarkWindow(moved.id(), "", 0, 2).single().restore()
+        val replacement = prepare(before.ref)
+        try {
+            assertTrue(replacement.missingZimPosition)
+            assertEquals("A/dir/home.html", replacement.ref.chmPath)
+            assertEquals("", replacement.ref.fragment)
+            assertEquals(0f, replacement.ref.y)
+            repository.visit(DocumentSnapshot.capture(replacement.ref))
+        } finally { replacement.discard() }
+        repository.flushPortable()
+        restart()
+        val after = repository.bookmarkWindow(moved.id(), "", 0, 2).single().restore()
+        assertEquals(before.id, after.id)
+        assertEquals(source.chmPath, after.ref.chmPath)
+        assertEquals("part", after.ref.fragment)
+    }
+
     @Test fun copiedFolderRestoresLogicalPagesBookmarksChaptersHistoryAndSettings()=runBlocking {
         val ref=doc().apply {pdfPage=11;pageHalf=1;chmPath="/chapter2.html";bookAnchor="paragraph42"}
         SpreadSettings.choose(prefs,ref.id(),SpreadSettings.Configuration(SpreadSettings.Method.AUTO,SpreadSettings.Order.RIGHT))

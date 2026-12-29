@@ -69,6 +69,9 @@ internal class DocumentLoader @JvmOverloads constructor(
         val animated: Boolean = false,
         val zim: ZimDocument? = null,
     ) {
+        var missingZimPosition = false
+            internal set
+
         fun ref() = ref
 
         fun text() = text
@@ -153,12 +156,11 @@ internal class DocumentLoader @JvmOverloads constructor(
             r.author = zim.catalog.metadata("Creator")
             r.cover = BookCover.saveZim(context, zim.version.toString(), zim.catalog::illustration)
             val page = zim.catalog.restore(r.chmPath)
-            if (page != r.chmPath) {
-                if (r.chmPath.isNotEmpty()) r.fragment = ""
-                r.chmPath = page
-                r.x = 0f
-                r.y = 0f
+            if (page == null) {
+                prepared.missingZimPosition = true
+                r.clearProgress()
             }
+            r.chmPath = page ?: zim.catalog.home
             pending = null
             return prepared
         } finally {

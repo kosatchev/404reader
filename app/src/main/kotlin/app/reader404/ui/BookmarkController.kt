@@ -66,7 +66,7 @@ internal class BookmarkController(@JvmField val app: MainActivity) {
         if (!app.ready) return
         app.savePosition()
         val ref = app.current?.copy() ?: return
-        ref.fragment = ""
+        if (app.readerSession !is ZimReaderSession) ref.fragment = ""
         val source = app.standalone || app.sourceOpen
         val kind = type()
         if (source && (app.code == null || !app.sourceReady)) {
@@ -144,6 +144,9 @@ internal class BookmarkController(@JvmField val app: MainActivity) {
                 if (ref.pageHalf == 0) "" else " · " + app.s(if (ref.pageHalf == 1) R.string.spread_left else R.string.spread_right)
             line > 0 -> app.getString(R.string.bookmark_line, line)
             kind == "media" -> ref.name
+            app.readerSession is ZimReaderSession ->
+                (app.page?.title?.take(512)?.takeIf { it.isNotBlank() } ?: ref.chmPath) +
+                    " · " + Math.round(ref.bookProgress * 100) + "%"
             else ->
                 ((app.readerSession as? BookReaderSession)?.book?.label(ref.chmPath) ?: ref.name) +
                     " · " +

@@ -214,6 +214,7 @@ public final class ZimKernelTest {
                 require(Arrays.equals(output.toByteArray(), HTML));
             }
         });
+        ZimTitlesTest.run(dir);
         ZimZstdTest.run(dir);
         ZimXzTest.run(dir);
         ZimRangeTest.run(dir);

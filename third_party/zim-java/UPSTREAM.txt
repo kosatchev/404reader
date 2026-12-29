@@ -12,13 +12,13 @@ metadata and Rust files used for this port.
 
 src/zim.rs -> ZimHeader.java and ZimArchive.java
     Header checks, on-demand pointers, lookup by namespace and UTF-8 path,
-    redirects and main page. The old title list is outside the current API.
+    redirects, main page and the optional legacy title pointer.
 src/directory_entry.rs -> ZimEntry.java
     Bounded directory records, strict UTF-8 and explicit target checks.
 src/cluster.rs -> ZimCluster.java
     Cluster flags and offsets. The Java reader fetches only the requested
     pair of offsets for an uncompressed blob and copies a bounded range.
-ZimInput, ZimBlob, ZimException, ZimZstd, the Java tests and synthetic fixture
+ZimInput, ZimBlob, ZimException, ZimTitles, ZimZstd, the Java tests and synthetic fixture
 builder are written for 404reader. The Java reader owns a positional FileChannel,
 supports bounded assets, streaming reads, explicit container verification and
 cooperative cancellation. No Rust runtime, native codec, CLI,

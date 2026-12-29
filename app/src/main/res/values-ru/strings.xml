@@ -228,6 +228,12 @@
     <string name="zim_invalid">Архив ZIM повреждён или загружен не полностью.</string>
     <string name="zim_unsupported">Эта версия ZIM или способ сжатия не поддерживается.</string>
     <string name="zim_home">Главная страница ZIM</string>
+    <string name="zim_find_title">Найти статью</string>
+    <string name="zim_title_hint">Начало заголовка</string>
+    <string name="zim_no_index">В архиве нет доступного указателя заголовков. Откройте список статей или воспользуйтесь поиском на странице.</string>
+    <string name="zim_refine">Показаны не все результаты. Введите ещё несколько букв.</string>
+    <string name="zim_search_failed">Не удалось прочитать указатель заголовков. Попробуйте заново открыть архив.</string>
+    <string name="zim_position_missing">Сохранённая статья недоступна. Открыта начальная страница архива.</string>
     <string name="zim_articles">Статьи</string>
     <string name="zim_missing">Статья не найдена или её не удалось прочитать.</string>
     <string name="zim_external">В этом режиме можно открывать только ссылки внутри архива ZIM.</string>

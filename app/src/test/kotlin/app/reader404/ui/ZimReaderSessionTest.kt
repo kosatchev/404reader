@@ -3,10 +3,12 @@ package app.reader404.ui
 import android.content.Intent
 import android.net.Uri
 import android.os.Looper
+import android.webkit.WebResourceRequest
 import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.fixtures.ZimFixture
 import app.reader404.formats.ZimCatalog
+import app.reader404.library.ReadingBookmark
 import app.reader404.reader.DocumentButtons
 import app.reader404.reader.ReadingTheme
 import java.io.File
@@ -34,13 +36,19 @@ internal class ZimReaderSessionTest {
         fail("ZIM navigation did not settle")
     }
 
-    private fun withArchive(modern: Boolean, block: (MainActivity, ZimReaderSession) -> Unit) {
+    private fun withArchive(
+        modern: Boolean,
+        oversize: Boolean = false,
+        beforeOpen: (MainActivity) -> Unit = {},
+        block: (MainActivity, ZimReaderSession) -> Unit,
+    ) {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
         val app = activity.get()
         val file = File.createTempFile("reader-", ".zim", app.filesDir)
         try {
-            ZimFixture.write(file, modern, modern)
+            ZimFixture.write(file, modern, modern, true, oversize)
             app.prefs.edit().putBoolean("network", true).putBoolean("javascript", true).apply()
+            beforeOpen(app)
             app.handleIntent(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(file), "application/x-zim"))
             await { app.readerSession is ZimReaderSession }
             val session = app.readerSession as ZimReaderSession
@@ -57,6 +65,118 @@ internal class ZimReaderSessionTest {
         session.view.webViewClient.onPageFinished(session.view, requireNotNull(session.view.url))
     }
 
+    @Test fun anExternalArchiveReplacesThePreviousOpeningErrorBeforeSearch() =
+        withArchive(true, beforeOpen = { app ->
+            app.openUri(Uri.fromFile(File(app.filesDir, "missing.zim")), "application/x-zim")
+            await { app.prompt is ReaderModal.Message }
+        }) { app, _ ->
+            assertNull(app.prompt)
+            app.startSearch(false)
+            assertTrue(app.finding)
+            app.onBackPressedDispatcher.onBackPressed()
+            assertFalse(app.finding)
+            assertEquals("C/dir/home.html", app.current!!.chmPath)
+        }
+
+    @Test fun openingAnArchiveKeepsUnrelatedConfirmations() {
+        var confirmation: ReaderModal? = null
+        withArchive(true, beforeOpen = { app ->
+            app.confirm("Confirm", "Keep this question", R.string.delete) { fail("Unexpected confirmation") }
+            confirmation = app.prompt
+        }) { app, _ ->
+            assertNotNull(confirmation)
+            assertSame(confirmation, app.prompt)
+        }
+    }
+
+    @Test fun changingPrefixDiscardsOldResultsAndSelectingOneNavigates() = withArchive(true) { app, session ->
+        val tools = app.documentTools().single { it.documentAction == DocumentButtons.Action.TOOLS }
+        assertTrue(tools.children.single { it.id == R.string.zim_find_title }.activate())
+        session.showTitles("home")
+        session.showTitles("ста")
+        shadowOf(Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        await { session.titleSearch?.items?.singleOrNull()?.title == "Статья по ссылке" }
+        readerUi.choose("Статья по ссылке")
+        await { session.titleSearch == null && app.loading }
+        finish(session)
+        assertEquals("C/" + ZimFixture.SECOND, app.current!!.chmPath)
+        assertTrue(app.canMoveInDocument(-1))
+        session.showTitles("no results")
+        shadowOf(Looper.getMainLooper()).idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        await { session.titleSearch?.message == R.string.no_matches }
+        session.showTitles("ho")
+        app.onBackPressedDispatcher.onBackPressed()
+        assertNull(session.titleSearch)
+        assertEquals("C/" + ZimFixture.SECOND, app.current!!.chmPath)
+    }
+
+    @Test fun bookmarkPreservesArticleFragmentAndMissingArticleDoesNotReplaceCurrentPage() =
+        withArchive(true) { app, session ->
+            val link = Uri.parse(session.view.url).buildUpon().path("/alias").clearQuery().fragment("part").build()
+            session.follow(link)
+            await { app.loading }
+            finish(session)
+            assertEquals("C/" + ZimFixture.SECOND, app.current!!.chmPath)
+            lateinit var mark: ReadingBookmark
+            app.bookmarks.capture { mark = it }
+            assertEquals("part", mark.ref.fragment)
+            assertEquals(app.current!!.chmPath, mark.ref.chmPath)
+            assertFalse(mark.source)
+            session.home()
+            finish(session)
+            assertTrue(session.openBookmark(mark))
+            await { app.loading }
+            finish(session)
+            assertEquals(mark.ref.chmPath, app.current!!.chmPath)
+            val stale = mark.copy(ref = mark.ref.copy().apply { chmPath = "C/disappeared" })
+            assertTrue(session.openBookmark(stale))
+            await { org.robolectric.shadows.ShadowToast.getTextOfLatestToast() == app.s(R.string.zim_missing) }
+            assertTrue(app.ready)
+            assertEquals(mark.ref.chmPath, app.current!!.chmPath)
+        }
+
+    @Test fun oversizedArticleRestoresLastPageWithoutDiscardingForwardHistory() =
+        withArchive(true, oversize = true) { app, session ->
+            val view = session.view
+            fun follow(path: String, fragment: String? = null) {
+                session.follow(Uri.parse(view.url).buildUpon().path(path).clearQuery().fragment(fragment).build())
+                await { app.loading }
+            }
+            follow("/alias", "part")
+            finish(session)
+            app.moveInDocument(-1)
+            finish(session)
+            assertTrue(app.canMoveInDocument(1))
+            follow("/oversize")
+            val client = view.webViewClient
+            val pending = Uri.parse(view.url)
+            val request = object : WebResourceRequest {
+                override fun getUrl() = pending
+                override fun isForMainFrame() = true
+                override fun isRedirect() = false
+                override fun hasGesture() = false
+                override fun getMethod() = "GET"
+                override fun getRequestHeaders() = emptyMap<String, String>()
+            }
+            assertEquals(413, client.shouldInterceptRequest(view, request)!!.statusCode)
+            await { app.prompt is ReaderModal.Message }
+            assertEquals(app.s(R.string.zim_limit), (app.prompt as ReaderModal.Message).message)
+            assertEquals("/dir/home.html", Uri.parse(view.url).path)
+            client.onPageFinished(view, pending.toString())
+            assertFalse(app.ready)
+            finish(session)
+            app.dismissPrompt()
+            assertTrue(app.ready)
+            assertEquals("C/dir/home.html", app.current!!.chmPath)
+            assertFalse(app.canMoveInDocument(-1))
+            assertTrue(app.canMoveInDocument(1))
+            app.moveInDocument(1)
+            assertNull(Uri.parse(view.url).fragment)
+            finish(session)
+            assertEquals("part", app.current!!.fragment)
+            assertEquals("C/" + ZimFixture.SECOND, app.current!!.chmPath)
+        }
+
     @Test fun explicitLinksAnchorsAndHistoryStayInOneDocument() = withArchive(true) { app, session ->
         val view = session.view
         val id = app.current!!.id()
@@ -70,8 +190,9 @@ internal class ZimReaderSessionTest {
         val current = Uri.parse(view.url)
         val link = current.buildUpon().path("/alias").clearQuery().fragment("part").build()
         session.follow(link)
-        await { app.current!!.chmPath == "C/" + ZimFixture.SECOND }
+        await { app.loading }
         finish(session)
+        assertEquals("C/" + ZimFixture.SECOND, app.current!!.chmPath)
         assertEquals("part", app.current!!.fragment)
         assertEquals(id, app.current!!.id())
         assertTrue(app.canMoveInDocument(-1))
@@ -104,8 +225,9 @@ internal class ZimReaderSessionTest {
     @Test fun indexIsReachableFromToolsAndBackReturnsToTheLibrary() = withArchive(false) { app, session ->
         assertEquals(ZimCatalog.INDEX, app.current!!.chmPath)
         session.follow(Uri.parse(session.view.url).buildUpon().path("/A/dir/home.html").clearQuery().build())
-        await { app.current!!.chmPath == "A/dir/home.html" }
+        await { app.loading }
         finish(session)
+        assertEquals("A/dir/home.html", app.current!!.chmPath)
         val instruments = app.documentTools().first { it.documentAction == DocumentButtons.Action.TOOLS }
         assertTrue(instruments.children.first { it.id == R.string.zim_articles }.activate())
         finish(session)

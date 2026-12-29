@@ -46,6 +46,14 @@ public final class ZimFixture {
     }
 
     public static void write(File file, boolean modern, boolean home) throws IOException {
+        write(file, modern, home, true);
+    }
+
+    public static void write(File file, boolean modern, boolean home, boolean indexed) throws IOException {
+        write(file, modern, home, indexed, false);
+    }
+
+    public static void write(File file, boolean modern, boolean home, boolean indexed, boolean oversize) throws IOException {
         Map<String, Item> items = new TreeMap<>();
         String ns = modern ? "C/" : "A/";
         String css = modern ? "C/-/style.css" : "-/style.css";
@@ -64,7 +72,17 @@ public final class ZimFixture {
         items.put(ns + SECOND, text("Second <&>", 0, "<title>ZIM second</title>"
             + "<p style='height:2400px'>ZimSecondNeedle</p><p id='part'>Target</p>"
             + "<p style='height:1200px'>After</p>"));
-        items.put(ns + "alias", new Item("", -1, null));
+        items.put(ns + "alias", new Item("Статья по ссылке", -1, null));
+        items.put(ns + "cafe", text("Café", 0, "<title>Café</title>"));
+        if (oversize) {
+            byte[] large = new byte[4 * 1024 * 1024 + 1];
+            java.util.Arrays.fill(large, (byte) ' ');
+            byte[] marker = "<title>Large</title><p>Large page</p>".getBytes(UTF_8);
+            System.arraycopy(marker, 0, large, 0, marker.length);
+            items.put(ns + "oversize", new Item("Large", 0, large));
+        }
+        items.put(ns + "empty", text("", 0, "<title>Empty</title>"));
+        items.put(ns + "alpha", text("Ёлка", 0, "<title>Ёлка</title>"));
         items.put(css, text("", 1, "body{padding:10px}#local{display:block;font-size:26px}"));
         items.put(picture, new Item("", 2, image()));
         items.put(ns + "font.woff2", new Item("", 3, new byte[] {1, 2, 3}));
@@ -77,9 +95,26 @@ public final class ZimFixture {
         }
 
         List<String> keys = new ArrayList<>(items.keySet());
-        ByteBuffer b = ByteBuffer.allocate(256 * 1024).order(ByteOrder.LITTLE_ENDIAN);
+        List<String> order = new ArrayList<>(keys);
+        if (modern) order.removeIf(k -> items.get(k).type > 0);
+        order.sort((a, b) -> {
+            int nsOrder = Character.compare(a.charAt(0), b.charAt(0));
+            if (nsOrder != 0) return nsOrder;
+            String left = items.get(a).title;
+            String right = items.get(b).title;
+            return (left.isEmpty() ? a.substring(2) : left)
+                    .compareTo(right.isEmpty() ? b.substring(2) : right);
+        });
+        ByteBuffer titles = ByteBuffer.allocate(order.size() * 4).order(ByteOrder.LITTLE_ENDIAN);
+        for (String key : order) titles.putInt(keys.indexOf(key));
+        if (indexed && modern) {
+            String listing = "X/listing/titleOrdered/v1";
+            items.put(listing, new Item("", 6, titles.array()));
+            keys.add(listing);
+        }
+        ByteBuffer b = ByteBuffer.allocate(oversize ? 5 * 1024 * 1024 : 256 * 1024).order(ByteOrder.LITTLE_ENDIAN);
         b.position(80);
-        b.put("text/html\0text/css\0image/png\0font/woff2\0application/javascript\0text/plain\0\0".getBytes(UTF_8));
+        b.put("text/html\0text/css\0image/png\0font/woff2\0application/javascript\0text/plain\0application/octet-stream+zimlisting\0\0".getBytes(UTF_8));
         int cluster = b.position();
         b.put((byte) 1);
         int startOfTable = b.position();
@@ -104,13 +139,18 @@ public final class ZimFixture {
         }
         int paths = b.position();
         for (int pos : positions) b.putLong(pos);
+        long titleIndex = -1;
+        if (indexed && !modern) {
+            titleIndex = b.position();
+            b.put(titles.array());
+        }
         int clusters = b.position();
         b.putLong(cluster);
         int end = b.position();
         b.position(0);
         b.putInt(0x044d495a).putShort((short) (modern ? 6 : 5)).putShort((short) (modern ? 3 : 0));
         b.putLong(1).putLong(2).putInt(items.size()).putInt(1);
-        b.putLong(paths).putLong(-1L).putLong(clusters).putLong(80);
+        b.putLong(paths).putLong(titleIndex).putLong(clusters).putLong(80);
         b.putInt(home ? keys.indexOf(ns + "dir/home.html") : -1).putInt(-1).putLong(end);
         try {
             MessageDigest md5 = MessageDigest.getInstance("MD5");

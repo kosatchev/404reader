@@ -143,7 +143,22 @@ final class ZimCluster {
         return current == null ? 0 : current.bytes.length;
     }
 
+    record Range(long start, long length) {}
+
+    /** A title list must support random reads, even when it is larger than the decoder budget. */
+    Range storedRange(ZimEntry entry) throws IOException {
+        Region region = region(entry.cluster());
+        if (region.codec > 1) throw ZimException.unsupported("Non-seekable title list");
+        return range(region, entry.blob());
+    }
+
     private ZimBlob stored(Region region, long blob, long limit) throws IOException {
+        Range bytes = range(region, blob);
+        if (bytes.length > limit) throw ZimException.limit("Blob exceeds caller limit");
+        return new ZimBlob(input, bytes.start, bytes.length);
+    }
+
+    private Range range(Region region, long blob) throws IOException {
         long base = region.start;
         long size = region.end - base;
         int width = region.width;
@@ -154,9 +169,7 @@ final class ZimCluster {
         long start = offset(pair, width);
         long stop = offset(pair, width);
         if (start < first || stop < start || stop > size) throw ZimException.invalid("Invalid blob range");
-        long length = stop - start;
-        if (length > limit) throw ZimException.limit("Blob exceeds caller limit");
-        return new ZimBlob(input, base + start, length);
+        return new Range(base + start, stop - start);
     }
 
     private static void checkIndex(long first, int width, long size, long blob) throws ZimException {

@@ -44,6 +44,7 @@ internal sealed interface ReaderModal {
         val positive: Action,
         val negative: Action? = null,
         val neutral: Action? = null,
+        val dismissOnExternalOpen: Boolean = false,
     ) : ReaderModal {
         fun activate(label: Int): Boolean {
             val action =

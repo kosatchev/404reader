@@ -14,6 +14,7 @@ import app.reader404.storage.StorageAccess
 import java.io.File
 import java.io.IOException
 import java.net.URI
+import kotlinx.coroutines.runBlocking
 import org.jsoup.Jsoup
 import org.junit.After
 import org.junit.Assert.*
@@ -36,9 +37,9 @@ internal class ZimSiteTest {
         file.delete()
     }
 
-    private fun open(modern: Boolean = true, home: Boolean = true,
+    private fun open(modern: Boolean = true, home: Boolean = true, indexed: Boolean = true,
         block: (ZimSite, ZimDocument, DocRef) -> Unit) {
-        ZimFixture.write(file, modern, home)
+        ZimFixture.write(file, modern, home, indexed)
         val ref = DocRef(Uri.fromFile(file).toString())
         val prepared = loader.prepare(ref, 1, null)
         try {
@@ -69,11 +70,17 @@ internal class ZimSiteTest {
             path = file.name
             chmPath = "C/gone"
             fragment = "old"
+            y = 124f
+            bookProgress = .7f
+            overallProgress = .7f
         }
         val prepared = loader.prepare(ref, 2, null)
         try {
             assertEquals("C/dir/home.html", prepared.ref.chmPath)
             assertEquals("", prepared.ref.fragment)
+            assertTrue(prepared.missingZimPosition)
+            assertEquals(0f, prepared.ref.y)
+            assertEquals(0f, prepared.ref.overallProgress)
             assertEquals("ZIM тест", prepared.ref.title)
             assertEquals("404reader QA", prepared.ref.author)
             assertTrue(BookCover.file(context, prepared.ref.cover)?.isFile == true)
@@ -81,6 +88,27 @@ internal class ZimSiteTest {
     }
 
     private fun resolve(base: Uri, link: String) = Uri.parse(URI(base.toString()).resolve(link).toString())
+
+    @Test fun prefixesUseTitleOrderAliasesAndBoundedCaseVariants() {
+        for (modern in listOf(true, false)) open(modern, home = false) { _, zim, _ ->
+            val ns = if (modern) "C/" else "A/"
+            fun find(text: String) = runBlocking { requireNotNull(zim.searchTitles(text)) }
+            assertEquals("Café", find("cafe\u0301").items.single().title)
+            assertTrue(find("cafe").items.isEmpty())
+            assertEquals("Ёлка", find("ЁЛ").items.single().title)
+            assertEquals("empty", find("emp").items.single().title)
+            assertEquals(ZimDocument.Hit("Статья по ссылке", ns + ZimFixture.SECOND), find("ста").items.single())
+            assertTrue(find("font").items.isEmpty())
+            assertTrue(find("  ").items.isEmpty())
+            assertTrue(find("Item").limited)
+            assertEquals(32, find("item").items.size)
+        }
+    }
+
+    @Test fun noTitleIndexDoesNotDisableReading() = open(indexed = false) { site, zim, ref ->
+        assertNull(runBlocking { zim.searchTitles("home") })
+        assertEquals(200, site.intercept(site.url(ref.chmPath), true, "GET").statusCode)
+    }
 
     @Test fun bothNamespaceSchemesServeRelativeResourcesAndEncodedRedirects() {
         for (modern in listOf(false, true)) open(modern) { site, _, ref ->

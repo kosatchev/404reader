@@ -49,7 +49,7 @@ XZ_64 = bytes.fromhex(
     '2942523a2dced6bc907e38b37df3ce5bb50002b3018080058b01d88003d3ee7985133a83d703000000000a595a')
 
 
-def fixture(modern, frame=None, codec=5):
+def fixture(modern, frame=None, codec=5, listing=1):
     """Build original, deterministic single-cluster inputs with a complete trailer."""
     ns = 'C' if modern else 'A'
     entries = [
@@ -62,8 +62,13 @@ def fixture(modern, frame=None, codec=5):
     ]
     blobs = ['<p>Привет</p>'.encode(), b'x' * 131073, b'', b'last', b'Test']
     if modern:
-        entries.extend([('W', 'mainPage', '', None, 0), ('X', 'listing/titleOrdered/v1', '', 2, 5)])
-        blobs.append(struct.pack('<I', 1))
+        entries.extend([('W', 'mainPage', '', None, 0), ('X', f'listing/titleOrdered/v{listing}', '', 2, 5)])
+        if listing == 1:
+            blobs.append(struct.pack('<I', 1))
+        else:
+            entries.extend([('X', 'listing/titleOrdered/v1', '', 2, 6)])
+            order = sorted(range(len(entries)), key=lambda i: (entries[i][0], entries[i][2] or entries[i][1]))
+            blobs.extend([struct.pack('<' + 'I' * len(entries), *order), b''])
 
     content = bytearray(80)
     content += b'text/html\0text/plain\0application/octet-stream+zimlisting\0\0'
@@ -165,6 +170,7 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         fixtures = {'v5.zim': fixture(False), 'v6.zim': fixture(True),
+                    'titles-v0.zim': fixture(True, listing=0),
                     'zstd32.zim': fixture(False, ZSTD_32), 'zstd64.zim': fixture(True, ZSTD_64),
                     'xz32.zim': fixture(False, XZ_32, 4), 'xz64.zim': fixture(True, XZ_64, 4)}
         for name, data in fixtures.items():

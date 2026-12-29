@@ -100,7 +100,7 @@ public final class ZimArchive implements Closeable {
             long mid = low + (high - low) / 2;
             ZimEntry current = entry(mid);
             int order = Character.compare(current.namespace(), namespace);
-            if (order == 0) order = comparePath(current.path(), key);
+            if (order == 0) order = compareUtf8(current.path(), key);
             if (order < 0) low = mid + 1;
             else if (order > 0) high = mid;
             else return current.path().equals(path) ? Optional.of(current) : Optional.empty();
@@ -109,7 +109,7 @@ public final class ZimArchive implements Closeable {
     }
 
     // ZIM sorts unsigned UTF-8 bytes. String.compareTo uses UTF-16 code units.
-    private static int comparePath(String path, byte[] key) {
+    static int compareUtf8(String path, byte[] key) {
         byte[] bytes = path.getBytes(StandardCharsets.UTF_8);
         int n = Math.min(bytes.length, key.length);
         for (int i = 0; i < n; i++) {
@@ -117,6 +117,12 @@ public final class ZimArchive implements Closeable {
             if (difference != 0) return difference;
         }
         return bytes.length - key.length;
+    }
+
+    /** Lazy title index backed by this archive. Empty if no seekable list is available. */
+    public Optional<ZimTitles> titles() throws IOException {
+        input.checkOpen();
+        return ZimTitles.open(this, input, header, clusters);
     }
 
     public ZimEntry resolve(long index) throws IOException {

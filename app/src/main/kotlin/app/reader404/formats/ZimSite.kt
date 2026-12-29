@@ -4,6 +4,7 @@ import android.net.Uri
 import android.webkit.WebResourceResponse
 import androidx.core.net.toUri
 import app.reader404.formats.zim.ZimEntry
+import app.reader404.formats.zim.ZimException
 import app.reader404.reader.ReadingStyle
 import java.io.ByteArrayInputStream
 import java.io.Closeable
@@ -128,8 +129,9 @@ internal class ZimSite(
             }
         } catch (_: SecurityException) {
             return denied(403)
-        } catch (_: IOException) {
-            return denied(404)
+        } catch (error: IOException) {
+            val limited = (error as? ZimException)?.reason() == ZimException.Reason.LIMIT || error.message == "zim_limit"
+            return denied(if (limited) 413 else 404)
         } catch (_: RuntimeException) {
             return denied(404)
         }
@@ -166,6 +168,10 @@ internal class ZimSite(
                 200, "OK", HEADERS, data)
 
         fun denied(status: Int) = WebResourceResponse("text/plain", "UTF-8", status,
-            if (status == 403) "Forbidden" else "Not Found", HEADERS, ByteArrayInputStream(ByteArray(0)))
+            when (status) {
+                403 -> "Forbidden"
+                413 -> "Content Too Large"
+                else -> "Not Found"
+            }, HEADERS, ByteArrayInputStream(ByteArray(0)))
     }
 }

@@ -79,9 +79,9 @@ internal class ZimCatalog(private val document: ZimDocument) {
     fun page(key: String): String? =
         if (indexOffset(key) != null) key else lookup(key)?.takeIf(::article)?.let(::key)
 
-    fun restore(key: String): String {
+    fun restore(key: String): String? {
         // Resolve home on the preparation worker even when reopening another article.
         val first = home
-        return if (key.isEmpty()) first else optional { page(key) } ?: first
+        return if (key.isEmpty()) first else optional { page(key) }
     }
 }

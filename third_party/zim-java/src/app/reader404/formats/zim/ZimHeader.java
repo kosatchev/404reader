@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 record ZimHeader(int major, int minor, UUID uuid, long entries, long clusters,
-        long pathsAt, long clustersAt, long mainPage, List<String> mimeTypes, long dataStart) {
+        long pathsAt, long titlesAt, long clustersAt, long mainPage, List<String> mimeTypes, long dataStart) {
     private static final int SIZE = 80;
     private static final int MIME_LIMIT = 64 * 1024;
 
@@ -30,7 +30,8 @@ record ZimHeader(int major, int minor, UUID uuid, long entries, long clusters,
             throw ZimException.invalid("Inconsistent ZIM entry and cluster counts");
         }
         long pathsAt = h.getLong(32);
-        // The title pointer at 40 is obsolete. Modern archives may omit it.
+        // Optional legacy list. A bad title index must not prevent ordinary page reads.
+        long titlesAt = h.getLong(40);
         long clustersAt = h.getLong(48);
         if (h.getLong(56) != SIZE || h.getLong(72) != input.end) {
             throw ZimException.invalid("Invalid MIME list or checksum position");
@@ -60,7 +61,7 @@ record ZimHeader(int major, int minor, UUID uuid, long entries, long clusters,
             }
             if (bytes[i] != 0) continue;
             if (i == start) {
-                return new ZimHeader(major, minor, uuid, entries, clusters, pathsAt, clustersAt,
+                return new ZimHeader(major, minor, uuid, entries, clusters, pathsAt, titlesAt, clustersAt,
                         main, types, SIZE + i + 1L);
             }
             types.add(ZimInput.utf8(bytes, start, i));

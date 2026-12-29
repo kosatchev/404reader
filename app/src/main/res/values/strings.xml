@@ -228,6 +228,12 @@
     <string name="zim_invalid">This ZIM archive is damaged or incomplete.</string>
     <string name="zim_unsupported">This ZIM version or compression method is unsupported.</string>
     <string name="zim_home">ZIM home page</string>
+    <string name="zim_find_title">Find article</string>
+    <string name="zim_title_hint">Start of article title</string>
+    <string name="zim_no_index">This archive has no usable title index. Browse the article list or search within the current page.</string>
+    <string name="zim_refine">Some results may be omitted. Type more letters to narrow the search.</string>
+    <string name="zim_search_failed">Could not read the article index. Try reopening the archive.</string>
+    <string name="zim_position_missing">The saved article is unavailable. Showing the start of the archive.</string>
     <string name="zim_articles">Articles</string>
     <string name="zim_missing">This article is missing or could not be read.</string>
     <string name="zim_external">Only links within this ZIM archive can be opened.</string>

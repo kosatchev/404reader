@@ -951,6 +951,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         val wasStandalone: Boolean = standalone
         current = ref
         if (event.request.external && !event.request.restoring) {
+            // ACTION_VIEW supersedes an earlier failure. A background reload must preserve it.
+            if ((prompt as? ReaderModal.Message)?.dismissOnExternalOpen == true) dismissPrompt()
             display.full = app.reader404.reader.ExternalOpening.fullscreen(prefs, ref.name, ref.mime, result.animated)
             panelsHidden = false
         }
@@ -1030,6 +1032,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             readerSession = zim
             page = zim.view
             zim.start()
+            if (result.missingZimPosition) toast(R.string.zim_position_missing)
         } else if (result.chm != null) {
             sourceOpen =
                 (event.request.restoring && sourceOpen) ||
@@ -1199,6 +1202,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 },
                 ReaderModal.Action(R.string.cancel),
                 ReaderModal.Action(R.string.retry) { retry.run() },
+                dismissOnExternalOpen = true,
             )
     }
 
@@ -1530,7 +1534,12 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         navigation.update(document)
     }
 
-    fun loadPageError(reason: Int) {
+    fun loadPageError(reason: Int, recovering: Boolean = false) {
+        if (recovering) {
+            prompt = ReaderModal.Message(s(R.string.open_error), s(reason),
+                ReaderModal.Action(R.string.back), dismissOnExternalOpen = true)
+            return
+        }
         ready = false
         loading = false
         prompt =
@@ -1541,6 +1550,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     current?.let { open(it.copy(), false, true, false) }
                 },
                 ReaderModal.Action(R.string.back),
+                dismissOnExternalOpen = true,
             )
         sourceLayout()
     }
