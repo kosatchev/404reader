@@ -73,7 +73,9 @@ F-Droid](rar/FDROID_REVIEW_RU.md) проверяется отдельно.
 [Java-ядро ZIM](../third_party/zim-java/README.md) — частичный порт
 dignifiedquire/zim под Apache-2.0. Перед unit-тестами запускаются автономные
 проверки JVM `:app:checkRarKernel` и `:app:checkZimKernel`.
-Ядро читает каталог и извлекает несжатые записи.
+Ядро читает каталог, извлекает несжатые записи и записи XZ и Zstandard.
+Адаптированные декодеры unzstd (Apache-2.0) и XZ for Java (0BSD) собираются
+из включённых исходников.
 
 ## Репозитории зависимостей
 

@@ -72,7 +72,9 @@ RAR decoder is the Apache-2.0 Java port of rars; the whole application's
 The [Java ZIM kernel](../third_party/zim-java/README.md) is a partial
 Apache-2.0 port of dignifiedquire/zim. The independent JVM checks
 `:app:checkRarKernel` and `:app:checkZimKernel` run before unit tests.
-The kernel reads directories and extracts stored entries.
+The kernel reads directories and extracts stored, XZ and Zstandard entries.
+The adapted unzstd (Apache-2.0) and XZ for Java (0BSD) decoders build from
+bundled sources.
 
 ## Dependency repositories
 

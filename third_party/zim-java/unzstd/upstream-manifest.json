@@ -1,0 +1,20 @@
+{
+  "repository": "https://github.com/mbobiosio/unzstd",
+  "commit": "8d93c306e8a988b1c7f57fe13e3e2ec3dfa24e9c",
+  "license": "Apache-2.0",
+  "files": {
+    "README.md": "04fc77a66fd07a1dc9075cda9179d12b25286b5fe03a665ddb99977bf17db058",
+    "LICENSE": "db7332814a00615b025608278dc1cc53148209baaa4d71073e5f67cac82f979e",
+    "NOTICE": "baf6557673c1c5f197e8b42030d537903885ff27b8c74745e1d6b851593d05c5",
+    "src/main/java/com/qyntrax/unzstd/Constants.java": "ea46999b5d71e696e1e0ad5a1479b86e7e0ea5b3c6b6391b6a7d0f3c886c7d66",
+    "src/main/java/com/qyntrax/unzstd/BitInputStream.java": "219e664e42ec7e4a814631b881f2a1ba1249c21046d4cab29efef684035928e4",
+    "src/main/java/com/qyntrax/unzstd/MalformedInputException.java": "4af0295c8bce16295c5691e42132bb6f8de1c910308836a2c2b5d919a8c0bbe4",
+    "src/main/java/com/qyntrax/unzstd/SafeAccess.java": "79b23342ba777a5fe2a4ec86eef8ff20aa225d9d269f2fea20ae44f413c6abaa",
+    "src/main/java/com/qyntrax/unzstd/XxHash64.java": "1565200292c7492ac0a61dff4ec28f852a6164ce5b5b4a15e5ebd525e30cd91d",
+    "src/main/java/com/qyntrax/unzstd/Util.java": "aee4a9b6e079285cb13719553a3572f1f536b2cf1af49d6be3fd86b59af300fb",
+    "src/main/java/com/qyntrax/unzstd/FiniteStateEntropy.java": "769dfa2c638cefc3c9880bf776cff82df41b56c8b40a1a829775ba67b92e230b",
+    "src/main/java/com/qyntrax/unzstd/FseTableReader.java": "d271860839580725e5347627c3e1844e7c31684f3879730364f2d327d4966781",
+    "src/main/java/com/qyntrax/unzstd/Huffman.java": "cb2495642a57e65fb67541cdce6096971ede1d18bdfaffa52d2db6f23db37120",
+    "src/main/java/com/qyntrax/unzstd/ZstdFrameDecompressor.java": "b400bc24ea544195df3397778199b43723f23d10b558c43b284f40c17e91ddc9"
+  }
+}

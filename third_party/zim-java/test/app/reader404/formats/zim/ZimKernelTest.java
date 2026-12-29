@@ -151,7 +151,7 @@ public final class ZimKernelTest {
             reject(INVALID, b -> b.putLong(cluster + 9, Long.MAX_VALUE));
         });
         test("unavailable codecs produce an explicit error and zero output", () -> {
-            for (int type : new int[]{2, 3, 4, 5, 6}) reject(UNSUPPORTED, b -> b.put(cluster, (byte) type));
+            for (int type : new int[]{2, 3, 6}) reject(UNSUPPORTED, b -> b.put(cluster, (byte) type));
         });
         test("failed opening, repeated close and reading after close", () -> {
             Files.write(changed, new byte[79]);
@@ -214,5 +214,7 @@ public final class ZimKernelTest {
                 require(Arrays.equals(output.toByteArray(), HTML));
             }
         });
+        ZimZstdTest.run(dir);
+        ZimXzTest.run(dir);
     }
 }

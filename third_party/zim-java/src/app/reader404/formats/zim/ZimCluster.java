@@ -1,19 +1,34 @@
 /*
  * SPDX-License-Identifier: Apache-2.0
  * Adapted from dignifiedquire/zim src/cluster.rs and src/zim.rs.
- * 404reader bounds positional reads and blob extraction. See UPSTREAM.txt.
+ * 404reader bounds positional reads, decompression and caching. See UPSTREAM.txt.
  */
 package app.reader404.formats.zim;
 
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.Arrays;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
-/** Reads a bounded slice of an uncompressed cluster. */
+/** Per-archive cluster reader. Stored ranges do not acquire the decoder lock. */
 final class ZimCluster {
+    static final int MAX_ENCODED = 18 * 1024 * 1024;
+    static final int MAX_DECODED = 16 * 1024 * 1024;
+    static final int MAX_BLOCKS = 4096;
+    private static final int CACHE_BYTES = 2 * 1024 * 1024;
+
     private record Region(long start, long end, int width, int codec) {}
+    private record Cached(long index, byte[] bytes) {}
+
     private final ZimInput input;
     private final ZimHeader header;
+    private final ReentrantLock decoder = new ReentrantLock(true);
+    private volatile Cached cached;
+
     ZimCluster(ZimInput input, ZimHeader header) {
         this.input = input;
         this.header = header;
@@ -36,18 +51,96 @@ final class ZimCluster {
         return new Region(at + 1, end, width, flags & 0x0f);
     }
 
+    private interface BlobAction<T> {
+        T apply(ZimBlob blob) throws IOException;
+    }
+
     ZimBlob open(ZimEntry entry, long limit) throws IOException {
-        Region region = region(entry.cluster());
-        if (region.codec > 1) {
-            throw ZimException.unsupported("Unsupported ZIM compression " + region.codec);
-        }
-        return stored(region, entry.blob(), limit);
+        return withBlob(entry, limit, blob -> blob);
     }
 
     long extract(ZimEntry entry, OutputStream output, long limit) throws IOException {
-        try (ZimBlob blob = open(entry, limit)) {
-            return blob.writeTo(output);
+        return withBlob(entry, limit, blob -> {
+            try (blob) {
+                return blob.writeTo(output);
+            }
+        });
+    }
+
+    private <T> T withBlob(ZimEntry entry, long limit, BlobAction<T> action) throws IOException {
+        Region region = region(entry.cluster());
+        if (region.codec <= 1) return action.apply(stored(region, entry.blob(), limit));
+        if (region.codec != 4 && region.codec != 5) {
+            throw ZimException.unsupported("Unsupported ZIM compression " + region.codec);
         }
+
+        // Limit live histories even when the caller's output stream is slow.
+        if (decoder.isHeldByCurrentThread()) throw new IOException("Nested ZIM decompression");
+        try {
+            while (!decoder.tryLock(50, TimeUnit.MILLISECONDS)) input.checkOpen();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new CancellationException("ZIM read interrupted");
+        }
+        try {
+            input.checkOpen();
+            ByteBuffer data = decoded(region, entry.cluster());
+            int width = region.width;
+            long first = offset(data, width);
+            checkIndex(first, width, data.limit(), entry.blob());
+            data.position((int) (entry.blob() * width));
+            int start = (int) offset(data, width);
+            int length = (int) offset(data, width) - start;
+            if (length > limit) throw ZimException.limit("Blob exceeds caller limit");
+
+            data.position(start);
+            data.limit(start + length);
+            return action.apply(new ZimBlob(input, data));
+        } finally {
+            decoder.unlock();
+        }
+    }
+
+    private ByteBuffer decoded(Region region, long index) throws IOException {
+        Cached previous = cached;
+        if (previous != null && previous.index == index) {
+            return ByteBuffer.wrap(previous.bytes).order(ByteOrder.LITTLE_ENDIAN);
+        }
+        ByteBuffer data = region.codec == 4
+                ? ZimXz.decode(input, region.start, region.end)
+                : new ZimZstd(input, region.start, region.end).decode();
+        data.order(ByteOrder.LITTLE_ENDIAN);
+        int width = region.width;
+        if (data.limit() < 2 * width) throw ZimException.invalid("Truncated blob table");
+        long first = offset(data, width);
+        checkIndex(first, width, data.limit(), 0);
+        long last = first;
+        while (data.position() < first) {
+            if ((data.position() & 0x7fff) == 0) input.checkOpen();
+            long next = offset(data, width);
+            if (next < last || next > data.limit()) throw ZimException.invalid("Invalid blob range");
+            last = next;
+        }
+        if (last != data.limit()) throw ZimException.invalid("Wrong decoded cluster length");
+        data.rewind();
+        if (data.limit() <= CACHE_BYTES) {
+            byte[] bytes = data.capacity() == data.limit() ? data.array() : Arrays.copyOf(data.array(), data.limit());
+            synchronized (this) {
+                input.checkOpen();
+                cached = new Cached(index, bytes);
+            }
+            return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        }
+        return data;
+    }
+
+    synchronized void clear() {
+        cached = null;
+    }
+
+    int cachedBytes() {
+        Cached current = cached;
+        return current == null ? 0 : current.bytes.length;
     }
 
     private ZimBlob stored(Region region, long blob, long limit) throws IOException {

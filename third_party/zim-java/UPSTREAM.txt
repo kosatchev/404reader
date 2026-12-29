@@ -18,8 +18,47 @@ src/directory_entry.rs -> ZimEntry.java
 src/cluster.rs -> ZimCluster.java
     Cluster flags and offsets. The Java reader fetches only the requested
     pair of offsets for an uncompressed blob and copies a bounded range.
-ZimInput, ZimBlob, ZimException, the Java tests and synthetic fixture
+ZimInput, ZimBlob, ZimException, ZimZstd, the Java tests and synthetic fixture
 builder are written for 404reader. The Java reader owns a positional FileChannel,
 supports bounded assets, streaming reads, explicit container verification and
 cooperative cancellation. No Rust runtime, native codec, CLI,
 third-party test archive or openZIM implementation is bundled.
+
+Zstandard block decoder
+https://github.com/mbobiosio/unzstd/tree/8d93c306e8a988b1c7f57fe13e3e2ec3dfa24e9c
+Copyright 2026 Mbuodile Obiosio. Derived from Aircompressor (Apache-2.0).
+The XxHash64 source credits Airlift Slice. See unzstd/LICENSE, unzstd/NOTICE
+and unzstd/upstream-manifest.json for the originals and the input hashes.
+
+src/main/java/com/qyntrax/unzstd/ -> src/com/qyntrax/unzstd/
+    404reader contributors, 2026. Constants and FiniteStateEntropy are
+    unmodified. SafeAccess uses byte arrays without VarHandle on API 26.
+    ZstdFrameDecompressor supplies compressed blocks and frame checksums
+    to ZimZstd. It checks match distances, sequence headers and bit counts.
+    FseTableReader and Huffman validate counters, symbols and weights.
+    Util and XxHash64 retain only helpers for this decoder. BitInputStream
+    marks intentional fall-through. MalformedInputException adds a serial ID.
+    The upstream streaming, one-shot and frame header APIs are omitted.
+
+ZimZstd reads one frame according to RFC 8878 section 3.1.1. The test
+vectors in tools/checks/check_zim_java.py are original cluster bytes
+compressed with the Zstandard 1.5.5 CLI. Tests require no external codec.
+
+XZ for Java 1.13
+https://github.com/tukaani-project/xz-java/tree/bc0fcfb55849fe9c2032d8884593e38cf8fe89c2
+Copyright (C) The XZ for Java authors and contributors. License 0BSD.
+The decoder sources retain their original SPDX headers. xz-java/COPYING
+and xz-java/0BSD.txt preserve COPYING and LICENSES/0BSD.txt respectively.
+xz-java/upstream-manifest.json lists the original files and SHA-256 hashes.
+
+src/org/tukaani/xz/ -> src/org/tukaani/xz/
+    Java 8 source subset used by SingleXZInputStream, including its filters,
+    checks and Index verification. No encoder or multi-release classes.
+    404reader contributors, 2026. SingleXZInputStream.java adds a hook for
+    cancellation and block counts. lz/LZDecoder.java grows the history buffer
+    on demand and limits it to 16 MiB for ZIM streams without preset data.
+    All other imported Java files are unchanged.
+
+ZimXz.java is the 404reader adapter. The test vectors use original 404reader
+cluster data compressed with XZ Utils 5.4.5, with a larger declared dictionary
+in the 32-bit vector to match legacy ZIM writers.

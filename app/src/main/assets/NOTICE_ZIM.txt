@@ -10,6 +10,50 @@ The upstream project offers Apache-2.0 or MIT. This port uses Apache-2.0.
 Source details and hashes are in third_party/zim-java/UPSTREAM.txt and
 third_party/zim-java/upstream-manifest.json.
 
+XZ for Java 1.13 (0BSD)
+https://github.com/tukaani-project/xz-java/tree/bc0fcfb55849fe9c2032d8884593e38cf8fe89c2
+
+404reader contributors adapted the decoder in 2026 for on-demand dictionary
+growth, block limits and cancellation. The following terms apply to XZ for Java.
+
+Copyright (C) The XZ for Java authors and contributors
+
+Permission to use, copy, modify, and/or distribute this
+software for any purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL
+WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL
+THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR
+CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT,
+NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN
+CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+Zstandard block decoding
+https://github.com/mbobiosio/unzstd/tree/8d93c306e8a988b1c7f57fe13e3e2ec3dfa24e9c
+
+404reader contributors adapted the block decoder for Android API 26 in 2026,
+using plain byte array operations and bounded, single-frame decoding.
+The following notice is from unzstd. The Apache License below applies to
+the container reader and the Zstandard decoder.
+
+qyntrax-unzstd
+Copyright 2026 Mbuodile Obiosio
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+--------------------------------------------------------------------------------
+
+This product includes software derived from Aircompressor
+(https://github.com/airlift/aircompressor), licensed under the Apache License,
+Version 2.0. The zstd decoder in this project is a port of Aircompressor's zstd
+decoder, with its `sun.misc.Unsafe`-based memory access replaced by `VarHandle`
+and plain array operations. Modified files carry notices of the changes.
+
+The Zstandard (zstd) compression format was created by Yann Collet / Meta
+Platforms, Inc. (https://facebook.github.io/zstd/).
+
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/

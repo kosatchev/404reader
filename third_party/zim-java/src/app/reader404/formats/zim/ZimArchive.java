@@ -71,6 +71,7 @@ public final class ZimArchive implements Closeable {
     public long entryCount() { return header.entries(); }
     public long clusterCount() { return header.clusters(); }
     public long bytesRead() { return input.bytesRead(); }
+    public int cachedBytes() { return clusters.cachedBytes(); }
     public byte[] storedChecksum() throws IOException { return input.trailer(); }
 
     /** Explicit full scan. A canceled verification leaves the archive available. */
@@ -144,6 +145,10 @@ public final class ZimArchive implements Closeable {
     }
 
     @Override public void close() throws IOException {
-        channel.close();
+        try {
+            channel.close();
+        } finally {
+            clusters.clear();
+        }
     }
 }

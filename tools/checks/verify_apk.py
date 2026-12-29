@@ -123,11 +123,15 @@ with zipfile.ZipFile(apk) as z:
     assert 'Apache License' in rar_notice
     zim = 'Lapp/reader404/formats/zim/'
     assert {zim + name + ';' for name in (
-        'ZimArchive', 'ZimEntry', 'ZimBlob', 'ZimCluster',
+        'ZimArchive', 'ZimEntry', 'ZimBlob', 'ZimCluster', 'ZimZstd', 'ZimXz',
     )} <= defined_classes
+    assert 'Lcom/qyntrax/unzstd/ZstdFrameDecompressor;' in defined_classes
+    assert {'Lorg/tukaani/xz/SingleXZInputStream;', 'Lorg/tukaani/xz/lz/LZDecoder;'} <= defined_classes
     assert not any(name.startswith(zim) and 'Test' in name for name in defined_classes)
     zim_notice = z.read('assets/NOTICE_ZIM.txt')
     assert zim_notice == (root / 'app/src/main/assets/NOTICE_ZIM.txt').read_bytes()
+    assert (root / 'third_party/zim-java/unzstd/NOTICE').read_bytes() in zim_notice
+    assert (root / 'third_party/zim-java/xz-java/COPYING').read_bytes() in zim_notice
     assert not any(name.endswith('.zim') for name in z.namelist()), 'Test ZIM in release APK'
     assert {'Lapp/reader404/ui/ListFilter;','Lapp/reader404/ui/HistoryList;','Lapp/reader404/library/ReadingBookmark;','Lapp/reader404/library/BookmarkStore;','Lapp/reader404/ui/BookmarkController;','Lapp/reader404/ui/BookmarkNavigationDialog;','Lapp/reader404/ui/BookmarkLibrary;','Lapp/reader404/ui/ReaderDisplay;','Lapp/reader404/ui/PdfCanvas;','Lapp/reader404/ui/WrapTransition;','Lapp/reader404/reader/ReadingTheme;','Lapp/reader404/reader/ReadingStyle;','Lapp/reader404/formats/ThemeArchive;','Lapp/reader404/formats/MarkdownBook;','Lapp/reader404/formats/MarkdownAssets;','Lorg/commonmark/ext/footnotes/FootnotesExtension;'}<=defined_classes
     assert 'assets/NOTICE_MARKDOWN.txt' in z.namelist()

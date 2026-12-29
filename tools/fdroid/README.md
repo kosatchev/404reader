@@ -78,7 +78,7 @@ certificate instead requires a separate reproducible-build setup with
 | --- | --- |
 | Android/JVM libraries | Exact coordinates in `gradle/libs.versions.toml`; full resolved inventory from `:app:writeRuntimeDependencies`. Google Maven, Maven Central and the restricted Tesseract4Android group on JitPack are used. |
 | RAR | Apache-2.0 Java port, pinned upstream commit, source hashes and PPMd attribution in `third_party/rars-java/UPSTREAM.txt` and `upstream-manifest.json`; `NOTICE_COMICS.txt`. |
-| ZIM | Java port of dignifiedquire/zim under Apache-2.0. See third_party/zim-java/UPSTREAM.txt and NOTICE_ZIM.txt. |
+| ZIM | Java port of dignifiedquire/zim and adapted unzstd decoder under Apache-2.0. XZ for Java decoder under 0BSD. See `third_party/zim-java/UPSTREAM.txt`, the three upstream manifests, `unzstd/NOTICE`, `xz-java/COPYING` and `NOTICE_ZIM.txt`. Tests use original data and embedded XZ and Zstandard streams. |
 | CHM and RTF | Vendored source, license and `UPSTREAM.txt` in `third_party/jchmlib` and `third_party/rtfparserkit`; `NOTICE_CHM.txt` and `NOTICE_OFFICE.txt`. |
 | MOBI, DjVu, TIFF/JPEG | Vendored `libmobi` (LGPL-3.0), `djvudec` (MIT), `libtiff` and `libjpeg-turbo`, with their own licenses; `NOTICE_MOBI.txt`, `NOTICE_DJVU.txt`, `NOTICE_IMAGES.txt`. |
 | PDF, OCR and image AARs | Freely licensed Maven artifacts; `NOTICE_PDF.txt`, `NOTICE_OCR.txt`, `NOTICE_IMAGES.txt` and `third_party/image-notices/SOURCES.json` identify embedded native dependencies and their sources. Tesseract4Android 4.9.0's upstream LICENSE is Apache-2.0 even though its POM has no license field. |
