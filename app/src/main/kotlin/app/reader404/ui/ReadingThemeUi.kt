@@ -23,6 +23,7 @@ internal object ReadingThemeUi {
         } else
             when (session) {
                 is BookReaderSession -> session.withPosition(session::reloadReading)
+                is ZimReaderSession -> session.refreshTheme()
                 is WebReaderSession ->
                     app.current?.let { app.open(it.copy(), false, false, true) }
             }

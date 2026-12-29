@@ -61,6 +61,7 @@ import app.reader404.ui.ReaderWorkspaceState
 import app.reader404.ui.ReadingThemeUi
 import app.reader404.ui.SourceViewClient
 import app.reader404.ui.WebReaderSession
+import app.reader404.ui.ZimReaderSession
 import app.reader404.ui.WrapTransition
 
 import android.content.*
@@ -1020,6 +1021,15 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 searchCode = false
                 attachFinder()
             }
+        } else if (result.zim != null) {
+            readerState.source.cancel()
+            sourceOpen = false
+            expanded = false
+            searchCode = false
+            val zim = ZimReaderSession(this, result.zim, lease.route, event.request.visit)
+            readerSession = zim
+            page = zim.view
+            zim.start()
         } else if (result.chm != null) {
             sourceOpen =
                 (event.request.restoring && sourceOpen) ||
@@ -1134,6 +1144,12 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         else if ("unsupported".equals(reason)) error = R.string.unsupported
         else if ("archive".equals(reason)) error = R.string.archive_error
         else if ("archive_limit".equals(reason)) error = R.string.archive_limit
+        else if (reason == "zim_seek") error = R.string.zim_seek
+        else if (reason == "zim_range") error = R.string.zim_range
+        else if (reason == "zim_changed") error = R.string.zim_changed
+        else if (reason == "zim_limit") error = R.string.zim_limit
+        else if (reason == "zim_invalid") error = R.string.zim_invalid
+        else if (reason == "zim_unsupported") error = R.string.zim_unsupported
         else if ("djvu_limit".equals(reason)) error = R.string.djvu_limit
         else if ("djvu_indirect".equals(reason)) error = R.string.djvu_indirect
         else if ("djvu_engine".equals(reason)) error = R.string.djvu_engine
@@ -1169,6 +1185,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         val pdfError: Boolean =
             reason != null &&
                 (reason.startsWith("pdf_") ||
+                    reason.startsWith("zim_") ||
                     reason.startsWith("chm_") ||
                     reason.startsWith("book_") ||
                     reason.startsWith("djvu_") ||
@@ -1284,6 +1301,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 main.removeCallbacks(persist)
                 main.postDelayed(persist, 700)
                 (readerSession as? WebReaderSession)?.let {
+                    it.refreshFooter()
+                    display.updateProgress()
+                }
+                (readerSession as? ZimReaderSession)?.let {
                     it.refreshFooter()
                     display.updateProgress()
                 }

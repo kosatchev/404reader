@@ -20,11 +20,21 @@ internal object BookCover {
     @JvmStatic
     fun save(context: Context, book: BookContent): String {
         if (book.cover.isEmpty()) return ""
+        return save(context, book.fingerprint) { decode(book) }
+    }
+
+    fun saveZim(context: Context, version: String, bytes: () -> ByteArray?): String {
+        val key = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(version.toByteArray()).toHexString()
+        return save(context, key) { bytes()?.let { decode(it) } }
+    }
+
+    private fun save(context: Context, key: String, load: () -> Bitmap?): String {
         var small: Bitmap? = null
         try {
-            val target = file(context, book.fingerprint)!!
-            if (target.isFile) return book.fingerprint
-            small = decode(book) ?: return ""
+            val target = file(context, key) ?: return ""
+            if (target.isFile) return key
+            small = load() ?: return ""
             target.parentFile!!.mkdirs()
             FileOutputStream(target).use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
             val old = target.parentFile!!.listFiles()
@@ -32,7 +42,11 @@ internal object BookCover {
                 old.sortBy(File::lastModified)
                 for (i in 0 until old.size - 512) old[i].delete()
             }
-            return book.fingerprint
+            return key
+        } catch (cancelled: java.util.concurrent.CancellationException) {
+            throw cancelled
+        } catch (denied: SecurityException) {
+            throw denied
         } catch (_: Exception) {
             return ""
         } catch (_: OutOfMemoryError) {
@@ -45,7 +59,10 @@ internal object BookCover {
     /** Caller owns the result. Reading a list cover does not modify the history cover cache. */
     fun decode(book: BookContent): Bitmap? {
         if (book.cover.isEmpty()) return null
-        val bytes = book.read(book.cover, 4 * 1024 * 1024)
+        return decode(book.read(book.cover, 4 * 1024 * 1024))
+    }
+
+    private fun decode(bytes: ByteArray): Bitmap? {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         if (options.outWidth <= 0 || options.outHeight <= 0) return null

@@ -1,0 +1,125 @@
+package app.reader404.fixtures;
+
+import android.graphics.Bitmap;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+/** Original test-only 5.0 and 6.3 archives with a stored cluster, a redirect and nested assets. */
+public final class ZimFixture {
+    public static final String SECOND = "dir/Тест + 50% #1.html";
+
+    private static final class Item {
+        final String title;
+        final int type;
+        final byte[] bytes;
+
+        Item(String title, int type, byte[] bytes) {
+            this.title = title;
+            this.type = type;
+            this.bytes = bytes;
+        }
+    }
+
+    private static Item text(String title, int type, String content) {
+        return new Item(title, type, content.getBytes(UTF_8));
+    }
+
+    private static byte[] image() {
+        Bitmap bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(0xff39994b);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes);
+        bitmap.recycle();
+        return bytes.toByteArray();
+    }
+
+    public static void write(File file, boolean modern, boolean home) throws IOException {
+        Map<String, Item> items = new TreeMap<>();
+        String ns = modern ? "C/" : "A/";
+        String css = modern ? "C/-/style.css" : "-/style.css";
+        String picture = modern ? "C/I/pic.png" : "I/pic.png";
+        String up = modern ? "../" : "../../";
+        String start = "<html><head><title>ZIM home</title><script>document.title='unsafe'</script>"
+            + "<meta http-equiv='refresh' content='0;url=https://example.invalid'>"
+            + "<link rel='stylesheet' href='" + up + "-/style.css'></head><body>"
+            + "<p><a id='local' style='position:absolute;left:0;top:0;width:100%;height:64px;z-index:2' href='../alias#part'>ZimNextArticle</a></p>"
+            + "<a id='hash' href='#bottom'>Anchor</a><a href='file:///android_asset/x'>Outside</a>"
+            + "<a href='content://other/id'>Provider</a><a href='https://example.invalid/'>Remote</a>"
+            + "<iframe src='https://example.invalid/'></iframe>"
+            + "<img src='" + up + "I/pic.png'><img src='absent.png'>"
+            + "<p style='height:2400px'>ZimHomeNeedle</p><p id='bottom'>ZimEndNeedle</p></body></html>";
+        items.put(ns + "dir/home.html", text("Home", 0, start));
+        items.put(ns + SECOND, text("Second <&>", 0, "<title>ZIM second</title>"
+            + "<p style='height:2400px'>ZimSecondNeedle</p><p id='part'>Target</p>"
+            + "<p style='height:1200px'>After</p>"));
+        items.put(ns + "alias", new Item("", -1, null));
+        items.put(css, text("", 1, "body{padding:10px}#local{display:block;font-size:26px}"));
+        items.put(picture, new Item("", 2, image()));
+        items.put(ns + "font.woff2", new Item("", 3, new byte[] {1, 2, 3}));
+        items.put(ns + "bad.js", text("", 4, "document.title='unsafe'"));
+        items.put("M/Title", text("", 5, "ZIM тест"));
+        items.put("M/Creator", text("", 5, "404reader QA"));
+        items.put("M/Illustration_48x48@1", new Item("", 2, image()));
+        if (!home) {
+            for (int i = 0; i < 140; i++) items.put(ns + "sample" + i, text("Item " + i, 0, "<p>Body</p>"));
+        }
+
+        List<String> keys = new ArrayList<>(items.keySet());
+        ByteBuffer b = ByteBuffer.allocate(256 * 1024).order(ByteOrder.LITTLE_ENDIAN);
+        b.position(80);
+        b.put("text/html\0text/css\0image/png\0font/woff2\0application/javascript\0text/plain\0\0".getBytes(UTF_8));
+        int cluster = b.position();
+        b.put((byte) 1);
+        int startOfTable = b.position();
+        int blobs = items.size() - 1;
+        b.position(startOfTable + (blobs + 1) * 4);
+        int count = 0;
+        for (Item item : items.values()) {
+            if (item.bytes == null) continue;
+            b.putInt(startOfTable + 4 * count++, b.position() - startOfTable);
+            b.put(item.bytes);
+        }
+        b.putInt(startOfTable + 4 * count, b.position() - startOfTable);
+        List<Integer> positions = new ArrayList<>();
+        count = 0;
+        for (String key : keys) {
+            Item item = items.get(key);
+            positions.add(b.position());
+            b.putShort((short) item.type).put((byte) 0).put((byte) key.charAt(0)).putInt(0);
+            if (item.type < 0) b.putInt(keys.indexOf(ns + SECOND));
+            else b.putInt(0).putInt(count++);
+            b.put(key.substring(2).getBytes(UTF_8)).put((byte) 0).put(item.title.getBytes(UTF_8)).put((byte) 0);
+        }
+        int paths = b.position();
+        for (int pos : positions) b.putLong(pos);
+        int clusters = b.position();
+        b.putLong(cluster);
+        int end = b.position();
+        b.position(0);
+        b.putInt(0x044d495a).putShort((short) (modern ? 6 : 5)).putShort((short) (modern ? 3 : 0));
+        b.putLong(1).putLong(2).putInt(items.size()).putInt(1);
+        b.putLong(paths).putLong(-1L).putLong(clusters).putLong(80);
+        b.putInt(home ? keys.indexOf(ns + "dir/home.html") : -1).putInt(-1).putLong(end);
+        try {
+            MessageDigest md5 = MessageDigest.getInstance("MD5");
+            md5.update(b.array(), 0, end);
+            b.position(end);
+            b.put(md5.digest());
+            Files.write(file.toPath(), java.util.Arrays.copyOf(b.array(), b.position()));
+        } catch (NoSuchAlgorithmException missing) {
+            throw new IOException(missing);
+        }
+    }
+}

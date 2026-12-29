@@ -18,6 +18,16 @@ internal object DocumentTools {
         is BookReaderSession -> session.tools()
         is PdfReaderSession -> session.tools()
         is ImageReaderSession -> session.tools()
+        is ZimReaderSession -> menu(app,
+            ReaderToolEntry(2, app.s(R.string.add_reading_bookmark), action = { app.bookmarks.add(null) }),
+            listOf(
+                ReaderToolEntry(8, app.s(R.string.chm_text_size), action = { ViewerSettingsUi.textSize(app) }),
+                ReaderToolEntry(10, app.s(R.string.reading_theme), action = { ReadingThemeUi.choose(app) }),
+            ),
+            listOf(
+                ReaderToolEntry(R.string.zim_home, app.s(R.string.zim_home), action = session::home),
+                ReaderToolEntry(R.string.zim_articles, app.s(R.string.zim_articles), action = session::articles),
+            ))
         else -> web(app)
     }
 
@@ -41,7 +51,8 @@ internal object DocumentTools {
             children = instruments + ReaderToolEntry(R.string.reset_document_progress,
                 app.s(R.string.reset_document_progress), dividerBefore = instruments.isNotEmpty(),
                 action = { app.confirmResetProgress(false) })))
-        if (app.current != null && !app.standalone && app.readerSession !is ImageReaderSession) {
+        if (app.current != null && !app.standalone && app.readerSession !is ImageReaderSession &&
+            app.readerSession !is ZimReaderSession) {
             val label = when (val reader = app.readerSession) {
                 is PdfReaderSession -> R.string.pdf_page_text
                 is BookReaderSession -> if (app.sourceOpen) R.string.close_source else reader.footer.sourceLabel ?: R.string.show_source

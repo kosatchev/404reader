@@ -63,7 +63,7 @@
     <string name="welcome">Books, documents and images</string>
     <string name="tagline">An offline document and media reader</string>
     <string name="welcome_body">Open a file or add a folder to start reading.</string>
-    <string name="formats">EPUB · FB2 · MOBI/AZW3 · PDF · DjVu\nHTML · CHM · Markdown · TXT · MHTML\nDOC/DOCX · RTF · ODT/FODT · CBZ/CBR\nImages · Animations · Video · Source code</string>
+    <string name="formats">EPUB · FB2 · MOBI/AZW3 · PDF · DjVu\nHTML · CHM · ZIM · Markdown · TXT · MHTML\nDOC/DOCX · RTF · ODT/FODT · CBZ/CBR\nImages · Animations · Video · Source code</string>
     <string name="source">Source code</string>
     <string name="archive_source">Archive source text</string>
     <string name="show_source">Show source</string>
@@ -112,7 +112,7 @@
     <string name="open_error">Could not open the document</string>
     <string name="access_error">No access to this document. Choose it again.</string>
     <string name="not_found">Document not found. It may have been moved or removed.</string>
-    <string name="unsupported">This file type is not supported in version 0.8.</string>
+    <string name="unsupported">This file type is not supported.</string>
     <string name="archive_error">Could not display this web archive. It may be damaged or incompatible with Android WebView.</string>
     <string name="encoding_error">Could not decode the document. Check its declared character encoding.</string>
     <string name="source_error">Could not read the source text. The page remains available.</string>
@@ -140,8 +140,8 @@
     <string name="network_desc">Allow opening web pages from links and automatically loading external document styles, images, fonts and scripts. Local resources in granted folders and books work without internet.</string>
     <string name="autohide">Automatically hide controls</string>
     <string name="about">About</string>
-    <string name="about_body">Independent implementation for offline reading.\nNo ads, analytics or account. DjVu, CHM, MOBI/AZW3, EPUB, FB2, Markdown and TXT are supported.</string>
     <string name="help_body" formatted="false">Opening documents\nUse Open file, add a folder, or open a document from another application. Books, PDF/DjVu, web archives, office documents, images, animations and local videos work offline. Internet resources are disabled by default. Device storage appears only after granting Android’s optional all-files access; added folders work independently.\n\nReading and navigation\nThe application menu contains library destinations. The document menu contains the tools supported by the current format, followed by Backlight and Full screen after a divider. Header back/forward follows deliberate jumps within this document. Footer arrows follow the selected page, chapter or bookmark mode. Android Back closes the current interface layer, then returns to the library list.\n\nChoose paged or continuous reading in View or Format settings. Books can join chapters into one scroll; chapter targets jump to their place in the text. Chapters and place bookmarks open in a bottom sheet with swipeable tabs. In paged mode, horizontal swipes turn pages; vertical motion does not navigate chapters or bookmarks.\n\nZoom and thumbnails\nDouble tap uses the selected scale cycle. Configure text and page steps separately in Settings → Zoom. Pinching changes text size while preserving line wrapping. After minimum text zoom, another closing pinch opens thumbnails in paged or scroll reading. One pinch visits one enabled layout step. Pinch layouts offer 2–5 columns and, in continuous page/image reading, strips at 70%, 50% or 30% width. System animation speed applies; disabled animations complete immediately.\n\nThemes, margins and spreads\nPage theme always applies to text. Websites/CHM can opt in; PDF/DjVu and images/comics each offer Off, B&amp;W and All. Colour filters do not modify original pixels or OCR input. Crop margins treats all four sides separately for each page. Split spreads offers Off, Split in half and Automatic, with independent reading direction. Automatic detection keeps uncertain pages whole. Source page numbers remain stable, with L/R for a half. Shared spread controls edit the defaults when Use shared settings is enabled.\n\nSearch, source and OCR\nThe top search button filters the document or its current page/chapter, depending on Whole document. Matching text uses the theme accent. Book search uses rendered text and reports chapters that could not be indexed. The source/page-text panel has a separate search and a globally remembered line-wrap setting. Markdown tables, formulas, diagrams and code work offline; Expand opens wide blocks separately. Fullscreen hides the auxiliary panel and disables text selection; code files remain readable as documents.\n\nPDF tools recognise a page or document offline. Fast and Best each include Russian and English models. Search, page text and selection use the selected OCR layer. Finished pages are saved; recognition can be cancelled. Settings can clear recognised text. Separate OCR for DjVu, images and comics is not included.\n\nFiles, media and saved data\nLong press a file or subfolder for multiple selection; taps then change the selection. Share files and move files or folders from the top bar. Copy and share are unavailable while folders are selected. Folder moves require filesystem or storage-provider support; moving into a descendant or replacing an existing entry is unavailable. Each row has an anchored action menu. Copy, rename and folder creation respect write access. Choose a destination from the folder tree. Name conflicts keep the input open. Transfers verify copies before removing a moved source and can be cancelled.\n\nOnly the centred animation or video plays. Scrolling pauses video. Tap the centre for play/pause, the surface for controls, and seek along the lower edge. Video and animation autoplay are separate. Continue playback advances through the folder; Loop repeats one clip or the sequence. Intermediate image and animation intervals are separate settings.\n\nReading data storage chooses folder-local .404reader files or private device storage. Folder files carry progress, bookmarks, history, document/gallery settings and saved OCR; copy them with their documents. Imports merge bookmarks and retain newer progress. A saved app profile is applied manually. Private mode leaves folders untouched; existing .404reader files are kept, and switching back merges data. Clearing application data or uninstalling removes private storage.\n\nAppearance and screen\nChoose Compact, Normal or With button labels navigation in Appearance. Covers in lists offers no covers, compact covers or double-height rows with document information and saved reading progress. Filenames are always shown in folders and Bookmarks. App theme, Page theme and Format settings are separate. Format settings and View control the same reading preferences. Auto-rotate content has separate switches for PDF/DjVu, images/comics and animations/video. It turns content 90° clockwise when this improves fit; all switches are off by default. Each format group also chooses full screen or normal mode when Android or another app opens a file; internal opening is unaffected. Backlight controls offer reader-only brightness, an optional left-edge brightness gesture and a reading timeout. Lists and background return to the system settings. The upper fullscreen hint is off by default; its content, appearance and duration are configurable.\n\nLimitations\nDRM, fixed-layout EPUB, Kindle KFX and Print Replica are unsupported. Complex office print layouts may differ. Media codec support depends on the device. Password-protected and multipart comics require prior extraction. Original documents are not modified.</string>
+    <string name="about_body">Independent implementation for offline reading.\nNo ads, analytics or account. DjVu, CHM, ZIM, MOBI/AZW3, EPUB, FB2, Markdown and TXT are supported.</string>
     <string name="archive_limit">This web archive exceeds the 32 MiB opening limit.</string>
     <string name="pdf_tools">PDF tools</string>
     <string name="pdf_page_of">Page %1$d of %2$d</string>
@@ -221,6 +221,16 @@
     <string name="chm_missing">This page or resource was not found in the book.</string>
     <string name="chm_invalid">Could not read this CHM. Open error details for the cause.</string>
     <string name="chm_limit">The CHM exceeds the supported size or resource limit.</string>
+    <string name="zim_seek">This provider cannot open the ZIM with random access. Save the archive to your device and open the local file.</string>
+    <string name="zim_range">The provider returned an invalid file range for this ZIM. Try opening the local file.</string>
+    <string name="zim_changed">The ZIM archive has changed. Open it again to read the new version.</string>
+    <string name="zim_limit">The ZIM archive exceeds a reader resource limit.</string>
+    <string name="zim_invalid">This ZIM archive is damaged or incomplete.</string>
+    <string name="zim_unsupported">This ZIM version or compression method is unsupported.</string>
+    <string name="zim_home">ZIM home page</string>
+    <string name="zim_articles">Articles</string>
+    <string name="zim_missing">This article is missing or could not be read.</string>
+    <string name="zim_external">Only links within this ZIM archive can be opened.</string>
     <string name="chm_no_pages">This CHM contains no supported reading pages.</string>
     <string name="chm_stop_index">Stop</string>
     <string name="chm_rebuild_index">Rebuild search</string>
@@ -461,7 +471,7 @@
     <string name="page_theme_mono">B&amp;W</string>
     <string name="page_theme_all">All</string>
     <string name="page_theme_text_always">The page theme always applies to text formats.</string>
-    <string name="page_theme_web">Websites and CHM</string>
+    <string name="page_theme_web">Websites, CHM and ZIM</string>
     <string name="page_theme_documents">Documents · PDF and DjVu</string>
     <string name="page_theme_images">Images and comics</string>
     <string name="page_theme_scope_hint">B&amp;W includes grayscale and nearly monochrome pages. All also filters colour pages. Video and animation retain their original colours.</string>
@@ -480,7 +490,7 @@
     <string name="format_documents">PDF and DjVu</string>
     <string name="format_images">Images and comics</string>
     <string name="format_media">Video and animation</string>
-    <string name="format_web">HTML and CHM</string>
+    <string name="format_web">HTML, CHM and ZIM</string>
     <string name="format_document_value">%1$s · %2$s</string>
     <string name="format_open_text">Open a document that supports changing its encoding</string>
     <string name="format_open_pdf">Open a PDF or DjVu to change its current scale</string>
@@ -488,7 +498,7 @@
     <string name="format_open_chm">Open a CHM to change its layout</string>
     <string name="setting_help">Help: %1$s</string>
     <string name="setting_help_device_access">Opens Android permissions. When access is granted, device storage appears in Folders. Added folders remain available without this permission.</string>
-    <string name="setting_help_page_theme">Text uses the selected page theme. Additional controls extend it to websites, CHM, scans and images. B&amp;W filters only nearly monochrome pages; All also filters colour pages.</string>
+    <string name="setting_help_page_theme">Text uses the selected page theme. Additional controls extend it to websites, CHM, ZIM, scans and images. B&amp;W filters only nearly monochrome pages; All also filters colour pages.</string>
     <string name="setting_help_text_mode">Continuous scrolls within a chapter. Paged splits text into screen pages. Scroll joins all chapters into one document.</string>
     <string name="setting_help_page_mode">Paged turns one page at a time horizontally. Continuous arranges pages in a vertical strip.</string>
     <string name="setting_help_crop">Blank margins are detected separately on all four sides of each page. Original files are unchanged.</string>

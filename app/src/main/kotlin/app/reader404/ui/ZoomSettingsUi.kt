@@ -73,6 +73,7 @@ internal object ZoomSettingsUi {
         when (val session = app.readerSession) {
             is BookReaderSession -> session.textZoom.refresh()
             is WebReaderSession -> session.textZoom.refresh()
+            is ZimReaderSession -> session.refreshZoom()
         }
     }
 

@@ -54,7 +54,11 @@ android {
                 "../third_party/rars-java/src", "../third_party/zim-java/src")
         }
         getByName("debug") { assets.srcDir("../testdata") }
-        getByName("androidTest") { assets.srcDir("../third_party/rars-java/testdata") }
+        getByName("test") { java.srcDir("src/sharedTest/java") }
+        getByName("androidTest") {
+            java.srcDir("src/sharedTest/java")
+            assets.srcDir("../third_party/rars-java/testdata")
+        }
     }
     signingConfigs {
         create("local") {

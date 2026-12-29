@@ -77,6 +77,7 @@ internal object ViewerSettingsUi {
                 app.savePosition()
                 app.prefs.edit().putInt(ZoomSettings.TEXT_VALUE, values[it]).apply()
                 controller?.refresh()
+                (app.readerSession as? ZimReaderSession)?.refreshZoom()
             } else controller.animateTo(values[it])
         }
     }

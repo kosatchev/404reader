@@ -15,6 +15,7 @@ internal object ExternalOpening {
     val keys = listOf(TEXT, DOCUMENTS, IMAGES, MEDIA, WEB)
 
     fun key(name: String, mime: String, animated: Boolean = false): String = when {
+        DocumentKind.zim(name, mime) -> WEB
         DocumentKind.pdf(name, mime) || DocumentKind.djvu(name, mime) -> DOCUMENTS
         ComicArchive.supported(name, mime) -> IMAGES
         VideoKinds.supported(name, mime) || animated -> MEDIA

@@ -164,7 +164,8 @@ private fun ReadingWorkspace(app: MainActivity, state: ReaderWorkspaceState, ful
                 }
             }
             if (!fullscreen && !app.panelsHidden && app.current != null &&
-                !state.sourceVisible && (state.standalone || state.session is WebReaderSession))
+                !state.sourceVisible && (state.standalone || state.session is WebReaderSession ||
+                    state.session is ZimReaderSession))
                 DocumentFooter(app, state)
         }
         if (state.showControls)

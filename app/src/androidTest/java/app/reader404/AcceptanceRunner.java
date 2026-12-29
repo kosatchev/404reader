@@ -468,6 +468,13 @@ public final class AcceptanceRunner extends Instrumentation {
               + "; WebView "
               + (web == null ? "unknown" : web.versionName)
               + "\n");
+      if ("zim".equals(suite)) {
+        app.reader404.ui.ZimAcceptance.run(this);
+        result.putString("stream", report.toString());
+        writeReport();
+        finish(Activity.RESULT_OK, result);
+        return;
+      }
       if ("upgrade-seed".equals(suite) || "upgrade-verify".equals(suite)) {
         app.reader404.ui.UpgradeAcceptance.run(this, "upgrade-seed".equals(suite));
         result.putString("stream", report.toString());

@@ -18,7 +18,7 @@ under [0BSD](xz-java/COPYING). The [input hashes](xz-java/upstream-manifest.json
 cover the original decoder sources. Two files were adapted for on-demand
 dictionary growth, cancellation and block limits.
 The reader has no Android, JNI, Rust or external Java dependencies.
-The Java API can be used without the Android UI.
+404reader integrates the reader through its Kotlin Android adapter.
 
 ## Current contract
 
@@ -89,6 +89,16 @@ to the caller. Avoid nested compressed extractions from the output
 callback. `openBlob` releases the slot before returning the stream.
 Stored reads and directory lookups are independent.
 
+The Android adapter in `formats/ZimDocument.kt` prepares a local file or
+seekable provider asset on a worker thread. It checks the source version
+and limits each document to 32 live streams and 32 MiB of retained decoded
+buffers. Shared buffers count once per open stream toward this limit.
+Closing waits for accepted reads and releases any remaining streams.
+The Android catalog resolves the home page and metadata and lists entries
+in windows of 128 records. Each WebView session has a separate local HTTPS
+origin. The reader disables scripts and external requests and searches the
+current article. Title and full-text indexes remain outside the Java API.
+
 ## Reproduce the checks
 
 With the project's installed JDK 21 selected, run from the project root.
@@ -101,7 +111,7 @@ python3 tools/checks/check_zim_java.py
 The runner compiles for Java 17 with warnings treated as errors and runs in
 a 64 MiB JVM heap. It generates original temporary 5.0 and 6.3 fixtures and
 tests multiblock frames, checksums, size limits, cancellation, concurrent
-reads and sparse files with offsets above 4 GiB. It downloads nothing.
+reads, bounded assets and sparse files with offsets above 4 GiB. It downloads nothing.
 Pass `--upstream-dir PATH`, `--unzstd-dir PATH` and `--xz-dir PATH` to verify local upstream
 snapshots independently. The default checks need only
 the files in the 404reader source archive.

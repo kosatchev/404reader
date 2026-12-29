@@ -10,6 +10,8 @@ import app.reader404.formats.OcrPdfEngine
 import app.reader404.formats.PdfEngine
 import app.reader404.formats.TextCodec
 import app.reader404.formats.ThemeArchive
+import app.reader404.formats.ZimDocument
+import app.reader404.formats.zim.ZimException
 import app.reader404.library.BookCover
 import app.reader404.library.LibraryStore
 import app.reader404.media.VideoKinds
@@ -18,16 +20,22 @@ import app.reader404.storage.DocRef
 import app.reader404.storage.ImageLocation
 import app.reader404.storage.SafePaths
 import app.reader404.storage.StorageAccess
+import app.reader404.storage.readWithCancellation
 
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import androidx.core.net.toUri
 import java.io.*
 import java.net.*
 import java.util.*
 import java.util.concurrent.CancellationException
 import java.util.function.Function
 import java.util.regex.Pattern
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 internal class DocumentLoader @JvmOverloads constructor(
     @JvmField val context: Context,
@@ -59,6 +67,7 @@ internal class DocumentLoader @JvmOverloads constructor(
         val image: Boolean = false,
         val comic: ComicArchive? = null,
         val animated: Boolean = false,
+        val zim: ZimDocument? = null,
     ) {
         fun ref() = ref
 
@@ -91,6 +100,7 @@ internal class DocumentLoader @JvmOverloads constructor(
                 }
             }
             release { comic?.close() }
+            release { zim?.close() }
             release {
                 pdf?.close()
                 (pdf as? OcrPdfEngine)?.awaitClosed()
@@ -98,6 +108,61 @@ internal class DocumentLoader @JvmOverloads constructor(
             release { chm?.close() }
             release { cache?.delete() }
             failure?.let { throw it }
+        }
+    }
+
+    /** Dedicated background preparation. UI routing is independent of the book-copy pipeline. */
+    suspend fun prepareZim(ref: DocRef): Prepared {
+        var pending: ZimDocument? = null
+        try {
+            val result = readWithCancellation { cancel ->
+                val r = ref.copy()
+                val uri = if (r.tree.isEmpty()) r.uri.toUri() else storage.resolve(r.tree, r.path, cancel)
+                r.uri = uri.toString()
+                if (r.name.isEmpty()) r.name = storage.name(uri, cancel)
+                val zim = ZimDocument.open(storage, uri, cancel)
+                pending = zim
+                Prepared(r, false, false, false, null, null, null, zim = zim)
+            }
+            pending = null
+            return result
+        } catch (failure: ZimException) {
+            val message = when (failure.reason()) {
+                ZimException.Reason.LIMIT -> "zim_limit"
+                ZimException.Reason.UNSUPPORTED -> "zim_unsupported"
+                else -> "zim_invalid"
+            }
+            throw IOException(message, failure)
+        } finally {
+            // Cancellation can win the handoff from the IO dispatcher.
+            pending?.let { document ->
+                withContext(NonCancellable + Dispatchers.IO) { document.close() }
+            }
+        }
+    }
+
+    // DocumentOpening runs the synchronous loader inside runInterruptible on an IO worker.
+    private fun openZim(ref: DocRef): Prepared {
+        var pending: Prepared? = null
+        try {
+            val prepared = runBlocking { prepareZim(ref).also { pending = it } }
+            val zim = requireNotNull(prepared.zim)
+            val r = prepared.ref
+            r.mime = "application/x-zim"
+            r.title = zim.catalog.metadata("Title").ifEmpty { r.name.substringBeforeLast('.') }
+            r.author = zim.catalog.metadata("Creator")
+            r.cover = BookCover.saveZim(context, zim.version.toString(), zim.catalog::illustration)
+            val page = zim.catalog.restore(r.chmPath)
+            if (page != r.chmPath) {
+                if (r.chmPath.isNotEmpty()) r.fragment = ""
+                r.chmPath = page
+                r.x = 0f
+                r.y = 0f
+            }
+            pending = null
+            return prepared
+        } finally {
+            pending?.discard()
         }
     }
 
@@ -189,6 +254,9 @@ internal class DocumentLoader @JvmOverloads constructor(
         val r = ref.copy()
         r.title = ""
         var uri = Uri.parse(r.uri)
+        if (DocumentKind.zim(r.name, r.mime) || DocumentKind.zim(uri.lastPathSegment.orEmpty(), "")) {
+            return openZim(r)
+        }
         if (!r.tree.isEmpty() && "content".equals(uri.getScheme())) {
             uri = storage.resolve(r.tree, r.path)
             r.uri = uri.toString()
@@ -197,6 +265,7 @@ internal class DocumentLoader @JvmOverloads constructor(
             r.name = storage.name(uri)
             if (r.mime.isEmpty()) r.mime = storage.mime(uri)
         }
+        if (DocumentKind.zim(r.name, r.mime)) return openZim(r)
         if (ComicArchive.supported(r.name, r.mime)) {
             if (!listOf<String>("file", "content").contains(uri.getScheme()))
                 throw IOException("unsupported")

@@ -5,9 +5,13 @@ import app.reader404.reader.DocumentKind
 
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.AssetFileDescriptor
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.Environment
+import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -22,7 +26,8 @@ import java.util.ArrayDeque
 import java.util.Collections
 
 internal open class StorageAccess(context: Context) {
-    private val cacheDir = context.applicationContext.cacheDir
+    private val application = context.applicationContext
+    private val cacheDir = application.cacheDir
 
     internal fun temporaryFile(prefix: String, suffix: String): File =
         File.createTempFile(prefix, suffix, cacheDir)
@@ -40,15 +45,18 @@ internal open class StorageAccess(context: Context) {
             }
         )
 
-    fun name(uri: Uri): String {
+    @JvmOverloads
+    fun name(uri: Uri, cancel: CancellationSignal? = null): String {
         if (uri.scheme == "content")
             try {
-                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null).use {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null, cancel).use {
                     cursor ->
                     if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0))
                         return cursor.getString(0)
                 }
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+                cancel?.throwIfCanceled()
+            }
         return uri.lastPathSegment ?: uri.toString()
     }
 
@@ -65,6 +73,14 @@ internal open class StorageAccess(context: Context) {
         if (uri.scheme != "content") throw IOException("unsupported")
         return resolver.openInputStream(uri) ?: throw FileNotFoundException()
     }
+
+    internal open fun openAsset(uri: Uri, cancel: CancellationSignal): AssetFileDescriptor =
+        resolver.openAssetFileDescriptor(uri, "r", cancel) ?: throw FileNotFoundException()
+
+    internal open fun hasReadGrant(uri: Uri): Boolean =
+        application.checkUriPermission(
+            uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        ) == PackageManager.PERMISSION_GRANTED
 
     fun root(tree: String): Uri {
         val uri = Uri.parse(tree)
@@ -96,7 +112,9 @@ internal open class StorageAccess(context: Context) {
     }
 
     @Throws(IOException::class)
-    fun resolve(tree: String, path: String): Uri {
+    @JvmOverloads
+    fun resolve(tree: String, path: String, cancel: CancellationSignal? = null): Uri {
+        cancel?.throwIfCanceled()
         val normalized = SafePaths.normalize(path)
         val key = "$tree\n$normalized"
         if (normalized.isEmpty()) return root(tree)
@@ -115,7 +133,7 @@ internal open class StorageAccess(context: Context) {
         val name = normalized.substring(if (parent.isEmpty()) 0 else parent.length + 1)
         var result: Uri? = null
         try {
-            stream(tree, parent, CancellationSignal()) { entry ->
+            stream(tree, parent, cancel ?: CancellationSignal()) { entry ->
                 if (entry.name == name) {
                     result = entry.uri
                     throw Found()
@@ -226,7 +244,7 @@ internal open class StorageAccess(context: Context) {
 
     @Throws(IOException::class)
     open fun stream(tree: String, path: String, cancel: CancellationSignal, visitor: Visitor) {
-        val dir = resolve(tree, path)
+        val dir = resolve(tree, path, cancel)
         if (dir.scheme == "file") {
             Files.newDirectoryStream(File(requireNotNull(dir.path)).toPath()).use { list ->
                 for (child in list) {

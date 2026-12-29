@@ -17,7 +17,7 @@ internal object DocumentKind {
     fun supported(name: String): Boolean {
         return (ComicArchive.supported(name, "") ||
             VideoKinds.gallery(name, "") ||
-            ("|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|djvu|djv|chm|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|doc|docx|rtf|odt|fodt|"
+            ("|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|djvu|djv|chm|zim|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|doc|docx|rtf|odt|fodt|"
                 .contains("|" + extension(name) + "|") && !extension(name).isEmpty()))
     }
 
@@ -28,6 +28,7 @@ internal object DocumentKind {
                 VideoKinds.gallery(name, mime) ||
                 djvu(name, mime) ||
                 chm(name, mime) ||
+                zim(name, mime) ||
                 ebook(name, mime))
         )
             return true
@@ -88,6 +89,7 @@ internal object DocumentKind {
                 "djvu",
                 "djv",
                 "chm",
+                "zim",
             )
             .contains(extension(name))
     }
@@ -126,6 +128,12 @@ internal object DocumentKind {
                 )
                 .contains(mime))
     }
+
+    @JvmStatic
+    fun zim(name: String, mime: String): Boolean =
+        extension(name) == "zim" ||
+            mime.substringBefore(';').trim().lowercase(Locale.ROOT) in
+                listOf("application/x-zim", "application/zim", "application/vnd.zim")
 
     @JvmStatic
     fun chm(name: String, mime: String): Boolean {
@@ -203,6 +211,7 @@ internal object DocumentKind {
             "djv" -> "image/vnd.djvu"
             "pdf" -> "application/pdf"
             "chm" -> "application/vnd.ms-htmlhelp"
+            "zim" -> "application/x-zim"
             "html",
             "htm" -> "text/html"
             "xhtml",
