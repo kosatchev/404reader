@@ -28,6 +28,7 @@ internal class BookTextSearch(
     private var pending: ChmSearchIndex.Occurrence? = null
     private var render: Job? = null
     private var preflight: Job? = null
+    private var preflightSteps = 0L
     private var reportedProblem = ""
 
     init {
@@ -65,6 +66,7 @@ internal class BookTextSearch(
         if (!active) return
         generation++
         render?.cancel(); preflight?.cancel()
+        if (wanted != text) preflightSteps = 0
         wanted = text
         matches = emptyList()
         originalMatches = null
@@ -84,13 +86,17 @@ internal class BookTextSearch(
                 }
             }
             if (!active || token != queryGeneration || wanted != text) return@launch
+            val steps = preflightSteps
+            preflightSteps = 0
             reader.searchModel.query(text, if (wholeDocument) null else path,
-                if (data?.optBoolean("ready") == true) chapter else null, data?.optInt("total") ?: 0)
+                if (data?.optBoolean("ready") == true) chapter else null, data?.optInt("total") ?: 0, steps)
         }
     }
 
     override fun next(forward: Boolean) {
-        if (active && wanted.isNotBlank() && reader.searchModel.changes.value.query == wanted) reader.searchModel.step(forward)
+        if (!active || wanted.isBlank()) return
+        if (reader.searchModel.changes.value.query == wanted) reader.searchModel.step(forward)
+        else preflightSteps += if (forward) 1L else -1L
     }
 
     private fun show() {

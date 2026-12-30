@@ -1,5 +1,7 @@
 package app.reader404.ui
 
+import android.app.ActivityManager
+import androidx.lifecycle.Lifecycle
 import app.reader404.AcceptanceRunner
 import app.reader404.formats.BookContent
 import java.io.File
@@ -8,6 +10,9 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.function.Function
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -90,32 +95,78 @@ internal object RenderedSearchAcceptance {
     }
     @JvmStatic fun runUi(r: AcceptanceRunner) {
         r.step("full-book search uses the rendered index and reveals each match in the reading UI") {
-                r.ui { r.a.prefs.edit().putBoolean("book_scroll", false).putBoolean("book_paged", false).apply() }
-                r.bookOpen("reader3.epub")
-                r.ui {
-                    r.a.startSearch(false); r.a.setSearchScope(true)
-                    r.a.changeSearch("obsolete"); r.a.changeSearch("ORCHID505")
-                }
-                r.until { r.state { r.a.ready && !r.a.busySearch && r.a.searchTotal > 0 } }
-                val reader = r.a.readerSession as BookReaderSession
-                val matches = reader.searchModel.changes.value.matches
-                r.check(matches.map { it.path }.toSet() == reader.book.chapters.toSet(), "matches from both chapters")
-                for (position in matches.indices) {
-                    if (position > 0) r.ui { r.a.finder!!.next(true) }
-                    try {
-                        r.until { r.state { r.a.ready && r.a.searchCurrent == position + 1 && r.a.current!!.chmPath == matches[position].path } }
-                    } catch (failure: Throwable) {
-                        val detail = r.textState {
-                            val state = reader.searchModel.changes.value
-                            "position=$position expected=${matches[position]} current=${r.a.current!!.chmPath} ready=${r.a.ready} counter=${r.a.searchCurrent}/${r.a.searchTotal} busy=${r.a.busySearch} index=${state.index} indexing=${state.indexing} searching=${state.searching} query=${state.query} matches=${state.matches}"
-                        }
-                        throw AssertionError(detail, failure)
-                    }
-                    r.jsTrue("!!document.documentElement.querySelector(':scope>canvas[aria-hidden=\"true\"]')")
-                }
-                r.ui { r.a.closeSearch() }
-                r.check(!reader.searchModel.changes.value.visible, "closing search stops its work")
+            verifyMatches(r, startSearch(r))
+        }
+    }
+
+    @JvmStatic fun runResume(r: AcceptanceRunner) {
+        val app = r.a
+        check(app.packageName.endsWith(".qa"))
+        val reader = startSearch(r)
+        val states = reader.searchModel.changes
+        @Suppress("DEPRECATION")
+        val task = app.getSystemService(ActivityManager::class.java).appTasks.single { it.taskInfo?.id == app.taskId }
+        r.step("Stop the QA task while the EPUB search index is incomplete") {
+            // Force a real render even if a previous run populated the cache.
+            r.ui { reader.rebuildIndex() }
+            runBlocking {
+                withTimeout(10_000) { states.first { it.indexing && !it.index.complete } }
             }
+            r.ui {
+                check(states.value.indexing && app.resumed && app.hasWindowFocus())
+                check(app.moveTaskToBack(true))
+            }
+            r.until { r.state { !app.resumed && app.lifecycle.currentState == Lifecycle.State.CREATED } }
+            val paused = states.value
+            r.report.append("EPUB_STOPPED ${paused.index}\n")
+            check(!paused.indexing && !paused.index.complete && paused.query == "ORCHID505")
+        }
+        r.step("Resume the same EPUB search and reveal both matches without typing again") {
+            task.moveToFront()
+            r.until { r.state { app.resumed && app.hasWindowFocus() && app.readerSession === reader } }
+            verifyMatches(r, reader)
+        }
+    }
+
+    private fun startSearch(r: AcceptanceRunner): BookReaderSession {
+        r.ui { r.a.prefs.edit().putBoolean("book_scroll", false).putBoolean("book_paged", false).apply() }
+        r.bookOpen("reader3.epub")
+        r.ui {
+            r.a.startSearch(false); r.a.setSearchScope(true)
+            r.a.changeSearch("obsolete"); r.a.changeSearch("ORCHID505")
+        }
+        r.until { r.state { r.a.ready && !r.a.busySearch && r.a.searchTotal > 0 } }
+        return r.a.readerSession as BookReaderSession
+    }
+
+    private fun verifyMatches(r: AcceptanceRunner, reader: BookReaderSession) {
+        r.until { r.state { r.a.ready && !r.a.busySearch && r.a.searchTotal > 0 } }
+        val result = reader.searchModel.changes.value
+        val matches = result.matches
+        r.report.append("EPUB_SEARCH ${result.index} matches=${matches.size}\n")
+        check(result.query == "ORCHID505" && !result.error && !result.indexing && !result.searching)
+        check(result.index.complete && !result.index.limited && result.index.failed == 0 &&
+            result.index.indexed == 2 && result.index.total == 2)
+        r.check(matches.map { it.path } == reader.book.chapters, "one match in each chapter")
+        for (position in matches.indices) {
+            if (position > 0) r.ui { r.a.finder!!.next(true) }
+            try {
+                r.until { r.state {
+                    r.a.ready && r.a.searchCurrent == position + 1 && r.a.searchTotal == 2 &&
+                        r.a.current!!.chmPath == matches[position].path
+                } }
+            } catch (failure: AssertionError) {
+                val detail = r.textState {
+                    "position=$position expected=${matches[position]} current=${r.a.current?.chmPath} " +
+                        "ready=${r.a.ready} counter=${r.a.searchCurrent}/${r.a.searchTotal} " +
+                        "busy=${r.a.busySearch} state=${reader.searchModel.changes.value}"
+                }
+                throw AssertionError(detail, failure)
+            }
+            r.jsTrue("!!document.documentElement.querySelector(':scope>canvas[aria-hidden=\"true\"]')")
+        }
+        r.ui { r.a.closeSearch() }
+        r.check(!reader.searchModel.changes.value.visible, "closing search stops its work")
     }
 
     @JvmStatic fun runMarkdown(r: AcceptanceRunner) {

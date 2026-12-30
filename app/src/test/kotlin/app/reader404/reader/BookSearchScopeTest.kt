@@ -30,11 +30,12 @@ internal class BookSearchScopeTest {
         override val profile = UUID.randomUUID().toString()
         override val released = CompletableFuture<Void>()
         val paths = CopyOnWriteArrayList<String>()
+        var blockAt = 1
         val entered = CountDownLatch(1)
         val resume = CountDownLatch(1)
         override fun read(path: String): String {
             paths.add(path)
-            if (paths.size == 1) {
+            if (paths.size == blockAt) {
                 entered.countDown()
                 while (resume.count > 0) try {
                     check(resume.await(10, TimeUnit.SECONDS))
@@ -87,6 +88,26 @@ internal class BookSearchScopeTest {
         worker.submit {}.get(5, TimeUnit.SECONDS)
         assertEquals(listOf(book.chapters.first()), text.paths.toList())
     }
+
+    @Test fun resumingAnInterruptedSearchReusesTheCompletedChapterAndRetriesTheNext() = runBlocking {
+        text.blockAt = 2
+        search.show(inline = true)
+        search.query("needle")
+        assertTrue(text.entered.await(5, TimeUnit.SECONDS))
+        search.foreground(false)
+        text.resume.countDown()
+        search.foreground(true)
+        completed()
+
+        val result = search.changes.value
+        assertEquals(book.chapters.take(2) + book.chapters.drop(1), text.paths.toList())
+        assertEquals("needle", result.query)
+        assertTrue(result.index.complete)
+        assertEquals(0, result.index.failed)
+        assertEquals(book.chapters, result.matches.map { it.path })
+        assertEquals(result.matches.first(), result.selected)
+    }
+
     @Test fun expandingAScopedSearchReusesItsRenderedChapterAndCompletesTheBook() = runBlocking {
         val chapter=book.chapters.first()
         search.show(inline=true,path=chapter);search.query("needle",chapter)

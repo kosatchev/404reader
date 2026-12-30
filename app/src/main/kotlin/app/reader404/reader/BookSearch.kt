@@ -55,6 +55,8 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
     @Volatile private var indexEpoch = 0
     private var queryEpoch = 0
     private var queryPath: String? = null
+    // Keep a signed displacement, not a queue of taps, while the match list is unavailable.
+    private var pendingSteps = 0L
     private val liveCounts = HashMap<String, Int>()
     private var indexTask: Future<*>? = null
     private var queryTask: Future<*>? = null
@@ -106,6 +108,7 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
     fun show(inline: Boolean = false, path: String? = null) = lock.withLock {
         if (closed || state.value.visible) return@withLock
         queryPath = path
+        pendingSteps = 0
         state.value =
             state.value.copy(visible = true, query = "", results = emptyList(), error = false,
                 inline = inline, searching = false, matches = emptyList(), selected = null)
@@ -114,16 +117,19 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
 
     fun dismiss() = lock.withLock {
         if (closed) return@withLock
+        pendingSteps = 0
         cancelIndexLocked()
         cancelQueryLocked()
         current?.source?.cancel()
         state.value = state.value.copy(visible = false)
     }
 
-    fun query(value: String, path: String? = null, livePath: String? = null, liveCount: Int = 0) = lock.withLock {
+    fun query(value: String, path: String? = null, livePath: String? = null, liveCount: Int = 0,
+        initialSteps: Long = 0) = lock.withLock {
         if (closed || !state.value.visible) return@withLock
         val changed = state.value.query != value || queryPath != path
         val scopeChanged = queryPath != path
+        pendingSteps = if (changed) initialSteps else pendingSteps + initialSteps
         if (changed) liveCounts.clear()
         if (livePath != null) liveCounts[livePath] = liveCount.coerceIn(0, 100000)
         queryPath = path
@@ -138,12 +144,18 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
 
     fun step(forward: Boolean) = lock.withLock {
         val value = state.value
-        val chosen = value.selected ?: return@withLock
-        if (closed || !value.visible || !value.inline || chosen !in value.matches) return@withLock
-        val at = value.matches.indexOf(chosen)
-        val next = (at + if (forward) 1 else value.matches.size - 1) % value.matches.size
-        state.value = value.copy(selected = value.matches[next])
+        if (closed || !value.visible || !value.inline || value.query.isBlank()) return@withLock
+        val delta = if (forward) 1L else -1L
+        val at = value.selected?.let(value.matches::indexOf) ?: -1
+        if (value.indexing || pendingSteps != 0L || at < 0 && value.searching) {
+            pendingSteps += delta
+        } else if (at >= 0) {
+            state.value = value.copy(selected = value.matches[wrapped(at, delta, value.matches.size)])
+        }
     }
+
+    private fun wrapped(at: Int, delta: Long, size: Int) =
+        Math.floorMod(at + delta, size.toLong()).toInt()
 
     /** Live DOM wins when an authored interactive page changes after its cached snapshot. */
     fun reconcile(path: String, query: String, count: Int) = lock.withLock {
@@ -189,7 +201,9 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
                         if (staleIndex(token)) return@submit
                         if (rebuild) index.clearBook()
                         val previous = index.state()
-                        if (previous.complete && scope == null) previous
+                        // A completed pass can still have missed chapters. build() reuses
+                        // the stored pages and reads only those that failed last time.
+                        if (previous.complete && previous.failed == 0 && scope == null) previous
                         else
                             index.build(
                                 book,
@@ -225,7 +239,10 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
     }
 
     private fun failedIndex(token: Int) = lock.withLock {
-        if (!staleIndex(token)) state.value = state.value.copy(indexing = false, error = true)
+        if (!staleIndex(token)) {
+            pendingSteps = 0
+            state.value = state.value.copy(indexing = false, error = true)
+        }
     }
 
     private fun cancelIndexLocked() {
@@ -273,8 +290,14 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
                         lock.withLock {
                             if (!closed && token == queryEpoch && state.value.visible) {
                                 val preferred = state.value.selected
-                                val selected = if (state.value.indexing) preferred
-                                    else preferred?.takeIf { it in matches } ?: matches.firstOrNull()
+                                val selected = if (state.value.indexing) preferred else {
+                                    val steps = pendingSteps
+                                    pendingSteps = 0
+                                    if (matches.isEmpty()) null else {
+                                        val at = preferred?.let(matches::indexOf)?.coerceAtLeast(0) ?: 0
+                                        matches[wrapped(at, steps, matches.size)]
+                                    }
+                                }
                                 state.value = state.value.copy(results = results, matches = matches, selected = selected, searching = false)
                             }
                         }
@@ -285,8 +308,10 @@ internal class BookSearch(context: Context, private val book: BookContent) : Clo
                                     !signal.isCanceled &&
                                     token == queryEpoch &&
                                     state.value.visible
-                            )
+                            ) {
+                                pendingSteps = 0
                                 state.value = state.value.copy(error = true, searching = false)
+                            }
                         }
                     }
                 },

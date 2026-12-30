@@ -559,8 +559,12 @@ public final class AcceptanceRunner extends Instrumentation {
         finish(Activity.RESULT_OK, result);
         return;
       }
-      if ("rendered-search-ui".equals(suite)) {
-        app.reader404.ui.RenderedSearchAcceptance.runUi(this);
+      if ("rendered-search-ui".equals(suite) || "rendered-search-resume".equals(suite)) {
+        if ("rendered-search-resume".equals(suite)) {
+          app.reader404.ui.RenderedSearchAcceptance.runResume(this);
+        } else {
+          app.reader404.ui.RenderedSearchAcceptance.runUi(this);
+        }
         result.putString("stream", report.toString());
         writeReport();
         finish(Activity.RESULT_OK, result);

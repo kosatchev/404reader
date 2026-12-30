@@ -201,6 +201,31 @@ internal class BookSearchTest {
         } finally { search.close(); search.awaitClosed(); book.close(); book.file.delete() }
     }
 
+    @Test fun reopeningSearchRetriesOnlyChaptersMissingAfterARenderTimeout() = runBlocking {
+        val book = book()
+        val search = BookSearch(RuntimeEnvironment.getApplication(), book)
+        val reads = mutableListOf<String>()
+        try {
+            search.configure(Text("same-viewport") { path ->
+                reads.add(path)
+                if (path == "two.html" && reads.size == 2) throw java.io.IOException("search_render_timeout")
+                "needle"
+            })
+            search.show(inline = true)
+            search.query("needle")
+            await { !search.changes.value.indexing && !search.changes.value.searching }
+            assertEquals(1, search.changes.value.index.failed)
+            assertEquals(listOf("one.html"), search.changes.value.matches.map { it.path })
+            search.dismiss()
+            search.show(inline = true)
+            search.query("needle")
+            await { !search.changes.value.indexing && !search.changes.value.searching }
+            assertEquals(listOf("one.html", "two.html", "two.html"), reads)
+            assertEquals(0, search.changes.value.index.failed)
+            assertEquals(book.chapters, search.changes.value.matches.map { it.path })
+        } finally { search.close(); search.awaitClosed(); book.close(); book.file.delete() }
+    }
+
     @Test fun selectedOccurrenceSurvivesResultRefreshAndDisplayProfileReplacement() = runBlocking {
         val book = book()
         val search = BookSearch(RuntimeEnvironment.getApplication(), book)
@@ -223,6 +248,47 @@ internal class BookSearchTest {
             await { !search.changes.value.searching }
             assertNull(search.changes.value.selected)
         } finally { search.close(); search.awaitClosed(); book.close(); book.file.delete() }
+    }
+
+    @Test fun navigationDuringAProfileChangeIsAppliedOnceToTheCompletedIndex() = runBlocking {
+        val book = book()
+        val search = BookSearch(RuntimeEnvironment.getApplication(), book)
+        val resume = CountDownLatch(1)
+        try {
+            search.configure(Text("before-resize") { "needle" })
+            search.show(inline = true)
+            search.query("needle")
+            await { !search.changes.value.indexing && !search.changes.value.searching &&
+                search.changes.value.selected?.path == "one.html" }
+            search.configure(Text("during-resize") { resume.await(10, TimeUnit.SECONDS); "needle" })
+            assertTrue(search.changes.value.matches.isEmpty())
+            search.step(true)
+            resume.countDown()
+            await { !search.changes.value.indexing && !search.changes.value.searching }
+            assertEquals("two.html", search.changes.value.selected?.path)
+            search.query("needle")
+            await { !search.changes.value.searching }
+            assertEquals("two.html", search.changes.value.selected?.path)
+        } finally { resume.countDown(); search.close(); search.awaitClosed(); book.close() }
+    }
+
+    @Test fun pendingNavigationStaysWithTheQueryAndSupportsReverseWrap() = runBlocking {
+        val book = book()
+        val search = BookSearch(RuntimeEnvironment.getApplication(), book)
+        val resume = CountDownLatch(1)
+        try {
+            search.configure(Text("reverse") { resume.await(10, TimeUnit.SECONDS); "one two two" })
+            search.show(inline = true)
+            search.query("one")
+            search.step(true)
+            search.query("two", initialSteps = -1)
+            search.step(false)
+            search.step(true)
+            resume.countDown()
+            await { !search.changes.value.indexing && !search.changes.value.searching }
+            assertEquals(4, search.changes.value.matches.size)
+            assertEquals(search.changes.value.matches.last(), search.changes.value.selected)
+        } finally { resume.countDown(); search.close(); search.awaitClosed(); book.close() }
     }
 
     @Test fun refreshingTheSameQueryDoesNotDiscardAnAcceptedNextCommand() = runBlocking {
