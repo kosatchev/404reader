@@ -193,7 +193,6 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
     override fun close() {
         textPages.close()
         textZoom.close()
-        view.stopLoading()
-        view.destroy()
+        view.destroyReaderView()
     }
 }

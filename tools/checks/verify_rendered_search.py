@@ -61,8 +61,17 @@ try{
   const index=await prepare(document.getElementById('index'));
   const reader=await prepare(document.getElementById('reader'));
   let indexed='',done=false,error='';
-  index.prompt=(message,payload)=>{const item=JSON.parse(payload);if(item.error)error=item.error;if(item.chunk)indexed+=item.chunk;if(item.done)done=true;return ''};
-  await index.ReaderTextFind.exportText('test-stream','test-token','/chapter.html');
+  const channel=new MessageChannel();
+  await new Promise(resolve=>{
+    channel.port1.onmessage=event=>{
+      const item=JSON.parse(event.data);
+      if(item.chunk)indexed+=item.chunk;
+      if(item.done || item.error){done=!!item.done;error=item.error||'';resolve()}
+    };
+    index.ReaderTextFind.exportText('test-token','/chapter.html');
+    index.postMessage('test-token','*',[channel.port2]);
+  });
+  channel.port1.close();
   check(done && !error,'stream finishes without truncation',{done,error});
   check(indexed===EXPECTED,'browser-computed index has expected text',{indexed,expected:EXPECTED});
   const doc=MODE==='scroll'?reader.ReaderScroll.findDocument('/chapter.html'):reader.document;

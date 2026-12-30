@@ -25,6 +25,7 @@ public class TextPageInputTest {
   private static class Browser extends WebView {
     int current=1, goCalls=0, nativeCancels=0;
     boolean deferHitTest;
+    String lastScript;
     ValueCallback<String> pendingHitTest;
     Browser(){super(ApplicationProvider.getApplicationContext());}
     @Override public boolean onTouchEvent(MotionEvent event){
@@ -32,6 +33,7 @@ public class TextPageInputTest {
       return false;
     }
     @Override public void evaluateJavascript(String script,ValueCallback<String> callback){
+      lastScript=script;
       if(callback==null)return;
       if(script.contains("document.elementFromPoint")){
         if(deferHitTest)pendingHitTest=callback;else callback.onReceiveValue("false");
@@ -59,6 +61,22 @@ public class TextPageInputTest {
   @After public void close() throws Exception {
     if(pages!=null)pages.close();if(view!=null)view.destroy();
     ValueAnimator.class.getDeclaredMethod("setDurationScale",float.class).invoke(null,1f);
+  }
+  @Test public void closingTheViewInvalidatesPendingInputWithoutStartingMoreJavaScript() {
+    view.deferHitTest=true;
+    event(MotionEvent.ACTION_DOWN,300,200,100);
+    view.lastScript=null;
+    pages.close();
+    view.finishHitTest(false);
+    assertFalse(pages.getAvailable());
+    assertNull(view.lastScript);
+  }
+  @Test public void changingChaptersInTheSameViewStillCancelsThumbnails() {
+    view.lastScript=null;
+    pages.loading();
+    assertFalse(pages.getAvailable());
+    assertNotNull(view.lastScript);
+    assertTrue(view.lastScript.contains("ReaderPages.cancelThumbnails()"));
   }
   private void event(int action,float x,float y,long time){
     MotionEvent event=MotionEvent.obtain(100,time,action,x,y,0);

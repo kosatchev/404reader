@@ -2,9 +2,11 @@ package app.reader404.ui
 
 import android.content.Context
 import android.view.MotionEvent
-import android.webkit.JsPromptResult
 import android.webkit.ValueCallback
+import android.webkit.WebMessage
+import android.webkit.WebMessagePort
 import android.webkit.WebView
+import androidx.core.net.toUri
 import java.util.UUID
 import org.json.JSONObject
 
@@ -27,6 +29,7 @@ internal class EnergyWebView(context: Context, private val power: WebViewPower) 
         }
     }
     private var token = UUID.randomUUID().toString()
+    private var signals: WebMessagePort? = null
     private var installed = false
     private var closed = false
     private var revision = 0L
@@ -61,18 +64,19 @@ internal class EnergyWebView(context: Context, private val power: WebViewPower) 
     override fun loadUrl(url: String) {
         val fragmentOnly = url.contains('#') && this.url != url &&
             this.url?.substringBefore('#') == url.substringBefore('#')
-        if (!fragmentOnly) {
-            token = UUID.randomUUID().toString()
-            installed = false
-            idleReported = false
-        }
+        if (!fragmentOnly) resetController()
         wake()
         super.loadUrl(url)
     }
-    override fun reload() {
+    private fun resetController() {
+        signals?.close()
+        signals = null
         token = UUID.randomUUID().toString()
         installed = false
         idleReported = false
+    }
+    override fun reload() {
+        resetController()
         wake()
         super.reload()
     }
@@ -88,36 +92,47 @@ internal class EnergyWebView(context: Context, private val power: WebViewPower) 
     fun progress(value: Int) {
         if (closed) return
         power.wake(this)
-        if (value == 100 && settings.javaScriptEnabled) {
+        if (value == 100 && !installed && settings.javaScriptEnabled) {
+            val current = token
             installed = true
-            super.evaluateJavascript(controller.replace("__READER_ENERGY_TOKEN__", token) +
-                ";window.ReaderEnergy&&ReaderEnergy.images(" + JSONObject(imageMotions) + ")", null)
+            super.evaluateJavascript(controller.replace("__READER_ENERGY_TOKEN__", current) +
+                ";window.ReaderEnergy&&ReaderEnergy.images(" + JSONObject(imageMotions) + ")") {
+                if (!closed && token == current) connect(current)
+            }
         }
         wake()
     }
-    fun prompt(message: String, payload: String, result: JsPromptResult): Boolean {
-        if (message != MESSAGE) return false
-        result.confirm("")
-        if (closed || payload.length > 256) return true
-        try {
-            val data = JSONObject(payload)
-            val current = token
-            if (data.optString("token") != current) return true
-            val idle = data.optBoolean("idle", false)
-            idleReported = idle
-            val work = revision
-            post { if (!closed && token == current && revision == work) power.idle(this, idle) }
-        } catch (_: org.json.JSONException) { /* A malformed message cannot put the page to sleep. */ }
-        return true
+    // A synchronous window.prompt can block the shared renderer when a document
+    // is replaced while its first idle notification is still in flight.
+    private fun connect(current: String) {
+        val address = url?.toUri() ?: return
+        val host = address.host ?: return
+        if (address.scheme != "https" || !host.endsWith(".reader404.invalid")) return
+        val (local, remote) = createWebMessageChannel()
+        signals = local
+        local.setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
+            override fun onMessage(port: WebMessagePort, message: WebMessage) {
+                if (closed || signals !== local || token != current) return
+                val idle = when (message.data) {
+                    "idle" -> true
+                    "busy" -> false
+                    else -> return
+                }
+                idleReported = idle
+                val work = revision
+                post { if (!closed && token == current && revision == work) power.idle(this@EnergyWebView, idle) }
+            }
+        })
+        postWebMessage(WebMessage(current, arrayOf(remote)), "https://$host".toUri())
     }
     override fun destroy() {
         closed = true
         removeCallbacks(check)
+        resetController()
         power.forget(this)
         super.destroy()
     }
     companion object {
-        const val MESSAGE = "reader404-energy-v1"
         private const val QUIET_MS = 250L
     }
 }

@@ -28,10 +28,10 @@ internal class WebViewPower {
         reconcile()
     }
     fun forget(view: WebView) {
-        states.remove(view)
         idleViews.remove(view)
-        work.remove(view)
-        reconcile()
+        val tracked = states.remove(view) != null
+        val rendering = work.remove(view) != null
+        if (tracked || rendering) Clock.update(this, retiring = view)
     }
     private fun reconcile() {
         Clock.update(this)
@@ -42,14 +42,20 @@ internal class WebViewPower {
         private val owners = WeakHashMap<WebViewPower, Unit>()
         private var running: Boolean? = null
 
-        fun update(owner: WebViewPower) {
+        fun update(owner: WebViewPower, retiring: WebView? = null) {
             if (owner.states.isEmpty() && owner.work.isEmpty()) owners.remove(owner)
             else owners[owner] = Unit
             val participants = owners.keys.toList()
             val host = participants.firstNotNullOfOrNull {
                 it.states.keys.firstOrNull() ?: it.work.keys.firstOrNull()
             }
-            if (host == null) { running = null; return }
+            if (host == null) {
+                // pauseTimers outlives the WebView that requested it. Release the
+                // last pause while its owner is alive, before another view loads.
+                if (running == false) retiring?.resumeTimers()
+                running = null
+                return
+            }
             val needed = participants.any { power -> power.work.isNotEmpty() ||
                 power.states.any { (view, visible) -> visible && view !in power.idleViews } }
             if (running != needed) {

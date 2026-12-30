@@ -62,22 +62,52 @@ public class BookTextRendererTest {
     try { first.get(5, TimeUnit.SECONDS); fail("Cancelled request succeeded"); }
     catch (ExecutionException expected) { assertTrue(expected.getCause().getMessage().contains("cancelled")); }
   }
-  private void complete(String text) throws Exception {
-    WebView web = browser(); Object request = ReflectionHelpers.getField(renderer, "running");
-    String token = ReflectionHelpers.getField(request, "token");
-    String bridge = ReflectionHelpers.getField(renderer, "bridge");
-    web.getWebChromeClient().onJsPrompt(web, web.getUrl(), bridge,
-        new JSONObject().put("token", token).put("chunk", text).toString(), promptResult());
-    web.getWebChromeClient().onJsPrompt(web, web.getUrl(), bridge,
-        new JSONObject().put("token", token).put("done", true).toString(), promptResult());
+  private ValueCallback<String> pageReady() {
+    WebView web = browser();
+    web.getWebViewClient().onPageFinished(web, web.getUrl());
+    var shadow = Shadows.shadowOf(web);
+    assertFalse(shadow.getLastEvaluatedJavascript().contains("prompt("));
+    return shadow.getLastEvaluatedJavascriptCallback();
   }
-  private JsPromptResult promptResult() throws Exception {
-    Class<?> receiver = Class.forName("android.webkit.JsResult$ResultReceiver");
-    Object callback = java.lang.reflect.Proxy.newProxyInstance(receiver.getClassLoader(),
-        new Class<?>[] {receiver}, (proxy, method, args) -> null);
-    var constructor = JsPromptResult.class.getDeclaredConstructor(receiver);
-    constructor.setAccessible(true);
-    return constructor.newInstance(callback);
+  private org.robolectric.fakes.RoboWebMessagePort[] connect() {
+    var shadow = Shadows.shadowOf(browser());
+    int before = shadow.getCreatedPorts().size();
+    pageReady().onReceiveValue("null");
+    var ports = shadow.getCreatedPorts();
+    assertEquals(before + 1, ports.size());
+    return ports.get(before);
+  }
+  private void complete(String text) throws Exception {
+    var pair = connect();
+    pair[1].postMessage(new WebMessage(new JSONObject().put("chunk", text).toString()));
+    pair[1].postMessage(new WebMessage("{\"done\":true}"));
+    assertTrue(pair[0].isClosed());
+  }
+  @Test public void replacementIgnoresDelayedSetupAndMessagesFromTheRetiredChapter() throws Exception {
+    Future<String> first = begin(0);
+    ValueCallback<String> late = pageReady();
+    cancel(first);
+    Future<String> second = begin(0);
+    late.onReceiveValue("null");
+    assertTrue(Shadows.shadowOf(browser()).getCreatedPorts().isEmpty());
+    var pair = connect();
+    var queued = pair[0].getWebMessageCallback();
+    pair[1].postMessage(new WebMessage("{\"chunk\":\"old\"}"));
+    cancel(second);
+    assertTrue(pair[0].isClosed());
+    Future<String> current = begin(0);
+    queued.onMessage(pair[0], new WebMessage("{\"done\":true}"));
+    complete("new");
+    assertEquals("new", current.get(5, TimeUnit.SECONDS));
+  }
+  @Test public void streamedTextCannotExceedTheChapterLimit() throws Exception {
+    Future<String> current = begin(0);
+    var pair = connect();
+    WebMessage chunk = new WebMessage(new JSONObject().put("chunk", "x".repeat(32768)).toString());
+    for (int i = 0; i < 10; i++) pair[1].postMessage(chunk);
+    assertTrue(pair[0].isClosed());
+    try { current.get(5, TimeUnit.SECONDS); fail("An oversized chapter must fail the read"); }
+    catch (ExecutionException expected) { assertEquals("chm_index_page_limit", expected.getCause().getMessage()); }
   }
   private WebResourceResponse notFound() {
     return new WebResourceResponse("text/plain", "UTF-8", 404, "Not found", Collections.emptyMap(), new ByteArrayInputStream(new byte[0]));

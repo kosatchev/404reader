@@ -48,6 +48,33 @@ class WebViewPowerTest {
         assertEquals(1, old.pauses)
         next.destroy()
     }
+
+    @Test fun closingTheLastIdlePageBalancesItsPauseBeforeTheNextPageLoads() {
+        val power = WebViewPower()
+        val page = Browser(power)
+        power.update(listOf(page), setOf(page))
+        power.idle(page, true)
+        assertEquals(1, page.timerPauses)
+        val before = page.timerResumes
+        page.destroy()
+        assertEquals(before + 1, page.timerResumes)
+        power.update(emptyList(), emptySet())
+        assertEquals(before + 1, page.timerResumes)
+    }
+
+    @Test fun closingOneOfTwoPausedWindowsLeavesTheOtherAsleep() {
+        val first = WebViewPower()
+        val second = WebViewPower()
+        val left = Browser(first)
+        val right = Browser(second)
+        first.update(listOf(left), emptySet())
+        second.update(listOf(right), emptySet())
+        val before = left.timerResumes + right.timerResumes
+        left.destroy()
+        assertEquals(before, left.timerResumes + right.timerResumes)
+        right.destroy()
+        assertEquals(before + 1, left.timerResumes + right.timerResumes)
+    }
     @Test fun idleViewSleepsOnceAndInputWakesTimers() {
         val power = WebViewPower(); val view = Browser(power)
         power.update(listOf(view), setOf(view))

@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.webkit.*
+import androidx.core.net.toUri
 import app.reader404.formats.BookContent
 import app.reader404.formats.BookScroll
 import app.reader404.formats.BookResources
@@ -48,7 +49,6 @@ internal class BookTextRenderer(
     private val finder = context.assets.open("reader/find.js").bufferedReader().use { it.readText() }
     private val scroll = if (scrollMode) context.assets.open("reader/scroll.js").bufferedReader().use { it.readText() } else ""
     private val pages = if (paged) context.assets.open("reader/pages.js").bufferedReader().use { it.readText() } else ""
-    private val bridge = "reader-index:" + UUID.randomUUID()
     private val gate = Any()
     private val permits = Semaphore(2)
     private var active: Request? = null
@@ -64,6 +64,8 @@ internal class BookTextRenderer(
         val result = CompletableFuture<String>()
         val text = StringBuilder()
         val bytes = AtomicLong()
+        var exporting = false
+        var port: WebMessagePort? = null
         @Volatile var resourceError: String? = null
     }
     private val timeout = Runnable { running?.let { finish(it, IOException("search_render_timeout")) } }
@@ -116,19 +118,6 @@ internal class BookTextRenderer(
                 }
                 override fun onJsPrompt(web: WebView, url: String, message: String, value: String, result: JsPromptResult): Boolean {
                     result.confirm("")
-                    val current = running ?: return true
-                    if (message != bridge || value.length > 200000) return true
-                    try {
-                        val data = JSONObject(value)
-                        if (data.optString("token") != current.token) return true
-                        if (data.has("error")) finish(current, IOException(data.getString("error")))
-                        else if (data.optBoolean("done")) finish(current, null)
-                        else if (data.has("chunk")) {
-                            val chunk = data.getString("chunk")
-                            if (current.text.length + chunk.length > 300000) finish(current, IOException("chm_index_page_limit"))
-                            else current.text.append(chunk)
-                        }
-                    } catch (failure: Exception) { finish(current, IOException("search_render_message", failure)) }
                     return true
                 }
             }
@@ -149,9 +138,42 @@ internal class BookTextRenderer(
             uri.path == (if (scroll.isEmpty()) request.path else BookScroll.PATH) &&
             uri.getQueryParameter("readerIndex") == request.token
 
+    // The IME may resize the reading view and retire this renderer mid-export.
+    // Never block the shared WebView process waiting for a synchronous JS dialog.
+    private fun connect(view: WebView, request: Request) {
+        if (view !== browser || running !== request || request.result.isDone) return
+        val (local, remote) = view.createWebMessageChannel()
+        request.port = local
+        local.setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
+            override fun onMessage(port: WebMessagePort, message: WebMessage) {
+                if (running !== request || request.port !== local || request.result.isDone) return
+                val value = message.data
+                if (value == null || value.length > 200000) {
+                    finish(request, IOException("search_render_message"))
+                    return
+                }
+                try {
+                    val data = JSONObject(value)
+                    if (data.has("error")) finish(request, IOException(data.getString("error")))
+                    else if (data.optBoolean("done")) finish(request, null)
+                    else if (data.has("chunk")) {
+                        val chunk = data.getString("chunk")
+                        if (request.text.length + chunk.length > 300000) finish(request, IOException("chm_index_page_limit"))
+                        else request.text.append(chunk)
+                    }
+                } catch (failure: org.json.JSONException) {
+                    finish(request, IOException("search_render_message", failure))
+                }
+            }
+        })
+        view.postWebMessage(WebMessage(request.token, arrayOf(remote)), "https://${book.host}".toUri())
+    }
+
     private fun finish(request: Request, failure: IOException?, reset: Boolean = true) {
         if (running !== request) return
         running = null
+        request.port?.close()
+        request.port = null
         main.removeCallbacks(timeout)
         if (reset) browser?.let { it.stopLoading(); it.loadUrl("about:blank"); it.onPause() }
         work?.close(); work = null
@@ -219,13 +241,16 @@ internal class BookTextRenderer(
 
         override fun onPageFinished(view: WebView, url: String) {
             val request = running ?: return
-            if (view !== browser || request !== owner || !owns(request, Uri.parse(url)) || request.result.isDone) return
+            if (view !== browser || request !== owner || request.exporting || !owns(request, Uri.parse(url)) || request.result.isDone) return
+            request.exporting = true
             // A nonvisual renderer has no display vsync. Its layout helpers still
             // need frame callbacks, on the explicitly owned, cancellable job clock.
             val clock = "(function(){function clock(w){w.requestAnimationFrame=f=>w.setTimeout(()=>f(w.performance.now()),16);w.cancelAnimationFrame=id=>w.clearTimeout(id)};clock(window);" +
                 (if (scrollMode) "var d=ReaderScroll.findDocument(${JSONObject.quote(request.path)});if(d)clock(d.defaultView);" else "") + "})()"
             view.evaluateJavascript(clock + ";" + pages + ";" + (if (fit) ChmLayout.FIT else "") + ";" + finder +
-                ";ReaderTextFind.exportText(${JSONObject.quote(bridge)},${JSONObject.quote(request.token)},${JSONObject.quote(request.path)})", null)
+                ";ReaderTextFind.exportText(${JSONObject.quote(request.token)},${JSONObject.quote(request.path)})") {
+                connect(view, request)
+            }
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

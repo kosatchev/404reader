@@ -1052,8 +1052,7 @@ internal class BookReaderSession(
         inspector?.dismiss()
         inspector = null
         menuExpanded = false
-        view.stopLoading()
-        view.destroy()
+        view.destroyReaderView()
         val signal = releaseSignal
         contentWorker.execute { signal.complete(Unit) }
         contentWorker.shutdown()

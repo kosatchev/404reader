@@ -470,12 +470,13 @@ public final class AcceptanceRunner extends Instrumentation {
               + "; WebView "
               + (web == null ? "unknown" : web.versionName)
               + "\n");
-      if ("zim".equals(suite) || "zim-recovery".equals(suite)
+      boolean fromBook = "webview-handoff".equals(suite);
+      if ("zim".equals(suite) || "zim-recovery".equals(suite) || fromBook
           || "zim-real".equals(suite) || "zim-real-restore".equals(suite)) {
         if ("zim".equals(suite)) {
           app.reader404.ui.ZimAcceptance.run(this);
-        } else if ("zim-recovery".equals(suite)) {
-          app.reader404.ui.ZimAcceptance.recovery(this);
+        } else if ("zim-recovery".equals(suite) || fromBook) {
+          app.reader404.ui.ZimAcceptance.recovery(this, fromBook);
         } else {
           app.reader404.ui.ZimArchiveAcceptance.run(this, archive, article, "zim-real-restore".equals(suite));
         }

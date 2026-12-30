@@ -3,6 +3,7 @@ package app.reader404.ui;
 import app.reader404.MainActivity;
 import app.reader404.storage.DocRef;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.*;
@@ -17,9 +18,16 @@ public class WindowTimersTest {
   static int pauses, resumes;
   // Model only the documented process-wide effect. The Activity/session/power calls are real.
   private static class Browser extends WebView {
+    boolean pausedAtDestroy;
+    boolean attachedAtDestroy;
     Browser(MainActivity app) { super(app); }
     @Override public void pauseTimers() { pauses++; globalClockPaused = true; }
     @Override public void resumeTimers() { resumes++; globalClockPaused = false; }
+    @Override public void destroy() {
+      pausedAtDestroy = globalClockPaused;
+      attachedAtDestroy = getParent() != null;
+      super.destroy();
+    }
   }
   private Browser attach(MainActivity app, String name) {
     Browser browser = new Browser(app);
@@ -29,6 +37,38 @@ public class WindowTimersTest {
     app.ready = true;
     app.syncWebActivity();
     return browser;
+  }
+  @Test public void replacingAReaderDetachesItsPageBeforeDestroy() {
+    var window = Robolectric.buildActivity(MainActivity.class).setup();
+    try {
+      MainActivity app = window.get();
+      Browser browser = attach(app, "outgoing");
+      FrameLayout holder = new FrameLayout(app);
+      holder.addView(browser);
+      app.closeReader();
+      assertFalse(browser.attachedAtDestroy);
+      assertNull(browser.getParent());
+    } finally {
+      window.pause().stop().destroy();
+    }
+  }
+  @Test public void closingTheLastHiddenPageReleasesTheClockBeforeDestroy() {
+    var window = Robolectric.buildActivity(MainActivity.class).setup();
+    try {
+      MainActivity app = window.get();
+      Browser browser = attach(app, "last-page");
+      app.showScreen("history");
+      assertTrue(globalClockPaused);
+      int before = resumes;
+      app.closeReader();
+      assertNull(app.page);
+      assertFalse(browser.pausedAtDestroy);
+      assertFalse(globalClockPaused);
+      app.syncWebActivity();
+      assertEquals(before + 1, resumes);
+    } finally {
+      window.pause().stop().destroy();
+    }
   }
   @Test public void hidingOneReaderWindowMustNotPauseAnotherResumedReaderWindow() {
     var first = Robolectric.buildActivity(MainActivity.class).setup();

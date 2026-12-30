@@ -44,7 +44,7 @@ internal object ZimAcceptance {
     }
 
     @JvmStatic
-    fun recovery(r: AcceptanceRunner) {
+    fun recovery(r: AcceptanceRunner, fromBook: Boolean) {
         val app = r.a
         check(app.packageName.endsWith(".qa"))
         val previous = app.prefs.getString("last", null)
@@ -52,6 +52,8 @@ internal object ZimAcceptance {
         val file = File(directory, "history.zim")
         val home = "C/dir/home.html"
         val article = "C/" + ZimFixture.SECOND
+        var book: android.webkit.WebView? = null
+        var bookId: String? = null
         fun session() = app.readerSession as ZimReaderSession
         fun follow(path: String, fragment: String? = null) = r.ui {
             val uri = Uri.parse(session().view.url).buildUpon().path(path).clearQuery().fragment(fragment)
@@ -59,9 +61,22 @@ internal object ZimAcceptance {
         }
         try {
             ZimFixture.write(file, true, true, true, true)
+            if (fromBook) r.step("The EPUB is ready and attached before switching documents") {
+                r.bookOpen("reader3.epub")
+                r.until { r.state { app.page?.isAttachedToWindow == true && app.page?.progress == 100 } }
+                r.ui {
+                    book = requireNotNull(app.page)
+                    bookId = requireNotNull(app.current).id()
+                }
+            }
             r.step("A fresh link scrolls to the article anchor") {
                 r.ui { app.openUri(Uri.fromFile(file), "application/x-zim") }
                 waitForPage(r, home, first = true)
+                if (fromBook) {
+                    r.until { r.state { session().view.isAttachedToWindow } }
+                    r.check(r.state { book?.parent == null && session().view !== book },
+                        "The new article must replace the old EPUB view")
+                }
                 follow("/alias", "part")
                 waitForPage(r, article)
                 r.until { r.state { session().view.scrollY > 360 } }
@@ -95,7 +110,8 @@ internal object ZimAcceptance {
             }
         } finally {
             r.ui { app.finish() }
-            if (app.prefs.getString("last", null) == Uri.fromFile(file).toString())
+            val last = app.prefs.getString("last", null)
+            if (last == Uri.fromFile(file).toString() || (bookId != null && last == bookId))
                 check(app.prefs.edit().putString("last", previous).commit())
             directory.deleteRecursively()
         }

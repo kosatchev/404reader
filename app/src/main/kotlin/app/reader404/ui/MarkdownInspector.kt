@@ -162,8 +162,6 @@ internal object MarkdownInspector {
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, progress: Int) { web.progress(progress) }
-            override fun onJsPrompt(view: WebView, url: String, message: String,
-                defaultValue: String, result: JsPromptResult): Boolean = web.prompt(message, defaultValue, result)
         }
         web.setBackgroundColor(ReadingThemeUi.palette(app).background)
         web.webViewClient =

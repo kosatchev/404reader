@@ -196,9 +196,14 @@ The `zim-recovery` suite follows an anchor, returns through history at offsets
 of 360 and zero pixels, then opens an article one byte over the 4 MiB limit.
 It checks the error message, the previous readable page and both directions
 of navigation. Run it with the matching isolated debug and AndroidTest APKs.
+Use `webview-handoff` to run the same checks after opening a bundled EPUB.
+This also checks that the EPUB page was attached and finished loading before
+the switch and that the ZIM article replaces it in the same activity.
 
 ```sh
 adb -s "$SERIAL" shell am instrument -w -e suite zim-recovery \
+  app.reader404.qa.test/app.reader404.AcceptanceRunner
+adb -s "$SERIAL" shell am instrument -w -e suite webview-handoff \
   app.reader404.qa.test/app.reader404.AcceptanceRunner
 ```
 

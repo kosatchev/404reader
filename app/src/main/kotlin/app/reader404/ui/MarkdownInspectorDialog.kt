@@ -124,8 +124,7 @@ internal class MarkdownInspectorDialog(
         app.syncWebActivity()
         for (view in listOf(rendered, source)) {
             WrapTransition.cancel(view)
-            view.stopLoading()
-            view.destroy()
+            view.destroyReaderView()
         }
     }
 }

@@ -377,8 +377,7 @@ internal class ZimReaderSession(
         closed = true
         dismissTitles()
         lookup?.cancel()
-        view.stopLoading()
-        view.destroy()
+        view.destroyReaderView()
         app.lifecycleScope.launch(NonCancellable + Dispatchers.IO) {
             try {
                 lookup?.join()

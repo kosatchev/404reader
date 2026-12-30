@@ -58,6 +58,7 @@ import app.reader404.ui.ScreenSettingsUi
 import app.reader404.ui.ReaderTheme
 import app.reader404.ui.ReaderToolEntry
 import app.reader404.ui.ReaderWorkspaceState
+import app.reader404.ui.destroyReaderView
 import app.reader404.ui.ReadingThemeUi
 import app.reader404.ui.SourceViewClient
 import app.reader404.ui.WebReaderSession
@@ -971,7 +972,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         hintDismissed = false
         hintVisible = result.dependencies
         if (code != null) {
-            code!!.destroy()
+            code!!.destroyReaderView()
             code = null
         }
         if (result.image) {
@@ -1054,7 +1055,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             chm.start()
         } else if (standalone) {
             if (page != null) {
-                page!!.destroy()
+                page!!.destroyReaderView()
                 page = null
             }
             sourceOpen = true
@@ -1077,12 +1078,12 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         readingLease = null
         readerSession = null
         try {
+            page?.let(webPower::forget)
             if (previous != null) {
                 previous.close()
                 page = null
             } else if (page != null) {
-                page?.stopLoading()
-                page?.destroy()
+                page?.destroyReaderView()
                 page = null
             }
         } finally {
@@ -1270,7 +1271,6 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     defaultValue: String,
                     result: JsPromptResult,
                 ): Boolean {
-                    if ((web as? app.reader404.ui.EnergyWebView)?.prompt(message, defaultValue, result) == true) return true
                     val pages = when (val session = readerSession) {
                         is BookReaderSession -> session.textPages
                         is WebReaderSession -> session.textPages
@@ -1624,7 +1624,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         readerState.source.cancel()
         if (finding && searchCode) closeSearch()
         if (code != null) {
-            code!!.destroy()
+            code!!.destroyReaderView()
             code = null
         }
         sourceReady = false
@@ -1720,7 +1720,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             val binding = SourceBinding(-1, epoch, loadEpoch, false, false, false)
             sourceBinding = binding
             if (finding && searchCode) detachFinder()
-            code?.destroy(); code = null
+            code?.destroyReaderView(); code = null
             sourceLayout()
             pdf.pageText { payload, failure ->
                 if (!sourceAttached(binding)) return@pageText
@@ -1781,7 +1781,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         sourceText = payload.text
         sourceHtml = payload.html
         sourceReady = false
-        code?.destroy()
+        code?.destroyReaderView()
         val sourceView = app.reader404.ui.EnergyWebView(this, webPower)
         code = sourceView
         configure(sourceView, true)
@@ -1826,8 +1826,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     fun showSourceError(message: Int, primary: Boolean, visit: Boolean, restoring: Boolean) {
         ++sourceEpoch
         sourceReady = false
-        code?.stopLoading()
-        code?.destroy()
+        code?.destroyReaderView()
         code = null
         sourceFailure = SourceFailure(message, primary, visit, restoring)
         if (primary) {
@@ -2172,7 +2171,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         detachFinder()
         closeReader()
         if (code != null) {
-            code!!.destroy()
+            code!!.destroyReaderView()
             code = null
         }
         invalidateFolders()
@@ -2219,7 +2218,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             readerState.clearPlaybackProgress(current!!.id())
             if (code != null) {
                 WrapTransition.cancel(requireNotNull(code))
-                code!!.destroy()
+                code!!.destroyReaderView()
                 code = null
             }
             sourceReady = false
@@ -2390,7 +2389,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         if (fileActions != null) fileActions.close()
         io.shutdownNow()
         closeReader()
-        if (code != null) code!!.destroy()
+        code?.destroyReaderView()
         webPower.update(emptyList(), emptySet())
         super.onDestroy()
     }

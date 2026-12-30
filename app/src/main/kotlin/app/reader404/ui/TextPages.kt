@@ -59,6 +59,10 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
 
     fun loading() {
         if (installed) view.evaluateJavascript("window.ReaderPages&&ReaderPages.cancelThumbnails()", null)
+        resetPage()
+    }
+
+    private fun resetPage() {
         generation++; bridge = ""; positionJson = null; overview = false; installed = false
         cancelInput()
         abortMotion()
@@ -292,5 +296,9 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
         return claimed
     }
 
-    override fun close() { loading(); motion.close() }
+    override fun close() {
+        // The session destroys this WebView next. Do not wake an idle page for cleanup.
+        resetPage()
+        motion.close()
+    }
 }

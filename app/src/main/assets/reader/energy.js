@@ -37,10 +37,18 @@
   }
   const MAX_POSTERS = 8, MAX_PIXELS = 1500000, FRAME_PIXELS = 250000, MAX_POSTER_CHARS = 8000000;
   let timer = 0, sent = null, busy = false, pixels = 0, posterChars = 0, posterCount = 0, checks = 0, liveDocs = new Set();
+  let port = null;
+  function connect(event) {
+    if (event.data !== token || event.ports.length !== 1) return;
+    window.removeEventListener('message', connect);
+    port = event.ports[0];
+    if (sent !== null) port.postMessage(sent ? 'idle' : 'busy');
+  }
+  window.addEventListener('message', connect);
   function signal(idle) {
     if (sent === idle) return;
     sent = idle;
-    window.prompt('reader404-energy-v1', JSON.stringify({ token, idle }));
+    if (port) port.postMessage(idle ? 'idle' : 'busy');
   }
   function schedule() {
     signal(false);

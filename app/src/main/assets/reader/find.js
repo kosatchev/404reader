@@ -14,7 +14,7 @@
   function projectionChanged() { Promise.resolve().then(layoutChanged); }
   function viewportChanged() { if (state) state.dirty = true; layoutChanged(); }
   function pageChanged(event) {
-    if (!positioning && !event.detail?.layout) cancelReveal();
+    if (!positioning && !(event.detail && event.detail.layout)) cancelReveal();
     schedule();
   }
   function clear() {
@@ -378,8 +378,16 @@
         (state.selected + (forward ? 1 : state.matches.length - 1)) % state.matches.length;
     return reveal();
   }
-  async function exportText(bridge, token, path) {
-    const send = data => prompt(bridge, JSON.stringify(Object.assign({token},data)));
+  function exportText(token, path) {
+    function connect(event) {
+      if (event.data !== token || event.ports.length !== 1) return;
+      window.removeEventListener('message', connect);
+      streamText(event.ports[0], path);
+    }
+    window.addEventListener('message', connect);
+  }
+  async function streamText(port, path) {
+    const send = data => port.postMessage(JSON.stringify(data));
     try {
       const doc = window.ReaderScroll ? ReaderScroll.findDocument(path) : document;
       if (!doc || !doc.body) throw Error('search_frame_not_ready');
