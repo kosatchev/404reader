@@ -372,6 +372,28 @@ internal class LibraryRepository(private val store: LibraryStore) : Closeable {
         clearProgress(canonical);portable.progressCleared(canonical)
     }
 
+    /** A verified replacement may keep the path but change the book, or even its SAF ID. */
+    suspend fun fileReplaced(source: String, previous: String, destination: DocumentSnapshot, identical: Boolean) = write {
+        val target = destination.restore()
+        portable.ensureDocument(target)
+        if (DocRef(previous).id() != target.id() && get(previous) != null)
+            relocate(previous, target)
+        if (identical || get(source) != null || get(target.id()) == null) return@write
+
+        // The unread source has no state to transfer. Keep the destination's annotations
+        // and history, but do not resume a different document at the old chapter.
+        portable.progressClearing(target.id())
+        clearProgress(target.id())
+        save(DocRef(target.uri).apply {
+            tree = target.tree
+            path = target.path
+            name = target.name
+            mime = target.mime
+            progressUpdatedAt = System.currentTimeMillis()
+        })
+        portable.progressCleared(target.id())
+    }
+
     suspend fun relocate(old: String, destination: DocumentSnapshot) = write {
         val source=get(old)
         relocate(old, destination.restore())

@@ -276,6 +276,86 @@ internal class FileTasksTest {
 
 
     @Test
+    fun replaceKeepsBothInputsWhenSelectedFoldersContainTheSameName() = runBlocking {
+        val storage = StorageAccess(context)
+        val roots = listOf("left", "right").map { File(scratch, it).apply { mkdir() } }
+        val inputs = roots.map { File(it, "Notes.txt").apply { writeText(parentFile!!.name) } }
+        val indexes = roots.map { root ->
+            DirectoryIndex.build(context, storage, Uri.fromFile(root).toString(), "",
+                android.os.CancellationSignal(), DirectoryIndex.Progress {}).apply {
+                select(window(0, 1, false, "", null).single(), true)
+            }
+        }
+        val target = File(scratch, "target").apply { mkdir() }
+        assertTrue(tasks.transfer(storage, indexes, null,
+            FileDestination(Uri.fromFile(target).toString(), "", Uri.fromFile(target)), true,
+            FileOperations.Collision.REPLACE, emptySet()))
+        val result = completed()
+        assertNull(result.failure)
+        assertEquals(2, result.completed)
+        assertEquals("left", File(target, "Notes.txt").readText())
+        assertEquals("right", File(target, "Notes (1).txt").readText())
+        assertTrue(inputs.none { it.exists() })
+    }
+
+    @Test
+    fun userCommandsCannotTakeTheFolderDataName() = runBlocking {
+        val storage = StorageAccess(context)
+        val file = File(scratch, "test.txt").apply { writeText("original") }
+        val doc = DocRef(Uri.fromFile(file).toString()).apply { name = file.name }
+        assertTrue(tasks.rename(storage, DocumentSnapshot.capture(doc), ".404reader"))
+        assertEquals(app.reader404.R.string.file_reserved_error, completed().failure)
+        assertEquals("original", file.readText())
+        assertTrue(tasks.create(storage, FolderLocation(Uri.fromFile(scratch).toString()), ".404READER"))
+        assertEquals(app.reader404.R.string.file_reserved_error, completed().failure)
+        assertEquals(listOf(file), scratch.listFiles()!!.toList())
+    }
+
+    private suspend fun replaceUnread(move: Boolean, identical: Boolean) {
+        val source = File(scratch, "book.txt").apply { writeText(if (identical) "old" else "new") }
+        val target = File(scratch, "read").apply { mkdir() }
+        val old = File(target, source.name).apply { writeText("old") }
+        val ref = DocRef(Uri.fromFile(old).toString()).apply {
+            name = old.name; title = "Old title"; author = "Author"; y = 2187f; chmPath = "old.html"
+        }
+        val saved = DocumentSnapshot.capture(ref)
+        library.visit(saved)
+        library.addBookmark(LibraryBookmark("", saved, "Note", "", "text", false, 0, 0, 0))
+        library.flushPortable()
+        val input = DocRef(Uri.fromFile(source).toString()).apply { name = source.name; mime = "text/plain" }
+        assertTrue(tasks.transfer(StorageAccess(context), emptyList(), DocumentSnapshot.capture(input),
+            FileDestination(Uri.fromFile(target).toString(), "", Uri.fromFile(target)), move,
+            FileOperations.Collision.REPLACE, emptySet()))
+        assertNull(completed().failure)
+        assertEquals(!move, source.exists())
+        assertEquals(if (identical) "old" else "new", old.readText())
+        library.flushPortable()
+        val result = library.document(saved)!!.restore()
+        assertEquals(if (identical) "Old title" else "", result.title)
+        assertEquals(if (identical) "Author" else "", result.author)
+        assertEquals(if (identical) 2187f else 0f, result.y, 0f)
+        assertEquals(identical, library.chapter(saved, "old.html") != null)
+        assertEquals(1, library.bookmarkCount(ref.id(), ""))
+        val exported = org.json.JSONObject(File(target, ".404reader").readText())
+            .getJSONObject("documents").getJSONObject(ref.name)
+        assertEquals(if (identical) 2187 else 0, exported.getJSONObject("progress").getInt("scrollY"))
+        assertEquals(identical, exported.getJSONObject("chapterProgress").has("old.html"))
+        assertEquals(1, exported.getJSONArray("bookmarks").length())
+    }
+
+    @Test fun copyingAnUnreadReplacementResetsStaleMetadataAndKeepsBookmarks() = runBlocking {
+        replaceUnread(move = false, identical = false)
+    }
+
+    @Test fun movingAnUnreadReplacementResetsStaleMetadataAndKeepsBookmarks() = runBlocking {
+        replaceUnread(move = true, identical = false)
+    }
+
+    @Test fun replacingWithTheSameBytesKeepsThePosition() = runBlocking {
+        replaceUnread(move = false, identical = true)
+    }
+
+    @Test
     fun aVerifiedReplacementInvalidatesLiveReadersBeforeTheCommandFinishes() = runBlocking {
         val source = File(scratch, "edition.txt").apply { writeText("New edition") }
         val target = File(scratch, "target").apply { mkdir() }

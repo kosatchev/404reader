@@ -16,6 +16,8 @@ internal class FileNameConflict(val fileName: String) : IOException("file_exists
 /** A move deletes the source only after independent destination and source verification. */
 internal open class FileOperations @JvmOverloads constructor(
     private val storage: StorageAccess,
+    private val protectedTarget: (Uri) -> Boolean = { false },
+    private val compareReplaced: Boolean = false,
     private val contentCommitted: (previous: Uri?, target: Uri) -> Unit = { _, _ -> },
 ) {
     enum class Collision {
@@ -25,7 +27,10 @@ internal open class FileOperations @JvmOverloads constructor(
     }
 
     @JvmRecord
-    data class Result(val target: Uri?, val name: String, val moved: Boolean, val skipped: Boolean)
+    data class Result(
+        val target: Uri?, val name: String, val moved: Boolean, val skipped: Boolean,
+        val previous: Uri? = null, val identical: Boolean = false,
+    )
 
     fun interface Progress {
         @Throws(IOException::class) fun bytes(bytes: Long)
@@ -284,10 +289,13 @@ internal open class FileOperations @JvmOverloads constructor(
                         File(existing.path!!).canonicalFile == File(source.path!!).canonicalFile)
         )
             throw IOException("file_same")
-        if (existing != null && directory(existing) && policy == Collision.REPLACE)
+        // Replace applies to old files, never to another input or output of this command.
+        val keepBoth = existing != null && (policy == Collision.KEEP_BOTH ||
+            (policy == Collision.REPLACE && protectedTarget(existing)))
+        if (existing != null && !keepBoth && directory(existing) && policy == Collision.REPLACE)
             throw IOException("file_is_directory")
         if (existing != null && policy == Collision.SKIP) return Result(null, name, false, true)
-        if (existing != null && policy == Collision.KEEP_BOTH) {
+        if (keepBoth) {
             name = unique(parent, name, cancel)
             existing = null
         }
@@ -313,6 +321,9 @@ internal open class FileOperations @JvmOverloads constructor(
                 throw IOException("file_verify_failed")
             if (move && !MessageDigest.isEqual(expected, digest(source, cancel)))
                 throw IOException("file_source_changed")
+            val identical = existing != null && compareReplaced &&
+                (!local(existing) || File(existing.path!!).length() == File(staging.path!!).length()) &&
+                MessageDigest.isEqual(expected, digest(existing, cancel))
             cancel.throwIfCanceled()
             if (existing != null)
                 backup = rename(existing, ".404reader-backup-" + UUID.randomUUID())
@@ -343,7 +354,7 @@ internal open class FileOperations @JvmOverloads constructor(
                 delete(source)
                 moved = true
             }
-            return Result(destination, storage.name(destination), moved, false)
+            return Result(destination, storage.name(destination), moved, false, existing, identical)
         } finally {
             if (!verifiedCommit)
                 committed?.let {

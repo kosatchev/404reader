@@ -3,7 +3,10 @@ package app.reader404.storage
 import app.reader404.R
 import app.reader404.library.DocumentSnapshot
 import app.reader404.library.LibraryRepository
+import app.reader404.library.PortableJson
 
+import android.database.DatabaseUtils
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.OperationCanceledException
@@ -86,6 +89,7 @@ internal class FileTasks(
     fun create(storage: StorageAccess, location: FolderLocation, name: String): Boolean =
         start(R.string.file_create_folder) { cancel ->
             cancel.throwIfCanceled()
+            checkUserName(name)
             FileOperations(storage)
                 .create(
                     storage.resolve(location.tree, location.path),
@@ -99,6 +103,7 @@ internal class FileTasks(
     fun rename(storage: StorageAccess, source: DocumentSnapshot, name: String, tracked: Set<String> = emptySet()): Boolean =
         start(R.string.file_rename) { cancel ->
             cancel.throwIfCanceled()
+            checkUserName(name)
             val ref = source.restore()
             val folder = ref.mime == DocumentsContract.Document.MIME_TYPE_DIR
             if (folder) library.prepareFolderState(source) else library.prepareFileState(source)
@@ -132,12 +137,15 @@ internal class FileTasks(
         val accepted =
             start(if (move) R.string.file_move else R.string.file_copy) { cancel ->
                 try {
-                    val operations = FileOperations(storage) { previous, target ->
-                        library.locations.contentChanged((previous ?: target).toString(), target.toString())
-                    }
                     var lastProgress = 0L
-                    suspend fun copy(ref: DocRef) {
+                    suspend fun copy(ref: DocRef, batch: SQLiteDatabase?) {
                         cancel.throwIfCanceled()
+                        checkUserName(ref.name)
+                        val operations = FileOperations(storage, compareReplaced = true, protectedTarget = { existing ->
+                            batch != null && isProtectedTarget(batch, existing)
+                        }) { previous, target ->
+                            library.locations.contentChanged((previous ?: target).toString(), target.toString())
+                        }
                         val folder = ref.mime == DocumentsContract.Document.MIME_TYPE_DIR
                         if (folder) {
                             if (!move) throw java.io.IOException("file_regular_only")
@@ -168,6 +176,9 @@ internal class FileTasks(
                                 }
                             }
                         if (!result.skipped && result.target!=null) {
+                            if (batch != null && collision == FileOperations.Collision.REPLACE)
+                                batch.execSQL("INSERT OR IGNORE INTO outputs VALUES(?)",
+                                    arrayOf(DocRef(result.target.toString()).id()))
                             val next =
                                 ref.copy().apply {
                                     uri = requireNotNull(result.target).toString()
@@ -178,6 +189,9 @@ internal class FileTasks(
                                         else "${destination.path}/$name"
                                 }
                             val snapshot = DocumentSnapshot.capture(next)
+                            result.previous?.let { previous ->
+                                library.fileReplaced(ref.id(), previous.toString(), snapshot, result.identical)
+                            }
                             if (folder) {
                                 val changes = library.relocateFolder(DocumentSnapshot.capture(ref), snapshot, storage, tracked)
                                 state.update { it.copy(relocated = it.relocated + changes) }
@@ -194,7 +208,7 @@ internal class FileTasks(
                             else it.copy(completed = it.completed + 1)
                         }
                     }
-                    if (single != null) copy(single.restore())
+                    if (single != null) copy(single.restore(), null)
                     else selected(storage, indexes, cancel, ::copy)
                 } finally {
                     indexes.forEach { it.close() }
@@ -204,15 +218,28 @@ internal class FileTasks(
         return accepted
     }
 
+    private fun checkUserName(name: String) {
+        if (name.equals(PortableJson.NAME, ignoreCase = true)) throw java.io.IOException("file_reserved")
+    }
+
+    // Keep the command's protected identities on disk even for large selections.
+    private fun isProtectedTarget(db: SQLiteDatabase, uri: Uri): Boolean {
+        val id = DocRef(uri.toString()).id()
+        return DatabaseUtils.longForQuery(db,
+            "SELECT EXISTS(SELECT 1 FROM commands WHERE uri=?) OR EXISTS(SELECT 1 FROM outputs WHERE uri=?)",
+            arrayOf(id, id)) != 0L
+    }
+
     /** Disk order groups descendants behind their selected parent, including overlapping roots. */
     private suspend fun selected(storage: StorageAccess, indexes: List<DirectoryIndex>, cancel: CancellationSignal,
-        action: suspend (DocRef) -> Unit) {
+        action: suspend (DocRef, SQLiteDatabase) -> Unit) {
         val file = storage.temporaryFile("file-selection-", ".db")
         try {
             android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
                 db.execSQL("PRAGMA cache_size=-512")
                 db.execSQL("PRAGMA temp_store=FILE")
                 db.execSQL("CREATE TABLE commands(uri TEXT PRIMARY KEY,data TEXT NOT NULL,scope TEXT NOT NULL,path TEXT NOT NULL,sort_key TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE outputs(uri TEXT PRIMARY KEY)")
                 db.beginTransaction()
                 try {
                     db.compileStatement("INSERT OR IGNORE INTO commands VALUES(?,?,?,?,?)").use { insert ->
@@ -242,7 +269,7 @@ internal class FileTasks(
                         if (scope == folderScope && path.startsWith(folderPath + "/")) continue
                         val ref = DocRef.fromJson(org.json.JSONObject(cursor.getString(0)))
                         if (ref.mime == DocumentsContract.Document.MIME_TYPE_DIR) { folderScope = scope; folderPath = path }
-                        action(ref)
+                        action(ref, db)
                     }
                 }
             }
@@ -285,6 +312,7 @@ internal class FileTasks(
                     "file_exists" -> R.string.file_exists_error
                     "file_same" -> R.string.file_same_error
                     "file_name_invalid" -> R.string.file_name_error
+                    "file_reserved" -> R.string.file_reserved_error
                     "file_source_changed" -> R.string.file_changed_error
                     "file_verify_failed" -> R.string.file_verify_error
                     "file_folder_inside" -> R.string.file_folder_inside_error

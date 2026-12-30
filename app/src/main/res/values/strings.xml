@@ -320,6 +320,7 @@
     <string name="file_access_error">Android did not grant the required access. Choose a folder with write access or enable access to device storage in Settings.</string>
     <string name="file_same_error">The source and destination are the same file. Choose another folder.</string>
     <string name="file_name_error">Enter a valid file name without path separators.</string>
+    <string name="file_reserved_error">The name .404reader is reserved for folder data. Choose another name.</string>
     <string name="file_changed_error">The source changed during the transfer and was kept. Try again after other apps finish writing it.</string>
     <string name="file_verify_error">The copy failed verification. The source was kept.</string>
     <string name="video_autoplay">Autoplay videos</string>

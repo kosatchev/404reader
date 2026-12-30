@@ -320,6 +320,7 @@
     <string name="file_access_error">Android не предоставил необходимый доступ. Выберите папку с правом записи или разрешите доступ к памяти устройства в настройках.</string>
     <string name="file_same_error">Источник и назначение — один файл. Выберите другую папку.</string>
     <string name="file_name_error">Укажите допустимое имя без разделителей пути.</string>
+    <string name="file_reserved_error">Имя .404reader зарезервировано для данных папки. Укажите другое имя.</string>
     <string name="file_changed_error">Исходник изменился во время переноса и сохранён. Повторите операцию, когда другие приложения закончат запись.</string>
     <string name="file_verify_error">Копия не прошла проверку. Исходный файл сохранён.</string>
     <string name="video_autoplay">Автовоспроизведение видео</string>
