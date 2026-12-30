@@ -110,6 +110,14 @@ current article. Title search tries the typed prefix and bounded variants
 of capitalization and Unicode composition, preserving accents. It resolves
 redirects, filters non-HTML resources and shows up to 32 distinct articles.
 
+At viewport widths up to 640 CSS pixels, the Android adapter fits MediaWiki
+`infobox` tables to the article and wraps long labels, values and references.
+Wide `wikitable` elements and fixed-size `noresize` figures scroll horizontally
+within the page. Captions stay in view when the illustration scrolls.
+Image maps in those figures keep their pixel coordinates.
+Navigation boxes (`div.navbox`) can scroll at any viewport width. These
+rules apply to the HTML served to WebView and leave the archive unchanged.
+
 ## Reproduce the checks
 
 With the project's installed JDK 21 selected, run from the project root.
@@ -269,5 +277,17 @@ document provider and the selected article.
 
 The physics mini archive contains SVG placeholders for some illustrations.
 Two links in the water article point to absent entries for dynamic and
-kinematic viscosity. On this phone some values in the right column of the
-infobox extended beyond the visible area.
+kinematic viscosity. This run exposed clipped values in the right column
+of the infobox and preceded the narrow-screen layout adjustment.
+
+### Narrow-screen follow-up
+
+After the layout change, the same Huawei passed all 11 generated-archive
+checks and all 42 reading and restoration checks on the six archives above.
+The installed QA APKs matched the build's SHA-256 digests. The largest
+observed cluster cache held 2,096,453 bytes.
+
+In portrait at 360 dp, the values in the «Вода» infobox wrapped within the
+right column. In «Атом», a WebView swipe exposed the right edge of the
+diagram while the article stayed in place. The caption pixels were identical
+before and after each swipe. Swiping back restored the original diagram.

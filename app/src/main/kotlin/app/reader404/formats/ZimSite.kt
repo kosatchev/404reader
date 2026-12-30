@@ -13,6 +13,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import org.jsoup.Jsoup
+import org.jsoup.nodes.DataNode
 import org.jsoup.nodes.Document
 
 /** One non-routable HTTPS origin per renderer. No fallback to a network or filesystem loader. */
@@ -101,7 +102,8 @@ internal class ZimSite(
         dom.head().prependElement("meta").attr("charset", "UTF-8")
         if (dom.head().selectFirst("meta[name=viewport]") == null)
             dom.head().appendElement("meta").attr("name", "viewport").attr("content", "width=device-width, initial-scale=1")
-        dom.head().appendElement("style").appendText("img,video,svg{max-width:100%;height:auto} body{overflow-wrap:anywhere}")
+        // A style element takes raw CSS. Text nodes escape child selectors as &gt;.
+        dom.head().appendElement("style").appendChild(DataNode(ARTICLE_CSS))
         style?.apply(dom)
         return response("text/html", dom.outerHtml().byteInputStream())
     }
@@ -149,6 +151,36 @@ internal class ZimSite(
     }
 
     companion object {
+        // Infobox row labels can reserve most of a phone's width. Keep data tables scrollable.
+        private val ARTICLE_CSS = """
+            img, video, svg { max-width: 100%; height: auto }
+            body { overflow-wrap: anywhere }
+            div.navbox { box-sizing: border-box; max-width: 100%; overflow-x: auto }
+            @media (max-width: 640px) {
+                table.infobox, table.wikitable, figure.noresize {
+                    box-sizing: border-box;
+                    float: none !important;
+                    margin-left: 0 !important;
+                    margin-right: 0 !important;
+                    min-width: 0 !important;
+                    max-width: 100% !important;
+                }
+                table.wikitable:not([hidden]), figure.noresize:not([hidden]) { display: block; overflow-x: auto }
+                /* Image map coordinates are in pixels of the unscaled illustration. */
+                figure.noresize img[usemap] { max-width: none }
+                figure.noresize > figcaption:not([hidden]) { display: block; position: sticky; left: 0 }
+                table.infobox:not([hidden]) { display: table; table-layout: fixed; width: 100% !important }
+                table.infobox th, table.infobox td {
+                    min-width: 0 !important;
+                    width: auto !important;
+                    overflow-wrap: break-word;
+                    overflow-wrap: anywhere;
+                }
+                table.infobox div { min-width: 0; max-width: 100%; box-sizing: border-box }
+                table.infobox .nowrap, .mw-references .nowrap { white-space: normal !important }
+            }
+        """.trimIndent()
+
         private val RESOURCES = setOf(
             "text/css", "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml",
             "image/avif", "image/bmp", "image/x-icon", "image/vnd.microsoft.icon",

@@ -190,6 +190,27 @@ internal object ZimAcceptance {
                 r.ui { app.onBackPressedDispatcher.onBackPressed() }
                 r.check(r.state { !app.finding && app.current?.chmPath == "C/dir/home.html" }, "Back must close search")
             }
+            r.step("Infoboxes and wide data tables keep the article within the viewport") {
+                r.ui { session().showTitles("Caf") }
+                r.until { r.state { session().titleSearch?.items?.singleOrNull()?.title == "Café" } }
+                r.ui { session().chooseTitle(requireNotNull(session().titleSearch).items.single()) }
+                page("C/cafe")
+                val drawn = AtomicBoolean()
+                r.ui {
+                    session().view.postVisualStateCallback(0, object : android.webkit.WebView.VisualStateCallback() {
+                        override fun onComplete(requestId: Long) = drawn.set(true)
+                    })
+                }
+                r.until { drawn.get() }
+                r.check(r.state {
+                    val view = session().view
+                    !view.canScrollHorizontally(-1) && !view.canScrollHorizontally(1)
+                }, "A wide table or reference expanded the page")
+                r.ui { app.startSearch(false); app.changeSearch("WideTableEnd") }
+                r.until { r.state { app.searchTotal == 1 } }
+                r.ui { app.onBackPressedDispatcher.onBackPressed(); session().home() }
+                page("C/dir/home.html")
+            }
             r.step("A Cyrillic title prefix resolves an alias and supersedes the earlier query") {
                 r.ui { session().showTitles("Home"); session().showTitles("ста") }
                 r.until { r.state { session().titleSearch?.items?.singleOrNull()?.title == "Статья по ссылке" } }

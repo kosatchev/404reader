@@ -73,7 +73,24 @@ public final class ZimFixture {
             + "<p style='height:2400px'>ZimSecondNeedle</p><p id='part'>Target</p>"
             + "<p style='height:1200px'>After</p>"));
         items.put(ns + "alias", new Item("Статья по ссылке", -1, null));
-        items.put(ns + "cafe", text("Café", 0, "<title>Café</title>"));
+        items.put(ns + "cafe", text("Café", 0, "<title>Café</title>"
+            + "<style>@media(max-width:640px){.nowrap{white-space:nowrap}"
+            + ".wikitable td{min-width:900px}}</style>"
+            + "<table class='infobox' style='width:23em;float:right'>"
+            + "<tr><th colspan='2'>Café</th></tr><tr><th scope='row' style='min-width:10.5em'>"
+            + "Температура воды</th><td><span class='nowrap'>From 90 to 96 degrees Celsius</span></td></tr></table>"
+            + "<table class='wikitable'><caption>Sizes</caption>"
+            + "<tr><td>Small</td><td>WideTableEnd</td></tr></table>"
+            + "<ol class='mw-references'><li><span class='nowrap'>"
+            + "This long reference should wrap inside the article even on a narrow phone screen."
+            + "</span></li></ol>"
+            + "<div class='navbox' role='navigation'><table style='min-width:900px'>"
+            + "<tr><td><a href='alias'>NavigationLink</a></td></tr></table></div>"
+            + "<figure class='noresize' style='width:480px'><img width='480' usemap='#diagram' src='"
+            + (modern ? "" : "../") + "I/pic.png'><map name='diagram'>"
+            + "<area shape='rect' coords='400,0,480,80' href='alias'>"
+            + "<area shape='rect' coords='0,0,80,80' href='https://example.invalid/'>"
+            + "</map><figcaption>Diagram</figcaption></figure>"));
         if (oversize) {
             byte[] large = new byte[4 * 1024 * 1024 + 1];
             java.util.Arrays.fill(large, (byte) ' ');

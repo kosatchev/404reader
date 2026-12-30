@@ -193,6 +193,44 @@ internal class ZimSiteTest {
         assertEquals("@/0", site.page(Uri.parse(last.selectFirst("p a")!!.attr("href"))))
     }
 
+    @Test fun narrowTableStylesPreserveCellStructureAndSearchableText() {
+        for (modern in listOf(false, true)) open(modern) { site, _, _ ->
+            val url = site.url(if (modern) "C/cafe" else "A/cafe")
+            for (themed in listOf(false, true)) {
+                if (themed) site.style = ReadingStyle(context.getSharedPreferences("preferences", 0),
+                    AppPalette.forMode(true), false)
+                val response = site.intercept(url, true, "GET")
+                val dom = response.data.use { Jsoup.parse(it, "UTF-8", url.toString()) }
+                val css = dom.head().select("style").last()!!.data()
+                assertTrue(css.contains("@media (max-width: 640px)"))
+                assertTrue(css.contains("table-layout: fixed"))
+                assertTrue(css.contains("overflow-x: auto"))
+                assertTrue(css.contains("figure.noresize > figcaption:not([hidden])"))
+                assertEquals("2", dom.selectFirst(".infobox th")!!.attr("colspan"))
+                assertEquals("Температура воды", dom.selectFirst("th[scope=row]")!!.text())
+                assertEquals("From 90 to 96 degrees Celsius", dom.selectFirst(".infobox td")!!.text())
+                assertEquals("Sizes", dom.selectFirst(".wikitable caption")!!.text())
+                assertEquals(listOf("Small", "WideTableEnd"), dom.select(".wikitable td").eachText())
+                assertTrue(dom.selectFirst(".mw-references .nowrap")!!.text().endsWith("phone screen."))
+            }
+        }
+    }
+
+    @Test fun wideNavigationAndImageMapsKeepLocalLinksAndCoordinates() {
+        for (modern in listOf(false, true)) open(modern) { site, _, _ ->
+            val url = site.url(if (modern) "C/cafe" else "A/cafe")
+            val dom = site.intercept(url, true, "GET").data.use { Jsoup.parse(it, "UTF-8", url.toString()) }
+            assertEquals("alias", dom.selectFirst(".navbox a")!!.attr("href"))
+            val figure = dom.selectFirst("figure.noresize")!!
+            assertEquals("480", figure.selectFirst("img[usemap='#diagram']")!!.attr("width"))
+            assertEquals("Diagram", figure.selectFirst("figcaption")!!.text())
+            val areas = figure.select("map[name=diagram] area")
+            assertEquals("400,0,480,80", areas[0].attr("coords"))
+            assertEquals("alias", areas[0].attr("href"))
+            assertFalse(areas[1].hasAttr("href"))
+        }
+    }
+
     @Test fun readingStyleAppliesToPresentationWithoutChangingTheArticle() = open { site, _, ref ->
         fun body() = Jsoup.parse(site.intercept(site.url(ref.chmPath), true, "GET")
             .data.bufferedReader().use { it.readText() }).body()
