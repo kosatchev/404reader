@@ -58,6 +58,10 @@ owns the output stream and discards partial output on failure or cancellation.
   case-sensitive and limited to 1024 UTF-16 units. Limits range from
   1 to 64 entries. Redirects retain their own titles. Resolve the target
   before displaying it. An invalid pointer fails only the current lookup.
+- The reader fetches the next path pointer alongside the current one when
+  available. For packed records, their distance can shrink the initial
+  512-byte read. A short read window grows if the strings or parameters
+  do not fit. Records can appear in any physical order.
 - MIME list and directory record size are each limited to 64 KiB.
   `extract` follows redirects and streams a stored blob in blocks of up to
   32 KiB. It checks the requested offset pair, including extended 64-bit
@@ -79,8 +83,100 @@ owns the output stream and discards partial output on failure or cancellation.
 - Invalid records, resource limits and unsupported features produce
   `ZimException` with a stable reason. Cancellation uses `CancellationException`.
   Underlying I/O errors propagate. External dictionaries, concatenated
-  streams or frames, retired record types and full-text indexes
-  are outside this stage.
+  streams or frames and retired record types are unsupported.
+
+## Full-text search
+
+`archive.fullText()` borrows the stored `X/fulltext/xapian` blob. A missing
+index, a compressed cluster or an unsupported database format returns an
+empty optional. Malformed structures can raise `ZimException` during lookup.
+The title table, the article list and the current page remain independent.
+
+```java
+var index = archive.fullText();
+if (index.isPresent()) {
+    for (ZimEntry hit : index.get().search("climate change", 32, canceled)) {
+        ZimEntry article = hit.isRedirect() ? archive.resolve(hit.index()) : hit;
+        // Check the article path and MIME type before displaying it.
+    }
+}
+```
+
+The Java reader supports single-file [Glass databases](https://xapian.org/docs/admin_notes.html)
+with format identifier `0x046e`, 2–16 KiB power-of-two blocks and up to five
+tree levels. It reads the postlist and docdata trees directly, including
+continuation blocks, multi-component values and raw DEFLATE document paths.
+The path must use the archive's content namespace (`C/` or `A/`). Document IDs
+and ZIM directory positions are independent. There is no JNI dependency.
+
+Full-text queries accept up to 128 UTF-16 units and eight distinct terms. Words can
+contain an apostrophe, a decimal point or comma between digits, or a suffix
+of up to three plus or number signs, as in `C++` and `C#`. A quote between
+two numbers separates them. The reader folds case and accents before
+applying Russian or English stemming according to the index language.
+Other languages use the normalized word.
+
+Each term has up to two index keys. Straight, curly (U+2019) and modifier
+letter (U+02BC) apostrophes inside words share one term. A lookup can merge
+the ASCII and U+02BC posting lists. For Russian words with `й`, folding
+before and after stemming can yield different keys, for example `вводны`
+and `вводн`. Both can match. When both rules apply, apostrophe variants
+take priority. The reader merges the lists in document order and adds
+occurrences for equal IDs. It estimates document frequency by adding the
+list frequencies, which can count a shared document twice.
+
+The full-text index must match every required term. The caller
+can request 1–64 results. The app requests 33 candidates to show up to 32
+distinct HTML articles and indicate when there are more. Phrase syntax
+is unsupported. Index builders can differ in how they tokenize
+text, handle accents and stem words.
+
+The reader opens posting lists in a consistent order by primary term so
+that permuting the same terms does not change the initial page reads.
+It intersects the lists starting with the rarest term and retains the
+64 highest scores seen. A term with document frequency `df`
+in an index of `N` documents has weight `1 + ln((max(N, df) + 1) / (df + 1))`.
+Its contribution to a document with `f` occurrences is `weight * f / (f + 2)`.
+Only the retained IDs need path lookups. Each article gets a title bonus
+equal to the sum of weights of matching terms divided by one plus the
+number of other distinct title terms. This step considers up to 16 distinct
+terms in the first 256 UTF-16 units of the title. Among retained candidates,
+a whole title matching the query after NFC normalization ranks first,
+followed by whole titles differing only in case. Smaller document IDs
+break score ties.
+
+If the scan omits candidates and the retained titles lack an exact match,
+the optional title list can supply one whole title, including a redirect,
+ahead of the ranked results. This lookup uses the same case and Unicode
+variants as title search. A prefix alone is insufficient. A missing or
+malformed title list leaves the full-text results available.
+
+Each query owns a 12-block cache and a tree path per cursor. Each value has
+a 64 KiB limit before and after decompression, with up to 64 components.
+A cursor allocates its decompression buffer on the first compressed value
+and reuses it. The caller consumes the value before advancing that cursor.
+A query can load up to 1,024 blocks, follow 4,096 posting continuations per
+index key and compare 262,144 candidates. Once the queue fills, scanning can
+stop at the comparison limit or to reserve blocks for path lookups. Broad
+queries therefore have approximate rankings. Other budget overruns report
+a limit. Directory lookups share up to 256 records per query, each with
+at most 512 UTF-16 units of path and title combined. Traversal, scoring and
+result mapping check for cancellation. No temporary database is required.
+
+In a JVM run with a 32 MiB heap, 3,164 queries on ten single-file archives
+and their five-part copies returned identical ranked paths and byte counts
+across layouts. The target article ranked first for 289 of 289 titles in
+the original sample and 1,553 of 1,570 additional titles. Twelve of the
+remaining targets used paths as titles and five shared a title with
+another article.
+
+Across the 3,164 queries, using adjacent pointers and opening posting
+lists in a fixed order reduced bytes read from 828,936,112 to 617,768,307
+with identical ranked results. The 843 queries returning 33 candidates
+used 30.4% fewer bytes. Thirteen queries read up to one extra 8 KiB block
+when the order of the initial lookups changed. On the original 1,169
+queries, median read volume fell from 199,328 to 132,820 bytes. These
+figures measure logical archive reads for the tested indexes and queries.
 
 ## Split archives
 
@@ -172,9 +268,10 @@ adb -s "$SERIAL" shell am instrument -w -r -e suite zim-split \
     app.reader404.qa.test/app.reader404.AcceptanceRunner
 ```
 
-Expect four passes covering the single-document hint, a missing part,
-metadata and checksum verification after restoring it, and article search
-with back navigation. The test creates six parts in a private QA folder.
+Expect seven passes covering the single-document hint, a missing part,
+metadata and checksum verification after restoring it, full-text ranking,
+apostrophe variants, and both search modes with back navigation.
+The test creates six parts in a private QA folder.
 
 ## Measurements
 

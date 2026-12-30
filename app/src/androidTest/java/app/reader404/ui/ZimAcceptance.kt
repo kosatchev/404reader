@@ -139,7 +139,7 @@ internal object ZimAcceptance {
         }
         try {
             val original = File(folder, "original.zim")
-            ZimFixture.write(original, true, true)
+            ZimFixture.write(original, true, true, true, false, true)
             val bytes = original.readBytes()
             check(original.delete())
             val cuts = listOf(0, 7, 77, 157, bytes.size / 2, bytes.size - 7, bytes.size)
@@ -166,6 +166,31 @@ internal object ZimAcceptance {
                 check(prepared.ref.id() == first.id() && prepared.ref.title == "ZIM тест")
                 check(prepared.cache == null && zim.version.length == bytes.size.toLong())
                 check(runBlocking { zim.verifyChecksum() })
+            }
+            r.step("Full-text search ranks the more frequent match first across SAF volumes") {
+                val session = app.readerSession as ZimReaderSession
+                r.ui { session.showTitles("temperature", fullText = true) }
+                r.until { r.state { session.titleSearch?.items?.size == 2 } }
+                r.check(r.state {
+                    session.titleSearch?.items?.map { it.key } == listOf("C/cafe", "C/" + ZimFixture.SECOND)
+                }, "Expected the second document before the first")
+            }
+            r.step("An apostrophe variant matches one required word across SAF volumes") {
+                val session = app.readerSession as ZimReaderSession
+                r.ui { session.showTitles("кав’ярня target", fullText = true) }
+                r.until { r.state { session.titleSearch?.items?.singleOrNull()?.key == "C/" + ZimFixture.SECOND } }
+            }
+            r.step("Full-text search spans SAF volumes and resolves a result to the original article") {
+                val session = app.readerSession as ZimReaderSession
+                r.ui {
+                    session.showTitles("Target", fullText = true)
+                    session.showTitles("temperature degrees", fullText = true)
+                }
+                r.until { r.state { session.titleSearch?.items?.singleOrNull()?.key == "C/cafe" } }
+                r.ui { session.chooseTitle(requireNotNull(session.titleSearch).items.single()) }
+                waitForPage(r, "C/cafe")
+                r.ui { app.moveInDocument(-1) }
+                waitForPage(r, "C/dir/home.html")
             }
             r.step("Article lookup and back navigation span volume boundaries") {
                 val session = app.readerSession as ZimReaderSession
@@ -304,15 +329,28 @@ internal object ZimAcceptance {
                 r.ui { app.onBackPressedDispatcher.onBackPressed(); session().home() }
                 page("C/dir/home.html")
             }
+            var savedY = 0f
             r.step("A Cyrillic title prefix resolves an alias and supersedes the earlier query") {
                 r.ui { session().showTitles("Home"); session().showTitles("ста") }
                 r.until { r.state { session().titleSearch?.items?.singleOrNull()?.title == "Статья по ссылке" } }
                 r.ui { session().chooseTitle(requireNotNull(session().titleSearch).items.single()) }
                 page("C/" + ZimFixture.SECOND)
                 r.until { r.state { session().view.title == "ZIM second" && session().titleSearch == null } }
+                // A finished navigation can precede the first draw after the search dialog closes.
+                val drawn = AtomicBoolean()
+                r.ui {
+                    session().view.postVisualStateCallback(0, object : android.webkit.WebView.VisualStateCallback() {
+                        override fun onComplete(requestId: Long) = drawn.set(true)
+                    })
+                }
+                r.until { drawn.get() }
                 r.ui { session().view.scrollTo(0, 460) }
                 r.until { r.state { session().view.scrollY == 460 } }
-                r.ui { app.savePosition() }
+                r.ui {
+                    app.savePosition()
+                    savedY = requireNotNull(app.current).y
+                    check(savedY > 0f) { "Expected a nonzero saved position at 460 pixels" }
+                }
                 runBlocking { library.barrier() }
             }
             r.step("Folder reference without a main page opens the bounded legacy index") {
@@ -340,7 +378,15 @@ internal object ZimAcceptance {
                     app.openUri(uri(modern), "application/x-zim")
                 }
                 page("C/" + ZimFixture.SECOND)
-                r.until { r.state { kotlin.math.abs(session().view.scrollY - 460) < 8 } }
+                try {
+                    r.until { r.state { kotlin.math.abs(session().view.scrollY - 460) < 8 } }
+                } catch (failure: AssertionError) {
+                    throw AssertionError(r.textState {
+                        val view = session().view
+                        "Expected 460 pixels at y=$savedY. Restored y=${app.current?.y}, " +
+                            "scroll=${view.scrollY}, scale=${view.scale}, content=${view.contentHeight}"
+                    }, failure)
+                }
             }
             r.step("A copied ZIM and .404reader restore progress and an independent bookmark") {
                 portable(r, modern, uri(modern), File(folder, "$prefix-transfer"))
@@ -472,7 +518,7 @@ internal object ZimAcceptance {
                 runBlocking {
                     repeat(count) { i ->
                         val time = SystemClock.elapsedRealtimeNanos()
-                        val hit = requireNotNull(zim.searchTitles("ста")).items.single()
+                        val hit = requireNotNull(zim.searchArticles("ста")).items.single()
                         val found = SystemClock.elapsedRealtimeNanos()
                         check(hit.key == "C/" + ZimFixture.SECOND)
                         check(read(hit.key.substring(2)).isNotEmpty())

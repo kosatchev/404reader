@@ -38,8 +38,8 @@ internal class ZimSiteTest {
     }
 
     private fun open(modern: Boolean = true, home: Boolean = true, indexed: Boolean = true,
-        block: (ZimSite, ZimDocument, DocRef) -> Unit) {
-        ZimFixture.write(file, modern, home, indexed)
+        searchable: Boolean = false, block: (ZimSite, ZimDocument, DocRef) -> Unit) {
+        ZimFixture.write(file, modern, home, indexed, false, searchable)
         val ref = DocRef(Uri.fromFile(file).toString())
         val prepared = loader.prepare(ref, 1, null)
         try {
@@ -97,7 +97,7 @@ internal class ZimSiteTest {
     @Test fun prefixesUseTitleOrderAliasesAndBoundedCaseVariants() {
         for (modern in listOf(true, false)) open(modern, home = false) { _, zim, _ ->
             val ns = if (modern) "C/" else "A/"
-            fun find(text: String) = runBlocking { requireNotNull(zim.searchTitles(text)) }
+            fun find(text: String) = runBlocking { requireNotNull(zim.searchArticles(text)) }
             assertEquals("Café", find("cafe\u0301").items.single().title)
             assertTrue(find("cafe").items.isEmpty())
             assertEquals("Ёлка", find("ЁЛ").items.single().title)
@@ -110,8 +110,50 @@ internal class ZimSiteTest {
         }
     }
 
+    @Test fun fullTextSearchResolvesRedirectsAndMatchesAllWordsInBothNamespaceSchemes() {
+        for (modern in listOf(false, true)) open(modern, searchable = true) { _, zim, _ ->
+            val ns = if (modern) "C/" else "A/"
+            fun find(query: String) = runBlocking { requireNotNull(zim.searchArticles(query, fullText = true)) }
+            assertEquals(listOf(ns + ZimFixture.SECOND, ns + "cafe"), find("shared").items.map { it.key })
+            assertEquals(ZimDocument.Hit("Café", ns + "cafe"), find("Temperature, DEGREES").items.single())
+            assertTrue(find("Target degrees").items.isEmpty())
+            assertEquals(0, zim.cachedBytes)
+        }
+    }
+
+    @Test fun apostropheVariantsMatchOneTermAcrossBothNamespaceSchemes() {
+        for (modern in listOf(false, true)) open(modern, searchable = true) { _, zim, _ ->
+            val ns = if (modern) "C/" else "A/"
+            fun find(query: String) = runBlocking { requireNotNull(zim.searchArticles(query, fullText = true)) }
+            val both = find("кав’ярня")
+            assertEquals(listOf(ns + ZimFixture.SECOND, ns + "cafe"), both.items.map { it.key })
+            assertEquals(both, find("кав'ярня кавʼярня"))
+            assertEquals(ns + "cafe", find("кавʼярня degrees").items.single().key)
+            assertTrue(find("Кам’янець target").items.isEmpty())
+        }
+    }
+
+    @Test fun rankedSearchFindsHitsBeyondTheFirstWindowAndKeepsTitleModeIndependent() =
+        open(home = false, searchable = true) { _, zim, _ ->
+            fun find(query: String) = runBlocking { requireNotNull(zim.searchArticles(query, fullText = true)) }
+            val broad = find("orbit")
+            assertEquals(32, broad.items.size)
+            assertTrue(broad.limited)
+            assertEquals(ZimDocument.Hit("Orbit", "C/sample79"), broad.items.first())
+            assertEquals("C/sample74", find("signal").items.first().key)
+            assertEquals("C/sample31", find("Sie").items.first().key)
+            assertEquals("C/sample30", find("sie").items.first().key)
+            val rare = find("rare orbit")
+            assertEquals(listOf("C/sample74", "C/sample0"), rare.items.map { it.key })
+            assertFalse(rare.limited)
+            assertEquals(rare, find("orbit rare"))
+            assertTrue(find("orb").items.isEmpty())
+            assertEquals("Orbit", runBlocking { zim.searchArticles("orb") }?.items?.single()?.title)
+        }
+
     @Test fun noTitleIndexDoesNotDisableReading() = open(indexed = false) { site, zim, ref ->
-        assertNull(runBlocking { zim.searchTitles("home") })
+        assertNull(runBlocking { zim.searchArticles("home") })
+        assertNull(runBlocking { zim.searchArticles("home", fullText = true) })
         assertEquals(200, site.intercept(site.url(ref.chmPath), true, "GET").statusCode)
     }
 

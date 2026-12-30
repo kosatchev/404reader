@@ -232,6 +232,12 @@
     <string name="zim_unsupported">This ZIM version or compression method is unsupported.</string>
     <string name="zim_home">ZIM home page</string>
     <string name="zim_find_title">Find article</string>
+    <string name="zim_by_title">Title</string>
+    <string name="zim_by_text">Full text</string>
+    <string name="zim_text_hint">Words in the article</string>
+    <string name="zim_no_text">No supported full-text index is available. Try searching by title.</string>
+    <string name="zim_text_refine">Showing the most relevant matches. Add a word to narrow your search.</string>
+    <string name="zim_text_limit">Refine your query. You can search for up to eight words at once.</string>
     <string name="zim_title_hint">Start of article title</string>
     <string name="zim_no_index">This archive has no usable title index. Browse the article list or search within the current page.</string>
     <string name="zim_refine">Some results may be omitted. Type more letters to narrow the search.</string>

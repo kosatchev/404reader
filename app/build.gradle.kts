@@ -148,7 +148,8 @@ val checkZimKernel = tasks.register<Exec>("checkZimKernel") {
     description = "Verify the independent Java ZIM reader and its source attribution."
     val report = layout.buildDirectory.dir("reports/zim-kernel")
     val runner = rootProject.file("tools/checks/check_zim_java.py")
-    inputs.files(rootProject.fileTree("third_party/zim-java"), file("src/main/assets/NOTICE_ZIM.txt"), runner)
+    inputs.files(rootProject.fileTree("third_party/zim-java"), file("src/main/assets/NOTICE_ZIM.txt"),
+        file("src/sharedTest/java/app/reader404/fixtures/GlassFixture.java"), runner)
     inputs.property("javaVersion", System.getProperty("java.version"))
     outputs.dir(report)
     workingDir(rootProject.projectDir)

@@ -6,6 +6,7 @@ import app.reader404.formats.zim.ZimBlob
 import app.reader404.formats.zim.ZimEntry
 import app.reader404.formats.zim.ZimException
 import app.reader404.formats.zim.ZimSource
+import app.reader404.formats.zim.ZimTitles
 import app.reader404.storage.DocRef
 import app.reader404.storage.SeekableSource
 import app.reader404.storage.StorageAccess
@@ -14,10 +15,10 @@ import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
 import java.nio.channels.ClosedChannelException
-import java.text.Normalizer
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantReadWriteLock
+import java.util.function.BooleanSupplier
 import kotlin.concurrent.read
 import kotlin.concurrent.write
 import kotlinx.coroutines.Dispatchers
@@ -51,7 +52,7 @@ internal class ZimDocument private constructor(
 
     private val lifecycle = ReentrantReadWriteLock(true)
     private val closing = AtomicBoolean()
-    private val titleSearch = Mutex()
+    private val articleSearch = Mutex()
     private var closed = false
     private val streams = mutableSetOf<Resource>()
     private var retained = 0
@@ -89,25 +90,25 @@ internal class ZimDocument private constructor(
     data class Hit(val title: String, val key: String)
     data class Matches(val items: List<Hit>, val limited: Boolean)
 
-    /** A null response means that this archive has no usable title table. */
-    suspend fun searchTitles(text: String): Matches? = withContext(Dispatchers.IO) {
+    /** Null means that the requested index is unavailable. Both modes share one I/O job. */
+    suspend fun searchArticles(text: String, fullText: Boolean = false): Matches? = withContext(Dispatchers.IO) {
         val caller = coroutineContext.job
-        titleSearch.withLock {
+        val canceled = BooleanSupplier { !caller.isActive || closing.get() }
+        articleSearch.withLock {
             access {
-                val titles = archive.titles().orElse(null) ?: return@access null
                 val query = text.trim().take(128)
+                val batchSize = if (fullText) MAX_HITS + 1 else 64
+                val batches = if (fullText) {
+                    val index = archive.fullText().orElse(null) ?: return@access null
+                    sequenceOf(index.search(query, batchSize, canceled))
+                } else {
+                    val titles = archive.titles().orElse(null) ?: return@access null
+                    ZimTitles.variants(query).asSequence().map { titles.prefix(it, batchSize, canceled) }
+                }
                 val hits = linkedMapOf<String, Hit>()
                 var limited = false
-                // Never fold keys inside the binary search. Each spelling has its own sorted range.
-                val lower = query.lowercase()
-                val prefixes = linkedSetOf(query, lower.replaceFirstChar { it.titlecase() }, lower, query.uppercase())
-                val variants = prefixes.flatMap {
-                    listOf(it, Normalizer.normalize(it, Normalizer.Form.NFC), Normalizer.normalize(it, Normalizer.Form.NFD))
-                }.distinct()
-                search@ for (prefix in variants) {
-                    if (prefix.isEmpty() || prefix.length > 1024) continue
-                    val entries = titles.prefix(prefix, 64) { !caller.isActive || closing.get() }
-                    if (entries.size == 64) limited = true
+                search@ for (entries in batches) {
+                    if (entries.size == batchSize) limited = true
                     for (entry in entries) {
                         caller.ensureActive()
                         val target = try {

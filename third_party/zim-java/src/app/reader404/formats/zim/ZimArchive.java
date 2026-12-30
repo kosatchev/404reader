@@ -119,6 +119,15 @@ public final class ZimArchive implements Closeable {
 
     /** Exact, case-sensitive lookup using a raw namespace and a decoded path. */
     public Optional<ZimEntry> find(char namespace, String path) throws IOException {
+        return find(namespace, path, this::entry);
+    }
+
+    @FunctionalInterface
+    interface EntryReader {
+        ZimEntry read(long index) throws IOException;
+    }
+
+    Optional<ZimEntry> find(char namespace, String path, EntryReader reader) throws IOException {
         input.checkOpen();
         if (namespace > 255 || path.indexOf('\0') >= 0) throw new IllegalArgumentException("Invalid ZIM key");
         if (path.length() > 65536) return Optional.empty();
@@ -126,7 +135,7 @@ public final class ZimArchive implements Closeable {
         long low = 0, high = header.entries();
         while (low < high) {
             long mid = low + (high - low) / 2;
-            ZimEntry current = entry(mid);
+            ZimEntry current = reader.read(mid);
             int order = Character.compare(current.namespace(), namespace);
             if (order == 0) order = compareUtf8(current.path(), key);
             if (order < 0) low = mid + 1;
@@ -151,6 +160,19 @@ public final class ZimArchive implements Closeable {
     public Optional<ZimTitles> titles() throws IOException {
         input.checkOpen();
         return ZimTitles.open(this, input, header, clusters);
+    }
+
+    /** Borrow the embedded full-text database for as long as this archive remains open. */
+    public Optional<ZimFullText> fullText() throws IOException {
+        input.checkOpen();
+        ZimEntry item = find('X', "fulltext/xapian").orElse(null);
+        if (item == null || item.isRedirect()) return Optional.empty();
+        try {
+            return Optional.of(new ZimFullText(this, input, clusters.storedRange(item)));
+        } catch (ZimException failure) {
+            if (failure.reason() == ZimException.Reason.UNSUPPORTED) return Optional.empty();
+            throw failure;
+        }
     }
 
     public ZimEntry resolve(long index) throws IOException {

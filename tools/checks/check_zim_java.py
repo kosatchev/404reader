@@ -49,7 +49,7 @@ XZ_64 = bytes.fromhex(
     '2942523a2dced6bc907e38b37df3ce5bb50002b3018080058b01d88003d3ee7985133a83d703000000000a595a')
 
 
-def fixture(modern, frame=None, codec=5, listing=1):
+def fixture(modern, frame=None, codec=5, listing=1, fulltext=None, ranked=False):
     """Build original, deterministic single-cluster inputs with a complete trailer."""
     ns = 'C' if modern else 'A'
     entries = [
@@ -69,6 +69,19 @@ def fixture(modern, frame=None, codec=5, listing=1):
             entries.extend([('X', 'listing/titleOrdered/v1', '', 2, 6)])
             order = sorted(range(len(entries)), key=lambda i: (entries[i][0], entries[i][2] or entries[i][1]))
             blobs.extend([struct.pack('<' + 'I' * len(entries), *order), b''])
+
+    if fulltext is not None:
+        entries.append(('X', 'fulltext/xapian', '', 2, len(blobs)))
+        if ranked:
+            for i in range(80):
+                title = {20: 'Star map', 30: 'sie', 31: 'Sie', 79: 'Orbit'}.get(i, f'Item {i}')
+                entries.append(('C', f'sample{i}', title, 0, 0))
+        entries.sort(key=lambda e: e[:2])
+        if ranked:
+            order = sorted((i for i, e in enumerate(entries) if e[1].startswith('sample')),
+                           key=lambda i: entries[i][2])
+            blobs[5] = struct.pack('<' + 'I' * len(order), *order)
+        blobs.append(fulltext)
 
     content = bytearray(80)
     content += b'text/html\0text/plain\0application/octet-stream+zimlisting\0\0'
@@ -163,20 +176,26 @@ def main():
     decoder = provenance(UNZSTD, args.unzstd_dir)
     xz = provenance(XZ, args.xz_dir)
     sources = sorted((PORT / 'src').rglob('*.java')) + sorted((PORT / 'test').rglob('*.java'))
+    sources.append(ROOT / 'app/src/sharedTest/java/app/reader404/fixtures/GlassFixture.java')
     inputs = sources + [Path(__file__).resolve(), NOTICE, PORT / 'LICENSE', PORT / 'UPSTREAM.txt',
                         PORT / 'upstream-manifest.json', UNZSTD / 'upstream-manifest.json',
                         UNZSTD / 'LICENSE', UNZSTD / 'NOTICE', XZ / 'upstream-manifest.json',
                         XZ / 'COPYING', XZ / '0BSD.txt']
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
-        fixtures = {'v5.zim': fixture(False), 'v6.zim': fixture(True),
+        subprocess.run([jdk / 'javac', '--release', '17', '-encoding', 'UTF-8', '-Xlint:all', '-Werror',
+                        '-classpath', work, '-d', work, *sources], check=True, timeout=90)
+        generator = [jdk / 'java', '-cp', work, 'app.reader404.formats.zim.ZimFullTextTest']
+        index = subprocess.check_output(generator, timeout=10)
+        ranking = subprocess.check_output([*generator, 'ranking'], timeout=10)
+        fixtures = {'search.zim': fixture(True, fulltext=index),
+                    'ranking.zim': fixture(True, fulltext=ranking, ranked=True),
+                    'v5.zim': fixture(False), 'v6.zim': fixture(True),
                     'titles-v0.zim': fixture(True, listing=0),
                     'zstd32.zim': fixture(False, ZSTD_32), 'zstd64.zim': fixture(True, ZSTD_64),
                     'xz32.zim': fixture(False, XZ_32, 4), 'xz64.zim': fixture(True, XZ_64, 4)}
         for name, data in fixtures.items():
             (work / name).write_bytes(data)
-        subprocess.run([jdk / 'javac', '--release', '17', '-encoding', 'UTF-8', '-Xlint:all', '-Werror',
-                        '-classpath', work, '-d', work, *sources], check=True, timeout=90)
         run = subprocess.run([jdk / 'java', f'-Xmx{HEAP_MIB}m', '-ea', '-cp', work,
                               'app.reader404.formats.zim.ZimKernelTest', work],
                              capture_output=True, timeout=90)

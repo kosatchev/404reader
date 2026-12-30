@@ -18,6 +18,7 @@ import app.reader404.formats.ZimDocument
 
 internal data class ZimTitleSearch(
     val query: String,
+    val fullText: Boolean,
     val items: List<ZimDocument.Hit> = emptyList(),
     val message: Int? = R.string.wait,
 )
@@ -25,7 +26,7 @@ internal data class ZimTitleSearch(
 @Composable
 internal fun ZimTitleDialog(
     state: ZimTitleSearch,
-    change: (String) -> Unit,
+    change: (String, Boolean) -> Unit,
     select: (ZimDocument.Hit) -> Unit,
     dismiss: () -> Unit,
 ) {
@@ -35,15 +36,26 @@ internal fun ZimTitleDialog(
         title = { Text(stringResource(R.string.zim_find_title)) },
         text = {
             Column {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !state.fullText, onClick = { change(state.query, false) },
+                        label = { Text(stringResource(R.string.zim_by_title)) },
+                    )
+                    FilterChip(
+                        selected = state.fullText, onClick = { change(state.query, true) },
+                        label = { Text(stringResource(R.string.zim_by_text)) },
+                        modifier = Modifier.testTag("zim-by-text"),
+                    )
+                }
                 OutlinedTextField(
-                    state.query, change, singleLine = true,
+                    state.query, { change(it, state.fullText) }, singleLine = true,
                     modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("zim-title-query"),
-                    label = { Text(stringResource(R.string.zim_title_hint)) },
+                    label = { Text(stringResource(if (state.fullText) R.string.zim_text_hint else R.string.zim_title_hint)) },
                 )
                 state.message?.let {
                     Text(stringResource(it), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall)
                 }
-                key(state.query) {
+                key(state.query, state.fullText) {
                     LazyColumn(Modifier.heightIn(max = 320.dp).testTag("zim-title-results")) {
                         items(state.items, key = { it.key }) { hit ->
                             Text(

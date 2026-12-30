@@ -39,6 +39,7 @@ internal class ZimReaderSessionTest {
     private fun withArchive(
         modern: Boolean,
         oversize: Boolean = false,
+        searchable: Boolean = false,
         beforeOpen: (MainActivity) -> Unit = {},
         block: (MainActivity, ZimReaderSession) -> Unit,
     ) {
@@ -46,7 +47,7 @@ internal class ZimReaderSessionTest {
         val app = activity.get()
         val file = File.createTempFile("reader-", ".zim", app.filesDir)
         try {
-            ZimFixture.write(file, modern, modern, true, oversize)
+            ZimFixture.write(file, modern, modern, true, oversize, searchable)
             app.prefs.edit().putBoolean("network", true).putBoolean("javascript", true).apply()
             beforeOpen(app)
             app.handleIntent(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(file), "application/x-zim"))
@@ -87,6 +88,32 @@ internal class ZimReaderSessionTest {
             assertNotNull(confirmation)
             assertSame(confirmation, app.prompt)
         }
+    }
+
+    @Test fun fullTextModeKeepsQueryAndNavigatesToAnArticleWithAnUnrelatedTitle() =
+        withArchive(true, searchable = true) { app, session ->
+            session.showTitles("temperature degrees")
+            readerUi.choose(app.s(R.string.zim_by_text))
+            shadowOf(Looper.getMainLooper()).idleFor(250, java.util.concurrent.TimeUnit.MILLISECONDS)
+            await { session.titleSearch?.items?.singleOrNull()?.title == "Café" }
+            assertEquals("temperature degrees", session.titleSearch?.query)
+            assertTrue(requireNotNull(session.titleSearch).fullText)
+            readerUi.choose("Café")
+            await { session.titleSearch == null && app.loading }
+            finish(session)
+            assertEquals("C/cafe", app.current!!.chmPath)
+            assertTrue(app.canMoveInDocument(-1))
+        }
+
+    @Test fun unavailableFullTextIndexLeavesTitleModeUsable() = withArchive(true) { app, session ->
+        session.showTitles("Home", fullText = true)
+        shadowOf(Looper.getMainLooper()).idleFor(250, java.util.concurrent.TimeUnit.MILLISECONDS)
+        await { session.titleSearch?.message == R.string.zim_no_text }
+        readerUi.choose(app.s(R.string.zim_by_title))
+        shadowOf(Looper.getMainLooper()).idleFor(250, java.util.concurrent.TimeUnit.MILLISECONDS)
+        await { session.titleSearch?.items?.singleOrNull()?.title == "Home" }
+        assertFalse(requireNotNull(session.titleSearch).fullText)
+        session.dismissTitles()
     }
 
     @Test fun changingPrefixDiscardsOldResultsAndSelectingOneNavigates() = withArchive(true) { app, session ->

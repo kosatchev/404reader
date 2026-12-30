@@ -54,6 +54,11 @@ public final class ZimFixture {
     }
 
     public static void write(File file, boolean modern, boolean home, boolean indexed, boolean oversize) throws IOException {
+        write(file, modern, home, indexed, oversize, false);
+    }
+
+    public static void write(File file, boolean modern, boolean home, boolean indexed, boolean oversize,
+            boolean searchable) throws IOException {
         Map<String, Item> items = new TreeMap<>();
         String ns = modern ? "C/" : "A/";
         String css = modern ? "C/-/style.css" : "-/style.css";
@@ -111,6 +116,15 @@ public final class ZimFixture {
             for (int i = 0; i < 140; i++) items.put(ns + "sample" + i, text("Item " + i, 0, "<p>Body</p>"));
         }
 
+        if (searchable && modern && !home) {
+            items.put("C/sample79", text("Orbit", 0, "<p>Orbit</p>"));
+            items.put("C/sample20", text("Star map", 0, "<p>Star map</p>"));
+            items.put("C/sample30", text("sie", 0, "<p>sie</p>"));
+            items.put("C/sample31", text("Sie", 0, "<p>Sie</p>"));
+            items.put("X/fulltext/xapian", new Item("", 7, GlassFixture.ranking()));
+        } else if (searchable) {
+            items.put("X/fulltext/xapian", new Item("", 7, GlassFixture.create(ns + "alias", ns + "cafe")));
+        }
         List<String> keys = new ArrayList<>(items.keySet());
         List<String> order = new ArrayList<>(keys);
         if (modern) order.removeIf(k -> items.get(k).type > 0);
@@ -131,7 +145,7 @@ public final class ZimFixture {
         }
         ByteBuffer b = ByteBuffer.allocate(oversize ? 5 * 1024 * 1024 : 256 * 1024).order(ByteOrder.LITTLE_ENDIAN);
         b.position(80);
-        b.put("text/html\0text/css\0image/png\0font/woff2\0application/javascript\0text/plain\0application/octet-stream+zimlisting\0\0".getBytes(UTF_8));
+        b.put("text/html\0text/css\0image/png\0font/woff2\0application/javascript\0text/plain\0application/octet-stream+zimlisting\0application/octet-stream+xapian\0\0".getBytes(UTF_8));
         int cluster = b.position();
         b.put((byte) 1);
         int startOfTable = b.position();

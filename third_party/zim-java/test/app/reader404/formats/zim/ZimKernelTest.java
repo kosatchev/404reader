@@ -112,6 +112,27 @@ public final class ZimKernelTest {
                 fails(INVALID, () -> archive.entry(archive.entryCount()));
             }
         });
+        test("Packed directory entries use the adjacent offset in the same pointer read", () -> {
+            try (ZimArchive a = ZimArchive.open(modern.toFile())) {
+                for (int i = 0; i < 2; i++) {
+                    long length = bytes.getLong(paths + 8 * (i + 1)) - bytes.getLong(paths + 8 * i);
+                    long before = a.bytesRead();
+                    require(a.entry(i).isRedirect() == (i == 0));
+                    require(a.bytesRead() - before == 16 + length);
+                }
+                require(a.entry(2).path().equals("long/" + "a".repeat(1024)));
+                require(a.entry(a.entryCount() - 1).path().equals("listing/titleOrdered/v1"));
+            }
+        });
+        test("A short, unordered or invalid adjacent pointer cannot truncate a valid entry", () -> {
+            for (long next : new long[]{home + 14, home + 32, home, bytes.getLong(paths), -1, Long.MAX_VALUE}) {
+                Files.write(changed, data(modern).putLong(paths + 16, next).array());
+                try (ZimArchive a = ZimArchive.open(changed.toFile())) {
+                    ZimEntry page = a.entry(1);
+                    require(page.path().equals("home.html") && page.title().equals("Главная"));
+                }
+            }
+        });
         test("limits are checked before output, channel position stays unchanged", () -> {
             FileChannel channel = FileChannel.open(modern, READ);
             channel.position(23);
@@ -215,6 +236,7 @@ public final class ZimKernelTest {
             }
         });
         ZimTitlesTest.run(dir);
+        ZimFullTextTest.run(dir);
         ZimZstdTest.run(dir);
         ZimXzTest.run(dir);
         ZimRangeTest.run(dir);

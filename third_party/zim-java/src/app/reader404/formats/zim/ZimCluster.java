@@ -145,10 +145,10 @@ final class ZimCluster {
 
     record Range(long start, long length) {}
 
-    /** A title list must support random reads, even when it is larger than the decoder budget. */
+    /** Indexes must support random reads, even when larger than the decoder budget. */
     Range storedRange(ZimEntry entry) throws IOException {
         Region region = region(entry.cluster());
-        if (region.codec > 1) throw ZimException.unsupported("Non-seekable title list");
+        if (region.codec > 1) throw ZimException.unsupported("Non-seekable index");
         return range(region, entry.blob());
     }
 

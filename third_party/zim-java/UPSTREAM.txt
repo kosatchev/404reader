@@ -19,7 +19,19 @@ src/cluster.rs -> ZimCluster.java
     Cluster flags and offsets. The Java reader fetches only the requested
     pair of offsets for an uncompressed blob and copies a bounded range.
 ZimInput, ZimSource, ZimVolumes, ZimBlob, ZimException, ZimTitles, ZimZstd,
-the Java tests and synthetic fixture builder are written for 404reader.
+ZimFullText, GlassIndex, ZimTerms, the Java tests and synthetic fixtures
+are original 404reader code under Apache-2.0.
+
+GlassIndex and ZimFullText implement a read-only subset of the Glass file
+format using observations from Kiwix archives and synthetic databases.
+The reference for table roles is https://xapian.org/docs/admin_notes.html
+The Xapian library was run separately on the host for interoperability
+checks. No source, bindings or binaries from Xapian are used in the app.
+ZimTerms implements query normalization from algorithm descriptions at
+https://snowballstem.org/algorithms/russian/stemmer.html and
+https://snowballstem.org/algorithms/english/stemmer.html
+No generated or upstream stemmer sources are included.
+
 The Java reader owns a positional source and supports bounded assets, split
 files, streaming reads, explicit container verification and cooperative
 cancellation. No Rust runtime, native codec, CLI,

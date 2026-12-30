@@ -18,6 +18,7 @@ import app.reader404.R
 import app.reader404.formats.ZimCatalog
 import app.reader404.formats.ZimDocument
 import app.reader404.formats.ZimSite
+import app.reader404.formats.zim.ZimException
 import app.reader404.library.ReadingBookmark
 import app.reader404.reader.DocumentRoute
 import app.reader404.reader.ReadingStyle
@@ -215,30 +216,35 @@ internal class ZimReaderSession(
         load(target, restore = false) { route.accept(ref, true) }
     }
 
-    fun showTitles(query: String = "") {
+    fun showTitles(query: String = "", fullText: Boolean = false) {
         if (!active() || !app.ready) return
         lookup?.cancel()
         lookup = null
         titleJob?.cancel()
         val text = query.take(128)
-        titleSearch = ZimTitleSearch(text)
+        val pending = ZimTitleSearch(text, fullText)
+        titleSearch = pending
         titleJob = app.lifecycleScope.launch {
             if (text.isNotBlank()) delay(180)
             val result = try {
-                val found = zim.searchTitles(text)
-                if (found == null) ZimTitleSearch(text, message = R.string.zim_no_index)
-                else ZimTitleSearch(text, found.items, when {
+                val found = zim.searchArticles(text, fullText)
+                if (found == null) pending.copy(message = if (fullText) R.string.zim_no_text else R.string.zim_no_index)
+                else pending.copy(items = found.items, message = when {
+                    found.limited && fullText -> R.string.zim_text_refine
                     found.limited -> R.string.zim_refine
                     text.isBlank() -> null
                     found.items.isEmpty() -> R.string.no_matches
                     else -> null
                 })
+            } catch (failure: ZimException) {
+                pending.copy(message = if (fullText && failure.reason() == ZimException.Reason.LIMIT)
+                    R.string.zim_text_limit else R.string.zim_search_failed)
             } catch (_: IOException) {
-                ZimTitleSearch(text, message = R.string.zim_search_failed)
+                pending.copy(message = R.string.zim_search_failed)
             } catch (_: SecurityException) {
-                ZimTitleSearch(text, message = R.string.access_error)
+                pending.copy(message = R.string.access_error)
             }
-            if (active() && titleSearch?.query == text) titleSearch = result
+            if (active() && titleSearch == pending) titleSearch = result
         }
     }
 

@@ -3,9 +3,13 @@ package app.reader404.formats.zim;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
@@ -58,6 +62,32 @@ public final class ZimTitles {
 
     public Source source() { return source; }
     public long size() { return size; }
+
+    /** Separate probes preserve the original unsigned byte order of the stored keys. */
+    public static List<String> variants(String text) {
+        Set<String> keys = new LinkedHashSet<>();
+        if (!text.isEmpty() && text.length() <= 1024) {
+            String lower = text.toLowerCase(Locale.ROOT);
+            int first = lower.codePointAt(0);
+            String capitalized = new String(Character.toChars(Character.toTitleCase(first)))
+                    + lower.substring(Character.charCount(first));
+            for (String value : new String[]{text, capitalized, lower, text.toUpperCase(Locale.ROOT)}) {
+                keys.add(value);
+                keys.add(Normalizer.normalize(value, Normalizer.Form.NFC));
+                keys.add(Normalizer.normalize(value, Normalizer.Form.NFD));
+            }
+        }
+        keys.removeIf(key -> key.length() > 1024);
+        return new ArrayList<>(keys);
+    }
+
+    Optional<ZimEntry> exact(String text, BooleanSupplier canceled) throws IOException {
+        for (String key : variants(text)) {
+            List<ZimEntry> found = prefix(key, 1, canceled);
+            if (!found.isEmpty() && found.get(0).title().equals(key)) return Optional.of(found.get(0));
+        }
+        return Optional.empty();
+    }
 
     private ZimEntry entry(long position, BooleanSupplier canceled) throws IOException {
         if (canceled.getAsBoolean()) throw new CancellationException("Title lookup canceled");
