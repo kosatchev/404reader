@@ -32,7 +32,7 @@ try (ZimArchive archive = ZimArchive.open(file)) {
 The example accepts stored, XZ and Zstandard pages. The caller chooses the byte limit,
 owns the output stream and discards partial output on failure or cancellation.
 
-- Provide one stable file or a read-only, seekable `FileChannel` and a
+- Provide a stable file or a read-only, seekable `FileChannel` and a
   cancellation callback. For a slice of a file use
   `openRange(channel, start, length, canceled)`. All archive offsets are
   relative to that slice. Opening transfers ownership of the channel even
@@ -79,8 +79,32 @@ owns the output stream and discards partial output on failure or cancellation.
 - Invalid records, resource limits and unsupported features produce
   `ZimException` with a stable reason. Cancellation uses `CancellationException`.
   Underlying I/O errors propagate. External dictionaries, concatenated
-  streams or frames, retired record types, split archives and full-text indexes
+  streams or frames, retired record types and full-text indexes
   are outside this stage.
+
+## Split archives
+
+Pass the first part to `ZimArchive.open(file)`. Place the parts in one
+directory using the [Kiwix naming convention](https://moz-extension.kiwix.org/current/www/index.html),
+for example `Atlas.zimaa`, `Atlas.zimab`, …, `Atlas.zimaz`, `Atlas.zimba`.
+The base name must match exactly. Extensions are case-insensitive.
+Each part is a consecutive slice of the same original file. Parts may
+have different lengths. The reader never writes a joined copy.
+
+On Android, add the folder and open `.zimaa` inside it. The URI of that
+first document identifies the book. A standalone provider URI lacks the
+folder context required for sibling discovery. The adapter streams the
+directory listing and passes each matching name and a fresh-range opener
+to `ZimVolumes.Builder`. The builder orders up to 676 parts, rejects gaps,
+duplicates and empty ranges, and checks for overflow as it measures each
+part. The header's checksum position must match the combined size.
+
+`ZimVolumes` maps logical offsets by binary search. Each read stops at
+the current part boundary so `ZimInput` can check for cancellation. At
+most four part descriptors are open per archive. Reopening an evicted
+Android asset checks the recorded range and backing size. The complete
+checksum scan remains optional. A size check alone cannot detect swapped
+parts of equal length.
 
 ## Compressed cluster limits
 
@@ -130,7 +154,8 @@ python3 tools/checks/check_zim_java.py
 The runner compiles for Java 17 with warnings treated as errors and runs in
 a 64 MiB JVM heap. It generates original temporary 5.0 and 6.3 fixtures and
 tests multiblock frames, checksums, size limits, cancellation, concurrent
-reads, bounded assets and sparse files with offsets above 4 GiB. It downloads nothing.
+reads, bounded assets, split headers, trailers and compressed clusters,
+and sparse files with offsets above 4 GiB. It downloads nothing.
 Pass `--upstream-dir PATH`, `--unzstd-dir PATH` and `--xz-dir PATH` to verify local upstream
 snapshots independently. The default checks need only
 the files in the 404reader source archive.
@@ -138,6 +163,18 @@ the files in the 404reader source archive.
 The Gradle task `:app:checkZimKernel` runs before Android unit tests and writes
 its report to `app/build/reports/zim-kernel/`. See the project's
 [build instructions](../../docs/BUILDING.md) for the Gradle profiles.
+
+To exercise the Android folder provider, run the following command on an
+isolated QA installation with the test APK installed.
+
+```sh
+adb -s "$SERIAL" shell am instrument -w -r -e suite zim-split \
+    app.reader404.qa.test/app.reader404.AcceptanceRunner
+```
+
+Expect four passes covering the single-document hint, a missing part,
+metadata and checksum verification after restoring it, and article search
+with back navigation. The test creates six parts in a private QA folder.
 
 ## Measurements
 

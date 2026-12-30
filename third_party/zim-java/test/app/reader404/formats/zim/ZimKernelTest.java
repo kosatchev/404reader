@@ -218,5 +218,6 @@ public final class ZimKernelTest {
         ZimZstdTest.run(dir);
         ZimXzTest.run(dir);
         ZimRangeTest.run(dir);
+        ZimVolumesTest.run(dir);
     }
 }

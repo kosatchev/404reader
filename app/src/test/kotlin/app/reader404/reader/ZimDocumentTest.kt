@@ -66,6 +66,167 @@ internal class ZimDocumentTest {
         override fun open(uri: Uri): Nothing = error("Unexpected stream copy")
     }
 
+    // Opaque document IDs, reverse listing, unequal ranges in the same backing file.
+    private open inner class Split : Source() {
+        private val folder = "content://reader404.test.zim/tree/folder"
+        private val cuts = listOf(0L, 3L, 76L, 134L, 151L, 520L, file.length() - 9, file.length())
+        val parts = cuts.zipWithNext().indices.map { i ->
+            Entry("Atlas.zima${'a' + i}", "", Uri.parse("$folder/document/id-${97 - i}"), false)
+        }
+        val first = DocRef(parts.first().uri.toString()).apply {
+            tree = folder
+            name = parts.first().name
+            path = "books/$name"
+            remember(tree, path, parts.first().uri)
+        }
+        var omit: Int? = null
+        var changed = false
+        var visits = 0
+
+        override fun stream(tree: String, path: String, cancel: CancellationSignal, visitor: Visitor) {
+            assertEquals(folder, tree)
+            assertEquals("books", path)
+            visits++
+            visitor.entry(Entry("other.zimab", "", uri, false))
+            visitor.entry(Entry("Atlas.zimah", "", uri, true))
+            for (i in parts.indices.reversed()) if (i != omit) visitor.entry(parts[i])
+        }
+
+        override fun openAsset(uri: Uri, cancel: CancellationSignal): AssetFileDescriptor {
+            val i = parts.indexOfFirst { it.uri == uri }
+            check(i >= 0)
+            val shift = if (changed && i == 0) 1L else 0L
+            assertTrue(descriptors.count { it.valid() } < 4)
+            return asset(cuts[i] + shift, cuts[i + 1] - cuts[i])
+        }
+    }
+
+    @Test
+    fun splitTreeReadsAcrossAssetOffsetsAndReleasesEvictedDescriptors() = runBlocking {
+        fixture()
+        val storage = Split()
+        val prepared = loader(storage).prepare(storage.first, 1, null)
+        try {
+            val zim = requireNotNull(prepared.zim)
+            assertEquals(storage.first.id(), prepared.ref.id())
+            assertEquals("C/main.html", prepared.ref.chmPath)
+            assertEquals(file.length(), zim.version.length)
+            assertNull(prepared.cache)
+            assertTrue(zim.verifyChecksum())
+            (0..5).map { async(Dispatchers.IO) {
+                repeat(6) {
+                    requireNotNull(zim.resource('C', "alias", 128)).use {
+                        assertEquals(html, it.readBytes().decodeToString())
+                    }
+                }
+            } }.awaitAll()
+            assertEquals(1, storage.visits)
+            assertTrue(descriptors.size > storage.parts.size)
+        } finally {
+            prepared.discard()
+        }
+        assertTrue(descriptors.none { it.valid() })
+    }
+
+    @Test
+    fun splitArchiveRequiresFolderAndEverySiblingInSequence() {
+        fixture()
+        val storage = Split()
+        val loader = loader(storage)
+        fun reject(ref: DocRef, reason: String) {
+            assertEquals(reason, assertThrows(IOException::class.java) {
+                loader.prepare(ref, 1, null)
+            }.message)
+            assertTrue(descriptors.none { it.valid() })
+        }
+        reject(storage.first.copy().apply { tree = ""; path = "" }, "zim_folder")
+        reject(storage.first.copy().apply { name = "Atlas.zimab"; mime = "application/x-zim" }, "zim_first")
+        assertEquals(0, storage.visits)
+        for (i in listOf(0, 3, storage.parts.lastIndex)) {
+            storage.omit = i
+            reject(storage.first, "zim_parts")
+        }
+    }
+
+    @Test
+    fun splitSourceRejectsAReopenedAssetAtADifferentOffset() = runBlocking {
+        fixture()
+        val storage = Split()
+        val zim = requireNotNull(loader(storage).prepareZim(storage.first).zim)
+        storage.changed = true
+        val failure = runCatching { zim.verifyChecksum() }.exceptionOrNull()
+        assertEquals("zim_changed", failure?.message)
+        assertThrows(ClosedChannelException::class.java) { zim.mainPage() }
+        assertTrue(descriptors.none { it.valid() })
+    }
+
+    @Test
+    fun revokingTheTreeReleasesAllOpenPartsAndStreams() = runBlocking {
+        fixture()
+        val storage = Split()
+        val zim = requireNotNull(loader(storage).prepareZim(storage.first).zim)
+        val held = requireNotNull(zim.resource('C', "alias", 128))
+        storage.granted = false
+        assertThrows(SecurityException::class.java) { held.read() }
+        assertThrows(ClosedChannelException::class.java) { zim.mainPage() }
+        assertTrue(descriptors.none { it.valid() })
+    }
+
+    @Test
+    fun cancelDuringFifthPartClosesProbesAndLateProviderResult() = runBlocking {
+        fixture()
+        val entered = CountDownLatch(1)
+        val canceled = CountDownLatch(1)
+        val storage = object : Split() {
+            override fun openAsset(uri: Uri, cancel: CancellationSignal): AssetFileDescriptor {
+                if (descriptors.size == 4) {
+                    cancel.setOnCancelListener { canceled.countDown() }
+                    entered.countDown()
+                    check(canceled.await(5, TimeUnit.SECONDS))
+                }
+                return super.openAsset(uri, cancel)
+            }
+        }
+        val opening = launch(Dispatchers.IO) { loader(storage).prepareZim(storage.first) }
+        assertTrue(entered.await(5, TimeUnit.SECONDS))
+        opening.cancelAndJoin()
+        assertEquals(5, descriptors.size)
+        assertTrue(descriptors.none { it.valid() })
+    }
+
+    @Test
+    fun splitFileOpensLocallyAndRejectsAnUnrelatedContinuation() {
+        fixture(compressed = false)
+        val bytes = file.readBytes()
+        val first = File(file.path + "aa")
+        val last = File(file.path + "ab")
+        val loader = loader()
+        val selected = DocRef(Uri.fromFile(first).toString())
+        try {
+            first.writeBytes(bytes.copyOfRange(0, 143))
+            last.writeBytes(bytes.copyOfRange(143, bytes.size))
+            val prepared = loader.prepare(selected, 1, null)
+            try {
+                val zim = requireNotNull(prepared.zim)
+                requireNotNull(zim.resource('C', "alias", 128)).use {
+                    assertEquals(html, it.readBytes().decodeToString())
+                }
+            } finally {
+                prepared.discard()
+            }
+            assertEquals("zim_first", assertThrows(IOException::class.java) {
+                loader.prepare(DocRef(Uri.fromFile(last).toString()), 1, null)
+            }.message)
+            last.delete()
+            assertEquals("zim_parts", assertThrows(IOException::class.java) {
+                loader.prepare(selected, 1, null)
+            }.message)
+        } finally {
+            first.delete()
+            last.delete()
+        }
+    }
+
     // Two entries, one redirect. The directory can be moved beyond the 32-bit boundary.
     private fun fixture(
         text: String = html,

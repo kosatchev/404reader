@@ -1,13 +1,15 @@
 package app.reader404.formats
 
-import android.net.Uri
 import android.os.CancellationSignal
 import app.reader404.formats.zim.ZimArchive
 import app.reader404.formats.zim.ZimBlob
 import app.reader404.formats.zim.ZimEntry
 import app.reader404.formats.zim.ZimException
+import app.reader404.formats.zim.ZimSource
+import app.reader404.storage.DocRef
 import app.reader404.storage.SeekableSource
 import app.reader404.storage.StorageAccess
+import app.reader404.storage.ZimFiles
 import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
@@ -27,9 +29,9 @@ import kotlinx.coroutines.withContext
 
 /** On-demand document for background resource requests. No book copy or directory materialization. */
 internal class ZimDocument private constructor(
-    private val source: SeekableSource,
+    private val source: ZimSource,
     private val archive: ZimArchive,
-    uri: Uri,
+    uri: String,
 ) : Closeable {
     data class Version(
         val uri: String, val start: Long, val length: Long, val modified: Long?,
@@ -38,7 +40,7 @@ internal class ZimDocument private constructor(
 
     private val checksum = archive.storedChecksum()
     val version = Version(
-        uri.toString(), source.start, source.length, source.modified,
+        uri, (source as? SeekableSource)?.start ?: 0L, source.size(), (source as? SeekableSource)?.modified,
         archive.uuid(), checksum.toHexString(),
     )
     val entryCount = archive.entryCount()
@@ -174,7 +176,7 @@ internal class ZimDocument private constructor(
                 if (untilVersionCheck <= 0) {
                     checkVersion()
                     untilVersionCheck = 64 * 1024
-                } else source.checkGrant()
+                } else source.checkAccess()
                 operation()
             }
         }
@@ -204,11 +206,7 @@ internal class ZimDocument private constructor(
             if (closed) return
             closed = true
             synchronized(streams) { streams.toList().forEach { it.close() } }
-            try {
-                archive.close()
-            } finally {
-                source.close()
-            }
+            archive.close()
         }
     }
 
@@ -217,23 +215,16 @@ internal class ZimDocument private constructor(
         private const val MAX_STREAMS = 32
         private const val MAX_RETAINED = 32 * 1024 * 1024
 
-        internal fun open(storage: StorageAccess, uri: Uri, cancel: CancellationSignal): ZimDocument {
-            val source = SeekableSource.open(storage, uri, cancel)
+        internal fun open(storage: StorageAccess, ref: DocRef, cancel: CancellationSignal): ZimDocument {
+            val source = ZimFiles.open(storage, ref, cancel)
+            val archive = ZimArchive.open(source) { cancel.isCanceled }
             try {
-                val archive = ZimArchive.openRange(source.channel, source.start, source.length) {
-                    cancel.isCanceled
-                }
-                try {
-                    return ZimDocument(source, archive, uri).also {
-                        source.checkCurrent()
-                        cancel.throwIfCanceled()
-                    }
-                } catch (failure: Throwable) {
-                    archive.close()
-                    throw failure
+                return ZimDocument(source, archive, ref.uri).also {
+                    source.checkCurrent()
+                    cancel.throwIfCanceled()
                 }
             } catch (failure: Throwable) {
-                source.close()
+                archive.close()
                 throw failure
             }
         }

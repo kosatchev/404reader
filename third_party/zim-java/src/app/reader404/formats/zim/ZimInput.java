@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.ClosedChannelException;
-import java.nio.channels.FileChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -17,17 +16,17 @@ import java.util.function.BooleanSupplier;
 
 /** Positional reads. Only small parser-controlled windows are ever allocated. */
 final class ZimInput {
-    private final FileChannel channel;
+    private final ZimSource channel;
     private final BooleanSupplier canceled;
     private final long base;
     private final AtomicLong bytesRead = new AtomicLong();
     final long end;
 
-    ZimInput(FileChannel channel, BooleanSupplier canceled) throws IOException {
+    ZimInput(ZimSource channel, BooleanSupplier canceled) throws IOException {
         this(channel, 0, channel.size(), canceled);
     }
 
-    ZimInput(FileChannel channel, long base, long length, BooleanSupplier canceled) throws IOException {
+    ZimInput(ZimSource channel, long base, long length, BooleanSupplier canceled) throws IOException {
         this.channel = channel;
         this.canceled = canceled;
         this.base = base;

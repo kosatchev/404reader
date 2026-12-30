@@ -118,6 +118,83 @@ internal object ZimAcceptance {
     }
 
     @JvmStatic
+    fun split(r: AcceptanceRunner) {
+        val app = r.a
+        check(app.packageName.endsWith(".qa"))
+        val folder = File(app.filesDir, "fixtures/portable/parts-" + UUID.randomUUID())
+        check(folder.mkdirs())
+        val tree = DocumentsContract.buildTreeDocumentUri(r.fixtureAuthority, "root/portable")
+        val path = folder.name + "/Atlas.zimaa"
+        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, "root/portable/$path")
+        val first = DocRef(uri.toString()).also {
+            it.tree = tree.toString()
+            it.path = path
+            it.name = "Atlas.zimaa"
+        }
+        val previous = app.prefs.getString("last", null)
+        val library = app.libraryState.library
+        fun errorPrompt(message: Int) {
+            r.until { r.state { (app.prompt as? ReaderModal.Message)?.message == app.s(message) } }
+            r.ui { app.dismissPrompt() }
+        }
+        try {
+            val original = File(folder, "original.zim")
+            ZimFixture.write(original, true, true)
+            val bytes = original.readBytes()
+            check(original.delete())
+            val cuts = listOf(0, 7, 77, 157, bytes.size / 2, bytes.size - 7, bytes.size)
+            val parts = cuts.zipWithNext().mapIndexed { i, (start, end) ->
+                File(folder, "Atlas.zima${'a' + i}") to bytes.copyOfRange(start, end)
+            }
+            for ((file, content) in parts.reversed()) file.writeBytes(content)
+            r.step("Selecting a single SAF document explains how to open the split archive") {
+                r.ui { app.openUri(uri, "application/octet-stream") }
+                errorPrompt(R.string.zim_folder)
+            }
+            r.step("A gap in the SAF folder is reported before reading any article") {
+                val (file, content) = parts[2]
+                check(file.delete())
+                r.ui { app.open(first.copy(), true, true, false) }
+                errorPrompt(R.string.zim_parts)
+                file.writeBytes(content)
+            }
+            r.step("The six restored parts open as one ZIM with correct metadata and checksum") {
+                r.ui { app.open(first.copy(), true, true, false) }
+                waitForPage(r, "C/dir/home.html", first = true)
+                val prepared = requireNotNull(app.libraryState.reading).prepared
+                val zim = requireNotNull(prepared.zim)
+                check(prepared.ref.id() == first.id() && prepared.ref.title == "ZIM тест")
+                check(prepared.cache == null && zim.version.length == bytes.size.toLong())
+                check(runBlocking { zim.verifyChecksum() })
+            }
+            r.step("Article lookup and back navigation span volume boundaries") {
+                val session = app.readerSession as ZimReaderSession
+                r.ui { session.showTitles("Caf") }
+                r.until { r.state { session.titleSearch?.items?.singleOrNull()?.title == "Café" } }
+                r.ui { session.chooseTitle(requireNotNull(session.titleSearch).items.single()) }
+                waitForPage(r, "C/cafe")
+                r.ui { app.moveInDocument(-1) }
+                waitForPage(r, "C/dir/home.html")
+            }
+        } finally {
+            val owner = app.libraryState.reading
+            r.ui {
+                app.closeReader()
+                app.libraryState.clearReading()
+            }
+            runBlocking {
+                owner?.awaitClosed()
+                library.removeHistory(first.id())
+                library.clearProgress(first.id())
+                library.flushPortable()
+            }
+            check(app.prefs.edit().putString("last", previous).commit())
+            check(folder.deleteRecursively())
+            r.ui { app.finish() }
+        }
+    }
+
+    @JvmStatic
     fun run(r: AcceptanceRunner) {
         val app = r.a
         check(app.packageName.endsWith(".qa"))
@@ -381,7 +458,7 @@ internal object ZimAcceptance {
             check(file.length() == gap + bytes.size && disk < 1L shl 20)
             val before = Debug.getPss()
             val start = SystemClock.elapsedRealtimeNanos()
-            ZimDocument.open(r.a.storage, uri, CancellationSignal()).use { zim ->
+            ZimDocument.open(r.a.storage, DocRef(uri.toString()), CancellationSignal()).use { zim ->
                 val opened = SystemClock.elapsedRealtimeNanos()
                 val openBytes = zim.bytesRead
                 check(zim.version.length == file.length() && zim.catalog.home == "C/dir/home.html")

@@ -1,6 +1,7 @@
 package app.reader404.reader
 
 import app.reader404.formats.ComicArchive
+import app.reader404.formats.zim.ZimVolumes
 import app.reader404.media.ImageKinds
 import app.reader404.media.VideoKinds
 
@@ -15,7 +16,7 @@ internal object DocumentKind {
 
     @JvmStatic
     fun supported(name: String): Boolean {
-        return (ComicArchive.supported(name, "") ||
+        return (zimPart(name) == 0 || ComicArchive.supported(name, "") ||
             VideoKinds.gallery(name, "") ||
             ("|html|htm|xhtml|xht|xml|svg|css|js|json|txt|mht|mhtml|pdf|djvu|djv|chm|zim|mobi|azw|azw3|epub|fb2|fbz|zip|md|markdown|doc|docx|rtf|odt|fodt|"
                 .contains("|" + extension(name) + "|") && !extension(name).isEmpty()))
@@ -74,7 +75,7 @@ internal object DocumentKind {
 
     @JvmStatic
     fun supportedNonBook(name: String): Boolean {
-        return listOf(
+        return zimPart(name) >= 0 || listOf(
                 "html",
                 "htm",
                 "xhtml",
@@ -130,8 +131,11 @@ internal object DocumentKind {
     }
 
     @JvmStatic
+    fun zimPart(name: String): Int = ZimVolumes.index(name)
+
+    @JvmStatic
     fun zim(name: String, mime: String): Boolean =
-        extension(name) == "zim" ||
+        extension(name) == "zim" || zimPart(name) == 0 ||
             mime.substringBefore(';').trim().lowercase(Locale.ROOT) in
                 listOf("application/x-zim", "application/zim", "application/vnd.zim")
 
@@ -211,7 +215,7 @@ internal object DocumentKind {
             "djv" -> "image/vnd.djvu"
             "pdf" -> "application/pdf"
             "chm" -> "application/vnd.ms-htmlhelp"
-            "zim" -> "application/x-zim"
+            "zim", "zimaa" -> "application/x-zim"
             "html",
             "htm" -> "text/html"
             "xhtml",

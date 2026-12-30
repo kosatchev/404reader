@@ -4,12 +4,12 @@ import android.content.res.AssetFileDescriptor
 import android.net.Uri
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
-import java.io.Closeable
+import app.reader404.formats.zim.ZimSource
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
-import java.nio.channels.FileChannel
+import java.nio.ByteBuffer
 
 /** A read-only local file or a bounded asset. No stream-to-file fallback. */
 internal class SeekableSource private constructor(
@@ -19,18 +19,26 @@ internal class SeekableSource private constructor(
     private val physicalSize: Long,
     private val file: File?,
     private val grant: (() -> Boolean)?,
-) : Closeable {
+) : ZimSource {
     class Changed : IOException("zim_changed")
 
-    val channel: FileChannel = stream.channel
+    private val channel = stream.channel
     val modified: Long? = file?.lastModified()
 
-    fun checkGrant() {
+    override fun isOpen() = channel.isOpen
+    override fun size() = length
+
+    override fun read(target: ByteBuffer, position: Long): Int {
+        if (position < 0 || position > length - target.remaining()) throw IOException("zim_range")
+        return channel.read(target, start + position)
+    }
+
+    override fun checkAccess() {
         if (grant?.invoke() == false) throw SecurityException("Document read permission revoked")
     }
 
-    fun checkCurrent() {
-        checkGrant()
+    override fun checkCurrent() {
+        checkAccess()
         if (channel.size() != physicalSize ||
             (file != null && (file.length() != physicalSize || file.lastModified() != modified))) {
             throw Changed()
@@ -38,6 +46,10 @@ internal class SeekableSource private constructor(
     }
 
     override fun close() = stream.close()
+
+    /** A reopened part must still refer to the same asset range. */
+    data class Identity(val start: Long, val length: Long, val size: Long, val modified: Long?, val granted: Boolean)
+    val identity get() = Identity(start, length, physicalSize, modified, grant != null)
 
     companion object {
         fun open(storage: StorageAccess, uri: Uri, cancel: CancellationSignal): SeekableSource {

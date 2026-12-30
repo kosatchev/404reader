@@ -11,36 +11,64 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 
-/** Read-only, single-file ZIM directory. No path is resolved on the host filesystem. */
+/** Read-only ZIM directory. Archive keys are never resolved on the host filesystem. */
 public final class ZimArchive implements Closeable {
     private static final int MAX_REDIRECTS = 50;
-    private final FileChannel channel;
+    private final ZimSource channel;
     private final ZimInput input;
     private final ZimHeader header;
     private final ZimCluster clusters;
 
     public static ZimArchive open(File file) throws IOException {
+        if (ZimVolumes.index(file.getName()) >= 0) {
+            ZimVolumes.Builder parts = new ZimVolumes.Builder(file.getName());
+            Path folder = file.toPath().toAbsolutePath().getParent();
+            try (DirectoryStream<Path> entries = Files.newDirectoryStream(folder)) {
+                for (Path path : entries) {
+                    if (Thread.currentThread().isInterrupted()) throw new CancellationException();
+                    String name = path.getFileName().toString();
+                    if (!parts.accepts(name)) continue;
+                    parts.add(name, () -> {
+                        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                            throw ZimException.invalid("Expected a regular ZIM part");
+                        }
+                        return ZimSource.file(FileChannel.open(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS));
+                    });
+                }
+            }
+            return open(parts.open(() -> false), () -> false);
+        }
         return open(FileChannel.open(file.toPath(), StandardOpenOption.READ), () -> false);
     }
 
     /** Takes ownership of the entire seekable channel, including on failure. */
     public static ZimArchive open(FileChannel channel, BooleanSupplier canceled) throws IOException {
+        return open(ZimSource.file(Objects.requireNonNull(channel)), canceled);
+    }
+
+    /** Takes ownership of a logical source, including all its open volumes. */
+    public static ZimArchive open(ZimSource channel, BooleanSupplier canceled) throws IOException {
         return open(channel, 0, null, canceled);
     }
 
     /** Owns the channel but addresses only the declared asset range, relative to its start. */
     public static ZimArchive openRange(FileChannel channel, long start, long length,
             BooleanSupplier canceled) throws IOException {
-        return open(channel, start, length, canceled);
+        return open(ZimSource.file(Objects.requireNonNull(channel)), start, length, canceled);
     }
 
-    private static ZimArchive open(FileChannel channel, long start, Long length,
+    private static ZimArchive open(ZimSource channel, long start, Long length,
             BooleanSupplier canceled) throws IOException {
         Objects.requireNonNull(channel);
         try {
@@ -58,7 +86,7 @@ public final class ZimArchive implements Closeable {
         }
     }
 
-    private ZimArchive(FileChannel channel, ZimInput input) throws IOException {
+    private ZimArchive(ZimSource channel, ZimInput input) throws IOException {
         this.channel = channel;
         this.input = input;
         header = ZimHeader.read(input);

@@ -226,6 +226,9 @@
     <string name="zim_changed">Архив ZIM изменился. Откройте его заново, чтобы прочитать новую версию.</string>
     <string name="zim_limit">Для чтения ZIM превышен предел ресурсов.</string>
     <string name="zim_invalid">Архив ZIM повреждён или загружен не полностью.</string>
+    <string name="zim_first">Откройте первую часть архива (.zimaa).</string>
+    <string name="zim_folder">Добавьте папку со всеми частями архива и откройте в ней файл .zimaa.</string>
+    <string name="zim_parts">Многотомный ZIM повреждён или неполон. Проверьте, что все части (.zimaa, .zimab и далее) лежат в одной папке под исходными именами.</string>
     <string name="zim_unsupported">Эта версия ZIM или способ сжатия не поддерживается.</string>
     <string name="zim_home">Главная страница ZIM</string>
     <string name="zim_find_title">Найти статью</string>

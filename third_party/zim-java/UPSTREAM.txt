@@ -18,10 +18,11 @@ src/directory_entry.rs -> ZimEntry.java
 src/cluster.rs -> ZimCluster.java
     Cluster flags and offsets. The Java reader fetches only the requested
     pair of offsets for an uncompressed blob and copies a bounded range.
-ZimInput, ZimBlob, ZimException, ZimTitles, ZimZstd, the Java tests and synthetic fixture
-builder are written for 404reader. The Java reader owns a positional FileChannel,
-supports bounded assets, streaming reads, explicit container verification and
-cooperative cancellation. No Rust runtime, native codec, CLI,
+ZimInput, ZimSource, ZimVolumes, ZimBlob, ZimException, ZimTitles, ZimZstd,
+the Java tests and synthetic fixture builder are written for 404reader.
+The Java reader owns a positional source and supports bounded assets, split
+files, streaming reads, explicit container verification and cooperative
+cancellation. No Rust runtime, native codec, CLI,
 third-party test archive or openZIM implementation is bundled.
 
 Zstandard block decoder

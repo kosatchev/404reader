@@ -117,7 +117,7 @@ final class ZimXzTest {
         });
         test("XZ input limit leaves the archive open for a retry", () -> {
             try (FileChannel channel = FileChannel.open(legacy, READ)) {
-                ZimInput input = new ZimInput(channel, () -> false);
+                ZimInput input = new ZimInput(ZimSource.file(channel), () -> false);
                 try (var view = input.stream(stream, end, 16)) {
                     require(view.readNBytes(16).length == 16);
                     fails(LIMIT, view::read);

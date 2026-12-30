@@ -226,6 +226,9 @@
     <string name="zim_changed">The ZIM archive has changed. Open it again to read the new version.</string>
     <string name="zim_limit">The ZIM archive exceeds a reader resource limit.</string>
     <string name="zim_invalid">This ZIM archive is damaged or incomplete.</string>
+    <string name="zim_first">Open the first part of the archive (.zimaa).</string>
+    <string name="zim_folder">Add the folder containing all parts of the archive, then open the .zimaa file from that folder.</string>
+    <string name="zim_parts">This split ZIM is damaged or incomplete. Check that all parts (.zimaa, .zimab and so on) are in the same folder and have their original names.</string>
     <string name="zim_unsupported">This ZIM version or compression method is unsupported.</string>
     <string name="zim_home">ZIM home page</string>
     <string name="zim_find_title">Find article</string>

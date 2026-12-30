@@ -1141,6 +1141,9 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         else if (reason == "zim_changed") error = R.string.zim_changed
         else if (reason == "zim_limit") error = R.string.zim_limit
         else if (reason == "zim_invalid") error = R.string.zim_invalid
+        else if (reason == "zim_first") error = R.string.zim_first
+        else if (reason == "zim_folder") error = R.string.zim_folder
+        else if (reason == "zim_parts") error = R.string.zim_parts
         else if (reason == "zim_unsupported") error = R.string.zim_unsupported
         else if ("djvu_limit".equals(reason)) error = R.string.djvu_limit
         else if ("djvu_indirect".equals(reason)) error = R.string.djvu_indirect

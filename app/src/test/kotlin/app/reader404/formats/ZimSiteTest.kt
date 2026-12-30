@@ -58,7 +58,12 @@ internal class ZimSiteTest {
         assertEquals("application/x-zim", DocumentKind.mime(file.name))
         assertFalse(DocumentKind.ebook(file.name, "text/plain"))
         assertEquals(ExternalOpening.WEB, ExternalOpening.key(file.name, "text/plain"))
-        assertFalse(DocumentKind.supported("book.zimaa"))
+        assertTrue(DocumentKind.supported("book.zimaa"))
+        assertTrue(DocumentKind.supported("book.ZIMAA", "application/octet-stream"))
+        assertFalse(DocumentKind.supported("book.zimab"))
+        assertFalse(DocumentKind.ebook("book.zimaa", "text/plain"))
+        assertEquals("application/x-zim", DocumentKind.mime("book.ZIMAA"))
+        assertEquals(ExternalOpening.WEB, ExternalOpening.key("book.zimaa", "text/plain"))
         file.writeText("a misleading filename")
         val error = assertThrows(IOException::class.java) {
             loader.prepare(DocRef(Uri.fromFile(file).toString()), 1, null)

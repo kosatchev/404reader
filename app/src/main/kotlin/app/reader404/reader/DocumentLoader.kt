@@ -117,13 +117,13 @@ internal class DocumentLoader @JvmOverloads constructor(
     /** Dedicated background preparation. UI routing is independent of the book-copy pipeline. */
     suspend fun prepareZim(ref: DocRef): Prepared {
         var pending: ZimDocument? = null
+        val r = ref.copy()
         try {
             val result = readWithCancellation { cancel ->
-                val r = ref.copy()
                 val uri = if (r.tree.isEmpty()) r.uri.toUri() else storage.resolve(r.tree, r.path, cancel)
                 r.uri = uri.toString()
                 if (r.name.isEmpty()) r.name = storage.name(uri, cancel)
-                val zim = ZimDocument.open(storage, uri, cancel)
+                val zim = ZimDocument.open(storage, r, cancel)
                 pending = zim
                 Prepared(r, false, false, false, null, null, null, zim = zim)
             }
@@ -133,7 +133,7 @@ internal class DocumentLoader @JvmOverloads constructor(
             val message = when (failure.reason()) {
                 ZimException.Reason.LIMIT -> "zim_limit"
                 ZimException.Reason.UNSUPPORTED -> "zim_unsupported"
-                else -> "zim_invalid"
+                else -> if (DocumentKind.zimPart(r.name) >= 0) "zim_parts" else "zim_invalid"
             }
             throw IOException(message, failure)
         } finally {
@@ -267,7 +267,7 @@ internal class DocumentLoader @JvmOverloads constructor(
             r.name = storage.name(uri)
             if (r.mime.isEmpty()) r.mime = storage.mime(uri)
         }
-        if (DocumentKind.zim(r.name, r.mime)) return openZim(r)
+        if (DocumentKind.zim(r.name, r.mime) || DocumentKind.zimPart(r.name) > 0) return openZim(r)
         if (ComicArchive.supported(r.name, r.mime)) {
             if (!listOf<String>("file", "content").contains(uri.getScheme()))
                 throw IOException("unsupported")
