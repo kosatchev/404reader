@@ -183,6 +183,71 @@ internal class PortableEditsTest {
         assertEquals("new place", repository.chapter(snapshot(ref), "/new.xhtml")!!.restore().bookAnchor)
     }
 
+    private suspend fun saveAfterFailedRead(repair: Boolean, reset: Boolean) {
+        val ref = doc().apply { y = 51f }
+        seed(ref)
+        val original = file(ref).readText()
+        val before = saved(ref).getJSONArray("history").getJSONObject(0).getLong("openedAt")
+        restart()
+        file(ref).writeText("{broken")
+        repository.document(snapshot(ref))
+        assertEquals("error", repository.portable.status.value.phase)
+        if (reset) repository.clearProgress(ref.id()) else {
+            ref.y = 978f
+            repository.visit(snapshot(ref))
+        }
+        repository.flushPortable()
+        assertEquals("{broken", file(ref).readText())
+        if (repair) file(ref).writeText(original)
+        else assertTrue(file(ref).renameTo(File(file(ref).parentFile, "broken.bak")))
+        repository.savePortableFolder()
+        assertEquals("saved", repository.portable.status.value.phase)
+        val expected = if (reset) 0 else 978
+        val data = saved(ref)
+        val book = data.getJSONObject("documents").getJSONObject(ref.name)
+        assertEquals(expected, book.getJSONObject("progress").getInt("scrollY"))
+        val chapters = book.getJSONObject("chapterProgress")
+        if (reset) assertEquals(0, chapters.length()) else {
+            assertEquals(expected, chapters.getJSONObject(ref.chmPath).getInt("scrollY"))
+            assertTrue(data.getJSONArray("history").getJSONObject(0).getLong("openedAt") > before)
+        }
+        val copy = doc(folder = "other")
+        file(ref).copyTo(file(copy))
+        assertEquals(expected.toFloat(), repository.document(snapshot(copy))!!.restore().y, 0f)
+    }
+
+    @Test fun folderSaveExportsNewProgressAfterMovingAsideABrokenFile() = runBlocking {
+        saveAfterFailedRead(repair = false, reset = false)
+    }
+
+    @Test fun folderSaveExportsChapterChangesAfterRepair() = runBlocking {
+        saveAfterFailedRead(repair = true, reset = false)
+    }
+
+    @Test fun folderSaveExportsAResetAfterMovingAsideABrokenFile() = runBlocking {
+        saveAfterFailedRead(repair = false, reset = true)
+    }
+
+    @Test fun metadataWithoutProgressDoesNotBlockALaterPosition() = runBlocking {
+        val ref = doc()
+        val header = JSONObject().put("id", "book").put("metadata", JSONObject().put("title", "Title"))
+        val data = JSONObject().put("format", "404reader").put("version", 1)
+            .put("documents", JSONObject().put(ref.name, header))
+        file(ref).writeText(data.toString())
+        val first = repository.document(snapshot(ref))!!.restore()
+        assertEquals("Title", first.title)
+        assertFalse(first.readingPositionKnown)
+        repository.savePortableFolder()
+        assertFalse(saved(ref).getJSONObject("documents").getJSONObject(ref.name).has("progress"))
+        restart()
+        header.put("progress", JSONObject().put("chapter", "two.xhtml").put("scrollY", 333).put("updatedAt", 42))
+        file(ref).writeText(data.toString())
+        val second = repository.document(snapshot(ref))!!.restore()
+        assertTrue(second.readingPositionKnown)
+        assertEquals("two.xhtml", second.chmPath)
+        assertEquals(333f, second.y, 0f)
+    }
+
     @Test fun clearsMadeWhileTheFolderFileIsBrokenSurviveRetryWithoutReplacingTheBrokenFile() = runBlocking {
         val ref = doc(); val removed = seed(ref); val old = file(ref).readText()
         file(ref).writeText("{broken")

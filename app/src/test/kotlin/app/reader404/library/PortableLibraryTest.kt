@@ -2,6 +2,8 @@ package app.reader404.library
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
+import app.reader404.storage.TestFolderProvider
 import app.reader404.fixtures.ZimFixture
 import app.reader404.formats.OcrCache
 import app.reader404.formats.OcrPage
@@ -166,6 +168,41 @@ internal class PortableLibraryTest {
         assertTrue(file(copy).exists());assertTrue(file(moved).exists())
         assertEquals(1,JSONObject(file(moved).readText()).getJSONObject("documents").getJSONObject(moved.name).getJSONArray("bookmarks").length())
     }
+    @Test fun openingTheSameSafDocumentDirectlyKeepsTheFolderAndItsPendingBookmarks()=runBlocking {
+        val local = doc()
+        val sidecar = file(local)
+        val root = TestFolderProvider.install(context, sidecar.parentFile!!)
+        val id = "root/" + local.name
+        val inFolder = DocRef(DocumentsContract.buildDocumentUriUsingTree(root, id).toString()).apply {
+            tree = root.toString(); name = local.name; path = name; mime = local.mime; pdfPage = 6
+        }
+        val direct = DocRef(DocumentsContract.buildDocumentUri(root.authority, id).toString()).apply {
+            name = local.name; mime = local.mime; pdfPage = 8
+        }
+        assertEquals(inFolder.id(), direct.id())
+        repository.document(DocumentSnapshot.capture(inFolder))
+        repository.visit(DocumentSnapshot.capture(inFolder))
+        repository.flushPortable()
+        fun entry() = JSONObject(sidecar.readText()).getJSONObject("documents").getJSONObject(local.name)
+        val originalId = entry().getString("id")
+        repository.addBookmark(mark(inFolder))
+        repository.document(DocumentSnapshot.capture(direct))
+        repository.visit(DocumentSnapshot.capture(direct))
+        repository.flushPortable()
+        assertEquals(1, entry().getJSONArray("bookmarks").length())
+        assertEquals(1, JSONObject(sidecar.readText()).getJSONArray("history").length())
+        assertEquals(originalId, entry().getString("id"))
+        assertEquals(7, entry().getJSONObject("progress").getInt("page"))
+        assertEquals(8, repository.document(direct.id())!!.restore().pdfPage)
+        val saved = repository.document(DocumentSnapshot.capture(inFolder))!!.restore()
+        inFolder.copyProgress(saved)
+        repository.visit(DocumentSnapshot.capture(inFolder))
+        repository.flushPortable()
+        assertEquals(originalId, entry().getString("id"))
+        assertEquals(9, entry().getJSONObject("progress").getInt("page"))
+        assertEquals(1, entry().getJSONArray("bookmarks").length())
+    }
+
     @Test fun attachingAParentFolderTransfersSingleDocumentOcrAndBookmarks()=runBlocking {
         val ref=DocRef("content://opaque.documents/document/two").apply {name="report.pdf";mime="application/pdf";pdfPage=2}
         repository.setReaderDataLocation(ReaderDataLocation.INTERNAL)

@@ -72,6 +72,11 @@ internal class PortableLibrary(
     }
     private fun internal()=ReaderDataLocation.selected(prefs)==ReaderDataLocation.INTERNAL
     private fun single(folder: Folder)=folder.tree.startsWith("reader-document:")
+    // A standalone URI can identify an existing tree document. Keep the export mapping
+    // for the tree, including while its pending write still needs to enumerate bookmarks.
+    private fun mapDocument(ref: DocRef, folder: Folder, name: String = ref.name) {
+        if (!single(folder)) index.map(ref.id(), folder.key, name)
+    }
     private fun label(folder: Folder): String = active?.restore()?.takeIf {location(it)==folder}?.let {
         if(single(folder)) it.label() else null
     } ?: folder.path.substringAfterLast('/').ifEmpty {
@@ -194,18 +199,32 @@ internal class PortableLibrary(
             while(cursor.moveToNext()) {
                 val ref=DocRef.fromJson(JSONObject(cursor.getString(0)))
                 if(location(ref)!=folder || ref.name.isEmpty()) continue
-                if(ref.readingPositionKnown && index.get(folder.key,"D",ref.name)==null && (!gallery(ref) || library.places.count(ref)>0 || ref.videoPosition>0)) {
-                    val data=JSONObject().put("id",UUID.randomUUID().toString()).put("progress",PortablePosition.write(ref))
-                        .put("metadata",JSONObject().put("title",ref.title).put("author",ref.author).put("mime",ref.mime))
+                // While a folder file is unreadable, local saves still reach LibraryStore.
+                // Reconcile those writes before merging a repaired file or exporting a new one.
+                if(ref.readingPositionKnown && (!gallery(ref) || library.places.count(ref)>0 || ref.videoPosition>0)) {
+                    val data=index.get(folder.key,"D",ref.name) ?: JSONObject()
+                        .put("id",UUID.randomUUID().toString())
                         .put("settings",captureSettings(folder,ref,JSONObject()))
-                    index.put(folder.key,"D",ref.name,"",data);index.map(ref.id(),folder.key,ref.name)
+                    val position=data.optJSONObject("progress")
+                    if(position==null || ref.progressUpdatedAt>position.optLong("updatedAt") ||
+                        !edits.acceptsProgress(folder.key,ref.name,position.optLong("updatedAt"))) {
+                        data.put("progress",PortablePosition.write(ref))
+                            .put("metadata",JSONObject().put("title",ref.title).put("author",ref.author).put("mime",ref.mime))
+                        index.put(folder.key,"D",ref.name,"",data)
+                        mapDocument(ref,folder)
+                    }
                 }
                 library.readableDatabase.rawQuery("SELECT path,data FROM chapter_progress WHERE uri=?",arrayOf(ref.id())).use { chapters ->
-                    while(chapters.moveToNext()) if(index.get(folder.key,"C",ref.name,chapters.getString(0))==null)
-                        index.put(folder.key,"C",ref.name,chapters.getString(0),PortablePosition.write(DocRef.fromJson(JSONObject(chapters.getString(1)))))
+                    while(chapters.moveToNext()) {
+                        val path=chapters.getString(0)
+                        val prior=index.get(folder.key,"C",ref.name,path)
+                        val chapter=DocRef.fromJson(JSONObject(chapters.getString(1)))
+                        if(prior==null || chapter.progressUpdatedAt>prior.optLong("updatedAt"))
+                            index.put(folder.key,"C",ref.name,path,PortablePosition.write(chapter))
+                    }
                 }
                 val time=library.historyTime(ref.id())
-                if(time>0 && index.get(folder.key,"H",ref.name)==null)
+                if(time>(index.get(folder.key,"H",ref.name)?.optLong("openedAt") ?: 0L))
                     index.put(folder.key,"H",ref.name,"",JSONObject().put("file",ref.name).put("openedAt",time))
             }
         }
@@ -263,12 +282,12 @@ internal class PortableLibrary(
             .use {it.moveToFirst()}
         val missing=index.readableDatabase.rawQuery("SELECT 1 FROM records WHERE folder=? AND kind='M' AND doc=? LIMIT 1",arrayOf(folder.key,ref.name))
             .use {it.moveToFirst()}
-        if(local!=null && local.readingPositionKnown && mapped && !missing) return
+        if(local!=null && local.readingPositionKnown && (mapped || single(folder)) && !missing) return
         val position=data.optJSONObject("progress")
         if(position!=null) mergePosition(folder,ref.name,position,ref,local)?.let {restored ->importPosition(restored.apply {
             data.optJSONObject("metadata")?.let {title=it.optString("title");author=it.optString("author")}
         })}
-        index.map(ref.id(),folder.key,ref.name)
+        mapDocument(ref,folder)
         index.each(folder.key,"C",ref.name) {_,chapter,progress ->
             if(edits.acceptsProgress(folder.key,ref.name,progress.optLong("updatedAt")) && newer(progress,library.chapter(ref,chapter)))
                 library.saveChapter(PortablePosition.read(progress,ref).apply {chmPath=chapter})
@@ -367,13 +386,17 @@ internal class PortableLibrary(
                                     reader.endObject()
                                     if(ref!=null) {
                                         val position=header.optJSONObject("progress")
-                                        val restored=if(position==null) ref.takeIf {local==null} else mergePosition(folder,name,position,ref,local)
+                                        val restored=if(position==null) ref.takeIf {local==null}?.apply {
+                                            readingPositionKnown=false
+                                        } else mergePosition(folder,name,position,ref,local)
                                         if(restored!=null) {
                                             header.optJSONObject("metadata")?.let {restored.title=it.optString("title");restored.author=it.optString("author")}
                                             importPosition(restored)
-                                            header.put("progress",PortablePosition.write(restored))
-                                        } else if(local!=null) header.put("progress",PortablePosition.write(local))
-                                        index.map(ref.id(),folder.key,name)
+                                        }
+                                        (restored ?: local)?.takeIf {it.readingPositionKnown}?.let {
+                                            header.put("progress",PortablePosition.write(it))
+                                        }
+                                        mapDocument(ref,folder,name)
                                     } else header.optJSONObject("progress")?.let {position ->
                                         if(!edits.acceptsProgress(folder.key,name,position.optLong("updatedAt")))
                                             header.put("progress",retainedPosition(folder,name))
@@ -535,9 +558,9 @@ internal class PortableLibrary(
         if(!gallery(ref) || library.places.count(ref)>0 || ref.videoPosition>0) {
             val data=index.get(folder.key,"D",name) ?: JSONObject().put("id",UUID.randomUUID().toString())
             data.put("metadata",JSONObject().put("title",ref.title).put("author",ref.author).put("mime",ref.mime))
-            data.put("progress",PortablePosition.write(ref))
+            if(ref.readingPositionKnown) data.put("progress",PortablePosition.write(ref))
             data.put("settings",captureSettings(folder,ref,data.optJSONObject("settings") ?: JSONObject()))
-            index.put(folder.key,"D",name,"",data);index.map(ref.id(),folder.key,name)
+            index.put(folder.key,"D",name,"",data);mapDocument(ref,folder,name)
         }
         if(recordProgress && ref.chmPath.isNotEmpty()) index.put(folder.key,"C",name,ref.chmPath,PortablePosition.write(ref))
         if(visit) index.put(folder.key,"H",name,"",JSONObject().put("file",name).put("openedAt",System.currentTimeMillis()))
@@ -852,7 +875,7 @@ internal class PortableLibrary(
     fun folderDocumentRelocated(old: String, ref: DocRef) = synchronized(lock) {
         val folder = location(ref) ?: return@synchronized
         if (old != ref.id()) index.writableDatabase.delete("documents", "uri=?", arrayOf(old))
-        index.map(ref.id(), folder.key, ref.name)
+        mapDocument(ref, folder)
         restoreSettings(folder, ref)
     }
     /** Transfer metadata after the already verified user file command completes. */
@@ -874,6 +897,9 @@ internal class PortableLibrary(
         for(kind in listOf("D","C","O","V","A","B","I","M","H",PortableEdits.KIND)) {
             // Copied bookmarks have their own local IDs; a copy is not a reading visit.
             if (!move && kind in setOf("B","I","H")) continue
+            // Reopening via the tree keeps its original document ID and settings.
+            if (kind=="D" && single(from) && source.id()==destination.id() &&
+                index.get(to.key,"D",destination.name)!=null) continue
             index.each(from.key,kind,source.name) {_,entry,data ->
                 if(kind=="D" && !move) data.put("id",UUID.randomUUID().toString())
                 if(kind=="H") data.put("file",destination.name)
@@ -883,7 +909,7 @@ internal class PortableLibrary(
             if(move) index.delete(from.key,kind,source.name)
         }
         val ref=library.get(destination.id()) ?: destination
-        index.map(ref.id(),to.key,destination.name)
+        mapDocument(ref,to,destination.name)
         restoreSettings(to,ref)
         if(move) {
             if(source.id()!=destination.id()) index.writableDatabase.delete("documents","uri=?",arrayOf(source.id()))
@@ -898,7 +924,9 @@ internal class PortableLibrary(
         changed(ref,visit)
     }
     fun saved(previous: DocRef?,ref: DocRef,visit: Boolean)=synchronized(lock) {
-        if(previous!=null && location(previous)!=location(ref)) transferred(previous,ref,true,visit)
+        val target=location(ref)
+        if(previous!=null && target!=null && !single(target) && location(previous)!=target)
+            transferred(previous,ref,true,visit)
         else changed(ref,visit)
     }
     fun setLocation(value: ReaderDataLocation)=synchronized(lock) {
