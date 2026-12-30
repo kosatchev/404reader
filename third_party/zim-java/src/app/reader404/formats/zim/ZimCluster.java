@@ -55,21 +55,23 @@ final class ZimCluster {
         T apply(ZimBlob blob) throws IOException;
     }
 
-    ZimBlob open(ZimEntry entry, long limit) throws IOException {
-        return withBlob(entry, limit, blob -> blob);
+    ZimBlob open(ZimEntry entry, long limit, ZimInput read) throws IOException {
+        return withBlob(entry, limit, read, blob -> blob);
     }
 
     long extract(ZimEntry entry, OutputStream output, long limit) throws IOException {
-        return withBlob(entry, limit, blob -> {
+        return withBlob(entry, limit, input, blob -> {
             try (blob) {
                 return blob.writeTo(output);
             }
         });
     }
 
-    private <T> T withBlob(ZimEntry entry, long limit, BlobAction<T> action) throws IOException {
+    private <T> T withBlob(ZimEntry entry, long limit, ZimInput read, BlobAction<T> action)
+            throws IOException {
+        read.checkOpen();
         Region region = region(entry.cluster());
-        if (region.codec <= 1) return action.apply(stored(region, entry.blob(), limit));
+        if (region.codec <= 1) return action.apply(stored(region, entry.blob(), limit, read));
         if (region.codec != 4 && region.codec != 5) {
             throw ZimException.unsupported("Unsupported ZIM compression " + region.codec);
         }
@@ -77,14 +79,14 @@ final class ZimCluster {
         // Limit live histories even when the caller's output stream is slow.
         if (decoder.isHeldByCurrentThread()) throw new IOException("Nested ZIM decompression");
         try {
-            while (!decoder.tryLock(50, TimeUnit.MILLISECONDS)) input.checkOpen();
+            while (!decoder.tryLock(50, TimeUnit.MILLISECONDS)) read.checkOpen();
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new CancellationException("ZIM read interrupted");
         }
         try {
-            input.checkOpen();
-            ByteBuffer data = decoded(region, entry.cluster());
+            read.checkOpen();
+            ByteBuffer data = decoded(region, entry.cluster(), read);
             int width = region.width;
             long first = offset(data, width);
             checkIndex(first, width, data.limit(), entry.blob());
@@ -95,20 +97,20 @@ final class ZimCluster {
 
             data.position(start);
             data.limit(start + length);
-            return action.apply(new ZimBlob(input, data));
+            return action.apply(new ZimBlob(read, data));
         } finally {
             decoder.unlock();
         }
     }
 
-    private ByteBuffer decoded(Region region, long index) throws IOException {
+    private ByteBuffer decoded(Region region, long index, ZimInput read) throws IOException {
         Cached previous = cached;
         if (previous != null && previous.index == index) {
             return ByteBuffer.wrap(previous.bytes).order(ByteOrder.LITTLE_ENDIAN);
         }
         ByteBuffer data = region.codec == 4
-                ? ZimXz.decode(input, region.start, region.end)
-                : new ZimZstd(input, region.start, region.end).decode();
+                ? ZimXz.decode(read, region.start, region.end)
+                : new ZimZstd(read, region.start, region.end).decode();
         data.order(ByteOrder.LITTLE_ENDIAN);
         int width = region.width;
         if (data.limit() < 2 * width) throw ZimException.invalid("Truncated blob table");
@@ -116,7 +118,7 @@ final class ZimCluster {
         checkIndex(first, width, data.limit(), 0);
         long last = first;
         while (data.position() < first) {
-            if ((data.position() & 0x7fff) == 0) input.checkOpen();
+            if ((data.position() & 0x7fff) == 0) read.checkOpen();
             long next = offset(data, width);
             if (next < last || next > data.limit()) throw ZimException.invalid("Invalid blob range");
             last = next;
@@ -126,7 +128,7 @@ final class ZimCluster {
         if (data.limit() <= CACHE_BYTES) {
             byte[] bytes = data.capacity() == data.limit() ? data.array() : Arrays.copyOf(data.array(), data.limit());
             synchronized (this) {
-                input.checkOpen();
+                read.checkOpen();
                 cached = new Cached(index, bytes);
             }
             return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
@@ -152,10 +154,10 @@ final class ZimCluster {
         return range(region, entry.blob());
     }
 
-    private ZimBlob stored(Region region, long blob, long limit) throws IOException {
+    private ZimBlob stored(Region region, long blob, long limit, ZimInput read) throws IOException {
         Range bytes = range(region, blob);
         if (bytes.length > limit) throw ZimException.limit("Blob exceeds caller limit");
-        return new ZimBlob(input, bytes.start, bytes.length);
+        return new ZimBlob(read, bytes.start, bytes.length);
     }
 
     private Range range(Region region, long blob) throws IOException {

@@ -41,9 +41,48 @@ public final class ZimFullTextTest {
         return ZimTerms.words(text, language).keySet();
     }
 
+    private static List<String> highlighted(ZimSnippet snippet) {
+        return snippet.highlights().stream().map(range ->
+                snippet.text().substring(range.start(), range.end())).toList();
+    }
+
     static void run(Path dir) throws IOException {
         Path file = dir.resolve("search.zim");
         Path ranked = dir.resolve("ranking.zim");
+        test("Highlighted snippets use Glass language and keep original spelling and UTF-16 offsets", () -> {
+            try (ZimArchive a = ZimArchive.open(file.toFile())) {
+                var results = a.fullText().orElseThrow().searchWithLanguage("temperatures", 2, () -> false);
+                require(results.language().equals("eng") && results.entries().size() == 2);
+                var snippet = ZimSnippet.find("🌡 Temperatures in degrees at Cafe\u0301", "temperature degree cafe",
+                        results.language(), () -> false).orElseThrow();
+                require(highlighted(snippet).equals(List.of("Temperatures", "degrees", "Café")));
+            }
+            var ru = ZimSnippet.find("Большой вводный курс", "большой вводный", "rus", () -> false).orElseThrow();
+            require(highlighted(ru).equals(List.of("Большой", "вводный")));
+            var symbols = ZimSnippet.find("Кав’ярня для C++ 2.0", "кавʼярня C++ 2.0", "ukr", () -> false)
+                    .orElseThrow();
+            require(highlighted(symbols).equals(List.of("Кав’ярня", "C++", "2.0")));
+        });
+        test("Prefer a nearby group of different words and bound the excerpt without splitting emoji", () -> {
+            String body = "blue " + "sky ".repeat(45) + "blue and GREEN " + "🌍".repeat(90);
+            var snippet = ZimSnippet.find(body, "green blue", "eng", () -> false).orElseThrow();
+            require(snippet.text().startsWith("…") && snippet.text().endsWith("…"));
+            require(snippet.text().length() <= 90);
+            require(snippet.text().codePoints().noneMatch(n -> n >= 0xd800 && n <= 0xdfff));
+            require(highlighted(snippet).equals(List.of("blue", "GREEN")));
+            require(ZimSnippet.find("blueberry", "blue", "", () -> false).isEmpty());
+            require(ZimSnippet.find("a ".repeat(512) + "blue", "blue", "", () -> false).isEmpty());
+            require(ZimSnippet.find("a'".repeat(4096) + "blue", "blue", "", () -> false).isEmpty());
+        });
+        test("Snippet matching periodically checks for cancellation", () -> {
+            AtomicInteger checks = new AtomicInteger();
+            try {
+                ZimSnippet.find("word ".repeat(200), "missing", "", () -> checks.incrementAndGet() == 2);
+                throw new AssertionError();
+            } catch (CancellationException expected) {
+                require(checks.get() == 2);
+            }
+        });
         test("Full-text ranking promotes later documents and breaks frequency ties by ID", () -> {
             try (ZimArchive a = ZimArchive.open(ranked.toFile())) {
                 var index = a.fullText().orElseThrow();

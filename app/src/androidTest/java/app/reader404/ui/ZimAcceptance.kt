@@ -175,10 +175,23 @@ internal object ZimAcceptance {
                     session.titleSearch?.items?.map { it.key } == listOf("C/cafe", "C/" + ZimFixture.SECOND)
                 }, "Expected the second document before the first")
             }
+            r.step("Visible full-text results receive highlighted article text after the title list") {
+                val session = app.readerSession as ZimReaderSession
+                r.ui { session.showTitles("temperature degrees", fullText = true) }
+                r.until { r.state { session.titleSearch?.snippets?.get("C/cafe") != null } }
+                r.check(r.state {
+                    val search = requireNotNull(session.titleSearch)
+                    val excerpt = requireNotNull(search.snippets["C/cafe"])
+                    search.items.single().title == "Café" && excerpt.text().startsWith("Water temperature") &&
+                        excerpt.highlights().map { excerpt.text().substring(it.start(), it.end()) } ==
+                        listOf("temperature", "degrees")
+                }, "Expected highlights in visible body text")
+            }
             r.step("An apostrophe variant matches one required word across SAF volumes") {
                 val session = app.readerSession as ZimReaderSession
                 r.ui { session.showTitles("кав’ярня target", fullText = true) }
                 r.until { r.state { session.titleSearch?.items?.singleOrNull()?.key == "C/" + ZimFixture.SECOND } }
+                r.check(r.state { "C/cafe" !in requireNotNull(session.titleSearch).snippets }, "Stale snippet")
             }
             r.step("Full-text search spans SAF volumes and resolves a result to the original article") {
                 val session = app.readerSession as ZimReaderSession

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
@@ -48,7 +49,8 @@ internal class ZimReaderSession(
         app.s(R.string.back), app.s(R.string.forward), style())
     private var lookup: Job? = null
     private var titleJob: Job? = null
-    var titleSearch by mutableStateOf<ZimTitleSearch?>(null)
+    private var snippetJob: Job? = null
+    var titleSearch by mutableStateOf<ZimTitleSearch?>(null, referentialEqualityPolicy())
         private set
     private var generation = 0
     private var closed = false
@@ -66,7 +68,7 @@ internal class ZimReaderSession(
     @Composable
     override fun Content() {
         ReaderWebView(view, Modifier.fillMaxSize())
-        titleSearch?.let { ZimTitleDialog(it, ::showTitles, ::chooseTitle, ::dismissTitles) }
+        titleSearch?.let { ZimTitleDialog(it, ::showTitles, ::chooseTitle, ::visibleTitles, ::dismissTitles) }
     }
 
     fun start() {
@@ -220,6 +222,8 @@ internal class ZimReaderSession(
         if (!active() || !app.ready) return
         lookup?.cancel()
         lookup = null
+        snippetJob?.cancel()
+        snippetJob = null
         titleJob?.cancel()
         val text = query.take(128)
         val pending = ZimTitleSearch(text, fullText)
@@ -229,7 +233,7 @@ internal class ZimReaderSession(
             val result = try {
                 val found = zim.searchArticles(text, fullText)
                 if (found == null) pending.copy(message = if (fullText) R.string.zim_no_text else R.string.zim_no_index)
-                else pending.copy(items = found.items, message = when {
+                else pending.copy(items = found.items, language = found.language, message = when {
                     found.limited && fullText -> R.string.zim_text_refine
                     found.limited -> R.string.zim_refine
                     text.isBlank() -> null
@@ -244,7 +248,30 @@ internal class ZimReaderSession(
             } catch (_: SecurityException) {
                 pending.copy(message = R.string.access_error)
             }
-            if (active() && titleSearch == pending) titleSearch = result
+            if (active() && titleSearch === pending) titleSearch = result
+        }
+    }
+
+    private fun visibleTitles(search: ZimTitleSearch, visible: List<ZimDocument.Hit>) {
+        if (!active() || titleSearch !== search) return
+        snippetJob?.cancel()
+        snippetJob = null
+        val missing = visible.filter { it.key !in search.snippets }
+        if (missing.isEmpty()) return
+        snippetJob = app.lifecycleScope.launch {
+            // Let the list settle before asking the archive to decompress a cluster.
+            delay(150)
+            for (hit in missing) {
+                val snippet = try {
+                    zim.snippet(hit, search.query.trim(), search.language)
+                } catch (_: IOException) {
+                    null
+                } catch (_: SecurityException) {
+                    return@launch
+                }
+                if (!active() || titleSearch !== search) return@launch
+                search.snippets[hit.key] = snippet
+            }
         }
     }
 
@@ -255,6 +282,8 @@ internal class ZimReaderSession(
     }
 
     fun dismissTitles() {
+        snippetJob?.cancel()
+        snippetJob = null
         titleJob?.cancel()
         titleJob = null
         titleSearch = null

@@ -19,7 +19,7 @@ src/cluster.rs -> ZimCluster.java
     Cluster flags and offsets. The Java reader fetches only the requested
     pair of offsets for an uncompressed blob and copies a bounded range.
 ZimInput, ZimSource, ZimVolumes, ZimBlob, ZimException, ZimTitles, ZimZstd,
-ZimFullText, GlassIndex, ZimTerms, the Java tests and synthetic fixtures
+ZimFullText, GlassIndex, ZimTerms, ZimSnippet, the Java tests and synthetic fixtures
 are original 404reader code under Apache-2.0.
 
 GlassIndex and ZimFullText implement a read-only subset of the Glass file

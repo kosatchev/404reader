@@ -39,11 +39,28 @@ Books shown: Edwin A. Abbott’s [Flatland](https://standardebooks.org/ebooks/ed
 | Text and source | XML, SVG, CSS, JavaScript and JSON |
 | PDF and scans | PDF with text search and offline English/Russian Fast/Best OCR; DjVu with an embedded text layer |
 | Books | EPUB, FB2/FB2.ZIP, DRM-free MOBI/AZW3, CHM, Markdown and TXT |
+| Offline encyclopedias | Single-file and split ZIM archives with stored, XZ or Zstandard content |
 | Gallery | Images, animations and local videos from a folder, sorted naturally: 2 before 11 |
 | Documents | DOCX, DOC, RTF, ODT and FODT |
 | Comics | CBZ and CBR/RAR4/RAR5/RAR7, with pages extracted on demand |
 
 Markdown tables, formulas, Mermaid diagrams and highlighted code work offline. Wide blocks open in a separate zoomable view. Word and OpenDocument files use mobile text reflow.
+
+Open a local `.zim` from a folder or a file provider that supports random access. In **Tools → Find article**, type the start of a title or choose **Full text**. Each mode uses a separate index and shows up to 32 articles. If an index is missing, try the other mode, browse **Articles** or search the current page.
+
+**Full text** needs a compatible Xapian Glass index stored uncompressed in the archive. Enter up to eight distinct words. All of them must match. The reader recognizes different apostrophes inside words and treats `C++` and `2.0` as single terms. Exact titles rank first, with matching case preferred. Title words and word frequency help rank the other results. Broad queries can give an incomplete list with approximate rankings. Add a word to narrow the search.
+
+Titles appear first. When you pause scrolling in **Full text**, visible results can show a short excerpt with matching words highlighted. If the reader cannot find a match near the start of the article, the title stays on its own. Tap the title or excerpt to open the article.
+
+Header arrows retrace links. History and bookmarks remember the article and scroll position.
+
+For a **split ZIM**, keep all parts together with their original names (`Atlas.zimaa`, `Atlas.zimab`, …). Add the folder in 404reader and open **`Atlas.zimaa`** there. Android’s single-file picker grants access to just the selected part. The reader reads directly from the parts without creating a merged file.
+
+On narrow screens, MediaWiki infoboxes fit the article width. Swipe sideways within wide tables, navigation boxes and fixed-size diagrams to see the rest.
+
+The reader supports ZIM 5 and 6 with stored, XZ or Zstandard entries. A compressed cluster can expand to at most 16 MiB. Each HTML page or stylesheet is limited to 4 MiB, each supported image or font to 16 MiB. Scripts and external requests stay disabled. If a provider only offers a sequential stream, save the archive locally first.
+
+If you store reading data in folders, copy the ZIM (all parts for a split archive) and its folder’s `.404reader` file into a new folder to transfer bookmarks and progress. Keep the filenames unchanged. See [cluster limits](third_party/zim-java/README.md#compressed-cluster-limits) and [measurements](third_party/zim-java/README.md#measurements).
 
 ## Sample documents
 
@@ -56,7 +73,7 @@ The pack includes mathematical articles in several book and office formats, PDF/
 - Choose paged or continuous reading. Books can also join chapters into one scroll; chapter targets jump to their place in the text. Horizontal swipes turn pages in paged mode; the footer arrows follow the selected page, chapter or bookmark mode.
 - Pinch to resize text or pages. After minimum text zoom, another pinch opens page thumbnails. One pinch visits one enabled layout step: reduced strips at 70%, 50% or 30% width in continuous image/page reading, or thumbnail grids with 2–5 columns. Double-tap scale presets are configured separately.
 - Crop blank margins on all four sides of each page. Split spreads in half or detect the central fold/gutter automatically, and choose left-to-right or right-to-left reading independently. Uncertain pages stay whole; numbers retain the source page and half, such as `12L/120`.
-- Use the selected page theme for text. Websites/CHM can opt in; PDF/DjVu and images/comics each offer Off, B&W and All. Original pixels, OCR input, videos and animations are preserved.
+- Use the selected page theme for text. Websites/CHM/ZIM can opt in; PDF/DjVu and images/comics each offer Off, B&W and All. Original pixels, OCR input, videos and animations are preserved.
 - Search the document or restrict search to the current page/chapter. Matching text uses the theme accent. The source/page-text panel has its own search and a globally remembered line-wrap setting.
 - Save place bookmarks and switch between Chapters and Bookmarks in the bottom sheet. Header back/forward follows deliberate jumps inside the current document. Android Back closes the current interface layer, then returns to the library list.
 - Read fullscreen with a thin progress bar and page counter or percentage. The optional upper hint is off by default; choose its content, appearance and display time in Settings. Text selection and the auxiliary source/text panel are unavailable in fullscreen; code files remain readable as documents.

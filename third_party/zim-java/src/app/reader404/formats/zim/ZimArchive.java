@@ -110,7 +110,14 @@ public final class ZimArchive implements Closeable {
     /** The caller must close the returned stream before releasing this archive. */
     public ZimBlob openBlob(long index, long maxBytes) throws IOException {
         if (maxBytes < 0) throw new IllegalArgumentException("Negative output limit");
-        return clusters.open(resolve(index), maxBytes);
+        return clusters.open(resolve(index), maxBytes, input);
+    }
+
+    /** Cancel a single read, including cluster decompression, without interrupting the shared channel. */
+    public ZimBlob openBlob(long index, long maxBytes, BooleanSupplier stopped) throws IOException {
+        if (maxBytes < 0) throw new IllegalArgumentException("Negative output limit");
+        ZimInput read = new ZimInput(input, Objects.requireNonNull(stopped));
+        return clusters.open(resolve(index), maxBytes, read);
     }
 
     public ZimEntry entry(long index) throws IOException {

@@ -19,7 +19,7 @@ final class ZimInput {
     private final ZimSource channel;
     private final BooleanSupplier canceled;
     private final long base;
-    private final AtomicLong bytesRead = new AtomicLong();
+    private final AtomicLong bytesRead;
     final long end;
 
     ZimInput(ZimSource channel, BooleanSupplier canceled) throws IOException {
@@ -28,6 +28,7 @@ final class ZimInput {
 
     ZimInput(ZimSource channel, long base, long length, BooleanSupplier canceled) throws IOException {
         this.channel = channel;
+        this.bytesRead = new AtomicLong();
         this.canceled = canceled;
         this.base = base;
         checkOpen();
@@ -35,6 +36,16 @@ final class ZimInput {
             throw ZimException.invalid("Invalid ZIM file range or truncated header");
         }
         end = length - 16; // The trailer is outside all addressable data.
+    }
+
+    /** Borrow the same range and byte counter with a cancellation signal local to one stream. */
+    ZimInput(ZimInput owner, BooleanSupplier stopped) throws IOException {
+        channel = owner.channel;
+        base = owner.base;
+        end = owner.end;
+        bytesRead = owner.bytesRead;
+        canceled = () -> owner.canceled.getAsBoolean() || stopped.getAsBoolean();
+        checkOpen();
     }
 
     long bytesRead() { return bytesRead.get(); }

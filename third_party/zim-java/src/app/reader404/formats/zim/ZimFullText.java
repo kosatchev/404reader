@@ -34,20 +34,27 @@ public final class ZimFullText {
 
     /** Match every term. Rank a bounded set of candidates, with literal title matches first. */
     public List<ZimEntry> search(String text, int limit, BooleanSupplier canceled) throws IOException {
+        return searchWithLanguage(text, limit, canceled).entries();
+    }
+
+    /** Keep the index language for optional highlighting without reopening the Glass metadata. */
+    public record Results(List<ZimEntry> entries, String language) {}
+
+    public Results searchWithLanguage(String text, int limit, BooleanSupplier canceled) throws IOException {
         if (limit < 1 || limit > 64 || text.length() > 128) throw new IllegalArgumentException();
         GlassIndex.Query query = index.new Query(canceled);
         query.check();
-        if (text.isEmpty()) return new ArrayList<>();
+        if (text.isEmpty()) return new Results(new ArrayList<>(), "");
         GlassIndex.Cursor metadata = query.terms();
         if (!"fulltext".equals(metadata(metadata, "kind"))) throw invalid();
         String language = metadata(metadata, "language");
         List<Term> lists = new ArrayList<>();
         for (Map.Entry<String, String> term : ZimTerms.words(text, language).entrySet()) {
             Term list = new Term(term.getKey(), term.getValue(), query, index.documentCount());
-            if (list.postings.isEmpty()) return new ArrayList<>();
+            if (list.postings.isEmpty()) return new Results(new ArrayList<>(), language);
             lists.add(list);
         }
-        if (lists.isEmpty()) return new ArrayList<>();
+        if (lists.isEmpty()) return new Results(new ArrayList<>(), language);
         // Rare terms advance the intersection first. The same words in a different
         // order must have the same scoring order and consume the same work budget.
         lists.sort(Comparator.comparingLong((Term t) -> t.frequency).thenComparing(t -> t.word));
@@ -82,7 +89,9 @@ public final class ZimFullText {
             }
             candidate++;
         }
-        return articles(text, language, lists, best, truncated || matched > SHORTLIST, query, limit, canceled);
+        List<ZimEntry> entries = articles(text, language, lists, best, truncated || matched > SHORTLIST,
+                query, limit, canceled);
+        return new Results(entries, language);
     }
 
     private record Candidate(long id, double score) {}

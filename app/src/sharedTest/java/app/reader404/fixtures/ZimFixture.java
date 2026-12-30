@@ -76,11 +76,13 @@ public final class ZimFixture {
         items.put(ns + "dir/home.html", text("Home", 0, start));
         items.put(ns + SECOND, text("Second <&>", 0, "<title>ZIM second</title>"
             + "<p style='height:2400px'>ZimSecondNeedle</p><p id='part'>Target</p>"
-            + "<p style='height:1200px'>After</p>"));
+            + "<p style='height:1200px'>After</p><p>Кав'ярня near the target</p>"));
         items.put(ns + "alias", new Item("Статья по ссылке", -1, null));
         items.put(ns + "cafe", text("Café", 0, "<title>Café</title>"
             + "<style>@media(max-width:640px){.nowrap{white-space:nowrap}"
             + ".wikitable td{min-width:900px}}</style>"
+            + (searchable ? "<nav>Wrong temperature</nav><div hidden>Hidden degrees</div>"
+                + "<p>Water <b>temperature</b> is 96 &amp; rising by two degrees.</p>" : "")
             + "<table class='infobox' style='width:23em;float:right'>"
             + "<tr><th colspan='2'>Café</th></tr><tr><th scope='row' style='min-width:10.5em'>"
             + "Температура воды</th><td><span class='nowrap'>From 90 to 96 degrees Celsius</span></td></tr></table>"
@@ -113,7 +115,8 @@ public final class ZimFixture {
         items.put("M/Creator", text("", 5, "404reader QA"));
         items.put("M/Illustration_48x48@1", new Item("", 2, image()));
         if (!home) {
-            for (int i = 0; i < 140; i++) items.put(ns + "sample" + i, text("Item " + i, 0, "<p>Body</p>"));
+            for (int i = 0; i < 140; i++) items.put(ns + "sample" + i, text("Item " + i, 0,
+                    "<p>A signal from orbit in sample " + i + ".</p>"));
         }
 
         if (searchable && modern && !home) {

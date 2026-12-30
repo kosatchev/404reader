@@ -5,6 +5,7 @@ import app.reader404.formats.zim.ZimArchive
 import app.reader404.formats.zim.ZimBlob
 import app.reader404.formats.zim.ZimEntry
 import app.reader404.formats.zim.ZimException
+import app.reader404.formats.zim.ZimSnippet
 import app.reader404.formats.zim.ZimSource
 import app.reader404.formats.zim.ZimTitles
 import app.reader404.storage.DocRef
@@ -27,6 +28,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.jsoup.Jsoup
 
 /** On-demand document for background resource requests. No book copy or directory materialization. */
 internal class ZimDocument private constructor(
@@ -53,6 +55,7 @@ internal class ZimDocument private constructor(
     private val lifecycle = ReentrantReadWriteLock(true)
     private val closing = AtomicBoolean()
     private val articleSearch = Mutex()
+    private val snippetWork = Mutex()
     private var closed = false
     private val streams = mutableSetOf<Resource>()
     private var retained = 0
@@ -88,7 +91,7 @@ internal class ZimDocument private constructor(
         access { archive.find(namespace, path).orElse(null) }
 
     data class Hit(val title: String, val key: String)
-    data class Matches(val items: List<Hit>, val limited: Boolean)
+    data class Matches(val items: List<Hit>, val limited: Boolean, val language: String = "")
 
     /** Null means that the requested index is unavailable. Both modes share one I/O job. */
     suspend fun searchArticles(text: String, fullText: Boolean = false): Matches? = withContext(Dispatchers.IO) {
@@ -98,9 +101,12 @@ internal class ZimDocument private constructor(
             access {
                 val query = text.trim().take(128)
                 val batchSize = if (fullText) MAX_HITS + 1 else 64
+                var language = ""
                 val batches = if (fullText) {
                     val index = archive.fullText().orElse(null) ?: return@access null
-                    sequenceOf(index.search(query, batchSize, canceled))
+                    val result = index.searchWithLanguage(query, batchSize, canceled)
+                    language = result.language()
+                    sequenceOf(result.entries())
                 } else {
                     val titles = archive.titles().orElse(null) ?: return@access null
                     ZimTitles.variants(query).asSequence().map { titles.prefix(it, batchSize, canceled) }
@@ -127,8 +133,33 @@ internal class ZimDocument private constructor(
                     }
                 }
                 checkVersion()
-                Matches(hits.values.toList(), limited)
+                Matches(hits.values.toList(), limited, language)
             }
+        }
+    }
+
+    /** Read one preview at a time, independently of the index search. Release its stream before parsing. */
+    suspend fun snippet(hit: Hit, query: String, language: String): ZimSnippet? = withContext(Dispatchers.IO) {
+        val caller = coroutineContext.job
+        val canceled = BooleanSupplier { !caller.isActive || closing.get() }
+        snippetWork.withLock {
+            val target = catalog.lookup(hit.key)?.takeIf(ZimCatalog::article) ?: return@withLock null
+            val html = access { openResource(target, 4L shl 20, canceled) }.use { stream ->
+                val bytes = ByteArray(minOf(stream.length, SNIPPET_BYTES.toLong()).toInt())
+                var offset = 0
+                while (offset < bytes.size) {
+                    val count = stream.read(bytes, offset, bytes.size - offset)
+                    if (count <= 0) throw IOException("Incomplete ZIM preview")
+                    offset += count
+                }
+                bytes.decodeToString()
+            }
+            caller.ensureActive()
+            val body = Jsoup.parse(html).body()
+            body.select("script,style,template,noscript,svg,iframe,object,form,nav,footer," +
+                "[hidden],[aria-hidden=true],[role=navigation],.navbox,.mw-editsection,.noprint").remove()
+            caller.ensureActive()
+            ZimSnippet.find(body.text(), query, language, canceled).orElse(null)
         }
     }
 
@@ -136,9 +167,14 @@ internal class ZimDocument private constructor(
     fun resource(namespace: Char, path: String, limit: Long): Resource? = access {
         val found = archive.find(namespace, path).orElse(null) ?: return@access null
         val target = if (found.isRedirect) archive.resolve(found.index()) else found
+        openResource(target, limit)
+    }
+
+    private fun openResource(target: ZimEntry, limit: Long, canceled: BooleanSupplier? = null): Resource =
         synchronized(streams) {
             if (streams.size >= MAX_STREAMS) throw IOException("zim_limit")
-            val blob = archive.openBlob(target.index(), limit)
+            val blob = if (canceled == null) archive.openBlob(target.index(), limit)
+            else archive.openBlob(target.index(), limit, canceled)
             try {
                 checkVersion()
                 if (blob.retainedBytes() > MAX_RETAINED - retained) throw IOException("zim_limit")
@@ -151,7 +187,6 @@ internal class ZimDocument private constructor(
                 throw failure
             }
         }
-    }
 
     /** This full-file integrity check is never part of preparation. Do not interrupt a shared channel. */
     suspend fun verifyChecksum(): Boolean = withContext(Dispatchers.IO) {
@@ -213,6 +248,7 @@ internal class ZimDocument private constructor(
 
     companion object {
         private const val MAX_HITS = 32
+        private const val SNIPPET_BYTES = 32 * 1024
         private const val MAX_STREAMS = 32
         private const val MAX_RETAINED = 32 * 1024 * 1024
 

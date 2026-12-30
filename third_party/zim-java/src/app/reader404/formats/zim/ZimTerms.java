@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 final class ZimTerms {
     // Keep internal apostrophes, decimal separators and suffixes like C++ and C#.
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+"
-            + "(?:(?:'|(?<=\\p{N})[.,](?=\\p{N}))[\\p{L}\\p{N}]+)*"
+            + "(?:(?:'|(?<=\\p{N})[.,](?=\\p{N}))[\\p{L}\\p{N}]+)*+"
             + "(?:[+#]{1,3}(?![+#\\p{L}\\p{N}]))?");
     private static final Pattern NUMERIC_QUOTE = Pattern.compile("(?<=\\p{N})'(?=\\p{N})");
     private static final Pattern ACCENTS = Pattern.compile("\\p{M}+");
@@ -37,30 +37,43 @@ final class ZimTerms {
     private static Map<String, String> words(String text, String language, int limit, boolean alternatives) {
         // Open posting lists in a stable order before the page cache starts evicting blocks.
         Map<String, String> terms = alternatives ? new TreeMap<>() : new LinkedHashMap<>();
-        String lower = Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFC)
-                .replace('’', '\'').replace('ʼ', '\'');
-        if (lower.indexOf('\'') >= 0) lower = NUMERIC_QUOTE.matcher(lower).replaceAll(" ");
-        Matcher words = WORD.matcher(lower);
-        boolean ru = language.equals("rus") || language.equals("ru") || language.equals("=ru");
-        boolean en = language.equals("eng") || language.equals("en") || language.equals("=en");
+        Matcher words = tokens(Normalizer.normalize(text.toLowerCase(Locale.ROOT), Normalizer.Form.NFC));
         while (terms.size() < limit && words.find()) {
             String original = words.group();
-            String term = fold(original);
-            if (ru) term = russian(term);
-            if (en) term = english(term.endsWith("'s") ? term.substring(0, term.length() - 2) : term);
-            if (term.isEmpty()) continue;
-            String alternate = null;
-            if (alternatives && term.indexOf('\'') >= 0) {
-                alternate = term.replace('\'', 'ʼ');
-            } else if (alternatives && ru && original.indexOf('й') >= 0) {
-                // Folding й to и before stemming matches вводны. Keep вводн as well
-                // so that related forms indexed under the shorter stem still match.
-                String stem = fold(russian(original.replace('ё', 'е')));
-                if (!term.equals(stem)) alternate = stem;
-            }
-            terms.putIfAbsent(term, alternate);
+            String term = stem(original, language);
+            if (!term.isEmpty()) terms.putIfAbsent(term, alternatives ? alternate(original, term, language) : null);
         }
         return terms;
+    }
+
+    /** Quote substitutions preserve offsets in the original NFC text. */
+    static Matcher tokens(String text) {
+        String normalized = text.replace('’', '\'').replace('ʼ', '\'');
+        if (normalized.indexOf('\'') >= 0) normalized = NUMERIC_QUOTE.matcher(normalized).replaceAll(" ");
+        return WORD.matcher(normalized);
+    }
+
+    private static boolean isRussian(String language) {
+        return language.equals("rus") || language.equals("ru") || language.equals("=ru");
+    }
+
+    static String stem(String original, String language) {
+        String term = fold(original);
+        if (isRussian(language)) return russian(term);
+        if (language.equals("eng") || language.equals("en") || language.equals("=en")) {
+            return english(term.endsWith("'s") ? term.substring(0, term.length() - 2) : term);
+        }
+        return term;
+    }
+
+    static String alternate(String original, String term, String language) {
+        if (term.indexOf('\'') >= 0) return term.replace('\'', 'ʼ');
+        if (isRussian(language) && original.indexOf('й') >= 0) {
+            // Folding й before stemming matches вводны. Also allow the shorter stem вводн.
+            String stem = fold(russian(original.replace('ё', 'е')));
+            if (!term.equals(stem)) return stem;
+        }
+        return null;
     }
 
     private static String fold(String word) {

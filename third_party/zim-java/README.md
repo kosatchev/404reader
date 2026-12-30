@@ -178,6 +178,29 @@ when the order of the initial lookups changed. On the original 1,169
 queries, median read volume fell from 199,328 to 132,820 bytes. These
 figures measure logical archive reads for the tested indexes and queries.
 
+### Highlighted excerpts
+
+`searchWithLanguage` returns the ranked entries and index language in one
+pass. The initial result list requires no article decompression. Given
+plain body text, `ZimSnippet.find` applies the query's word boundaries,
+stemming and alternative spellings to the first 512 tokens within 8,192
+UTF-16 units. It prefers a passage containing more distinct query words.
+The result has up to 88 UTF-16 units plus optional leading and trailing
+ellipses. Highlight offsets refer to the returned text and exclude the end.
+
+On Android, the reader waits 150 ms for the visible rows to settle, then
+processes them one at a time. It reads at most 32 KiB of HTML from each
+eligible article and uses jsoup to extract body text without opening
+linked resources. XZ and Zstandard still require decoding a whole cluster
+on a cache miss. The stream is closed before parsing. Missing matches and
+unreadable articles keep their title. The query remembers each preview
+or failed attempt for up to 32 rows, including rows scrolled out of view.
+
+Scrolling, changing the query or mode, navigating and dismissing the dialog
+cancel pending work. The `openBlob` overload accepting a cancellation signal
+checks it while waiting for the decoder, decompressing and reading the
+stream. Other streams on the same archive stay usable.
+
 ## Split archives
 
 Pass the first part to `ZimArchive.open(file)`. Place the parts in one
@@ -268,9 +291,9 @@ adb -s "$SERIAL" shell am instrument -w -r -e suite zim-split \
     app.reader404.qa.test/app.reader404.AcceptanceRunner
 ```
 
-Expect seven passes covering the single-document hint, a missing part,
+Expect eight passes covering the single-document hint, a missing part,
 metadata and checksum verification after restoring it, full-text ranking,
-apostrophe variants, and both search modes with back navigation.
+highlighted excerpts, apostrophe variants and both search modes with back navigation.
 The test creates six parts in a private QA folder.
 
 ## Measurements

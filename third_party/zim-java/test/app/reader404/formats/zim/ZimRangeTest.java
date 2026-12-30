@@ -87,6 +87,41 @@ final class ZimRangeTest {
                 fails(LIMIT, () -> archive.openBlob(2, 131072));
             }
         });
+        test("Cancel one stored or decoded preview without interrupting sibling streams", () -> {
+            for (String name : new String[] {"v6.zim", "xz32.zim", "zstd64.zim"}) {
+                AtomicInteger stopped = new AtomicInteger();
+                try (ZimArchive archive = ZimArchive.open(dir.resolve(name).toFile());
+                     ZimBlob other = archive.openBlob(1, html.length);
+                     ZimBlob preview = archive.openBlob(1, html.length, () -> stopped.get() != 0)) {
+                    long before = archive.bytesRead();
+                    require(preview.read() == '<');
+                    require(archive.bytesRead() - before == (name.equals("v6.zim") ? 1 : 0));
+                    stopped.set(1);
+                    try {
+                        preview.read();
+                        throw new AssertionError("Canceled preview continued");
+                    } catch (CancellationException expected) {
+                        require(Arrays.equals(other.readAllBytes(), html));
+                    }
+                }
+            }
+        });
+        test("Canceled decompression leaves no partial XZ or Zstandard cluster in the cache", () -> {
+            for (String name : new String[] {"xz32.zim", "zstd64.zim"}) {
+                try (ZimArchive archive = ZimArchive.open(dir.resolve(name).toFile())) {
+                    AtomicInteger checks = new AtomicInteger();
+                    try (ZimBlob unexpected = archive.openBlob(1, html.length, () -> checks.incrementAndGet() >= 5)) {
+                        throw new AssertionError(unexpected.length());
+                    } catch (CancellationException expected) {
+                        require(archive.cachedBytes() == 0);
+                    }
+                    try (ZimBlob retry = archive.openBlob(1, html.length)) {
+                        require(Arrays.equals(retry.readAllBytes(), html));
+                        require(archive.cachedBytes() > 0);
+                    }
+                }
+            }
+        });
         test("decoded streams share a read-only cluster and respect archive closure", () -> {
             for (String name : new String[] {"xz32.zim", "zstd32.zim"}) {
                 ZimBlob held;

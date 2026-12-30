@@ -121,6 +121,32 @@ internal class ZimSiteTest {
         }
     }
 
+    @Test fun fullTextPreviewsUseVisibleBodyTextAndKeepRedirectTargetsInBothNamespaces() {
+        for (modern in listOf(false, true)) open(modern, searchable = true) { _, zim, _ ->
+            runBlocking {
+                val query = "temperature degrees"
+                val result = requireNotNull(zim.searchArticles(query, fullText = true))
+                assertEquals("eng", result.language)
+                val hit = result.items.single()
+                val preview = requireNotNull(zim.snippet(hit, query, result.language))
+                assertTrue(preview.text().contains("Water temperature is 96 & rising by two degrees."))
+                assertFalse(preview.text().contains("Wrong"))
+                assertFalse(preview.text().contains("Hidden"))
+                assertEquals(listOf("temperature", "degrees"), preview.highlights().map {
+                    preview.text().substring(it.start(), it.end())
+                })
+                assertNull(zim.snippet(hit, "navigationlink", result.language))
+                assertNull(zim.snippet(hit, "nowrap", result.language))
+                assertNull(zim.snippet(hit, "unrelated", result.language))
+                assertNull(zim.snippet(hit.copy(key = "M/Title"), "ZIM", result.language))
+                val redirected = requireNotNull(zim.searchArticles("кав’ярня target", fullText = true))
+                val other = requireNotNull(zim.snippet(redirected.items.single(), "кав’ярня", redirected.language))
+                assertTrue(other.text().contains("Кав'ярня"))
+                assertEquals(0, zim.cachedBytes)
+            }
+        }
+    }
+
     @Test fun apostropheVariantsMatchOneTermAcrossBothNamespaceSchemes() {
         for (modern in listOf(false, true)) open(modern, searchable = true) { _, zim, _ ->
             val ns = if (modern) "C/" else "A/"

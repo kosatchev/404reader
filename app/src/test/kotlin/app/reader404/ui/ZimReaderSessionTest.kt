@@ -40,6 +40,7 @@ internal class ZimReaderSessionTest {
         modern: Boolean,
         oversize: Boolean = false,
         searchable: Boolean = false,
+        home: Boolean = modern,
         beforeOpen: (MainActivity) -> Unit = {},
         block: (MainActivity, ZimReaderSession) -> Unit,
     ) {
@@ -47,7 +48,7 @@ internal class ZimReaderSessionTest {
         val app = activity.get()
         val file = File.createTempFile("reader-", ".zim", app.filesDir)
         try {
-            ZimFixture.write(file, modern, modern, true, oversize, searchable)
+            ZimFixture.write(file, modern, home, true, oversize, searchable)
             app.prefs.edit().putBoolean("network", true).putBoolean("javascript", true).apply()
             beforeOpen(app)
             app.handleIntent(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(file), "application/x-zim"))
@@ -103,6 +104,67 @@ internal class ZimReaderSessionTest {
             finish(session)
             assertEquals("C/cafe", app.current!!.chmPath)
             assertTrue(app.canMoveInDocument(-1))
+        }
+
+    @Test fun onlyFullTextLoadsSnippetsAndSwitchingQueriesOrLeavingThePageDropsThem() =
+        withArchive(true, searchable = true) { _, session ->
+            fun results(text: String, byText: Boolean): ZimTitleSearch {
+                session.showTitles(text, byText)
+                shadowOf(Looper.getMainLooper()).idleFor(250, java.util.concurrent.TimeUnit.MILLISECONDS)
+                await { session.titleSearch?.items?.isNotEmpty() == true }
+                return requireNotNull(session.titleSearch)
+            }
+            val initial = results("temperature degrees", true)
+            assertTrue(initial.snippets.isEmpty())
+            readerUi.idle()
+            shadowOf(Looper.getMainLooper()).idleFor(250, java.util.concurrent.TimeUnit.MILLISECONDS)
+            await { initial.snippets["C/cafe"] != null }
+            assertEquals(2, initial.snippets.getValue("C/cafe")!!.highlights().size)
+            val title = results("caf", false)
+            assertTrue(title.snippets.isEmpty())
+            val replaced = results("temperature", true)
+            session.showTitles("Caf", false)
+            shadowOf(Looper.getMainLooper()).idleFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertTrue(replaced.snippets.isEmpty())
+            val leaving = results("temperature", true)
+            session.home()
+            assertNull(session.titleSearch)
+            shadowOf(Looper.getMainLooper()).idleFor(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertTrue(leaving.snippets.isEmpty())
+            finish(session)
+        }
+
+    @Test fun scrollingLoadsOnlyTheVisibleResultsAndReturningReusesTheQueryCache() =
+        withArchive(true, searchable = true, home = false) { app, session ->
+            val zim = requireNotNull(app.libraryState.reading?.prepared?.zim)
+            fun settle() {
+                readerUi.idle()
+                shadowOf(Looper.getMainLooper()).idleFor(250, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+            // Repeating the same request during debounce must replace the pending job.
+            session.showTitles("signal", fullText = true)
+            session.showTitles("signal", fullText = true)
+            settle()
+            await { session.titleSearch?.items?.size == 32 }
+            val results = requireNotNull(session.titleSearch)
+            val indexBytes = zim.bytesRead
+            settle()
+            await { results.items.first().key in results.snippets }
+            val first = results.snippets.keys.toSet()
+            assertTrue(first.size in 1..8)
+            assertFalse(results.items.last().key in first)
+            readerUi.scrollTo("zim-title-results", 31)
+            settle()
+            await { results.items.last().key in results.snippets }
+            val afterScroll = zim.bytesRead
+            assertTrue(afterScroll > indexBytes)
+            assertFalse(results.items[16].key in results.snippets)
+            readerUi.scrollTo("zim-title-results", 0)
+            settle()
+            await { first.all { it in results.snippets } }
+            assertEquals(afterScroll, zim.bytesRead)
+            session.dismissTitles()
+            assertNull(session.titleSearch)
         }
 
     @Test fun unavailableFullTextIndexLeavesTitleModeUsable() = withArchive(true) { app, session ->
