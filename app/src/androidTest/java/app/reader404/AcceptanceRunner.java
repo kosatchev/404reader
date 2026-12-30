@@ -1273,6 +1273,28 @@ public final class AcceptanceRunner extends Instrumentation {
     chmOpen(name, false);
   }
 
+  private boolean openedBook;
+
+  private void awaitBook(String name, ReaderSession previous) throws Exception {
+    // Software-emulated WebView may take minutes to load Chromium on its first page.
+    boolean virtual = "ranchu".equals(Build.HARDWARE) || "goldfish".equals(Build.HARDWARE);
+    long timeout = virtual && !openedBook ? 240000L : 60000L;
+    long start = SystemClock.elapsedRealtime();
+    while (SystemClock.elapsedRealtime() - start < timeout) {
+      if (state(() -> a.ready && a.readerSession != previous
+          && a.readerSession instanceof BookReaderSession && a.current != null
+          && name.equals(a.current.name))) {
+        openedBook = true;
+        return;
+      }
+      Thread.sleep(100);
+    }
+    throw new AssertionError("Timed out opening " + name + " after " + timeout + " ms. "
+        + textState(() -> "screen=" + a.screen + " ready=" + a.ready
+            + " progress=" + (a.page == null ? "no WebView" : a.page.getProgress())
+            + " dialog=" + (a.getPrompt() == null ? "none" : a.getPrompt().getClass().getSimpleName())));
+  }
+
   public void chmOpen(String name, boolean resume) throws Exception {
     Uri uri = DocumentsContract.buildDocumentUri(fixtureAuthority, "root/chm/" + name);
     AtomicReference<ReaderSession> previous = new AtomicReference<>();
@@ -1287,14 +1309,7 @@ public final class AcceptanceRunner extends Instrumentation {
             a.open(ref, true, true, false);
           }
         });
-    until(
-        () ->
-            state(
-                () ->
-                    a.ready
-                        && a.readerSession != previous.get()
-                        && a.readerSession instanceof BookReaderSession
-                        && a.current.name.equals(name)));
+    awaitBook(name, previous.get());
   }
 
   public void chmTests() throws Exception {
@@ -1533,21 +1548,27 @@ public final class AcceptanceRunner extends Instrumentation {
     chmLayoutTests();
   }
 
+  private void selectChmLayout(BookReaderSession reader, int label, String mode) throws Exception {
+    ui(() -> ChmLayoutUi.choose(reader));
+    until(() -> clickAccessibleDescription(a.s(label)));
+    until(() -> state(() -> a.ready && ChmLayoutUi.mode(a, reader.book).equals(mode)));
+  }
+
   public void chmLayoutTests() throws Exception {
     step(
         "CHM layout picker uses Compose and restores the chosen reading mode",
         () -> {
           BookReaderSession reader = (BookReaderSession) a.readerSession;
-          ui(() -> ChmLayoutUi.choose(reader));
-          until(() -> clickAccessibleDescription(a.s(R.string.chm_layout_fit)));
-          until(() -> state(() -> a.ready && ChmLayoutUi.mode(a, reader.book).equals("fit")));
-          jsTrue("!!document.getElementById('readerFixedLayout')");
-          ui(() -> ChmLayoutUi.choose(reader));
-          until(() -> clickAccessibleDescription(a.s(R.string.chm_layout_original)));
-          until(() -> state(() -> a.ready && ChmLayoutUi.mode(a, reader.book).equals("original")));
-          ui(() -> ChmLayoutUi.choose(reader));
-          until(() -> clickAccessibleDescription(a.s(R.string.chm_layout_adapt)));
-          until(() -> state(() -> a.ready && ChmLayoutUi.mode(a, reader.book).equals("adapt")));
+          // A checked Compose radio button does not expose ACTION_CLICK to UiAutomation.
+          if (state(() -> ChmLayoutUi.mode(a, reader.book).equals("fit")))
+            selectChmLayout(reader, R.string.chm_layout_original, "original");
+          selectChmLayout(reader, R.string.chm_layout_fit, "fit");
+          String path = org.json.JSONObject.quote(textState(() -> a.current.chmPath));
+          // In continuous mode the fitted document lives inside the current chapter frame.
+          jsTrue("(function(){var doc=window.ReaderScroll ? ReaderScroll.findDocument(" + path
+              + ") : document;return !!(doc && doc.getElementById('readerFixedLayout'))})()");
+          selectChmLayout(reader, R.string.chm_layout_original, "original");
+          selectChmLayout(reader, R.string.chm_layout_adapt, "adapt");
         });
   }
 
@@ -1570,14 +1591,7 @@ public final class AcceptanceRunner extends Instrumentation {
           previous.set(a.readerSession);
           a.open(ref, true, true, false);
         });
-    until(
-        () ->
-            state(
-                () ->
-                    a.ready
-                        && a.readerSession != previous.get()
-                        && a.readerSession instanceof BookReaderSession
-                        && a.current.name.equals(name)));
+    awaitBook(name, previous.get());
   }
 
   private String folderBranchKey = "";
