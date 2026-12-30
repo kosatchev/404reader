@@ -296,3 +296,49 @@ In portrait at 360 dp, the values in the «Вода» infobox wrapped within the
 right column. In «Атом», a WebView swipe exposed the right edge of the
 diagram while the article stayed in place. The caption pixels were identical
 before and after each swipe. Swiping back restored the original diagram.
+
+### Switching documents on Android
+
+Keep the QA activity in the foreground. With the isolated APKs installed,
+run these suites in order to exercise the transitions between EPUB, ZIM and
+CHM. Each command starts a new instrumentation process. Within
+`webview-handoff`, the EPUB and ZIM share one activity.
+The example uses the default QA package. The Huawei run used
+`app.reader404.fixes.qa` to preserve an older QA build signed with a different key.
+
+```sh
+for suite in navigation-mode zim-recovery webview-handoff rendered-search-ui chm-layout zim
+do
+    adb -s "$SERIAL" shell am instrument -w -r -e suite "$suite" \
+        app.reader404.qa.test/app.reader404.AcceptanceRunner
+done
+```
+
+Check for 4, 4, 5, 1, 1 and 11 numbered status passes respectively and
+`INSTRUMENTATION_CODE: -1` in each run. After the WebView changes at
+`8f5e21d`, the Huawei VOG-L29 with Android 10 and WebView 158.0.8127.92
+passed all 26 checks in sequence. Earlier attempts lost the foreground
+during navigation, EPUB search, CHM layout selection and Wikibooks loading.
+The same APKs passed the reruns without changes.
+
+The six Kiwix archives above also passed all 42 reading and restoration
+checks. After restarting the app, both saved progress and the bookmark
+returned to the same article at the original offset of 120 CSS pixels.
+The largest observed cluster cache held 2,095,933 bytes.
+### Cancelling a selection and recreating the activity
+
+To interrupt a file selection while the library is reading its saved
+position, use the bundled EPUB, generated ZIM and PDF in `format-switch`.
+This suite runs entirely in the isolated QA package.
+
+```sh
+adb -s "$SERIAL" shell am instrument -w -r -e suite format-switch \
+    app.reader404.qa.test/app.reader404.AcceptanceRunner
+```
+
+Expect five passes. Back cancels the selection while preserving both EPUB
+matches. A second selection survives activity recreation. The ZIM keeps its
+article, scroll offset and navigation history across another recreation.
+Opening the PDF during a title search releases the ZIM, and reopening it
+restores the same article and position.
+

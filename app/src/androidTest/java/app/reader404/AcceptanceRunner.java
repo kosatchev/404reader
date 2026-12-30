@@ -623,8 +623,12 @@ public final class AcceptanceRunner extends Instrumentation {
         finish(Activity.RESULT_OK, result);
         return;
       }
-      if ("lifecycle".equals(suite)) {
-        LifecycleAcceptance.run(this);
+      if ("lifecycle".equals(suite) || "format-switch".equals(suite)) {
+        if ("format-switch".equals(suite)) {
+          app.reader404.ui.FormatSwitchAcceptance.run(this);
+        } else {
+          LifecycleAcceptance.run(this);
+        }
         report.append("Completed " + passed + " lifecycle scenarios.\n");
         result.putString("stream", report.toString());
         writeReport();

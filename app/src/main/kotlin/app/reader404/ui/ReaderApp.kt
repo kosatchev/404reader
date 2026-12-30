@@ -72,7 +72,7 @@ internal fun ReaderApp(app: MainActivity, chrome: ChromeState, actions: ChromeAc
             }
         }
         MotionVisibility(chrome.screen == "home" && state.searchVisible && !state.searchInCode) { DocumentSearch(app, state) }
-        if (app.loading)
+        if (chrome.screen == "home" && app.loading)
             LinearProgressIndicator(
                 Modifier.fillMaxWidth().height(3.dp).testTag("document-loading")
             )

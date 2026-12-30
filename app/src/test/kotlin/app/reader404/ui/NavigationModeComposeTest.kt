@@ -58,6 +58,21 @@ internal class NavigationModeComposeTest {
         }
     }
 
+    @Test fun documentLoadingIndicatorBelongsOnlyToTheReader() {
+        val app = compose.activity
+        compose.runOnIdle { app.loading = true }
+        compose.onNodeWithTag("document-loading").assertIsDisplayed()
+        compose.runOnIdle { app.showScreen("history") }
+        compose.onNodeWithTag("document-loading").assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(app.loading)
+            app.showScreen("home")
+        }
+        compose.onNodeWithTag("document-loading").assertIsDisplayed()
+        compose.runOnIdle { app.loading = false }
+        compose.onNodeWithTag("document-loading").assertDoesNotExist()
+    }
+
     @Test fun labeledNavigationShowsAllNamesAndNormalModeRestoresIconOnlyButtons() {
         val app = compose.activity
         choose(NavigationMode.LABELS)

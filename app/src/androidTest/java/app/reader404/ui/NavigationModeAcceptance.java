@@ -37,13 +37,21 @@ public final class NavigationModeAcceptance {
         }
       });
       r.step("Navigation mode survives Activity recreation without replacing the document", () -> {
+        String chapter = r.textState(() -> r.a.current.chmPath);
         LifecycleAcceptance.reconfigure(r, () -> r.a.recreate());
-        r.until(() -> r.state(() -> r.a.ready));
+        r.until(() -> r.state(() -> r.a.screen.equals("history")));
         r.ui(() -> {
           r.check(NavigationMode.Companion.selected(r.a.prefs) == NavigationMode.LABELS, "saved navigation mode");
           r.check(r.a.getLibraryState().getReading() == owner, "retained document after recreation");
         });
         r.until(() -> r.accessibleBounds(r.a.s(R.string.folders)) != null);
+        // The book's WebView is attached only when its tab becomes visible.
+        r.until(() -> r.clickAccessibleDescription(r.a.s(R.string.home)));
+        r.until(() -> r.state(() -> r.a.screen.equals("home") && r.a.ready));
+        r.ui(() -> {
+          r.check(r.a.getLibraryState().getReading() == owner, "reader reattached to the same book");
+          r.check(chapter.equals(r.a.current.chmPath), "same chapter after returning from history");
+        });
       });
       r.step("Normal mode restores icon navigation without destination items in the menu", () -> {
         choose(r, NavigationMode.NORMAL);

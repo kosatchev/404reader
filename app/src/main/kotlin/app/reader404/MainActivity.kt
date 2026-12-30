@@ -245,9 +245,6 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
 
     @JvmField var loadEpoch: Int = 0
     private var openingToken: Int = 0
-    private var positionLookup: kotlinx.coroutines.Job? = null
-    private data class PositionRequest(val document: DocumentSnapshot, val accepted: (DocRef) -> Unit)
-    private var positionRequest: PositionRequest? = null
     private var lookupGeneration = 0
     @JvmField var sourceEpoch: Int = 0
 
@@ -406,8 +403,15 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             returnScreen = state.getString("return", "")
             if (navigation.entries.isEmpty()) navigation.restore(state)
         }
-        if (state != null) showScreen(state.getString("screen", "home"))
-        if (state != null && restoreReading()) return
+        if (state != null) {
+            showScreen(state.getString("screen", "home"))
+            val restored = restoreReading()
+            readerState.positionLookup?.let {
+                awaitPosition(it)
+                return
+            }
+            if (restored) return
+        }
         if (readerState.opening.changes.value !is OpeningState.Idle) return
         val incoming = intent.data
         if (incoming != null && state == null) handleIntent(intent)
@@ -790,38 +794,23 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     fun openUri(uri: Uri, mime: String?, external: Boolean = false) {
         val normalized = uri.normalizeScheme()
         val id = normalized.buildUpon().fragment(null).build().toString()
-        lookupPosition(DocRef(id)) { restored ->
-            restored.uri = id
-            restored.tree = ""
-            restored.path = ""
-            if (normalized.fragment != null || restored.chmPath.isEmpty())
-                restored.fragment = normalized.fragment.orEmpty()
-            if (mime != null) restored.mime = mime
-            open(restored, true, true, false, external = external)
-        }
+        val ref = DocRef(id).also { it.mime = mime.orEmpty() }
+        awaitPosition(readerState.lookupPosition(DocumentSnapshot.capture(ref), normalized.fragment, external))
     }
 
-    private fun lookupPosition(
-        ref: DocRef,
-        after: kotlinx.coroutines.Deferred<Unit>? = null,
-        accepted: (DocRef) -> Unit,
-    ) {
-        positionLookup?.cancel()
-        val generation = ++lookupGeneration
-        val snapshot = DocumentSnapshot.capture(ref)
-        positionRequest = PositionRequest(snapshot, accepted)
-        positionLookup = lifecycleScope.launch {
-            after?.await()
-            val stored = readerState.library.document(snapshot)?.restore()
-            if (generation != lookupGeneration || isDestroyed) return@launch
-            val next = snapshot.restore()
+    private fun awaitPosition(lookup: ReaderViewModel.PositionLookup) {
+        ++lookupGeneration
+        lifecycleScope.launch {
+            val stored = lookup.result.await()?.restore()
+            if (readerState.positionLookup !== lookup || isDestroyed) return@launch
+            val next = lookup.document.restore()
             if (stored != null) {
                 next.copyProgress(stored)
                 if (next.name.isEmpty()) next.name = stored.name
                 if (next.mime.isEmpty()) next.mime = stored.mime
             }
-            positionRequest = null
-            accepted(next)
+            lookup.fragment?.let { next.fragment = it }
+            open(next, true, true, false, external = lookup.external)
         }
     }
 
@@ -836,8 +825,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     ) {
         bookmarks.documentOpening(ref)
         ++lookupGeneration
-        positionLookup?.cancel()
-        positionRequest = null
+        readerState.cancelPositionLookup()
         val requested = Uri.parse(ref.uri)
         if (
             ("http".equals(requested.getScheme()) || "https".equals(requested.getScheme())) &&
@@ -1510,6 +1498,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
 
     fun followLocal(uri: Uri) {
         val epoch = loadEpoch
+        val generation = ++lookupGeneration
+        readerState.cancelPositionLookup()
         savePosition()
         lifecycleScope.launch {
             try {
@@ -1517,12 +1507,13 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         server.reference(uri)
                     }
-                if (epoch == loadEpoch)
-                    lookupPosition(ref) { if (epoch == loadEpoch) open(it, true, true, false) }
+                if (epoch == loadEpoch && generation == lookupGeneration)
+                    awaitPosition(readerState.lookupPosition(DocumentSnapshot.capture(ref)))
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (epoch == loadEpoch) message(R.string.open_error, R.string.outside_root)
+                if (epoch == loadEpoch && generation == lookupGeneration)
+                    message(R.string.open_error, R.string.outside_root)
             }
         }
     }
@@ -2138,7 +2129,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
 
     internal fun pendingOpening(): Boolean {
         val pending = readerState.opening.changes.value
-        return positionRequest != null || pending is OpeningState.Loading || pending is OpeningState.Available
+        return readerState.positionLookup != null || pending is OpeningState.Loading || pending is OpeningState.Available
     }
 
     private fun syncNetworkPolicy() {
@@ -2204,11 +2195,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     fun resetProgress(all: Boolean) {
         if (!all && current == null) return
         val id = if (all) null else current!!.id()
-        val lookup = positionRequest?.takeIf { it.document.restore().affectedByProgressReset(id) }
+        val lookup = readerState.positionLookup?.takeIf { it.document.restore().affectedByProgressReset(id) }
         if (lookup != null) {
             ++lookupGeneration
-            positionLookup?.cancel()
-            positionRequest = null
+            readerState.cancelPositionLookup()
         }
         savePosition()
         val resetCurrent: Boolean = current != null && (!all || current!!.readingDocument())
@@ -2236,7 +2226,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             readerState.remember(requireNotNull(document))
         }
         val cleared = readerState.resetProgress(id)
-        if (lookup != null) lookupPosition(lookup.document.restore(), cleared, lookup.accepted)
+        if (lookup != null)
+            awaitPosition(readerState.lookupPosition(lookup.document, lookup.fragment, lookup.external, cleared))
         lifecycleScope.launch {
             cleared.await()
             if (resetCurrent && epoch == loadEpoch && document != null) {
@@ -2273,10 +2264,9 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         if (readerSession != null && (readerSession as ReaderSession).dismissTransientUI())
             return true
         ++lookupGeneration
-        positionLookup?.cancel()
-        positionRequest = null
+        val cancelledLookup = readerState.cancelPositionLookup()
         if (readerSession?.cancelNavigation() == true) return true
-        if (readerState.opening.changes.value !is OpeningState.Idle) {
+        if (cancelledLookup || readerState.opening.changes.value !is OpeningState.Idle) {
             openingToken = readerState.opening.cancel()
             loading = false
             if (current != null && (readerSession == null || readerState.reading?.needsReload == true)) {

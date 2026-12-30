@@ -65,6 +65,41 @@ internal class StartupRestoreTest {
             assertEquals("The user's newer URI request must supersede automatic last-document restoration",next.id(),app.current!!.id())
         }
     }
+
+    @Test fun aSelectedUriSurvivesRecreationDuringItsPositionLookup() {
+        val (_, next) = delayedRestore()
+        compose.runOnIdle {
+            app.openUri(Uri.parse(next.uri).buildUpon().fragment("part").build(), next.mime)
+            assertTrue(app.pendingOpening())
+        }
+        compose.activityRule.scenario.recreate()
+        release!!.countDown()
+        finish()
+        compose.runOnIdle {
+            assertEquals(next.id(), app.current!!.id())
+            assertEquals("part", app.current!!.fragment)
+        }
+    }
+
+    @Test fun backCancelsOnlyThePositionLookupAndLeavesTheCurrentSearchOpen() {
+        val current = book("active.html")
+        val next = book("cancelled.html")
+        compose.runOnIdle { app.open(current, true, true, false) }
+        finish()
+        compose.runOnIdle {
+            app.startSearch(false)
+            app.changeSearch("article")
+            val finder = requireNotNull(app.finder)
+            app.openUri(Uri.parse(next.uri), next.mime)
+            assertTrue(app.pendingOpening())
+            app.onBackPressedDispatcher.onBackPressed()
+            assertFalse(app.pendingOpening())
+            assertSame(finder, app.finder)
+            assertTrue(app.finding)
+            assertEquals("article", app.query)
+            assertEquals(current.id(), app.current!!.id())
+        }
+    }
     @Test fun aNewAcceptedOpenMustNotBeReplacedByTheStartupLookup() {
         val (old,next)=delayedRestore()
         compose.runOnIdle {app.open(next,true,true,false)}

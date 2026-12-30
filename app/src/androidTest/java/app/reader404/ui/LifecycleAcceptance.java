@@ -126,19 +126,25 @@ public final class LifecycleAcceptance {
     runner.step(
         "Real EPUB container, chapter and navigation survive Activity recreation",
         () -> {
+          runner.ui(() -> runner.a.prefs.edit()
+              .putBoolean("book_scroll", false).putBoolean("book_paged", false).apply());
           runner.bookOpen("reader3.epub");
+          BookReaderSession previous = (BookReaderSession) runner.a.readerSession;
+          String first = previous.book.chapters.get(0);
+          String chapter = previous.book.chapters.get(1);
           runner.ui(
               () -> {
-                BookReaderSession reader = (BookReaderSession) runner.a.readerSession;
-                reader.open(new BookContent.Target(reader.book.chapters.get(0), ""), "");
+                var start = runner.a.current.copy();
+                start.clearProgress();
+                start.chmPath = first;
+                previous.load(start, false, false, "");
               });
-          runner.until(() -> runner.state(() -> runner.a.ready));
-          String first = runner.textState(() -> runner.a.current.chmPath);
-          runner.ui(() -> ((BookReaderSession) runner.a.readerSession).step(1));
+          runner.until(() -> runner.state(() -> runner.a.ready && first.equals(runner.a.current.chmPath)));
+          // Only a deliberate jump records a destination in the header history.
+          runner.ui(() -> previous.open(new BookContent.Target(chapter, ""), ""));
           runner.until(
-              () -> runner.state(() -> runner.a.ready && !first.equals(runner.a.current.chmPath)));
-          BookReaderSession previous = (BookReaderSession) runner.a.readerSession;
-          String chapter = runner.textState(() -> runner.a.current.chmPath);
+              () -> runner.state(() -> runner.a.ready && chapter.equals(runner.a.current.chmPath)
+                  && runner.a.canMoveInDocument(-1)));
           runner.ui(() -> runner.a.savePosition());
           recreate(runner);
           runner.until(

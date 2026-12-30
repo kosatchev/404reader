@@ -8,7 +8,19 @@ import java.util.concurrent.atomic.AtomicReference;
 /** Whole-book flow must be exercised in a real WebView, including iframe layout and eviction. */
 public final class ReadingFlowAcceptance {
   public static void run(AcceptanceRunner runner) throws Exception {
+    boolean scroll = runner.a.prefs.getBoolean("book_scroll", false);
     runner.ui(() -> runner.a.prefs.edit().putBoolean("book_scroll", true).apply());
+    try {
+      checkFlow(runner);
+    } finally {
+      runner.ui(() -> {
+        runner.a.prefs.edit().putBoolean("book_scroll", scroll).apply();
+        runner.a.bookmarks.mode(false);
+      });
+    }
+  }
+
+  private static void checkFlow(AcceptanceRunner runner) throws Exception {
     runner.bookOpen("reader.txt");
     BookReaderSession reader = (BookReaderSession) runner.a.readerSession;
     runner.jsTrue("!!(window.ReaderScroll && JSON.parse(ReaderScroll.capture()))");
@@ -92,9 +104,5 @@ public final class ReadingFlowAcceptance {
         runner.jsTrue("Array.from(document.querySelectorAll('iframe')).some(f=>f.contentDocument && f.contentDocument.body.textContent.trim().length>10)");
       });
     }
-    runner.ui(() -> {
-      runner.a.prefs.edit().putBoolean("book_scroll", false).putBoolean("book_paged", false).apply();
-      runner.a.bookmarks.mode(false);
-    });
   }
 }

@@ -34,6 +34,38 @@ internal class ReaderViewModel(application: Application, private val saved: Save
     val navigation = DocumentRoute { library.locations.attach(DocumentSnapshot.capture(it)) }
     val playback = android.util.LruCache<String, PlaybackState>(64)
 
+    /** A configuration change may happen before the URI reaches DocumentOpening. */
+    class PositionLookup(
+        val document: DocumentSnapshot,
+        val fragment: String?,
+        val external: Boolean,
+        val result: Deferred<DocumentSnapshot?>,
+    )
+
+    var positionLookup: PositionLookup? = null
+        private set
+
+    fun lookupPosition(
+        document: DocumentSnapshot,
+        fragment: String? = null,
+        external: Boolean = false,
+        after: Deferred<Unit>? = null,
+    ): PositionLookup {
+        cancelPositionLookup()
+        val result = viewModelScope.async {
+            after?.await()
+            library.document(document)
+        }
+        return PositionLookup(document, fragment, external, result).also { positionLookup = it }
+    }
+
+    fun cancelPositionLookup(): Boolean {
+        val lookup = positionLookup ?: return false
+        positionLookup = null
+        lookup.result.cancel()
+        return true
+    }
+
     fun clearPlaybackProgress(id: String) {
         for((uri,state) in playback.snapshot()) if(DocRef(uri).id()==id)
             playback.put(uri,state.copy(position=0,ended=false))
