@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import app.reader404.library.TreeRow
 import app.reader404.library.WindowedTree
+import app.reader404.library.launchCleanup
 
 internal data class FileTransferPlan(
     val indexes: List<DirectoryIndex>,
@@ -75,7 +76,7 @@ internal class FileWorkflow(
         val old = selection
         selection = null
         val indexes = old?.indexes ?: return
-        val job = lifetime.launch(NonCancellable + Dispatchers.IO) { indexes.forEach { it.close() } }
+        val job = lifetime.launchCleanup(Dispatchers.IO) { indexes.forEach { it.close() } }
         cleanups.add(job)
         job.invokeOnCompletion { cleanups.remove(job) }
     }

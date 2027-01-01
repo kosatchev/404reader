@@ -9,6 +9,48 @@ internal class WindowedListTest {
         withTimeout(3000) { while (!condition()) delay(2) }
     }
 
+    @Test
+    fun closeAfterParentCancellationWaitsForOutstandingReads() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + Job())
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+        val list = WindowedList(scope, object : WindowedSource<String> {
+            override suspend fun count(query: String): Int {
+                started.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) {
+                        release.await()
+                        events.add("read finished")
+                    }
+                }
+            }
+
+            override suspend fun window(query: String, start: Int, limit: Int) = emptyList<String>()
+            override suspend fun close() { events.add("closed") }
+        })
+        try {
+            list.select("books")
+            withTimeout(3000) { started.await() }
+            scope.cancel()
+            list.close()
+            list.close()
+            val closing = async { list.awaitClosed() }
+            yield()
+            assertFalse(closing.isCompleted)
+            assertTrue(events.isEmpty())
+            release.complete(Unit)
+            withTimeout(3000) { closing.await() }
+            assertEquals(listOf("read finished", "closed"), events)
+        } finally {
+            release.complete(Unit)
+            list.close()
+            scope.cancel()
+        }
+    }
+
     private class Source : WindowedSource<String> {
         var closes = 0
         val requests = mutableListOf<Triple<String, Int, Int>>()

@@ -10,6 +10,7 @@ import app.reader404.library.WindowedTree
 import app.reader404.library.WindowedList
 import app.reader404.library.WindowedSource
 import app.reader404.library.WindowedState
+import app.reader404.library.launchCleanup
 
 import androidx.lifecycle.SavedStateHandle
 import java.io.Closeable
@@ -135,7 +136,7 @@ internal class BookmarkBrowser(
         activePlaces = null
         activeId = ""
         previous.close()
-        val job = scope.launch(NonCancellable) { previous.awaitClosed() }
+        val job = scope.launchCleanup { previous.awaitClosed() }
         retired.add(job)
         job.invokeOnCompletion { retired.remove(job) }
     }

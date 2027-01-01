@@ -157,7 +157,7 @@ internal class WindowedTree<T>(scope: CoroutineScope, private val rootFactory: (
 
     private fun retire(sources: List<TreeSource<T>>) {
         if (sources.isEmpty()) return
-        val job = lifetime.launch(NonCancellable, start = CoroutineStart.LAZY) {
+        val job = lifetime.launchCleanup(start = CoroutineStart.LAZY) {
             rows.awaitRequests()
             sources.forEach { it.close() }
         }

@@ -10,6 +10,7 @@ import app.reader404.library.LibraryStore
 import app.reader404.library.ListScrollMemory
 import app.reader404.library.WindowedList
 import app.reader404.library.WindowedSource
+import app.reader404.library.launchCleanup
 import app.reader404.media.PlaybackState
 import app.reader404.storage.CacheMaintenance
 import app.reader404.storage.DocRef
@@ -102,7 +103,7 @@ internal class ReaderViewModel(application: Application, private val saved: Save
         reading = null
         previous.close()
         trackResource(
-            viewModelScope.launch(NonCancellable + Dispatchers.IO) {
+            viewModelScope.launchCleanup(Dispatchers.IO) {
                 try {
                     previous.awaitClosed()
                 } catch (failure: Throwable) {
@@ -129,7 +130,7 @@ internal class ReaderViewModel(application: Application, private val saved: Save
 
     fun releaseUi(lease: ReadingDocument.Lease, fence: Deferred<Unit>?) {
         trackResource(
-            viewModelScope.launch(NonCancellable + Dispatchers.IO) {
+            viewModelScope.launchCleanup(Dispatchers.IO) {
                 try {
                     fence?.await()
                 } finally {
@@ -240,7 +241,7 @@ internal class ReaderViewModel(application: Application, private val saved: Save
         playback.evictAll()
         covers.clear()
         documentPreviews.clear()
-        viewModelScope.launch(NonCancellable) {
+        viewModelScope.launchCleanup {
             opening.awaitClosed()
             source.awaitClosed()
             historyDocuments.awaitClosed()

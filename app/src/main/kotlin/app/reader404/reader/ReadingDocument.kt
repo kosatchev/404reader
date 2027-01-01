@@ -2,6 +2,7 @@ package app.reader404.reader
 
 import app.reader404.formats.OcrPdfEngine
 import app.reader404.library.DocumentSnapshot
+import app.reader404.library.launchCleanup
 import app.reader404.storage.DocRef
 
 import java.io.Closeable
@@ -81,7 +82,7 @@ internal class ReadingDocument(
     private fun releaseIfUnused() {
         if (!retired || leases != 0 || releasing) return
         releasing = true
-        scope.launch(NonCancellable + dispatcher) {
+        scope.launchCleanup(dispatcher) {
             try {
                 var failure: Throwable? = null
                 try {

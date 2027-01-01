@@ -21,6 +21,7 @@ import app.reader404.formats.ZimDocument
 import app.reader404.formats.ZimSite
 import app.reader404.formats.zim.ZimException
 import app.reader404.library.ReadingBookmark
+import app.reader404.library.launchCleanup
 import app.reader404.reader.DocumentRoute
 import app.reader404.reader.ReadingStyle
 import app.reader404.reader.ReadingTheme
@@ -31,7 +32,6 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -413,7 +413,7 @@ internal class ZimReaderSession(
         dismissTitles()
         lookup?.cancel()
         view.destroyReaderView()
-        app.lifecycleScope.launch(NonCancellable + Dispatchers.IO) {
+        app.lifecycleScope.launchCleanup(Dispatchers.IO) {
             try {
                 lookup?.join()
                 site.close()

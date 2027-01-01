@@ -169,7 +169,7 @@ internal class WindowedList<T>(
         windowJobs.clear()
         state.value = WindowedState(generation = generation)
         closeJob =
-            scope.launch(NonCancellable) {
+            scope.launchCleanup {
                 ArrayList(jobs).joinAll()
                 source.close()
             }

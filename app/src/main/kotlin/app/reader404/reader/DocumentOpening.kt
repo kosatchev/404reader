@@ -1,6 +1,7 @@
 package app.reader404.reader
 
 import app.reader404.library.DocumentSnapshot
+import app.reader404.library.launchCleanup
 
 import java.io.Closeable
 import java.util.concurrent.ConcurrentHashMap
@@ -172,7 +173,7 @@ internal class DocumentOpening(
     }
 
     private fun retire(prepared: DocumentLoader.Prepared) {
-        track(scope.launch(NonCancellable + dispatcher) { prepared.discard() })
+        track(scope.launchCleanup(dispatcher) { prepared.discard() })
     }
 
     fun cancel(afterToken: Int = 0): Int {

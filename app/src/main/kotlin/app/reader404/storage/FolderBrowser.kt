@@ -8,6 +8,7 @@ import app.reader404.library.TreeSource
 import app.reader404.library.TreePlacement
 import app.reader404.library.WindowedTree
 import app.reader404.library.WindowedSource
+import app.reader404.library.launchCleanup
 
 import android.content.Context
 import android.net.Uri
@@ -379,7 +380,7 @@ internal class FolderBrowser(
         val previous = current ?: return
         current = null
         previous.close()
-        val job = scope.launch(NonCancellable) { previous.awaitClosed() }
+        val job = scope.launchCleanup { previous.awaitClosed() }
         retired.add(job)
         job.invokeOnCompletion { retired.remove(job) }
     }
@@ -392,7 +393,7 @@ internal class FolderBrowser(
         selection.value = 0
         selectedFolders.value = 0
         previous.close()
-        val job = scope.launch(NonCancellable) { previous.awaitClosed() }
+        val job = scope.launchCleanup { previous.awaitClosed() }
         retired.add(job)
         job.invokeOnCompletion { retired.remove(job) }
     }

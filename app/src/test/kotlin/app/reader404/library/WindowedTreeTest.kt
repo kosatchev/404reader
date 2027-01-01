@@ -94,6 +94,26 @@ internal class WindowedTreeTest {
         assertTrue(opened.all { it.closes == 1 })
     }
 
+    @Test fun cancellationDuringRebuildClosesBothSetsOfBranchesOnce() = runBlocking {
+        val scope = CoroutineScope(coroutineContext + Job())
+        val opened = mutableListOf<Source>()
+        val tree = WindowedTree(scope) { Source(items, opened) }
+        try {
+            tree.select("")
+            ready(tree, 1)
+            assertTrue(tree.toggle(row(tree, 0)))
+            ready(tree, 2)
+            tree.refresh(rebuild = true)
+        } finally {
+            scope.cancel()
+            tree.close()
+            tree.close()
+            withTimeout(3000) { tree.awaitClosed() }
+        }
+        assertEquals(4, opened.size)
+        assertTrue(opened.all { it.closes == 1 })
+    }
+
     @Test fun closingTheTreeRejectsOutstandingActionsWithoutOpeningMoreSources() = runBlocking {
         val opened = mutableListOf<Source>()
         val tree = WindowedTree(this) { Source(items, opened) }
