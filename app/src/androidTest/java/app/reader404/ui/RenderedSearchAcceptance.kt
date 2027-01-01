@@ -93,13 +93,13 @@ internal object RenderedSearchAcceptance {
             runMarkdown(r)
         } finally { worker.shutdownNow(); worker.awaitTermination(10, TimeUnit.SECONDS) }
     }
-    @JvmStatic fun runUi(r: AcceptanceRunner) {
+    @JvmStatic fun runUi(r: AcceptanceRunner) = r.withBookPreferences {
         r.step("full-book search uses the rendered index and reveals each match in the reading UI") {
             verifyMatches(r, startSearch(r))
         }
     }
 
-    @JvmStatic fun runResume(r: AcceptanceRunner) {
+    @JvmStatic fun runResume(r: AcceptanceRunner) = r.withBookPreferences {
         val app = r.a
         check(app.packageName.endsWith(".qa"))
         val reader = startSearch(r)
@@ -169,7 +169,7 @@ internal object RenderedSearchAcceptance {
         r.check(!reader.searchModel.changes.value.visible, "closing search stops its work")
     }
 
-    @JvmStatic fun runMarkdown(r: AcceptanceRunner) {
+    @JvmStatic fun runMarkdown(r: AcceptanceRunner) = r.withBookPreferences {
         for (mode in 0..2) {
             r.step("Markdown reveals both off-screen code matches, mode=$mode") {
                 r.ui { r.a.prefs.edit().putBoolean("book_paged", mode == 1).putBoolean("book_scroll", mode == 2).apply() }

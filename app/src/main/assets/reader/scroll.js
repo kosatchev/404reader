@@ -119,6 +119,8 @@
         item.ready = true;
         const style = doc.createElement('style');
         style.textContent = (cfg.frameCss || '') + 'html{overflow-y:hidden!important;min-height:0!important;height:auto!important}body{display:flow-root!important;min-height:0!important;height:auto!important}body *{min-height:0!important}section,article{height:auto!important;break-before:auto!important;break-after:auto!important}';
+        // In quirks mode an auto-height body can fill the iframe even after its content shrinks.
+        if (doc.compatMode === 'BackCompat') style.textContent += 'body{height:max-content!important}';
         // Viewport-relative chapter styles must use the reader viewport, not the growing iframe.
         const viewportRules = [];
         function rules(list) {

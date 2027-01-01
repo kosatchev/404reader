@@ -100,6 +100,39 @@ public class ReadingThemeActivityTest {
   }
 
   @Test
+  public void chmScrollBackgroundFollowsTheWebThemeSwitchAcrossReloads() throws Exception {
+    File file = new File(app.getFilesDir(), "transparent-chapter.chm");
+    Files.copy(
+        Path.of("../testdata/chm/manual-cp1251.chm"),
+        file.toPath(),
+        StandardCopyOption.REPLACE_EXISTING);
+    app.prefs.edit()
+        .putString(ReadingTheme.KEY, "night_blue")
+        .putBoolean(ReadingTheme.WEB, false)
+        .putBoolean("book_scroll", true)
+        .apply();
+    app.openUri(Uri.fromFile(file), "application/vnd.ms-htmlhelp");
+    await(() -> app.readerSession instanceof BookReaderSession);
+    var reader = (BookReaderSession) app.readerSession;
+    assertScrollBackground(reader, "#ffffff");
+    app.prefs.edit().putBoolean(ReadingTheme.WEB, true).apply();
+    reader.reloadReading();
+    assertScrollBackground(reader, "#142132");
+    app.prefs.edit().putBoolean(ReadingTheme.WEB, false).apply();
+    reader.reloadReading();
+    assertScrollBackground(reader, "#ffffff");
+  }
+
+  private void assertScrollBackground(BookReaderSession reader, String color) throws IOException {
+    Uri uri = Uri.parse(reader.view.getUrl());
+    assertEquals("/__reader404__/scroll.html", uri.getPath());
+    try (InputStream data = reader.intercept(uri).getData()) {
+      String html = new String(data.readAllBytes(), StandardCharsets.UTF_8);
+      assertTrue("Expected scroll background " + color, html.contains("background:" + color + "}"));
+    }
+  }
+
+  @Test
   public void chmCheckboxThemesPresentationOnlyAndPersistsAcrossReloads() throws Exception {
     File file = new File(app.getFilesDir(), "author.chm");
     Files.copy(

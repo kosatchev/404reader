@@ -90,6 +90,7 @@ internal class BookReaderSession(
         for (i in chapterWeights.indices) offsets[i + 1] = offsets[i] + chapterWeights[i]
     }
     private val totalWeight = chapterOffsets.last().coerceAtLeast(1L)
+    private var pageBackground = android.graphics.Color.WHITE
     @Volatile private var scrollHtml = ""
     private var captureRetries = 0
     private var searchSource: BookTextRenderer? = null
@@ -451,9 +452,8 @@ internal class BookReaderSession(
             book.readerLanguage =
                 app.getResources().getConfiguration().getLocales().get(0).getLanguage()
         }
-        view.setBackgroundColor(
-            if (override) pagePalette.background else android.graphics.Color.WHITE
-        )
+        pageBackground = if (override) pagePalette.background else android.graphics.Color.WHITE
+        view.setBackgroundColor(pageBackground)
     }
 
     fun reloadReading() {
@@ -612,7 +612,7 @@ internal class BookReaderSession(
             }
             scrollHtml = BookScroll.html(book, destination.chmPath, position,
                 app.assets.open("reader/scroll.js").bufferedReader().use { it.readText() },
-                String.format("#%06x", ReadingThemeUi.palette(app).background and 0xffffff),
+                String.format("#%06x", pageBackground and 0xffffff),
                 if (book.format == "chm") "" else TextZoomController.REFLOW)
             if (jump && inScroll) {
                 view.evaluateJavascript("ReaderScroll.go($position)", null)

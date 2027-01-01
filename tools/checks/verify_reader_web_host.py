@@ -119,6 +119,17 @@ for(let n=0;n<300;n++) {
 check(document.querySelectorAll('iframe').length<=64,'bounded live chapter window');
 """
 
+SHORT_CHAPTER_TEST = r"""
+const frame = document.querySelector('#chapters iframe'), doc = frame.contentDocument;
+check(doc.compatMode === 'BackCompat', 'chapter has no doctype');
+for (const height of [64, 1200, 96]) {
+  doc.querySelector('p').style.height = height + 'px';
+  dispatchEvent(new Event('resize'));
+  check(frame.offsetHeight === height, 'chapter follows content at ' + height + 'px',
+        {actual: frame.offsetHeight});
+}
+"""
+
 THEME_MOTION_TEST = r"""
 await wait(80);
 const flow=document.getElementById('reader-page-flow'), sample=flow.querySelector('p');
@@ -186,6 +197,10 @@ window.mermaid={initialize(){},async render(){window.__powerRenders++;if(window.
         '  window.__powerHeights={sum,heightChanged,indexAt};windowAt(current);')
     config="window.readerScrollConfig={index:5000,position:{path:'chapter5000'},chapters:Array.from({length:10000},(_,i)=>({path:'chapter'+i,url:'about:blank',label:'Chapter '+i,weight:6000}))};"
     cases.append(('continuous-height-index',390,844,'<div id="before"></div><main id="chapters"></main><div id="after"></div>',config+flow,HEIGHT_INDEX_TEST))
+    short = "window.readerScrollConfig={index:0,position:{path:'short'},chapters:[{path:'short',url:'short.html',label:'Short',weight:100}]};"
+    cases.append(('continuous-short-chapter',390,844,
+                  '<style>iframe{border:0}</style><div id="before"></div><main id="chapters"></main><div id="after"></div>',
+                  short + (assets / 'scroll.js').read_text(), SHORT_CHAPTER_TEST))
     if args.theme_script:
         themed='<div id="reader-page-viewport"><div id="reader-page-flow">'+''.join('<p>Paragraph '+str(n)+'</p>' for n in range(1000))+'</div></div>'
         cases.append(('theme-page-motion',390,844,themed,args.theme_script.read_text(),THEME_MOTION_TEST))
@@ -229,6 +244,7 @@ check(notifications.length && !notifications.at(-1).state.overview && Math.abs(n
     """
     with tempfile.TemporaryDirectory(prefix='404-reader-web-') as directory:
         directory = Path(directory)
+        (directory / 'short.html').write_text('<body style="margin:0"><p style="height:64px;margin:0">Short chapter</p></body>')
         for name, width, height, body, engine, test in cases:
             page = directory / (name + '.html')
             page.write_text('<!doctype html><meta charset="utf-8"><style>body{margin:12px;font:16px/1.4 sans-serif}</style>'

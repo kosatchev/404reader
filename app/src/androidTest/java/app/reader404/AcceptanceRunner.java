@@ -1332,7 +1332,42 @@ public final class AcceptanceRunner extends Instrumentation {
     awaitBook(name, previous.get());
   }
 
+  private void openBookSearchResult(int count, int index) throws Exception {
+    until(
+        () ->
+            state(
+                () -> {
+                  BookReaderSession reader = (BookReaderSession) a.readerSession;
+                  var search = reader.getSearchModel().getChanges().getValue();
+                  if (!search.getVisible() || search.getIndexing() || search.getSearching()
+                      || search.getResults().size() != count) return false;
+                  reader.openSearchResult(search.getResults().get(index));
+                  return true;
+                }));
+  }
+
+  public void withBookPreferences(Check test) throws Exception {
+    SharedPreferences prefs = a.prefs;
+    SharedPreferences.Editor restore = prefs.edit();
+    for (String key : new String[] {"book_scroll", "book_paged", ReadingTheme.WEB, "javascript", "network"}) {
+      if (prefs.contains(key)) restore.putBoolean(key, prefs.getBoolean(key, false));
+      else restore.remove(key);
+    }
+    restore.putString(ReadingTheme.KEY, prefs.getString(ReadingTheme.KEY, null));
+    try {
+      test.run();
+    } finally {
+      // Instrumentation can exit immediately after this block. Wait for the preferences
+      // on its worker thread so the next process sees the original reading mode.
+      check(restore.commit(), "restore book preferences before instrumentation exits");
+    }
+  }
+
   public void chmTests() throws Exception {
+    withBookPreferences(this::checkChm);
+  }
+
+  private void checkChm() throws Exception {
     step(
         "CHM SAF, Windows-1251, CSS and image in real WebView",
         () -> {
@@ -1342,6 +1377,8 @@ public final class AcceptanceRunner extends Instrumentation {
                       .edit()
                       .putBoolean("javascript", true)
                       .putBoolean("network", false)
+                      .putBoolean("book_scroll", false)
+                      .putBoolean("book_paged", false)
                       .putBoolean(ReadingTheme.WEB, false)
                       .apply());
           chmOpen("manual-cp1251.chm");
@@ -1403,17 +1440,7 @@ public final class AcceptanceRunner extends Instrumentation {
                 r.searchDialog();
                 r.searchQuery("МОСКВА");
               });
-          until(
-              () ->
-                  state(
-                      () -> {
-                        BookReaderSession r = (BookReaderSession) a.readerSession;
-                        return !r.getIndexing() && r.getResults().size() == 2;
-                      }));
-          ui(
-              () ->
-                  ((BookReaderSession) a.readerSession)
-                      .openSearchResult(((BookReaderSession) a.readerSession).getResults().get(0)));
+          openBookSearchResult(2, 0);
           until(() -> state(() -> a.ready && a.finding && a.searchTotal > 0));
           ui(() -> a.closeSearch());
         });
@@ -1566,6 +1593,30 @@ public final class AcceptanceRunner extends Instrumentation {
                       "encoding preference retained"));
         });
     chmLayoutTests();
+    step(
+        "CHM whole-book mode keeps a transparent chapter readable with and without theme colors",
+        () -> {
+          ui(() -> a.prefs.edit()
+              .putBoolean("book_scroll", true)
+              .putString(ReadingTheme.KEY, "night_blue")
+              .apply());
+          chmOpen("manual-cp1251.chm");
+          checkChmScrollColors("rgb(255, 255, 255)", "rgb(0, 0, 0)");
+          ui(() -> {
+            a.prefs.edit().putBoolean(ReadingTheme.WEB, true).apply();
+            ((BookReaderSession) a.readerSession).reloadReading();
+          });
+          until(() -> state(() -> a.ready));
+          checkChmScrollColors("rgb(20, 33, 50)", "rgb(222, 232, 242)");
+        });
+  }
+
+  private void checkChmScrollColors(String background, String text) throws Exception {
+    jsTrue("window.ReaderScroll && getComputedStyle(document.body).backgroundColor === '" + background
+        + "' && Array.from(document.querySelectorAll('iframe')).some(f => {"
+        + "const d = f.contentDocument, p = d && d.getElementById('term');"
+        + "return p && p.innerText.includes('Москва и поиск CHM')"
+        + " && f.contentWindow.getComputedStyle(p).color === '" + text + "';})");
   }
 
   private void selectChmLayout(BookReaderSession reader, int label, String mode) throws Exception {
@@ -1666,6 +1717,12 @@ public final class AcceptanceRunner extends Instrumentation {
   }
 
   public void officeTests() throws Exception {
+    withBookPreferences(this::checkOffice);
+  }
+
+  private void checkOffice() throws Exception {
+    // These checks inspect the chapter DOM directly. Continuous reading embeds it in a frame.
+    ui(() -> a.prefs.edit().putBoolean("book_scroll", false).putBoolean("book_paged", false).apply());
     for (String[] sample :
         new String[][] {
           {"word", "reader.docx", "ORCHIDWORD101"},
@@ -3325,17 +3382,7 @@ public final class AcceptanceRunner extends Instrumentation {
                 r.searchDialog();
                 r.searchQuery("ORCHID505");
               });
-          until(
-              () ->
-                  state(
-                      () -> {
-                        BookReaderSession r = (BookReaderSession) a.readerSession;
-                        return !r.getIndexing() && r.getResults().size() == 2;
-                      }));
-          ui(
-              () ->
-                  ((BookReaderSession) a.readerSession)
-                      .openSearchResult(((BookReaderSession) a.readerSession).getResults().get(0)));
+          openBookSearchResult(2, 0);
           until(() -> state(() -> a.ready && a.finding && a.searchTotal > 0));
           ui(() -> a.closeSearch());
         });
@@ -3484,18 +3531,7 @@ public final class AcceptanceRunner extends Instrumentation {
                 r.searchDialog();
                 r.searchQuery("KINDLE606");
               });
-          until(
-              () ->
-                  state(
-                      () -> {
-                        BookReaderSession r = (BookReaderSession) a.readerSession;
-                        return !r.getIndexing() && r.getResults().size() == 2;
-                      }));
-          ui(
-              () -> {
-                BookReaderSession r = (BookReaderSession) a.readerSession;
-                r.openSearchResult(r.getResults().get(1));
-              });
+          openBookSearchResult(2, 1);
           until(() -> state(() -> a.ready));
           ui(
               () -> {
