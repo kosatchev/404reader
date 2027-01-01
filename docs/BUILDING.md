@@ -132,6 +132,11 @@ The `composeBom` entry in the version catalog aligns Compose UI, Foundation,
 Material 3 and the Compose test libraries. Change that entry to update them
 together. The Compose compiler plugin follows the Kotlin version.
 
+The `constraints` block in `app/build.gradle.kts` sets minimum versions for
+selected transitive dependencies. Gradle applies each constraint only when
+the module is present. Use `:app:writeRuntimeDependencies` to see the resolved
+release versions in `app/build/reports/runtime-dependencies.txt`.
+
 Use the same repository/lint profiles for direct wrapper commands:
 
 ```sh

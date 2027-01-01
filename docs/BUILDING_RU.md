@@ -133,6 +133,11 @@ HTTPS-адрес одновременно для Gradle и Robolectric. Исто
 Material 3 и библиотек тестирования Compose. Для совместного обновления этих
 библиотек измените эту запись. Версию плагина компилятора Compose задаёт версия Kotlin.
 
+Блок `constraints` в `app/build.gradle.kts` задаёт минимальные версии отдельных
+транзитивных зависимостей. Gradle применяет ограничение, только если модуль уже
+входит в граф. Задача `:app:writeRuntimeDependencies` записывает выбранные для
+release версии в `app/build/reports/runtime-dependencies.txt`.
+
 При прямом запуске wrapper подключайте те же профили репозиториев и lint:
 
 ```sh

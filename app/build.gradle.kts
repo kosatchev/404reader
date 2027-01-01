@@ -131,6 +131,17 @@ dependencies {
     implementation(libs.tesseract4android)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+
+    // Keep transitive version floors without pulling in modules after their parent is removed.
+    constraints {
+        implementation(libs.androidx.core.ktx)
+        implementation(libs.androidx.appcompat)
+        implementation(libs.androidx.navigationevent.compose)
+        implementation(libs.androidx.annotation.experimental)
+        implementation(libs.errorprone.annotations)
+        testImplementation(libs.androidx.test.junit)
+        testImplementation(libs.androidx.tracing)
+    }
 }
 
 val checkRarKernel = tasks.register<Exec>("checkRarKernel") {
