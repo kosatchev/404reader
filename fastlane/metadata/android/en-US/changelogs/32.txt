@@ -1,0 +1,3 @@
+Read single-file and split ZIM encyclopedias offline. Find articles by title or full text when an index is available. See highlighted excerpts, follow links and bookmark your place.
+Fixed stalls when switching from EPUB to ZIM and improved recovery after an interrupted book search.
+Set internet and local network access separately. On Android 17 and later, enabling local network access requests permission.

@@ -2,6 +2,7 @@
 
 <b>Formats</b>
 • Books: EPUB, FB2/FB2.ZIP, DRM-free MOBI/AZW3, CHM, Markdown and TXT.
+• Offline encyclopedias in single-file and split ZIM archives. Add the folder and open .zimaa for a split archive. Search by title or, with a compatible index, by words in the articles. Follow links and bookmark your position.
 • Scans: PDF with text search and offline English/Russian OCR; DjVu with an embedded text layer.
 • Saved websites: HTML/XHTML folders with local images, styles, JavaScript and links; MHT/MHTML archives.
 • Documents: DOCX, DOC, RTF, ODT and FODT with text reflow.

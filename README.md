@@ -4,7 +4,7 @@
 
 **English** · [Русский](README_RU.md)
 
-**1.1.0** · Android 8.0 or later (API 26).
+**1.2.0** · Android 8.0 or later (API 26).
 
 An offline document and media reader for Android. Open books, scans, web archives, office documents and a whole folder of pictures or videos in one app. English and Russian interfaces are included; internet resources are disabled by default.
 
@@ -12,12 +12,12 @@ An offline document and media reader for Android. Open books, scans, web archive
 
 ## In this release
 
-- Read RAR7 comics, including solid archives and mixed RAR5/RAR7 streams, with a built-in Apache-2.0 RAR decoder.
-- RAR4/RAR5 page extraction is optimized; [comparative measurements](docs/rar/PERFORMANCE_RU.md) describe the tested archives and phone.
-- Archive failures retain their actual category through page loading. Long error messages wrap within the visible page or thumbnail.
-- Existing reading controls, format settings, folder operations and portable reading data carry forward into 1.0 without a library schema change.
+- Read single-file and split ZIM encyclopedias offline. Follow internal links and bookmark your place in an article.
+- Find articles by title or search the text when the archive has a compatible index. Matching words are highlighted in excerpts.
+- Switch between an EPUB and a web archive more reliably. Interrupted book searches resume indexing missing chapters.
+- Copy or move documents between folders with better protection for the destination folder’s reading data.
 
-[Changes in 1.1.0](docs/releases/1.1.0.md) · [Architecture](docs/ARCHITECTURE_RU.md)
+[Changes in 1.2.0](docs/releases/1.2.0.md) · [Architecture](docs/ARCHITECTURE_RU.md)
 
 ## Screenshots
 

@@ -1,15 +1,15 @@
 # F-Droid build recipe
 
-The recipe in [metadata/app.reader404.yml](metadata/app.reader404.yml) targets the
-v1.1.0 tag, version code 31, and retains the 1.0.0 build. It can be copied into an `fdroiddata`
-checkout; it does not submit or publish the application.
+The recipe in [metadata/app.reader404.yml](metadata/app.reader404.yml) targets
+v1.2.0 (version code 32) and retains the 1.0.0 and 1.1.0 builds. To test it in an
+`fdroiddata` checkout, first make sure the target tag is available in the source repository.
 
 ```sh
 cp tools/fdroid/metadata/app.reader404.yml /path/to/fdroiddata/metadata/
 cd /path/to/fdroiddata
 fdroid lint app.reader404
 fdroid rewritemeta app.reader404
-fdroid build --test --stop --scan-binary app.reader404:31
+fdroid build --test --stop --scan-binary app.reader404:32
 ```
 
 ## App listing
