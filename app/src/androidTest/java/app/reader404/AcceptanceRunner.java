@@ -319,12 +319,17 @@ public final class AcceptanceRunner extends Instrumentation {
     step(
         "Opening an image automatically creates a naturally sorted album",
         () -> {
-          ui(() -> a.openUri(Uri.fromFile(new File(directory, "2.jpg")), "image/jpeg"));
+          AtomicReference<ReaderSession> previous = new AtomicReference<>();
+          ui(() -> {
+            previous.set(a.readerSession);
+            a.openUri(Uri.fromFile(new File(directory, "2.jpg")), "image/jpeg");
+          });
           until(
               () ->
                   state(
                       () ->
                           a.ready
+                              && a.readerSession != previous.get()
                               && a.readerSession instanceof ImageReaderSession
                               && ((ImageReaderSession) a.readerSession).index != null));
           ImageReaderSession images = (ImageReaderSession) a.readerSession;
@@ -335,14 +340,14 @@ public final class AcceptanceRunner extends Instrumentation {
               () -> {
                 check(!a.getWorkspace().getValue().getSourceVisible(), "source hidden");
                 images.canvas.setMode(PdfReadMode.PAGED);
-                images.go(1);
+                images.go(images.sequence.index(1, 0));
               });
-          until(() -> state(() -> images.poster(1) != null));
+          until(() -> state(() -> images.poster(images.sequence.index(1, 0)) != null));
           ui(
               () -> {
                 images.canvas.setZoom(
                     2, images.canvas.getWidth() / 2f, images.canvas.getHeight() / 2f);
-                check(images.poster(1) != null, "poster survives zoom");
+                check(images.poster(images.sequence.index(1, 0)) != null, "poster survives zoom");
                 images.canvas.setZoom(.2f, 100, 100);
                 check(images.canvas.grid(), "inline thumbnails");
               });
@@ -353,16 +358,19 @@ public final class AcceptanceRunner extends Instrumentation {
           ImageReaderSession images = (ImageReaderSession) a.readerSession;
           int gif =
               images.index.imagePosition(Uri.fromFile(new File(directory, "15.gif")).toString());
+          check(gif >= 0, "GIF is present in the album");
           ui(
               () -> {
                 images.canvas.setZoom(1, 0, 0);
                 images.canvas.setMode(PdfReadMode.PAGED);
-                images.go(gif);
+                images.go(images.sequence.index(gif, 0));
               });
-          until(() -> state(() -> images.animation != null));
+          // The projection can change when a GIF is recognized as a single, animated page.
+          until(() -> state(() -> images.animation != null
+              && images.sequence.part(images.canvas.currentPage()).getSource() == gif));
           ui(
               () -> {
-                check(images.animationPage == gif, "central image owns decoder");
+                check(images.animationPage == images.canvas.currentPage(), "central image owns decoder");
                 images.active(false);
                 check(images.animation == null, "stopped in background");
                 images.active(true);
