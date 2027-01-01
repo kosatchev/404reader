@@ -54,6 +54,25 @@ public class EbookTest {
   }
 
   @Test
+  public void relativeFileKeepsTemporaryDataBesideTheBookUntilClose() throws Exception {
+    File file = Files.createTempFile(new File(".").toPath(), "local-book-", ".txt")
+        .getFileName().toFile();
+    try {
+      Files.writeString(file.toPath(), "Chapter one");
+      File data;
+      try (EbookBook book = new EbookBook(file, file.getName(), "txt", key -> "", null)) {
+        data = book.data;
+        assertTrue(data.isDirectory());
+        assertEquals(file.getAbsoluteFile().getParentFile(), data.getParentFile());
+        assertTrue(book.html(book.home).contains("Chapter one"));
+      }
+      assertFalse(data.exists());
+    } finally {
+      Files.deleteIfExists(file.toPath());
+    }
+  }
+
+  @Test
   public void epub3UsesSpineOrderMetadataAndNestedNavigation() throws Exception {
     EbookBook b = book("reader3.epub");
     assertEquals("EPUB Контроль", b.title);

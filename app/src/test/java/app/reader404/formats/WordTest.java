@@ -36,6 +36,15 @@ public class WordTest {
     return text.toString();
   }
 
+  @Test public void docFieldLinksHandleBothUrlGroupsAndMissingTargets() {
+    String url = "https://example.org/doc";
+    assertEquals(url, WordDoc.fieldLink("HYPERLINK \"" + url + "\""));
+    assertEquals(url, WordDoc.fieldLink("HYPERLINK " + url));
+    assertEquals("#chapter", WordDoc.fieldLink("HYPERLINK \\l \"chapter\""));
+    assertEquals("", WordDoc.fieldLink("HYPERLINK"));
+    assertEquals("", WordDoc.fieldLink("HYPERLINK \"\""));
+  }
+
   @Test public void docxMetadataHeadingsAndUnicodeArePreserved() throws Exception {
     EbookBook b = book("reader.docx");
     assertEquals("Word Контроль", b.title); assertEquals("Иван Читатель", b.author);

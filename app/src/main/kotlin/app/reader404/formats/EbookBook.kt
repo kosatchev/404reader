@@ -63,7 +63,8 @@ constructor(
 
     init {
         kindle = originalFingerprint != null
-        data = Files.createTempDirectory(file.getParentFile().toPath(), "book-data-").toFile()
+        val parent = file.toPath().toAbsolutePath().parent ?: throw IOException("book_invalid")
+        data = Files.createTempDirectory(parent, "book-data-").toFile()
         try {
             when (format) {
                 "rtf" -> RtfBook(this).read(file)

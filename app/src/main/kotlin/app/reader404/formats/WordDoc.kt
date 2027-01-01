@@ -295,10 +295,9 @@ internal class WordDoc(val book: EbookBook) {
                 }
                 if (ch.code == 0x14) {
                     flush(visible, destination)
-                    if (!fields.isEmpty()) {
-                        val f: WordDoc.Field = fields.peek()
-                        f.result = true
-                        f.link = fieldLink(f.instruction.toString())
+                    fields.peek()?.let { field ->
+                        field.result = true
+                        field.link = fieldLink(field.instruction.toString())
                     }
                     continue
                 }
@@ -307,9 +306,9 @@ internal class WordDoc(val book: EbookBook) {
                     if (!fields.isEmpty()) fields.pop()
                     continue
                 }
-                if (!fields.isEmpty() && !fields.peek().result) {
-                    if (fields.peek().instruction.length < 4096)
-                        fields.peek().instruction.append(ch)
+                val field = fields.peek()
+                if (field != null && !field.result) {
+                    if (field.instruction.length < 4096) field.instruction.append(ch)
                     continue
                 }
                 var link: String = ""
@@ -439,11 +438,9 @@ internal class WordDoc(val book: EbookBook) {
             if (local.find()) return "#" + local.group(1)
             val external: Matcher =
                 Pattern.compile("(?i)HYPERLINK\\s+(?:\"([^\"]+)\"|(\\S+))").matcher(instruction)
-            return if (external.find())
-                WordBuilder.safeLink(
-                    if (external.group(1) == null) external.group(2) else external.group(1)
-                )
-            else ""
+            if (!external.find()) return ""
+            val link = external.group(1) ?: external.group(2) ?: return ""
+            return WordBuilder.safeLink(link)
         }
     }
 }

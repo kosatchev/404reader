@@ -2,6 +2,7 @@ package app.reader404.formats
 
 import java.io.File
 import java.io.FileNotFoundException
+import java.nio.file.Files
 import java.util.function.Function
 import org.json.JSONArray
 import org.junit.Assert.*
@@ -48,7 +49,9 @@ class BookResourcesTest {
                 exported.put(org.json.JSONObject(fixture.toString()).put("html", html))
             }
         }
-        File("build/reports/rendered-search/fixtures.json").apply { parentFile.mkdirs(); writeText(exported.toString(2)) }
+        val directory = File("build/reports/rendered-search")
+        Files.createDirectories(directory.toPath())
+        directory.resolve("fixtures.json").writeText(exported.toString(2))
     }
 
     @Test fun anIndexProfileKeepsItsPresentationWhileReadingSettingsChange() {
