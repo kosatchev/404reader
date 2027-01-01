@@ -406,6 +406,10 @@ adb -s "$SERIAL" shell run-as app.reader404.qa unlink "$sample"
 adb -s "$SERIAL" shell run-as app.reader404.qa rmdir "files/fixtures/$folder"
 ```
 
+To exercise full-text search instead of the default title prefix, add
+`-e fullText xml` to the first invocation for this sample. The expected
+article is still `XHTML`. Use a fresh directory for each pair of runs.
+
 The first process opens the home page via SAF, searches for the article,
 reads its resources through the local site handler, follows an internal
 link and saves a bookmark after scrolling. The second process checks both
@@ -482,6 +486,7 @@ The six Kiwix archives above also passed all 42 reading and restoration
 checks. After restarting the app, both saved progress and the bookmark
 returned to the same article at the original offset of 120 CSS pixels.
 The largest observed cluster cache held 2,095,933 bytes.
+
 ### Cancelling a selection and recreating the activity
 
 To interrupt a file selection while the library is reading its saved
@@ -499,3 +504,123 @@ article, scroll offset and navigation history across another recreation.
 Opening the PDF during a title search releases the ZIM, and reopening it
 restores the same article and position.
 
+### Repeated opens and interrupted search
+
+For `zim-stress`, follow the [private copy instructions](#check-a-real-archive-on-android)
+through the hash comparison. Run the following command before the bookmark
+tests or cleanup. Replace `XHTML` with an indexed title if using a different
+archive. Use the same cleanup commands to remove the copy afterwards.
+
+```sh
+adb -s "$SERIAL" shell am instrument -w -r -e suite zim-stress \
+    -e archive "$folder/$file" -e article XHTML \
+    app.reader404.qa.test/app.reader404.AcceptanceRunner
+```
+
+Each of 24 cycles in one process opens the SAF URI, finds and displays the
+article, releases the UI and document, then waits for the document to close.
+The test checks for an open archive descriptor during reading and requires
+zero archive descriptors and zero cached cluster bytes after each close.
+The 49 `ZIM_STRESS` samples cover the initial state and both points in each
+cycle. They include process PSS in KiB, managed and native heap usage in
+bytes, total descriptor counts and cumulative archive bytes read for the
+current document. After every sixth cycle, the test
+requests garbage collection and records a separate `ZIM_RETAINED` sample.
+It counts the documents and WebViews still reachable through weak references
+from all cycles so far. Collection timing varies, so these counts and memory
+samples are diagnostics. Compare them across cycles after WebView startup.
+
+#### Full-text search under load
+
+Pass `fullText` to `zim-stress` to exercise the index, previews and dialog
+on each open. Keep the QA app in the foreground and run one instrumentation
+suite at a time. The initial `archiveFds` count must be zero. After an
+interrupted run, the reader may reopen the previous archive on startup.
+Close it before measuring a fresh run.
+
+Use one to eight distinct queries separated by `|`, up to
+128 characters in total. Each query must fill the 32-result window and
+provide highlighted previews for the first and last results. Choose a
+starting article different from all first results. For example, with a
+private copy of `wikipedia_ru_all_mini_2026-10.zim`, run
+
+```sh
+adb -s "$SERIAL" shell "am instrument -w -r -e suite zim-stress \
+    -e archive '$folder/$file' -e article Москва \
+    -e fullText 'атом|Атом водорода|Теория относительности|и вакуум|атом физика|физика' \
+    app.reader404.qa.test/app.reader404.AcceptanceRunner"
+```
+
+Look for 24 passes, 24 `ZIM_SEARCH` records and `INSTRUMENTATION_CODE: -1`.
+Each cycle compares the ordered results of every query with the first
+cycle. The dialog cycles through the queries one at a time. It replaces a
+pending query, waits for the first highlighted preview, scrolls the Compose
+list forward and back, opens a result and returns to the starting article.
+Run the same command without `-e fullText` for the title-only baseline.
+
+For a short comparison on a shared device, add `-e cycles 6` to
+`zim-stress` and use at most six queries. Expect six passes and one
+retention sample. With the six queries above this exercises each query
+once in the dialog and repeats every index lookup six times. Both the
+short and default 24-cycle runs check cancellation and resource release.
+Compare equal cycle counts and use the full run to assess retention
+over time.
+
+- `index` records the duration and bytes read by each document search.
+  `titlesUs` and `firstUs` measure elapsed time from submitting the query
+  to the corresponding UI state, including input and preview delays.
+  `titlesBytes`, `firstBytes` and `scrollEndBytes` share the same starting
+  counter. It includes concurrent reads from this document.
+- `searchCancel` and `previewCancel` record requests to stop after observing
+  at least 16 KiB of input, time to stop in microseconds and further
+  reads. Check `cancelled` to distinguish a fast completion. Both operations must
+  be interrupted at least once. The test retries the preview after each
+  attempt.
+- `forward` and `backward` contain the dialog's Android FrameMetrics
+  total durations in microseconds during each scroll and settling period.
+  Compare them with the display period from `refreshHz`. A duration over
+  one period does not prove a missed presentation. `droppedReports` counts
+  lost metric samples. The parallel arrays `layoutUs`, `drawUs` and
+  `delayUs` report layout and measure, drawing and the system's unknown
+  delay for each frame in microseconds.
+
+#### Comparing ZIM result layouts
+
+Run the command above with `-e suite zim-scroll` and the same six queries.
+The suite opens the archive once. For each query it reads 32 results and
+their previews before scrolling the dialog in three states.
+
+- `pending` reserves space for previews while they are loading.
+- `plain` shows the available text without highlights.
+- `highlighted` shows the same text with the matched words highlighted.
+
+The order cycles through all six permutations. Each pass scrolls down one
+viewport and back to the top, then checks that the archive byte counter
+has stayed unchanged. Expect 18 passes, 18 `ZIM_SCROLL` records and
+`INSTRUMENTATION_CODE: -1`. Each record includes the query, state, list
+height in pixels, refresh rate and the same frame metrics as `ZIM_SEARCH`.
+Compare builds on the same device with the same window height. Use
+`zim-stress` with `fullText` to measure scrolling during actual loading.
+
+#### EPUB search during document switches
+
+To check the effect of switching away during EPUB search, run the following
+suite on the isolated QA build. Leave the screen unlocked and let the test
+move its own task to the background and back.
+
+```sh
+adb -s "$SERIAL" shell am instrument -w -r -e suite rendered-search-resume \
+    app.reader404.qa.test/app.reader404.AcceptanceRunner
+```
+
+Expect two passes. The first requires a stopped activity and an incomplete
+index. The second requires a complete index and checks the match counter,
+chapter navigation and highlighting in both chapters without a new query.
+
+On the Huawei VOG-L29 (Android 10, WebView 158.0.8127.92), Russian
+Wikipedia Chemistry and Ukrainian Wikivoyage each completed 24 cycles
+with normal collection and 24 with the extra collection requests. All 96
+cycles had one descriptor for the open archive and released it and the
+cluster cache on close. All eight weak-reference samples showed zero
+remaining documents and WebViews. The EPUB check passed five times.
+These measurements cover the reader process on this device.

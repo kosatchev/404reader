@@ -145,6 +145,7 @@ def main():
         'app/src/test/kotlin/app/reader404/ui/ZimReaderSessionTest.kt',
         'app/src/androidTest/java/app/reader404/ui/ZimAcceptance.kt',
         'app/src/androidTest/java/app/reader404/ui/ZimArchiveAcceptance.kt',
+        'app/src/androidTest/java/app/reader404/ui/ZimSearchStress.kt',
         'tools/lib/android_environment.py', 'tools/env.sh',
     ]
     required += ['app/src/main/assets/ocr/' + profile + '/tessdata/' + language + '.traineddata'

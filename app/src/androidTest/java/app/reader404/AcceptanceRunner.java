@@ -76,6 +76,8 @@ public final class AcceptanceRunner extends Instrumentation {
   public String suite = "";
   private String archive = "";
   private String article = "";
+  private String fullText = "";
+  private String cycles = "24";
   public final StringBuilder report = new StringBuilder();
   public String tree;
   public String fixtureAuthority;
@@ -96,6 +98,8 @@ public final class AcceptanceRunner extends Instrumentation {
     if (args != null) suite = args.getString("suite", "");
     if (args != null) archive = args.getString("archive", "");
     if (args != null) article = args.getString("article", "");
+    if (args != null) fullText = args.getString("fullText", "");
+    if ("zim-stress".equals(suite)) cycles = args.getString("cycles", "24");
     start();
   }
 
@@ -438,6 +442,9 @@ public final class AcceptanceRunner extends Instrumentation {
         finish(Activity.RESULT_OK, result);
         return;
       }
+      if ("zim-stress".equals(suite)) {
+        app.reader404.ui.ZimArchiveAcceptance.prepareStress(this, archive);
+      }
       a =
           (MainActivity)
               startActivitySync(
@@ -472,7 +479,8 @@ public final class AcceptanceRunner extends Instrumentation {
               + "\n");
       boolean fromBook = "webview-handoff".equals(suite);
       if ("zim".equals(suite) || "zim-split".equals(suite) || "zim-recovery".equals(suite) || fromBook
-          || "zim-real".equals(suite) || "zim-real-restore".equals(suite)) {
+          || "zim-real".equals(suite) || "zim-real-restore".equals(suite) || "zim-stress".equals(suite)
+          || "zim-scroll".equals(suite)) {
         if ("zim".equals(suite)) {
           app.reader404.ui.ZimAcceptance.run(this);
         } else if ("zim-split".equals(suite)) {
@@ -480,7 +488,8 @@ public final class AcceptanceRunner extends Instrumentation {
         } else if ("zim-recovery".equals(suite) || fromBook) {
           app.reader404.ui.ZimAcceptance.recovery(this, fromBook);
         } else {
-          app.reader404.ui.ZimArchiveAcceptance.run(this, archive, article, "zim-real-restore".equals(suite));
+          app.reader404.ui.ZimArchiveAcceptance.run(
+              this, archive, article, fullText, Integer.parseInt(cycles));
         }
         result.putString("stream", report.toString());
         writeReport();
