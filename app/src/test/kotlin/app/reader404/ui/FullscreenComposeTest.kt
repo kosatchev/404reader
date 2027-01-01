@@ -17,10 +17,16 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowEnvironment
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [29], qualifiers = "en", shadows = [ActivityTest.Workers::class])
+@Config(sdk = [29, 36], qualifiers = "en", shadows = [ActivityTest.Workers::class])
 internal class FullscreenComposeTest {
+    init {
+        // Android 11+ checks the primary directory for all-files access during Activity startup.
+        ShadowEnvironment.addExternalDir("primary")
+    }
+
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
     private fun enterFullscreen() {

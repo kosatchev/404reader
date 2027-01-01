@@ -1,5 +1,6 @@
 package app.reader404.ui
 
+import app.reader404.reader.WebAccess
 import app.reader404.reader.SpreadSettings
 import app.reader404.reader.ContentRotation
 import app.reader404.reader.ExternalOpening
@@ -84,7 +85,8 @@ internal data class FormatSettingsSnapshot(
                 toggle(R.string.content_auto_rotate, ContentRotation.MEDIA),
                 *ExternalOpening.keys.map { toggle(R.string.external_open_fullscreen, it) }.toTypedArray(),
                 toggle(R.string.javascript, "javascript", true, reload = true),
-                toggle(R.string.network, "network", false, reload = true),
+                toggle(R.string.network, WebAccess.INTERNET, reload = true),
+                toggle(R.string.local_network, WebAccess.LOCAL, reload = true),
                 toggle(R.string.video_autoplay, ImageSettings.AUTO_VIDEO),
                 toggle(R.string.animation_autoplay, ImageSettings.AUTO_ANIMATION, true),
                 toggle(R.string.media_loop, ImageSettings.LOOP), toggle(R.string.media_continue, ImageSettings.CONTINUE),
@@ -163,7 +165,7 @@ internal fun FormatSettingsContent(state: FormatSettingsSnapshot,
             FormatGroup(DocumentButtons.Group.WEB, state, onButtons, onExpand) {
                 val opening = toggle(ExternalOpening.WEB)
                 SettingSwitch(opening) { onToggle(opening, it) }
-                for (key in listOf("javascript", "network")) {
+                for (key in listOf("javascript", WebAccess.INTERNET, WebAccess.LOCAL)) {
                     val option = toggle(key)
                     SettingSwitch(option) { onToggle(option, it) }
                 }

@@ -109,6 +109,19 @@ public class ReaderProfileTest {
     assertFalse("The imported policy must also reach the existing ServiceWorkerController", worker.getBlockNetworkLoads());
   }
 
+  @Test public void aFolderCannotGrantOrRevokeLocalNetworkAccess() throws Exception {
+    JSONObject formats = new JSONObject().put("local_network", true).put("network", true);
+    PortableSettings.INSTANCE.apply(app.prefs, new JSONObject().put("formats", formats));
+    assertFalse(app.prefs.getBoolean("local_network", false));
+    assertTrue(app.prefs.getBoolean("network", false));
+    app.setBooleanPreference("network", false, true);
+    app.setBooleanPreference("local_network", true, true);
+    assertFalse(ServiceWorkerController.getInstance().getServiceWorkerWebSettings().getBlockNetworkLoads());
+    assertFalse(PortableSettings.INSTANCE.profile(app.prefs).getJSONObject("formats").has("local_network"));
+    PortableSettings.INSTANCE.apply(app.prefs, new JSONObject().put("formats", formats.put("local_network", false)));
+    assertTrue(app.prefs.getBoolean("local_network", false));
+  }
+
   @Test public void ordinaryNetworkSettingsUpdateServiceWorkers() throws Exception {
     assertTrue(ServiceWorkerController.getInstance().getServiceWorkerWebSettings().getBlockNetworkLoads());
     app.setBooleanPreference("network", true, true);

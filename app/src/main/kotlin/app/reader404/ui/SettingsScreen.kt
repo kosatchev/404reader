@@ -187,6 +187,10 @@ internal fun SettingSwitch(toggle: SettingToggle, changed: (Boolean) -> Unit) {
         Spacer(Modifier.width(12.dp))
         Text(stringResource(toggle.title), Modifier.weight(1f).padding(end = 12.dp),
             style = MaterialTheme.typography.bodyLarge)
+        when (toggle.title) {
+            R.string.network -> SettingHelpButton(toggle.title, R.string.network_desc)
+            R.string.local_network -> SettingHelpButton(toggle.title, R.string.local_network_desc)
+        }
         Switch(checked = toggle.enabled, onCheckedChange = null)
     }
 }
@@ -225,7 +229,7 @@ internal fun settingGlyph(title: Int): String = viewGlyphs[title] ?: when (title
     R.string.video_autoplay, R.string.animation_autoplay -> "play"
     R.string.media_still_time, R.string.media_animation_time -> "timer"
     R.string.javascript -> "code"
-    R.string.network -> "globe"
+    R.string.network, R.string.local_network -> "globe"
     R.string.autohide -> "fullscreen"
     R.string.reader_data_location, R.string.portable_folder -> "folder"
     R.string.format_settings -> "document-tools"

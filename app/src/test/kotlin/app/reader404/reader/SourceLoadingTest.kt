@@ -44,7 +44,7 @@ internal class SourceLoadingTest {
     }
 
     private fun request(ref: DocRef = DocRef("file:///source.json")) =
-        SourceRequest(DocumentSnapshot.capture(ref), AppPalette.forMode(false), false, false)
+        SourceRequest(DocumentSnapshot.capture(ref), AppPalette.forMode(false), false, WebAccess())
 
     private suspend fun await(condition: () -> Boolean) {
         withTimeout(10000) { while (!condition()) delay(5) }

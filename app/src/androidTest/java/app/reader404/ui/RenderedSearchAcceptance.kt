@@ -1,5 +1,6 @@
 package app.reader404.ui
 
+import app.reader404.reader.WebAccess
 import android.app.ActivityManager
 import androidx.lifecycle.Lifecycle
 import app.reader404.AcceptanceRunner
@@ -48,7 +49,7 @@ internal object RenderedSearchAcceptance {
                         val source = BookTextRenderer(r.a.applicationContext, book, "device-$mode-$width-$i",
                             (width * density).toInt(), (844 * density).toInt(), 100, mode == 1,
                             mode == 2, if (mode == 2) TextZoomController.REFLOW else "", false,
-                            false, false, r.a.webPower)
+                            WebAccess(), false, r.a.webPower)
                         try {
                             r.step("rendered search: mode=$mode width=$width ${fixture.getString("name")}") {
                                 val text = worker.submit<String> { source.read("/chapter.html") }.get(30, TimeUnit.SECONDS)
@@ -70,7 +71,7 @@ internal object RenderedSearchAcceptance {
                 Book(file, html, emptyMap()).use { book ->
                     val density = r.a.resources.displayMetrics.density
                     val source = BookTextRenderer(r.a.applicationContext, book, "fixed-$scroll", (390*density).toInt(),
-                        (844*density).toInt(), 100, false, scroll, "", true, false, false, r.a.webPower)
+                        (844*density).toInt(), 100, false, scroll, "", true, WebAccess(), false, r.a.webPower)
                     try {
                         val text = worker.submit<String> { source.read("/chapter.html") }.get(30, TimeUnit.SECONDS)
                         r.check(text == "needle first needle second", "fixed layout executed: $text")
@@ -82,7 +83,7 @@ internal object RenderedSearchAcceptance {
                 val file = File(r.a.cacheDir, "qa-storage-${UUID.randomUUID()}.book").apply { writeText(html) }
                 Book(file, html, emptyMap(), "chm").use { book ->
                     val source = BookTextRenderer(r.a.applicationContext, book, "local-storage", 1080, 1920,
-                        100, false, false, "", false, false, true, r.a.webPower)
+                        100, false, false, "", false, WebAccess(), true, r.a.webPower)
                     try {
                         val text = worker.submit<String> { source.read("/chapter.html") }.get(30, TimeUnit.SECONDS)
                         r.check(text == "needle", "authored script can use local storage: $text")

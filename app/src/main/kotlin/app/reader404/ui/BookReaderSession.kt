@@ -104,14 +104,14 @@ internal class BookReaderSession(
         if (closed) return
         val width = view.width.takeIf { it > 0 } ?: app.resources.displayMetrics.widthPixels
         val height = view.height.takeIf { it > 0 } ?: app.resources.displayMetrics.heightPixels
-        val network = app.prefs.getBoolean("network", false)
+        val network = app.webAccess
         val javascript = app.prefs.getBoolean("javascript", true)
         val fit = book.format == "chm" && ChmLayoutUi.mode(app, book) == "fit"
         val css = if (scrollMode && book.format != "chm") TextZoomController.REFLOW else ""
         val description = listOf(searchBuildRevision, width, height, view.settings.textZoom, paged, scrollMode, fit, network, javascript,
             app.resources.configuration.toString(), android.webkit.WebView.getCurrentWebViewPackage()?.versionName, book.readerCss, book.readerStyle?.script(),
             // Authored scripts can generate chapter text; do not reuse it across book sessions.
-            if (network || book.format == "chm" && javascript) book.readerNonce else "").joinToString("\n")
+            if (network.enabled || book.format == "chm" && javascript) book.readerNonce else "").joinToString("\n")
         val profile = java.security.MessageDigest.getInstance("SHA-256").digest(description.toByteArray())
             .joinToString("") { "%02x".format(it) }
         if (searchSource?.profile == profile) return
@@ -707,7 +707,7 @@ internal class BookReaderSession(
                 app.toast(R.string.chm_missing)
                 return true
             }
-            if (!request.isForMainFrame()) return !app.prefs.getBoolean("network", false)
+            if (!request.isForMainFrame()) return !app.webAccess.allows(uri)
             if (request.hasGesture()) app.pdfLink(uri.toString())
             return true
         }
@@ -823,7 +823,7 @@ internal class BookReaderSession(
                 java.io.ByteArrayInputStream(scrollHtml.toByteArray(Charsets.UTF_8)))
         }
         return BookResources(app, book,
-            { app.prefs.getBoolean("network", false) }, { app.prefs.getBoolean("javascript", true) },
+            app.webAccess, { app.prefs.getBoolean("javascript", true) },
             { path, address, data ->
                 if (view is EnergyWebView) {
                     val image = book.inspectImage(path, data)

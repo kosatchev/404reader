@@ -776,7 +776,8 @@ public final class AcceptanceRunner extends Instrumentation {
               ui(
                   () -> {
                     check(a.getWorkspace().getValue().getShowChrome(), "navigation visible");
-                    check(!a.prefs.getBoolean("network", false), "network disabled");
+                    check(!a.prefs.getBoolean("network", false), "internet disabled");
+                    check(!a.prefs.getBoolean("local_network", false), "local network disabled");
                     check(!a.prefs.getBoolean("autohide", false), "autohide disabled");
                     check(a.current == null, "empty welcome");
                   }));
@@ -1357,7 +1358,7 @@ public final class AcceptanceRunner extends Instrumentation {
   public void withBookPreferences(Check test) throws Exception {
     SharedPreferences prefs = a.prefs;
     SharedPreferences.Editor restore = prefs.edit();
-    for (String key : new String[] {"book_scroll", "book_paged", ReadingTheme.WEB, "javascript", "network"}) {
+    for (String key : new String[] {"book_scroll", "book_paged", ReadingTheme.WEB, "javascript", "network", "local_network"}) {
       if (prefs.contains(key)) restore.putBoolean(key, prefs.getBoolean(key, false));
       else restore.remove(key);
     }
@@ -1385,6 +1386,7 @@ public final class AcceptanceRunner extends Instrumentation {
                       .edit()
                       .putBoolean("javascript", true)
                       .putBoolean("network", false)
+                      .putBoolean("local_network", false)
                       .putBoolean("book_scroll", false)
                       .putBoolean("book_paged", false)
                       .putBoolean(ReadingTheme.WEB, false)
@@ -4175,7 +4177,7 @@ public final class AcceptanceRunner extends Instrumentation {
 
   public void networkTest() throws Exception {
     AtomicInteger hits = new AtomicInteger();
-    ServerSocket socket = new ServerSocket(19091);
+    ServerSocket socket = new ServerSocket(19091, 8, java.net.InetAddress.getByName("127.0.0.1"));
     socket.setSoTimeout(500);
     AtomicBoolean running = new AtomicBoolean(true);
     Thread server =
@@ -4216,11 +4218,29 @@ public final class AcceptanceRunner extends Instrumentation {
             a.leaveAux();
           });
       until(() -> state(() -> a.ready && a.page != null));
-      until(() -> hits.get() > 0);
+      Thread.sleep(1000);
+      check(hits.get() == 0, "Internet access must not enable loopback resources");
+      boolean localGranted = android.os.Build.VERSION.SDK_INT < 37 ||
+          a.checkSelfPermission(android.Manifest.permission.ACCESS_LOCAL_NETWORK)
+              == android.content.pm.PackageManager.PERMISSION_GRANTED;
       ui(
           () -> {
             a.openAux("settings");
             a.setBooleanPreference("network", false, true);
+            if (localGranted) a.setBooleanPreference("local_network", true, true);
+            a.leaveAux();
+          });
+      until(() -> state(() -> a.ready && a.page != null));
+      if (!localGranted) {
+        check(!a.prefs.getBoolean("local_network", false), "local access remains off");
+        report.append("SKIP loopback loading with LAN enabled, QA package lacks permission\n");
+        return;
+      }
+      until(() -> hits.get() > 0);
+      ui(
+          () -> {
+            a.openAux("settings");
+            a.setBooleanPreference("local_network", false, true);
             a.leaveAux();
           });
       until(() -> state(() -> a.ready && a.page != null));

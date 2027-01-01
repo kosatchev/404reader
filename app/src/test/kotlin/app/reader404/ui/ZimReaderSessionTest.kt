@@ -49,7 +49,7 @@ internal class ZimReaderSessionTest {
         val file = File.createTempFile("reader-", ".zim", app.filesDir)
         try {
             ZimFixture.write(file, modern, home, true, oversize, searchable)
-            app.prefs.edit().putBoolean("network", true).putBoolean("javascript", true).apply()
+            app.prefs.edit().putBoolean("network", true).putBoolean("local_network", true).putBoolean("javascript", true).apply()
             beforeOpen(app)
             app.handleIntent(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(file), "application/x-zim"))
             await { app.readerSession is ZimReaderSession }

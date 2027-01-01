@@ -144,6 +144,10 @@ public class ChmActivityTest {
         own.getResponseHeaders().get("Content-Security-Policy").contains("object-src 'none'"));
     a.prefs.edit().putBoolean("network", true).apply();
     assertNull(r.intercept(Uri.parse("https://example.org/a")));
+    assertEquals(403, r.intercept(Uri.parse("http://nas.local/image")).getStatusCode());
+    a.prefs.edit().putBoolean("network", false).putBoolean("local_network", true).apply();
+    assertNull(r.intercept(Uri.parse("http://nas.local/image")));
+    assertEquals(403, r.intercept(Uri.parse("https://example.org/a")).getStatusCode());
     assertEquals(403, r.intercept(Uri.parse("file:///etc/passwd")).getStatusCode());
   }
 

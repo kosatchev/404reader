@@ -137,7 +137,12 @@
     <string name="javascript">Run JavaScript</string>
     <string name="javascript_desc">Enable scripts in documents. Standalone JS files open as text.</string>
     <string name="network">Internet access</string>
-    <string name="network_desc">Allow opening web pages from links and automatically loading external document styles, images, fonts and scripts. Local resources in granted folders and books work without internet.</string>
+    <string name="network_desc">Open public web pages and load external images, styles, fonts and scripts from the internet. Files saved on this device work with both network switches off.</string>
+    <string name="local_network">Local network access</string>
+    <string name="local_network_desc">Allow pages to connect to other devices, such as a home server at 192.168.1.10 or nas.local. Android 17 and later also require system permission. ZIM articles always stay offline.</string>
+    <string name="local_network_off">Local network access is off. You can turn it on in format settings.</string>
+    <string name="local_network_allow">Allow access</string>
+    <string name="local_network_denied">Local network access is still off. You can grant permission in Android app settings and then turn on local network access in 404reader. Your internet setting has not changed.</string>
     <string name="autohide">Automatically hide controls</string>
     <string name="about">About</string>
     <string name="about_body">Independent implementation for offline reading.\nNo ads, analytics or account. DjVu, CHM, ZIM, MOBI/AZW3, EPUB, FB2, Markdown and TXT are supported.</string>

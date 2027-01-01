@@ -1,5 +1,6 @@
 package app.reader404.ui
 
+import app.reader404.reader.WebAccess
 import android.content.Context
 import android.net.Uri
 import android.os.Handler
@@ -38,14 +39,14 @@ internal class BookTextRenderer(
     private val scrollMode: Boolean,
     private val scrollCss: String,
     private val fit: Boolean,
-    private val network: Boolean,
+    private val network: WebAccess,
     javascript: Boolean,
     private val power: WebViewPower,
 ) : BookTextSource {
     private val context = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val presentation = book.presentation()
-    private val resources = BookResources(this.context, book, { network }, { javascript }, presentation = { presentation })
+    private val resources = BookResources(this.context, book, network, { javascript }, presentation = { presentation })
     private val finder = context.assets.open("reader/find.js").bufferedReader().use { it.readText() }
     private val scroll = if (scrollMode) context.assets.open("reader/scroll.js").bufferedReader().use { it.readText() } else ""
     private val pages = if (paged) context.assets.open("reader/pages.js").bufferedReader().use { it.readText() } else ""
@@ -104,7 +105,7 @@ internal class BookTextRenderer(
         running = request
         val web = browser ?: WebView(context).also { view ->
             browser = view
-            ReaderWebSettings.apply(view, network)
+            ReaderWebSettings.apply(view, network.enabled)
             view.settings.apply {
                 defaultTextEncodingName = "UTF-8"
                 this.textZoom = this@BookTextRenderer.textZoom

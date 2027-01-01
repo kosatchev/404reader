@@ -31,7 +31,7 @@ public class BookTextRendererTest {
     book = new EbookBook(file, "callbacks.md", "md", key -> "", null);
     assertEquals(2, book.chapters.size());
     renderer = new BookTextRenderer(context, book, "callback-audit", 360, 640, 100,
-        false, false, "", false, false, false, new WebViewPower());
+        false, false, "", false, new app.reader404.reader.WebAccess(), false, new WebViewPower());
   }
   @After public void stop() throws Exception {
     if (search != null) {

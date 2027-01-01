@@ -1,5 +1,6 @@
 package app.reader404.formats
 
+import app.reader404.reader.WebAccess
 import app.reader404.reader.DocumentKind
 import app.reader404.reader.DocumentLoader
 import app.reader404.reader.ReadingStyle
@@ -18,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal class SiteServer(@JvmField val storage: StorageAccess) {
     @JvmField val trees = ConcurrentHashMap<String, String>()
     @Volatile @JvmField var single: DocRef? = null
-    @Volatile @JvmField var network = false
+    @Volatile @JvmField var access = WebAccess()
     @Volatile @JvmField var readingStyle: ReadingStyle? = null
     @Volatile @JvmField var archiveFile = ""
     @Volatile @JvmField var missingLocal: Runnable? = null
@@ -108,10 +109,13 @@ internal class SiteServer(@JvmField val storage: StorageAccess) {
                 val headers = HashMap<String, String>()
                 headers["Cache-Control"] = "no-store"
                 headers["X-Content-Type-Options"] = "nosniff"
-                if (!network)
+                if (!access.enabled)
                     headers["Content-Security-Policy"] =
                         "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'none';" +
                             " worker-src 'none'; frame-src 'self' data: blob:; form-action 'none'; base-uri 'self'"
+                else if (access.internet != access.local)
+                    // WebView does not pass WebSocket handshakes through shouldInterceptRequest.
+                    headers["Content-Security-Policy"] = "connect-src http: https:; worker-src 'none'"
                 return WebResourceResponse(mime, encoding, 200, "OK", headers, source)
             }
             if (uri.scheme == "file") {
@@ -119,7 +123,8 @@ internal class SiteServer(@JvmField val storage: StorageAccess) {
                 return denied()
             }
             if (uri.scheme == "content") return denied()
-            if ((uri.scheme == "http" || uri.scheme == "https") && !network) return denied()
+            if ((uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) && !access.allows(uri))
+                return denied()
             return null
         } catch (_: Exception) {
             return denied()

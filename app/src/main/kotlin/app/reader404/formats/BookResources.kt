@@ -1,5 +1,6 @@
 package app.reader404.formats
 
+import app.reader404.reader.WebAccess
 import android.content.Context
 import android.net.Uri
 import java.io.InputStream
@@ -9,7 +10,7 @@ import app.reader404.reader.DocumentKind
 internal class BookResources(
     private val context: Context,
     private val book: BookContent,
-    private val network: () -> Boolean,
+    private val access: WebAccess,
     private val javascript: () -> Boolean,
     private val image: (String, Uri, InputStream) -> InputStream = { _, _, data -> data },
     private val presentation: () -> BookContent.Presentation = { book.presentation() },
@@ -20,11 +21,7 @@ internal class BookResources(
                 return MarkdownAssets.intercept(context, uri)
             if (!book.host.equals(uri.getHost()) || !"https".equals(uri.getScheme())) {
                 if (mutableListOf<String>("data", "blob").contains(uri.getScheme())) return null
-                if (
-                    mutableListOf<String>("http", "https").contains(uri.getScheme()) &&
-                        network()
-                )
-                    return null
+                if (access.allows(uri)) return null
                 return SiteServer.denied()
             }
             val target = book.target(uri.toString(), "/")
@@ -67,7 +64,7 @@ internal class BookResources(
             val headers = java.util.HashMap<String, String>()
             headers.put("Cache-Control", "no-store")
             headers.put("X-Content-Type-Options", "nosniff")
-            val remote = if (network()) " http: https:" else ""
+            val remote = if (access.enabled) " http: https:" else ""
             headers.put(
                 "Content-Security-Policy",
                 ("default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'" +
@@ -85,6 +82,7 @@ internal class BookResources(
                         !book.format.equals("chm") || !javascript()
                     )
                         "; script-src 'none'"
+                    else if (access.internet != access.local) "; connect-src http: https:"
                     else "") +
                     "; object-src 'none'; base-uri 'self'; form-action 'none'; worker-src 'none'"),
             )

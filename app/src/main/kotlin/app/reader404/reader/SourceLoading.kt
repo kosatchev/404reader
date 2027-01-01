@@ -24,7 +24,7 @@ internal data class SourceRequest(
     val document: DocumentSnapshot,
     val palette: AppPalette,
     val archive: Boolean,
-    val network: Boolean,
+    val network: WebAccess,
 ) {
     val key: List<Any>
         get() = document.restore().let { listOf(it.uri, it.chmPath, palette, archive, network) }
@@ -103,9 +103,9 @@ internal class SourceRenderer(private val storage: StorageAccess) {
         var url = ref.uri
         repeat(6) {
             transfer.check()
-            if (!request.network) throw IOException("network")
             val target = URL(url)
             if (target.protocol !in listOf("http", "https")) throw IOException("unsupported")
+            if (!request.network.allowsHost(target.host)) throw IOException("network")
             val connection = transfer.connect(target)
             try {
                 val status = connection.responseCode

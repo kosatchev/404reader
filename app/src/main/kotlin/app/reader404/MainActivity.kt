@@ -1,5 +1,6 @@
 package app.reader404
 
+import app.reader404.reader.WebAccess
 import app.reader404.formats.OcrCache
 import app.reader404.formats.OcrPdfEngine
 import app.reader404.formats.OcrProfile
@@ -84,6 +85,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.mutableStateOf
@@ -165,6 +168,25 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             )
         )
     }
+
+    internal val webAccess: WebAccess
+        get() = WebAccess.read(this, prefs)
+
+    private val localPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+            if (allowed && WebAccess.granted(this)) {
+                setBooleanPreference(WebAccess.LOCAL, true, true)
+            } else {
+                confirm(s(R.string.local_network), s(R.string.local_network_denied), R.string.settings) {
+                    try {
+                        startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", packageName, null)))
+                    } catch (_: ActivityNotFoundException) {
+                        toast(R.string.no_handler)
+                    }
+                }
+            }
+        }
 
     private val readerState: ReaderViewModel by viewModels()
     val libraryState: ReaderViewModel
@@ -288,6 +310,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
 
     public override fun onCreate(savedInstanceState: Bundle?) {
         prefs = getSharedPreferences("preferences", Context.MODE_PRIVATE)
+        if (prefs.getBoolean(WebAccess.LOCAL, false) && !WebAccess.granted(this))
+            prefs.edit { remove(WebAccess.LOCAL) }
         dark = isDark()
         setTheme(if (dark) R.style.AppThemeDark else R.style.AppTheme)
         super.onCreate(savedInstanceState)
@@ -831,16 +855,16 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         readerState.cancelPositionLookup()
         val requested = Uri.parse(ref.uri)
         if (
-            ("http".equals(requested.getScheme()) || "https".equals(requested.getScheme())) &&
-                !prefs.getBoolean("network", false)
+            (requested.scheme.equals("http", true) || requested.scheme.equals("https", true)) &&
+                !webAccess.allows(requested)
         ) {
             pendingRemote = ref.uri
             pendingRemoteExternal = external
             prompt =
                 ReaderModal.Message(
                     "",
-                    s(R.string.network_off),
-                    ReaderModal.Action(R.string.settings) { openAux("settings") },
+                    s(blockedAddressMessage(requested)),
+                    ReaderModal.Action(R.string.settings) { openFormatSettings() },
                     ReaderModal.Action(R.string.back) { pendingRemote = "" },
                 )
             return
@@ -1100,6 +1124,12 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             }
     }
 
+    private fun blockedAddressMessage(uri: Uri): Int = when (WebAccess.destination(uri.host)) {
+        WebAccess.Destination.LOCAL -> R.string.local_network_off
+        WebAccess.Destination.INTERNET -> R.string.network_off
+        null -> R.string.unsupported
+    }
+
     fun pdfLink(url: String?) {
         val uri = Uri.parse(url)
         val scheme = uri.getScheme()
@@ -1108,9 +1138,9 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             return
         }
         if (
-            ("http".equals(scheme) || "https".equals(scheme)) && !prefs.getBoolean("network", false)
+            ("http".equals(scheme) || "https".equals(scheme)) && !webAccess.allows(uri)
         ) {
-            toast(R.string.network_off)
+            toast(blockedAddressMessage(uri))
             return
         }
         prompt =
@@ -1236,7 +1266,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     fun configure(view: WebView, inspector: Boolean) {
         view.setOnLongClickListener { display.active() }
         val w = view.getSettings()
-        ReaderWebSettings.apply(view, prefs.getBoolean("network", false), inspector, archive)
+        ReaderWebSettings.apply(view, webAccess.enabled, inspector, archive)
         w.setJavaScriptEnabled(!inspector && prefs.getBoolean("javascript", true))
         view.setBackgroundColor(bg)
         view.setDownloadListener(
@@ -1364,7 +1394,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                     val u = r.getUrl()
                     if (!r.isForMainFrame())
-                        return !server.internal(u) && !prefs.getBoolean("network", false)
+                        return !server.internal(u) && !webAccess.allows(u)
                     val scheme = u.getScheme()
                     if (server.internal(u)) {
                         if (
@@ -1378,11 +1408,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                         return true
                     }
                     if ("http".equals(scheme) || "https".equals(scheme)) {
-                        if (!prefs.getBoolean("network", false)) {
-                            main.post(Runnable { openUri(u, "text/html") })
-                            return true
-                        }
-                        if (r.hasGesture()) {
+                        if (!webAccess.allows(u) || r.hasGesture()) {
                             main.post(Runnable { openUri(u, "text/html") })
                             return true
                         }
@@ -1725,7 +1751,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     DocumentSnapshot.capture(ref),
                     palette,
                     archive,
-                    prefs.getBoolean("network", false),
+                    webAccess,
                 ),
                 readerState.reading,
             )
@@ -2102,6 +2128,17 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     fun setBooleanPreference(key: String, on: Boolean, reload: Boolean) {
+        if (key == WebAccess.LOCAL && on && Build.VERSION.SDK_INT >= 37 && !WebAccess.granted(this)) {
+            val permission = android.Manifest.permission.ACCESS_LOCAL_NETWORK
+            if (shouldShowRequestPermissionRationale(permission)) {
+                confirm(s(R.string.local_network), s(R.string.local_network_desc), R.string.local_network_allow) {
+                    localPermission.launch(permission)
+                }
+            } else {
+                localPermission.launch(permission)
+            }
+            return
+        }
         savePosition()
         prefs.edit().putBoolean(key, on).apply()
         if (reload) {
@@ -2118,7 +2155,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     fun applySettings() {
-        if (!pendingRemote.isEmpty() && prefs.getBoolean("network", false)) {
+        if (pendingRemote.isNotEmpty() && webAccess.allows(pendingRemote.toUri())) {
             val remote = pendingRemote
             val external = pendingRemoteExternal
             pendingRemote = ""
@@ -2141,9 +2178,9 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     }
 
     private fun syncNetworkPolicy() {
-        server.network = prefs.getBoolean("network", false)
+        server.access = webAccess
         ServiceWorkerController.getInstance().serviceWorkerWebSettings
-            .setBlockNetworkLoads(!server.network)
+            .setBlockNetworkLoads(!server.access.enabled)
     }
 
     /** File commands invalidate retained engines even when their reader is behind the folder list. */
@@ -2344,6 +2381,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        if (prefs.getBoolean(WebAccess.LOCAL, false) && !WebAccess.granted(this)) {
+            setBooleanPreference(WebAccess.LOCAL, false, true)
+            if (screen != "settings") applySettings()
+        }
         screenControls.foreground(true)
         syncWebActivity()
         val grant: Boolean = DeviceStorage.granted(this)

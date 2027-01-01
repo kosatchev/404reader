@@ -1,5 +1,6 @@
 package app.reader404.formats
 
+import app.reader404.reader.WebAccess
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.file.Files
@@ -35,7 +36,7 @@ class BookResourcesTest {
             val resources = fixture.getJSONObject("resources").let { json -> json.keys().asSequence().associateWith { json.getString(it) } }
             val file = File.createTempFile("resource-", ".epub").apply { writeText(fixture.toString()) }
             Book(file, fixture.getString("html"), resources).use { book ->
-                val server = BookResources(RuntimeEnvironment.getApplication(), book, { false }, { false })
+                val server = BookResources(RuntimeEnvironment.getApplication(), book, WebAccess(), { false })
                 val response = server.intercept(android.net.Uri.parse(book.url(BookContent.Target("/chapter.html", ""))))!!
                 assertEquals(200, response.statusCode)
                 assertTrue(response.responseHeaders["Content-Security-Policy"]!!.contains("script-src 'none'"))
@@ -60,8 +61,8 @@ class BookResourcesTest {
             val context = RuntimeEnvironment.getApplication()
             book.readerCss = ".target{display:none}"
             val snapshot = book.presentation()
-            val index = BookResources(context, book, { false }, { false }, presentation = { snapshot })
-            val reader = BookResources(context, book, { false }, { false })
+            val index = BookResources(context, book, WebAccess(), { false }, presentation = { snapshot })
+            val reader = BookResources(context, book, WebAccess(), { false })
             book.readerCss = ".target{display:block}"
             val url = android.net.Uri.parse(book.url(BookContent.Target("/chapter.html", "")))
             fun html(server: BookResources) = server.intercept(url)!!.data.use { it.readBytes().toString(Charsets.UTF_8) }

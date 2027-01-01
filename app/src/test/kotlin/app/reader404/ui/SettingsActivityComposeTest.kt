@@ -1,6 +1,9 @@
 package app.reader404.ui
 
+import android.net.Uri
 import app.reader404.MainActivity
+import app.reader404.reader.WebAccess
+import app.reader404.storage.DocRef
 import app.reader404.library.ReaderDataLocation
 import app.reader404.library.ListCoverMode
 import app.reader404.R
@@ -280,6 +283,40 @@ internal class SettingsActivityComposeTest {
         }
         setting(hasTestTag("setting:${R.string.chm_layout}")).assertIsNotEnabled()
         setting(hasTestTag("setting:${R.string.chm_encoding}")).assertIsNotEnabled()
+    }
+
+    @Test fun localAndInternetSwitchesAreIndependentAndHaveSeparateHelp() {
+        val app = compose.activity
+        compose.runOnIdle { app.openFormatSettings() }
+        val local = hasTestTag("setting-toggle:local_network")
+        val internet = hasTestTag("setting-toggle:network")
+        setting(local).assertIsOff().performClick()
+        setting(internet).assertIsOff()
+        compose.runOnIdle {
+            assertEquals(WebAccess(local = true), app.webAccess)
+            assertEquals(app.webAccess, app.server.access)
+            assertTrue(app.settingsReload)
+        }
+        setting(internet).performClick()
+        setting(local).assertIsOn().performClick()
+        compose.runOnIdle { assertEquals(WebAccess(internet = true), app.webAccess) }
+        setting(hasTestTag("setting-help:" + R.string.local_network_desc)).performClick()
+        compose.onNodeWithText(app.s(R.string.local_network_desc)).assertExists()
+    }
+
+    @Test fun aBlockedLocalPageDoesNotResumeWhenOnlyInternetIsEnabled() {
+        val app = compose.activity
+        compose.runOnIdle {
+            app.open(DocRef("http://nas.local/book"), false, false, false)
+            assertEquals("http://nas.local/book", app.pendingRemote)
+            assertEquals(app.s(R.string.local_network_off), (app.prompt as ReaderModal.Message).message)
+            app.dismissPrompt()
+            app.setBooleanPreference(WebAccess.INTERNET, true, true)
+            app.applySettings()
+            assertTrue(app.pendingRemote.isEmpty())
+            assertFalse(app.pendingOpening())
+            assertFalse(app.webAccess.allows(Uri.parse("http://nas.local/book")))
+        }
     }
 
     @Test

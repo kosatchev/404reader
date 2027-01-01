@@ -9,6 +9,8 @@ if _public is None:
 VERSION = _public['versionName']
 VERSION_CODE = int(_public['versionCode'])
 APPLICATION_ID = _public['applicationId']
+MIN_SDK = int(_public['minSdk'])
+TARGET_SDK = int(_public['targetSdk'])
 STEM = _public['slug'] + '-' + VERSION
 CHECKS = str(Path(os.environ.get('READER_ARTIFACTS_DIR', 'artifacts')) / 'reports' / bundle_name(VERSION))
 EXPECTED_SIGNER_SHA256 = '4bbe28ebccaeebf18869841ab4c1738254ac730b2aae3ec0f4f55ff323363158'

@@ -184,6 +184,7 @@ internal class DocumentLoader @JvmOverloads constructor(
             while (true) {
                 if (!listOf<String>("http", "https").contains(url.getProtocol()))
                     throw IOException(invalid)
+                if (!WebAccess.read(context).allowsHost(url.host)) throw IOException("network")
                 connection = url.openConnection() as HttpURLConnection
                 connection.setConnectTimeout(15000)
                 connection.setReadTimeout(20000)
@@ -674,6 +675,7 @@ internal class DocumentLoader @JvmOverloads constructor(
             while (true) {
                 if (!listOf<String>("http", "https").contains(url.getProtocol()))
                     throw IOException("book_invalid")
+                if (!WebAccess.read(context).allowsHost(url.host)) throw IOException("network")
                 connection = url.openConnection() as HttpURLConnection
                 connection.setConnectTimeout(15000)
                 connection.setReadTimeout(20000)

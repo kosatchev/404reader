@@ -103,6 +103,12 @@ Download published APKs from [GitHub Releases](https://github.com/kosatchev/404r
 
 Updating from 0.19.0–0.22.0 retains the `reader-library.db` library. The older `library.db` is not imported. Your document files are preserved. Keep `.404reader` beside its folder when transferring a library to another device; private on-device data is not transferred automatically.
 
+## Network access
+
+Open **Format settings → HTML, CHM and ZIM** to control **Internet access** and **Local network access** separately. Both are off by default. An update keeps your previous internet setting. Local network access stays off until you enable it on this device. A folder’s `.404reader` profile cannot turn it on.
+
+For a home server such as `192.168.1.10` or `nas.local`, enable local network access. On Android 17 and later, also grant the [system permission](https://developer.android.com/privacy-and-security/local-network-permission) when prompted. The reader classifies addresses by the host in the URL, so a public domain name can require internet access even when it points to your home server. Saved files and ZIM articles work offline.
+
 ## Limitations
 
 - DRM and fixed-layout EPUB, Kindle KFX and Print Replica are unsupported.
