@@ -5,14 +5,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
 from pathlib import Path
 import sys
 import json
+import shlex
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from android_environment import build_environment, native_environment
+from android_environment import build_environment, native_cmake_flags, native_environment
 
 
 class AndroidEnvironmentTest(unittest.TestCase):
+    def test_native_paths_with_spaces_are_single_compiler_arguments(self):
+        option = native_cmake_flags(Path('/work/reader checkout'), Path('/sdk/Android NDK'))
+        name, flags = option.split('=', 1)
+        self.assertEqual('-DCMAKE_C_FLAGS:STRING', name)
+        self.assertEqual(['-ffile-prefix-map=/work/reader checkout=.',
+                          '-ffile-prefix-map=/sdk/Android NDK=ndk',
+                          '-fdebug-compilation-dir=.'], shlex.split(flags))
+
     def installed_tools(self, root):
         home = root / 'dev-tools'
         files = [

@@ -260,6 +260,38 @@ class ReleaseCiTest(unittest.TestCase):
         self.assertEqual(self.current, self.local_git('rev-parse', 'HEAD'))
         self.assertFalse(result['new_tag'])
 
+    def test_release_clone_exposes_exact_head_to_android_gradle_plugin(self):
+        self.initialize_history()
+        destination = self.root / 'release-source'
+        ci.checkout_source(self.early, destination, self.root)
+        self.assertEqual(self.early, (destination / '.git/HEAD').read_text().strip())
+        self.assertEqual(self.early, ci.git(destination, 'rev-parse', 'v1.0'))
+        self.assertEqual(self.current, self.local_git('rev-parse', 'HEAD'))
+
+    def test_release_source_zip_is_independent_of_time_zone(self):
+        self.initialize_history()
+        output = Path(self.temporary.name) / 'output'
+        output.mkdir()
+        def package(zone):
+            with patch.dict(os.environ, TZ=zone):
+                return ci.package_sources(output, self.root).read_bytes()
+        self.assertEqual(package('UTC'), package('UTC-5'))
+
+    def test_apk_revision_must_identify_the_selected_commit(self):
+        sha = 'a' * 40
+        name = 'META-INF/version-control-info.textproto'
+        with zipfile.ZipFile(io.BytesIO(), 'w') as archive:
+            with self.assertRaisesRegex(ValueError, 'Missing APK revision'):
+                ci.verify_apk_revision(archive, sha)
+            archive.writestr(name, 'generate_error_reason: NO_VALID_GIT_FOUND')
+            with self.assertRaisesRegex(ValueError, 'APK revision does not match'):
+                ci.verify_apk_revision(archive, sha)
+        with zipfile.ZipFile(io.BytesIO(), 'w') as archive:
+            archive.writestr(name, f'repositories {{\n  system: GIT\n  revision: "{sha}"\n}}\n')
+            ci.verify_apk_revision(archive, sha)
+            with self.assertRaisesRegex(ValueError, 'APK revision does not match'):
+                ci.verify_apk_revision(archive, 'b' * 40)
+
     def test_current_version_uses_current_controller_commit(self):
         self.initialize_history()
         result = ci.resolve_source(self.tag, self.root, allow_new=True)

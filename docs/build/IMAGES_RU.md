@@ -26,6 +26,12 @@ SHA-256 оригинальных архивов и URL записаны в `READ
 включая JPEG, Deflate, LZW, PackBits и CCITT; изображение — первая страница TIFF.
 Системные zlib и libm линкуются из Android NDK 28.2.13676358.
 
+При сборке для Android Clang записывает в диагностику TIFF путь к исходнику
+от корня проекта. В отладочной информации пути к заголовкам NDK начинаются
+с `ndk/`. Для libjpeg-turbo задана постоянная метка сборки `404reader`,
+поэтому строка версии не зависит от даты запуска CMake. Проверка APK сверяет
+путь к `tif_dir.c` и метку JPEG в библиотеке каждой архитектуры.
+
 ```
 . tools/env.sh
 python3 tools/native/build_images_native.py --sdk "$ANDROID_HOME"

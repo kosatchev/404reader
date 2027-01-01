@@ -162,6 +162,15 @@ def check_elf(stream):
             raise ValueError('64-bit native library does not support 16 KiB pages')
 
 
+def verify_apk_revision(archive, commit):
+    name = 'META-INF/version-control-info.textproto'
+    if name not in archive.namelist():
+        raise ValueError('Missing APK revision metadata')
+    revisions = re.findall(rb'^\s*revision:\s*"([^"]+)"\s*$', archive.read(name), re.MULTILINE)
+    if revisions != [commit.encode('ascii')]:
+        raise ValueError('APK revision does not match source commit ' + commit)
+
+
 def verify_apk(apk, root=ROOT, sdk=None):
     info = identity(root)
     sdk = Path(sdk or os.environ['ANDROID_HOME']) / 'build-tools/36.0.0'
@@ -185,6 +194,9 @@ def verify_apk(apk, root=ROOT, sdk=None):
             with archive.open(name) as stream:
                 check_elf(stream)
         verify_source_assets(archive, root)
+        # CI builds a separate clone. Local linked worktrees lack the .git/HEAD that AGP reads.
+        if bi.bootstrap(root) is not None and (root != CONTROL_ROOT or (root / '.git').is_dir()):
+            verify_apk_revision(archive, git(root, 'rev-parse', 'HEAD'))
     return signature
 
 
@@ -536,8 +548,10 @@ def checkout_source(commit, destination=ROOT, controller=CONTROL_ROOT):
         raise ValueError('Expected full source commit')
     if destination.resolve() == controller.resolve() or destination.exists():
         raise ValueError('Source checkout must use a fresh separate directory')
-    # Detached worktree keeps the controller available even if the old tree has no CI scripts.
-    run(['git', '-C', controller, 'worktree', 'add', '--detach', destination, commit], capture_output=True)
+    # AGP reads .git/HEAD directly when embedding the revision. A linked worktree has a .git file.
+    run(['git', 'clone', '--local', '--no-hardlinks', '--no-checkout', '--',
+         controller.resolve(), destination.resolve()], capture_output=True)
+    run(['git', '-C', destination, 'checkout', '--detach', commit], capture_output=True)
 
 
 def prepare_source(tag, root=ROOT, controller=CONTROL_ROOT, allow_new=False):
@@ -675,7 +689,9 @@ def verify_source_assets(archive, root, model=None):
 
 def package_sources(output, root=ROOT):
     archive = output / (identity(root)['project'] + '-' + identity(root)['version'] + '-sources.zip')
-    run(['git', '-C', root, 'archive', '--format=zip', '--output', archive, 'HEAD'])
+    # ZIP directory entries otherwise use the builder's local time zone.
+    run(['git', '-C', root, 'archive', '--format=zip', '--output', archive, 'HEAD'],
+        env=dict(os.environ, TZ='UTC'))
     with zipfile.ZipFile(archive) as source:
         if any(private_source_path(name) for name in source.namelist()):
             archive.unlink()

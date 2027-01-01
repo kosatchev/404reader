@@ -51,8 +51,13 @@ To package only sources, without an SDK, reports or signing credentials:
 python3 tools/package_sources.py
 ```
 
-Local source packages describe the working tree; a GitHub release packages the
-exact selected commit. Uncommitted input is not a publishable tagged release.
+The standalone command packages the working tree. For a clean release build,
+the local and GitHub builders archive the selected Git commit with ZIP timestamps
+in UTC. The release workflow checks out the commit in a separate local clone
+so that the Android Gradle plugin can embed its SHA in the APK. The builder
+checks that revision against the selected commit. The native builds for MOBI,
+DjVu and TIFF map source and NDK paths to stable names for ELF build IDs.
+Only a committed snapshot can be published as a tagged release.
 The application ID and release certificate must remain unchanged for updates.
 Starting with 0.19.0, the app uses `reader-library.db`; the former database is not imported.
 

@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 import json
 import re
+import shlex
 
 NDK_VERSION = '28.2.13676358'
 CMAKE_VERSION = '3.22.1'
@@ -55,6 +56,13 @@ def native_environment(sdk, env=None):
     env['ANDROID_NDK_HOME'] = str(ndk)
     env['PATH'] = str(cmake_bin) + os.pathsep + env.get('PATH', '')
     return ndk, env
+
+
+def native_cmake_flags(root, ndk):
+    """Keep checkout and NDK paths out of __FILE__, debug info and ELF build IDs."""
+    flags = shlex.join([f'-ffile-prefix-map={root}=.', f'-ffile-prefix-map={ndk}=ndk',
+                        '-fdebug-compilation-dir=.'])
+    return f'-DCMAKE_C_FLAGS:STRING={flags}'
 
 
 def check_shared_wrapper(root, home, env):

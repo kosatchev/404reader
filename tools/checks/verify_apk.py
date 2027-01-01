@@ -151,6 +151,10 @@ with zipfile.ZipFile(apk) as z:
                 assert set(info['needed'])<={'libc.so','libz.so','libm.so','libdl.so','liblog.so','libandroid.so','libjnigraphics.so','libdav1d.so'},(name,info['needed'])
                 if name.endswith('/libreader_tiff.so'):
                     assert {'Java_app_reader404_TiffNative_info','Java_app_reader404_TiffNative_decode'}<=info['exported']
+                    # Check the shipped strings, including builds that reused a CMake cache.
+                    sources = {s for s in data.split(b'\0') if s.endswith(b'tif_dir.c')}
+                    assert sources == {b'third_party/libtiff/libtiff/tif_dir.c'}, (name, 'TIFF source path')
+                    assert re.search(rb'libjpeg-turbo version [^()\0]+ \(build 404reader\)\0', data), (name, 'JPEG build label')
                 item['needed']=info['needed'];item['soname']=info['soname']
             native.append(item)
     assert len(native)==56,native
