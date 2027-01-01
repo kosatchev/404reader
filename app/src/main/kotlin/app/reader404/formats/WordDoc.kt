@@ -159,7 +159,7 @@ internal class WordDoc(val book: EbookBook) {
 
     fun list(p: Paragraph): WordBuilder.ListSpec? {
         if (!p.isInList()) return null
-        val level: Int = maxOf(0, minOf(8, p.getIlvl().toInt()))
+        val level: Int = maxOf(0, minOf(8, p.getIlvl()))
         var format: Int = 0
         var start: Int = 1
         try {
@@ -268,7 +268,7 @@ internal class WordDoc(val book: EbookBook) {
             if (run.isItalic()) css.append("font-style:italic;")
             if (run.isStrikeThrough() || run.isDoubleStrikeThrough())
                 css.append("text-decoration:line-through;")
-            else if (run.getUnderlineCode().toInt() != 0) css.append("text-decoration:underline;")
+            else if (run.getUnderlineCode() != 0) css.append("text-decoration:underline;")
             if (run.isSmallCaps()) css.append("font-variant:small-caps;")
             if (run.isCapitalized()) css.append("text-transform:uppercase;")
             val sub: Int = run.getSubSuperScriptIndex().toInt()

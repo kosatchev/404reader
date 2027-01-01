@@ -99,7 +99,7 @@ internal class DocumentLoader @JvmOverloads constructor(
                 try {
                     action()
                 } catch (problem: Throwable) {
-                    if (failure == null) failure = problem else failure?.addSuppressed(problem)
+                    if (failure == null) failure = problem else failure.addSuppressed(problem)
                 }
             }
             release { comic?.close() }
@@ -326,7 +326,7 @@ internal class DocumentLoader @JvmOverloads constructor(
 
                 file.delete()
                 if (failure is CancellationException) throw failure as RuntimeException
-                if (failure is SecurityException) throw failure as SecurityException
+                if (failure is SecurityException) throw failure
                 val message = failure.message
                 throw IOException(
                     if (failure is LinkageError) "djvu_engine"
@@ -546,7 +546,7 @@ internal class DocumentLoader @JvmOverloads constructor(
                 if (book != null) book.close()
                 file.delete()
                 if (failure is CancellationException || failure is SecurityException)
-                    throw failure as RuntimeException
+                    throw failure
                 if (failure is InterruptedException) {
                     Thread.currentThread().interrupt()
                     throw CancellationException()

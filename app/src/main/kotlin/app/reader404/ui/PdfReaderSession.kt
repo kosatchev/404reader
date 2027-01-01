@@ -528,8 +528,8 @@ internal class PdfReaderSession(
             footer.copy(
                 title = app?.bookmarks?.label(label) ?: label,
                 bookmarks = marks,
-                previous = if (marks) app!!.bookmarks.canStep(-1) else page > 0,
-                next = if (marks) app!!.bookmarks.canStep(1) else page < pageEngine.sizes().size - 1,
+                previous = if (marks) app.bookmarks.canStep(-1) else page > 0,
+                next = if (marks) app.bookmarks.canStep(1) else page < pageEngine.sizes().size - 1,
                 previousLabel =
                     if (marks) R.string.bookmark_previous else R.string.pdf_previous_page,
                 nextLabel = if (marks) R.string.bookmark_next else R.string.pdf_next_page,
@@ -800,18 +800,16 @@ internal class PdfReaderSession(
     }
 
     fun navigationDialog(selected: Boolean) {
-        if (host.activity is MainActivity)
-            (host.activity as MainActivity)
-                .bookmarks
-                .show(selected || (host.activity as MainActivity).bookmarks.mode())
+        val app = host.activity
+        if (app is MainActivity) app.bookmarks.show(selected || app.bookmarks.mode())
     }
 
     fun outlineDialog() {
-        if (host.activity is MainActivity) (host.activity as MainActivity).bookmarks.show(false)
+        if (host.activity is MainActivity) host.activity.bookmarks.show(false)
     }
 
     fun bookmarkDialog() {
-        if (host.activity is MainActivity) (host.activity as MainActivity).bookmarks.show(true)
+        if (host.activity is MainActivity) host.activity.bookmarks.show(true)
     }
 
     override fun sections(): MutableList<BookmarkController.Section> {
@@ -1005,7 +1003,7 @@ internal class PdfReaderSession(
             this.result = result
         }
 
-        override fun query(query: String) = restart(query, true)
+        override fun query(text: String) = restart(text, true)
 
         fun pageChanged(page: Int) {
             if (observedPage != page) navigationChanged()

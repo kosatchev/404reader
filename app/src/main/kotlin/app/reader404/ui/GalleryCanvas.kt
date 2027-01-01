@@ -1114,7 +1114,6 @@ internal class GalleryCanvas(
                         if (content.contains(getWidth() / 2f, h / 2)) -1f
                         else
                             hypot(content.centerY() - h / 2, content.centerX() - getWidth() / 2f)
-                                .toFloat()
                     if (distance < closest) {
                         closest = distance
                         center = page

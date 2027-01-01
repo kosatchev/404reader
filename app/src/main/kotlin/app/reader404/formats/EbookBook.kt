@@ -212,9 +212,7 @@ constructor(
             val safe = BookContent.normalize(path)
             if (DocumentKind.extension(safe).matches("md|markdown".toRegex()))
                 return BookContent.Entry(safe, 0)
-            neighbours.open(externalPath(safe)).use { `in` ->
-                if (`in` != null) return BookContent.Entry(safe, 0)
-            }
+            neighbours.open(externalPath(safe)).use { return BookContent.Entry(safe, 0) }
         } catch (ignored: IOException) {}
         return null
     }
@@ -280,16 +278,16 @@ constructor(
         else super.html(path)
     }
 
-    override fun isNote(t: BookContent.Target): Boolean {
-        return noteTargets.contains(t.path + "#" + t.fragment)
+    override fun isNote(target: BookContent.Target): Boolean {
+        return noteTargets.contains(target.path + "#" + target.fragment)
     }
 
     @Throws(IOException::class)
-    override fun note(t: BookContent.Target): String? {
-        val k = t.path + "#" + t.fragment
+    override fun note(target: BookContent.Target): String? {
+        val k = target.path + "#" + target.fragment
         val text = noteText.get(k)
         if (text != null) return text
-        val element = Jsoup.parse(html(t.path)).getElementById(t.fragment)
+        val element = Jsoup.parse(html(target.path)).getElementById(target.fragment)
         return if (element == null) null else element.text()
     }
 

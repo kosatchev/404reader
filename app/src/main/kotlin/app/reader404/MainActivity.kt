@@ -280,11 +280,11 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         if (finder != null) finder!!.query(query)
     }
 
-    public override fun onCreate(state: Bundle?) {
+    public override fun onCreate(savedInstanceState: Bundle?) {
         prefs = getSharedPreferences("preferences", Context.MODE_PRIVATE)
         dark = isDark()
         setTheme(if (dark) R.style.AppThemeDark else R.style.AppTheme)
-        super.onCreate(state)
+        super.onCreate(savedInstanceState)
         screenControls = ReaderScreen(this)
         onBackPressedDispatcher.addCallback(
             this,
@@ -381,30 +381,30 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 }
             }
         }
-        if (state != null) {
-            sourceOpen = state.getBoolean("source")
-            expanded = state.getBoolean("expanded")
-            panelsHidden = state.getBoolean("hidden")
-            attachFolder = state.getBoolean("attachFolder")
-            pendingRemote = state.getString("pendingRemote", "")
-            pendingRemoteExternal = state.getBoolean("pendingRemoteExternal", false)
-            settingsReload = state.getBoolean("settingsReload")
-            formatSettings = state.getBoolean("formatSettings")
-            auxiliary.addAll(state.getStringArrayList("auxiliary").orEmpty())
-            display.full = state.getBoolean("fullscreen")
-            query = state.getString("query", "")
-            finding = state.getBoolean("finding")
-            searchCode = state.getBoolean("searchCode")
-            searchWholeDocument = state.getBoolean("searchWholeDocument", true)
-            bookmarkLibrary.document = state.getString("bookmarkBook", "")
-            folderTree = state.getString("tree", "")
-            folderPath = state.getString("path", "")
-            listFilter.restore(state)
-            returnScreen = state.getString("return", "")
-            if (navigation.entries.isEmpty()) navigation.restore(state)
+        if (savedInstanceState != null) {
+            sourceOpen = savedInstanceState.getBoolean("source")
+            expanded = savedInstanceState.getBoolean("expanded")
+            panelsHidden = savedInstanceState.getBoolean("hidden")
+            attachFolder = savedInstanceState.getBoolean("attachFolder")
+            pendingRemote = savedInstanceState.getString("pendingRemote", "")
+            pendingRemoteExternal = savedInstanceState.getBoolean("pendingRemoteExternal", false)
+            settingsReload = savedInstanceState.getBoolean("settingsReload")
+            formatSettings = savedInstanceState.getBoolean("formatSettings")
+            auxiliary.addAll(savedInstanceState.getStringArrayList("auxiliary").orEmpty())
+            display.full = savedInstanceState.getBoolean("fullscreen")
+            query = savedInstanceState.getString("query", "")
+            finding = savedInstanceState.getBoolean("finding")
+            searchCode = savedInstanceState.getBoolean("searchCode")
+            searchWholeDocument = savedInstanceState.getBoolean("searchWholeDocument", true)
+            bookmarkLibrary.document = savedInstanceState.getString("bookmarkBook", "")
+            folderTree = savedInstanceState.getString("tree", "")
+            folderPath = savedInstanceState.getString("path", "")
+            listFilter.restore(savedInstanceState)
+            returnScreen = savedInstanceState.getString("return", "")
+            if (navigation.entries.isEmpty()) navigation.restore(savedInstanceState)
         }
-        if (state != null) {
-            showScreen(state.getString("screen", "home"))
+        if (savedInstanceState != null) {
+            showScreen(savedInstanceState.getString("screen", "home"))
             val restored = restoreReading()
             readerState.positionLookup?.let {
                 awaitPosition(it)
@@ -414,9 +414,9 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         }
         if (readerState.opening.changes.value !is OpeningState.Idle) return
         val incoming = intent.data
-        if (incoming != null && state == null) handleIntent(intent)
+        if (incoming != null && savedInstanceState == null) handleIntent(intent)
         else {
-            val snapshot = if (state != null) readerState.document() else null
+            val snapshot = if (savedInstanceState != null) readerState.document() else null
             if (snapshot != null) open(snapshot.restore(), false, false, true)
             else {
                 val last = prefs.getString("last", "").orEmpty()
@@ -425,7 +425,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     lifecycleScope.launch {
                         val document = readerState.library.document(last)
                         if (restoration == lookupGeneration && !isDestroyed && document != null)
-                            open(document.restore(), state == null, false, true)
+                            open(document.restore(), savedInstanceState == null, false, true)
                     }
                 }
             }
@@ -2305,34 +2305,34 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         return false
     }
 
-    override fun onSaveInstanceState(out: Bundle) {
+    override fun onSaveInstanceState(outState: Bundle) {
         savePosition()
-        out.putString("current", if (current == null) "" else current!!.id())
-        out.putString("screen", screen)
-        out.putBoolean("attachFolder", attachFolder)
-        out.putString("pendingRemote", pendingRemote)
-        out.putBoolean("pendingRemoteExternal", pendingRemoteExternal)
-        out.putBoolean("settingsReload", settingsReload)
-        out.putBoolean("formatSettings", formatSettings)
-        out.putStringArrayList("auxiliary", ArrayList(auxiliary))
+        outState.putString("current", if (current == null) "" else current!!.id())
+        outState.putString("screen", screen)
+        outState.putBoolean("attachFolder", attachFolder)
+        outState.putString("pendingRemote", pendingRemote)
+        outState.putBoolean("pendingRemoteExternal", pendingRemoteExternal)
+        outState.putBoolean("settingsReload", settingsReload)
+        outState.putBoolean("formatSettings", formatSettings)
+        outState.putStringArrayList("auxiliary", ArrayList(auxiliary))
         if (screen == "folders") folderLibrary.save()
         if (screen == "history") historyList.save()
         if (screen == "bookmarks") bookmarkLibrary.save()
-        out.putBoolean("source", sourceOpen)
-        out.putBoolean("expanded", expanded)
-        out.putBoolean("hidden", panelsHidden)
-        out.putBoolean("fullscreen", display.full)
-        out.putBoolean("finding", finding)
-        out.putBoolean("searchCode", searchCode)
-        out.putBoolean("searchWholeDocument", searchWholeDocument)
-        out.putString("query", query)
-        out.putString("bookmarkBook", bookmarkLibrary.document)
-        out.putString("tree", folderTree)
-        out.putString("path", folderPath)
-        listFilter.save(out)
-        out.putString("return", returnScreen)
-        navigation.save(out)
-        super.onSaveInstanceState(out)
+        outState.putBoolean("source", sourceOpen)
+        outState.putBoolean("expanded", expanded)
+        outState.putBoolean("hidden", panelsHidden)
+        outState.putBoolean("fullscreen", display.full)
+        outState.putBoolean("finding", finding)
+        outState.putBoolean("searchCode", searchCode)
+        outState.putBoolean("searchWholeDocument", searchWholeDocument)
+        outState.putString("query", query)
+        outState.putString("bookmarkBook", bookmarkLibrary.document)
+        outState.putString("tree", folderTree)
+        outState.putString("path", folderPath)
+        listFilter.save(outState)
+        outState.putString("return", returnScreen)
+        navigation.save(outState)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
@@ -2379,7 +2379,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         main.removeCallbacksAndMessages(null)
         sourceBinding = null
         server.missingLocal = null
-        if (fileActions != null) fileActions.close()
+        if (::fileActions.isInitialized) fileActions.close()
         io.shutdownNow()
         closeReader()
         code?.destroyReaderView()

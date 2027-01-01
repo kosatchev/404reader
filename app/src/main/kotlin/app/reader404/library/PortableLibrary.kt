@@ -585,7 +585,7 @@ internal class PortableLibrary(
     private fun putOcr(folder: Folder,name: String,fingerprint: String,profile: OcrProfile,revision: String,page: Int,result: String,
         binding: String?=null) {
         val version=index.get(folder.key,"V",name)
-        if(binding!=null && (version?.optString("generation")!=binding || version?.optString("fingerprint")!=fingerprint)) return
+        if(binding!=null && (version?.optString("generation")!=binding || version.optString("fingerprint")!=fingerprint)) return
         val data=JSONObject().put("fingerprint",fingerprint).put("revision",revision)
             .put("languages",JSONArray(listOf("rus","eng"))).put("result",JSONObject(result))
         val prior=index.get(folder.key,"O",name,"${page+1}:${profile.id}")

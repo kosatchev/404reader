@@ -400,7 +400,6 @@ internal class ImageCodec(@JvmField val context: Context, @JvmField val storage:
                             ScaleMode.FIT,
                             ScalingQuality.DEFAULT,
                         )
-                if (b == null) throw IOException("image_invalid")
                 return ImageCodec.Raster(b, full)
             } catch (failure: Exception) {
                 val options: BitmapFactory.Options = BitmapFactory.Options()

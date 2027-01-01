@@ -180,8 +180,7 @@ internal class BookReaderSession(
     }
 
     @JvmField val textZoom: TextZoomController
-    lateinit var textPages: TextPages
-        private set
+    val textPages: TextPages
 
     init {
         this.app = app
@@ -194,13 +193,18 @@ internal class BookReaderSession(
         // JavaScript.
         view.getSettings().setJavaScriptEnabled(true)
         configureReadingStyle()
+        textPages = TextPages(view, { paged }, ::step) {
+            updateBar()
+            app.main.removeCallbacks(captureRun)
+            app.main.postDelayed(captureRun, 160)
+        }
         textZoom =
             TextZoomController(
                 view,
                 !book.format.equals("chm"),
                 {
                     if (book.format.equals("chm")) ChmLayoutUi.apply(view, ChmLayoutUi.mode(app, book))
-                    if (this::textPages.isInitialized) textPages.refresh()
+                    textPages.refresh()
                     searchLayoutChanged()
                 },
             )
@@ -227,11 +231,6 @@ internal class BookReaderSession(
                 updateBar()
             }
         )
-        textPages = TextPages(view, { paged }, ::step) {
-            updateBar()
-            app.main.removeCallbacks(captureRun)
-            app.main.postDelayed(captureRun, 160)
-        }
         textZoom.pages = textPages
         view.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
             if (r - l != or - ol || b - t != ob - ot) searchLayoutChanged()
