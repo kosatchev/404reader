@@ -9,7 +9,6 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import java.io.ByteArrayInputStream
 
 /** Serve one in-memory inspector document, without network or file access. */
@@ -17,7 +16,7 @@ internal class SourceViewClient(
     private val html: ByteArray,
     private val onReady: Runnable,
     private val onError: Runnable,
-) : WebViewClient() {
+) : ReaderWebViewClient() {
     @Volatile private var served = false
     private var failed = false
     private var completed = false

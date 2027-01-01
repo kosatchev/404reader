@@ -157,7 +157,7 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
     fun beginPinch(count: Int, fromGrid: Boolean, x: Float, y: Float) {
         if (!available) return
         motion.finish(); cancelInput(); view.removeCallbacks(renderDrag); drawScheduled = false
-        @Suppress("DEPRECATION") val scale = view.scale.coerceAtLeast(.01f)
+        val scale = view.pageScale
         val token = generation
         view.evaluateJavascript(displayConfiguration() + ";JSON.stringify(ReaderPages.beginOverviewPinch($count,$fromGrid,${x / scale},${y / scale}))") {
             if (token == generation && available) accept(it)
@@ -192,17 +192,15 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
         else settle(-direction * view.width.toFloat(), true)
     }
 
-    @Suppress("DEPRECATION")
     private fun drag(value: Float) {
         offset = value
         if (!drawScheduled) { drawScheduled = true; view.postOnAnimation(renderDrag) }
     }
 
-    @Suppress("DEPRECATION")
     private fun renderNow() {
         view.removeCallbacks(renderDrag)
         drawScheduled = false
-        if (active) view.evaluateJavascript("window.ReaderPages&&ReaderPages.drag(${offset / view.scale.coerceAtLeast(.01f)})", null)
+        if (active) view.evaluateJavascript("window.ReaderPages&&ReaderPages.drag(${offset / view.pageScale})", null)
     }
 
     private fun settle(target: Float, commit: Boolean) {
@@ -255,7 +253,7 @@ internal class TextPages(private val view: WebView, private val enabled: () -> B
             velocity.start(event.eventTime)
             val token = inputEpoch
             val layoutToken = generation
-            @Suppress("DEPRECATION") val scale = view.scale.coerceAtLeast(.01f)
+            val scale = view.pageScale
             view.evaluateJavascript("(function(){if(getSelection()&&!getSelection().isCollapsed)return true;var e=document.elementFromPoint(${x / scale},${y / scale});while(e&&e!==document.body){if(e.matches('pre,.md-code,.md-table,video,audio,input,textarea')||e.scrollWidth>e.clientWidth+2&&/auto|scroll/.test(getComputedStyle(e).overflowX))return true;e=e.parentElement}return false})()") {
                 if (layoutToken == generation && inputEpoch == token && touching && active && !overview) {
                     hitTest = if (it == "false") HitTest.ALLOWED else HitTest.BLOCKED

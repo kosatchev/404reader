@@ -14,8 +14,7 @@ internal object ReaderWebSettings {
             domStorageEnabled = !inspector
             allowContentAccess = false
             allowFileAccess = !inspector && fileAccess
-            allowFileAccessFromFileURLs = false
-            allowUniversalAccessFromFileURLs = false
+            disableLegacyAccessAndDarkening()
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
             setGeolocationEnabled(false)
@@ -30,8 +29,16 @@ internal object ReaderWebSettings {
             layoutAlgorithm = if (inspector) WebSettings.LayoutAlgorithm.NORMAL else WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
             safeBrowsingEnabled = true
             if (Build.VERSION.SDK_INT >= 33) isAlgorithmicDarkeningAllowed = false
-            else if (Build.VERSION.SDK_INT >= 29) forceDark = WebSettings.FORCE_DARK_OFF
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
+    }
+
+    // Explicitly revoke file-origin grants on reused views. Android 10–12L also needs the
+    // original darkening switch because algorithmic darkening is only available from API 33.
+    @Suppress("DEPRECATION")
+    private fun WebSettings.disableLegacyAccessAndDarkening() {
+        allowFileAccessFromFileURLs = false
+        allowUniversalAccessFromFileURLs = false
+        if (Build.VERSION.SDK_INT in 29..32) forceDark = WebSettings.FORCE_DARK_OFF
     }
 }

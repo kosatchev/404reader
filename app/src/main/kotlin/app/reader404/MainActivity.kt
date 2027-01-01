@@ -49,6 +49,7 @@ import app.reader404.ui.PdfReaderSession
 import app.reader404.ui.ReaderApp
 import app.reader404.ui.ReaderChoices
 import app.reader404.ui.ReaderWebSettings
+import app.reader404.ui.ReaderWebViewClient
 import app.reader404.ui.ReaderDialogs
 import app.reader404.ui.ReaderDisplay
 import app.reader404.ui.ReaderModal
@@ -59,6 +60,8 @@ import app.reader404.ui.ReaderTheme
 import app.reader404.ui.ReaderToolEntry
 import app.reader404.ui.ReaderWorkspaceState
 import app.reader404.ui.destroyReaderView
+import app.reader404.ui.pageScale
+import app.reader404.ui.scrollToCss
 import app.reader404.ui.ReadingThemeUi
 import app.reader404.ui.SourceViewClient
 import app.reader404.ui.WebReaderSession
@@ -1350,7 +1353,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         val failed = booleanArrayOf(false)
         val committed = booleanArrayOf(false)
         viewing.setWebViewClient(
-            object : WebViewClient() {
+            object : ReaderWebViewClient() {
                 override fun shouldInterceptRequest(
                     v: WebView,
                     r: WebResourceRequest,
@@ -1565,10 +1568,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         if (current != null && !current!!.fragment.isEmpty()) return
         main.postDelayed(
             Runnable {
-                if (view === page || view === code) {
-                    val scale: Float = view.getScale()
-                    view.scrollTo(Math.round(x * scale), Math.round(y * scale))
-                }
+                if (view === page || view === code) view.scrollToCss(x, y)
             },
             160,
         )
@@ -1583,10 +1583,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         readerSession?.documentProgress()?.fraction?.takeIf { it.isFinite() }?.let {
             document.overallProgress = it.coerceIn(0f, 1f)
         }
-        if (code != null && sourceReady) {
-            val scale: Float = code!!.getScale()
-            if (scale > 0) document.codeY = code!!.getScrollY() / scale
-        }
+        if (sourceReady) code?.let { document.codeY = it.scrollY / it.pageScale }
         readerState.persist(document, visit || (readerSession as? ImageReaderSession)?.foreground == false)
         navigation.update(document)
     }

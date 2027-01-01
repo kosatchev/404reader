@@ -37,6 +37,17 @@ public class WebBookmarkTest {
     return session;
   }
 
+  @Test public void savingUsesTheScaleReportedByTheCurrentPage() throws Exception {
+    WebReaderSession session = open(false);
+    var view = fixture.a.page;
+    view.getWebViewClient().onScaleChanged(view, 1f, 2.5f);
+    view.scrollTo(30, 750);
+    DocRef saved = fixture.a.current.copy();
+    session.savePosition(saved);
+    assertEquals(12f, saved.x, 0f);
+    assertEquals(300f, saved.y, 0f);
+  }
+
   private ReadingBookmark mark() {
     DocRef ref = fixture.a.current.copy(); ref.x = 0f; ref.y = 1200f;
     return new ReadingBookmark("test", ref, "Place", "", "text", false, 0, 0, 0);

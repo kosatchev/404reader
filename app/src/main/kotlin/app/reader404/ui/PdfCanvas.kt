@@ -23,6 +23,7 @@ import android.graphics.*
 import android.util.DisplayMetrics
 import android.util.LongSparseArray
 import android.util.LruCache
+import android.util.TypedValue
 import android.view.*
 import android.widget.OverScroller
 import java.util.*
@@ -201,7 +202,8 @@ internal class PdfCanvas @JvmOverloads constructor(
                     return bitmap.getAllocationByteCount()
                 }
             }
-        labelPaint.setTextSize(12 * context.resources.getDisplayMetrics().scaledDensity)
+        labelPaint.textSize =
+            TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, context.resources.displayMetrics)
         labelPaint.setTextAlign(Paint.Align.CENTER)
         fling = OverScroller(context)
 

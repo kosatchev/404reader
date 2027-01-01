@@ -4,7 +4,9 @@ import app.reader404.MainActivity
 import app.reader404.R
 import app.reader404.storage.FileDialog
 
+import android.content.Intent
 import android.net.Uri
+import androidx.core.content.IntentCompat
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import java.io.File
@@ -272,10 +274,12 @@ internal class FileDialogsComposeTest {
         await { org.robolectric.Shadows.shadowOf(app).peekNextStartedActivity() != null }
         compose.runOnIdle {
             val chooser = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
-            val send = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
-            assertEquals(android.content.Intent.ACTION_SEND_MULTIPLE, send.action)
+            val send = requireNotNull(
+                IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)
+            )
+            assertEquals(Intent.ACTION_SEND_MULTIPLE, send.action)
             assertEquals(2, send.clipData!!.itemCount)
-            assertTrue(send.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            assertTrue(send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
             assertNull(app.current)
         }
         compose.runOnIdle { app.fileActions.folderMenu() }

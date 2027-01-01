@@ -117,12 +117,10 @@ internal object ZimArchiveAcceptance {
                 val mark = saved.single().restore()
                 markId = mark.id
                 check(mark.ref.id() == id && mark.ref.y > 0 && mark.ref.chmPath != zim.catalog.home)
-                @Suppress("DEPRECATION")
                 fun restored() = r.state {
                     app.ready && app.current?.chmPath == mark.ref.chmPath &&
-                        abs(session().view.scrollY - mark.ref.y * session().view.scale) < 8
+                        abs(session().view.scrollY - mark.ref.y * session().view.pageScale) < 8
                 }
-                @Suppress("DEPRECATION")
                 fun verifyScroll() {
                     try {
                         r.until { restored() }
@@ -131,7 +129,7 @@ internal object ZimArchiveAcceptance {
                             val web = session().view
                             "Expected ${mark.ref.chmPath} at ${mark.ref.y}. " +
                                 "Got ${app.current?.chmPath} at ${app.current?.y}, scrollY=${web.scrollY}, " +
-                                "scale=${web.scale}, height=${web.height}, content=${web.contentHeight}"
+                                "scale=${web.pageScale}, height=${web.height}, content=${web.contentHeight}"
                         }, failure)
                     }
                 }

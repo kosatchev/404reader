@@ -202,7 +202,7 @@ internal class BookmarkController(@JvmField val app: MainActivity) {
         val ref = app.current?.copy() ?: return null
         val source = app.sourceOpen || app.standalone
         if (app.ready && !app.standalone) app.readerSession?.savePosition(ref)
-        if (source) app.code?.let { if (it.scale > 0) ref.codeY = it.scrollY / it.scale }
+        if (source) app.code?.let { ref.codeY = it.scrollY / it.pageScale }
         val captured = capturedSource
         val line =
             if (

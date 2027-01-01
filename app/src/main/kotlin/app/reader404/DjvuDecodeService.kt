@@ -3,6 +3,7 @@ package app.reader404
 import android.app.Service
 import android.content.Intent
 import android.os.*
+import androidx.core.os.BundleCompat
 import java.util.concurrent.Executors
 
 /** Persistent FD-only decoder without application UID, paths or network permissions. */
@@ -17,8 +18,8 @@ class DjvuDecodeService : Service() {
         val document = data.getString("document", "")
         val request = data.getString("request", "")
         val operation = message.what
-        val input = data.getParcelable<ParcelFileDescriptor>("input")
-        val output = data.getParcelable<ParcelFileDescriptor>("output")
+        val input = BundleCompat.getParcelable(data, "input", ParcelFileDescriptor::class.java)
+        val output = BundleCompat.getParcelable(data, "output", ParcelFileDescriptor::class.java)
         val args = data.getIntArray("args")
         val reply = message.replyTo
         if (

@@ -347,7 +347,7 @@ internal class BookReaderSession(
     fun progress(): Int {
         if (scrollMode) return (scrollProgress * 100).roundToInt()
         val at = max(0, book.chapters.indexOf(document.chmPath))
-        val max = max(0f, view.getContentHeight() * view.getScale() - view.getHeight())
+        val max = max(0f, view.getContentHeight() * view.pageScale - view.getHeight())
         val ratio = if (paged) (if (textPages.count == 1) 1f else textPages.page.toFloat() / (textPages.count - 1))
             else if (max > 0) ReaderPosition.clamp((view.getScrollY() / max).toDouble())
             else if (at == book.chapters.lastIndex) 1f else 0f
@@ -641,11 +641,9 @@ internal class BookReaderSession(
             if (ref == document && navIndex < navigation.size) navigation[navIndex] = ref.copy()
             return
         }
-        val scale = view.getScale()
-        if (scale > 0) {
-            ref.x = view.getScrollX() / scale
-            ref.y = view.getScrollY() / scale
-        }
+        val scale = view.pageScale
+        ref.x = view.scrollX / scale
+        ref.y = view.scrollY / scale
         val max = max(0f, view.getContentHeight() * scale - view.getHeight())
         if (max > 0) ref.bookProgress = ReaderPosition.clamp((view.getScrollY() / max).toDouble())
         if (ref == document && navIndex < navigation.size) navigation.set(navIndex, ref.copy())
@@ -681,7 +679,7 @@ internal class BookReaderSession(
         view.loadUrl(loadAddress)
     }
 
-    inner class Client(private val navigation: Int = loadToken) : android.webkit.WebViewClient() {
+    inner class Client(private val navigation: Int = loadToken) : ReaderWebViewClient() {
         private fun current(web: android.webkit.WebView, address: String): Boolean =
             active() && web === view && navigation == loadToken &&
                 MainActivity.sameDocument(android.net.Uri.parse(loadAddress), android.net.Uri.parse(address))
@@ -741,11 +739,7 @@ internal class BookReaderSession(
                 val token = loadToken
                 app.main.postDelayed(
                     {
-                        if (active() && token == loadToken)
-                            view.scrollTo(
-                                java.lang.Math.round(x * view.getScale()),
-                                java.lang.Math.round(y * view.getScale()),
-                            )
+                        if (active() && token == loadToken) view.scrollToCss(x, y)
                     },
                     160,
                 )
@@ -760,7 +754,7 @@ internal class BookReaderSession(
                                 val max =
                                     max(
                                         0f,
-                                        view.getContentHeight() * view.getScale() -
+                                        view.getContentHeight() * view.pageScale -
                                             view.getHeight(),
                                     )
                                 view.scrollTo(0, java.lang.Math.round(max * position.bookProgress))

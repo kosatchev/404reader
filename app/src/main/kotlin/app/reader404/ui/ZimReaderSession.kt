@@ -5,7 +5,6 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -115,7 +114,7 @@ internal class ZimReaderSession(
         private val target: DocRef,
         private val restore: Boolean,
         private val commitRoute: (() -> Unit)?,
-    ) : WebViewClient() {
+    ) : ReaderWebViewClient() {
         private var done = false
         private fun current() = active() && token == generation
         private fun matches(url: String) = url.substringBefore('#') == uri.toString().substringBefore('#')
@@ -174,9 +173,8 @@ internal class ZimReaderSession(
             refreshFooter()
             if (restore) {
                 view.postVisualStateCallback(token.toLong(), object : WebView.VisualStateCallback() {
-                    @Suppress("DEPRECATION")
                     override fun onComplete(requestId: Long) {
-                        if (current()) view.scrollTo(Math.round(x * view.scale), Math.round(y * view.scale))
+                        if (current()) view.scrollToCss(x, y)
                     }
                 })
             }
@@ -348,19 +346,18 @@ internal class ZimReaderSession(
         return true
     }
 
-    @Suppress("DEPRECATION")
     override fun savePosition(ref: DocRef) {
-        if (!active() || !app.ready || view.scale <= 0f) return
-        ref.x = view.scrollX / view.scale
-        ref.y = view.scrollY / view.scale
+        if (!active() || !app.ready) return
+        val scale = view.pageScale
+        ref.x = view.scrollX / scale
+        ref.y = view.scrollY / scale
         ref.bookProgress = documentProgress().fraction
         ref.overallProgress = ref.bookProgress
         route.update(ref)
     }
 
-    @Suppress("DEPRECATION")
     override fun documentProgress() = DocumentProgress.percent(
-        view.scrollY / (view.contentHeight * view.scale - view.height).coerceAtLeast(1f)
+        view.scrollY / (view.contentHeight * view.pageScale - view.height).coerceAtLeast(1f)
     )
 
     fun refreshFooter() {

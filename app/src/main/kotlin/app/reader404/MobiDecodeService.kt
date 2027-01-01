@@ -3,6 +3,7 @@ package app.reader404
 import android.app.Service
 import android.content.Intent
 import android.os.*
+import androidx.core.os.BundleCompat
 import java.io.IOException
 import java.util.concurrent.Executors
 
@@ -22,8 +23,8 @@ class MobiDecodeService : Service() {
             return true
         }
         if (message.what != DECODE) return false
-        val input = data.getParcelable<ParcelFileDescriptor>("input")
-        val output = data.getParcelable<ParcelFileDescriptor>("output")
+        val input = BundleCompat.getParcelable(data, "input", ParcelFileDescriptor::class.java)
+        val output = BundleCompat.getParcelable(data, "output", ParcelFileDescriptor::class.java)
         val reply = message.replyTo
         if (
             input == null ||

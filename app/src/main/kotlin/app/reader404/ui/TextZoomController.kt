@@ -11,7 +11,6 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.webkit.WebView
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.hypot
 import org.json.JSONObject
@@ -92,7 +91,6 @@ internal class TextZoomController(
                 object : GestureDetector.SimpleOnGestureListener() {
                     override fun onDown(event: MotionEvent): Boolean = true
 
-                    @Suppress("DEPRECATION")
                     override fun onDoubleTap(event: MotionEvent): Boolean {
                         doubleSequence = true
                         if (!codeAware) {
@@ -100,10 +98,9 @@ internal class TextZoomController(
                             cancelNative()
                             return true
                         }
-                        val density = view.resources.displayMetrics.density
-                        val scale = max(.01f, view.scale / density)
-                        val x = event.x / density / scale
-                        val y = event.y / density / scale
+                        val scale = view.pageScale
+                        val x = event.x / scale
+                        val y = event.y / scale
                         val token = generation
                         view.evaluateJavascript(
                             "(function(){return !!((window.ReaderScroll||window.ReaderMd)&&(window.ReaderScroll||window.ReaderMd).codeAt(" +

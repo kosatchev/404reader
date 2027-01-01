@@ -117,9 +117,8 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
         progress = documentProgress().label,
     )
 
-    @Suppress("DEPRECATION")
     override fun documentProgress(): DocumentProgress = DocumentProgress.percent(
-        if (paged) textPages.page.toFloat() / (textPages.count - 1).coerceAtLeast(1) else (view.scrollY / (view.contentHeight * view.scale - view.height).coerceAtLeast(1f))
+        if (paged) textPages.page.toFloat() / (textPages.count - 1).coerceAtLeast(1) else (view.scrollY / (view.contentHeight * view.pageScale - view.height).coerceAtLeast(1f))
     )
 
     fun applyReadingStyle() {
@@ -135,19 +134,15 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
             )
     }
 
-    @Suppress("DEPRECATION")
     override fun savePosition(ref: DocRef) {
         if (textPages.overview) { textPages.savePosition(ref); ref.pageZoomMode = "grid"; return }
         ref.pageZoomMode = "fit"
         if (paged) { textPages.savePosition(ref); ref.pageZoomMode = if (textPages.overview) "grid" else "fit"; ref.x = 0f; ref.y = 0f; return }
-        val scale = view.scale
-        if (scale > 0) {
-            ref.x = view.scrollX / scale
-            ref.y = view.scrollY / scale
-        }
+        val scale = view.pageScale
+        ref.x = view.scrollX / scale
+        ref.y = view.scrollY / scale
     }
 
-    @Suppress("DEPRECATION")
     override fun openBookmark(mark: ReadingBookmark): Boolean {
         val app = view.context as? MainActivity ?: return false
         val current = app.current ?: return false
@@ -165,7 +160,6 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
         return true
     }
 
-    @Suppress("DEPRECATION")
     private fun scrollTo(x: Float, y: Float) {
         if (textPages.available && view.settings.javaScriptEnabled) {
             // Query the live layout, not the last asynchronous overview notification.
@@ -175,7 +169,7 @@ internal class WebReaderSession(private val view: WebView) : ReaderSession {
                 "ReaderPages.cancelThumbnails();window.scrollTo($x,$y);ReaderPages.onState&&ReaderPages.onState()",
                 null,
             )
-        } else view.scrollTo(Math.round(x * view.scale), Math.round(y * view.scale))
+        } else view.scrollToCss(x, y)
     }
 
     override fun sections(): List<BookmarkController.Section> =

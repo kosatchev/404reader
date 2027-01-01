@@ -5,6 +5,7 @@ import app.reader404.R
 import app.reader404.storage.DocRef
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.IntentCompat
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
@@ -35,7 +36,9 @@ internal class DocumentToolsTest {
             assertTrue(requireNotNull(ReaderToolEntry.find(app.tools(), R.string.open_with)).activate())
             val chooser = Shadows.shadowOf(app).nextStartedActivity
             assertEquals(Intent.ACTION_CHOOSER, chooser.action)
-            val request = requireNotNull(chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
+            val request = requireNotNull(
+                IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)
+            )
             assertEquals(Intent.ACTION_VIEW, request.action)
             assertEquals("content", request.data?.scheme)
             assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION,

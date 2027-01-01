@@ -397,7 +397,7 @@ internal object ZimAcceptance {
                     throw AssertionError(r.textState {
                         val view = session().view
                         "Expected 460 pixels at y=$savedY. Restored y=${app.current?.y}, " +
-                            "scroll=${view.scrollY}, scale=${view.scale}, content=${view.contentHeight}"
+                            "scroll=${view.scrollY}, scale=${view.pageScale}, content=${view.contentHeight}"
                     }, failure)
                 }
             }
