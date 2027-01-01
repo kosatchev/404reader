@@ -52,7 +52,7 @@ internal class SettingsActivityComposeTest {
         compose.onNodeWithTag("hint-enabled").assertIsOff().performClick()
         compose.onNodeWithTag("hint-field:file").performScrollTo().performClick()
         compose.onNodeWithTag("hint-duration").performScrollTo()
-            .performSemanticsAction(SemanticsActions.SetProgress) { it(2500f) }
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(2530f) }
         compose.onNodeWithTag("hint-text-size").performScrollTo()
             .performSemanticsAction(SemanticsActions.SetProgress) { it(20f) }
         compose.onNodeWithTag("hint-opacity").performScrollTo()

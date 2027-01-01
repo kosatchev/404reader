@@ -22,6 +22,16 @@ import org.robolectric.annotation.Config
 internal class ChromeComposeTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test
+    fun lastFilterEditSurvivesImmediateRecreation() {
+        compose.runOnIdle { compose.activity.showScreen("history") }
+        compose.onNodeWithTag("list-filter-action").performClick()
+        compose.onNodeWithTag("list-filter-input").performTextInput("Новая книга")
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithTag("list-filter-input").assertTextEquals("Новая книга")
+        compose.runOnIdle { assertEquals("Новая книга", compose.activity.listFilter.query()) }
+    }
+
     private fun awaitHistory(query: String, count: Int) {
         compose.waitUntil(timeoutMillis = 10000) {
             var done = false
@@ -107,6 +117,11 @@ internal class ChromeComposeTest {
         )
         awaitHistory("книга", 1)
         compose.onNodeWithText("Первая книга").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.listFilter.change("Первая") }
+        field.assertTextEquals("Первая")
+        field.performImeAction()
+        field.assertIsNotFocused()
+        field.performClick()
         val epoch = compose.activity.loadEpoch
         field.performTextReplacement("АВТОР")
         awaitHistory("АВТОР", 1)

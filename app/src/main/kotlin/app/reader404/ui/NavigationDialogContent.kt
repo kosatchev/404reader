@@ -56,7 +56,10 @@ internal fun NavigationDialogContent(
         }
     ModalBottomSheet(
         onDismissRequest = dismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
     ) {
         Column(Modifier.fillMaxWidth().height((LocalConfiguration.current.screenHeightDp * .85f).dp)
             .padding(horizontal = 16.dp).testTag("navigation-sheet")) {
@@ -115,7 +118,7 @@ internal fun NavigationDialogContent(
                     ) { mark ->
                         var menu by remember(mark.id) { mutableStateOf(false) }
                         ListItem(
-                            headlineContent = {
+                            content = {
                                 Text(mark.title, maxLines = 3, overflow = TextOverflow.Ellipsis)
                             },
                             supportingContent = {
@@ -172,7 +175,7 @@ internal fun NavigationDialogContent(
                         items(sections.size) { index ->
                             val section = sections[index]
                             ListItem(
-                                headlineContent = {
+                                content = {
                                     Text(
                                         section.title,
                                         maxLines = 3,

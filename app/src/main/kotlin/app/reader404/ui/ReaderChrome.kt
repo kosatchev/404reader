@@ -6,8 +6,10 @@ import app.reader404.reader.NavigationMode
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,13 +40,10 @@ internal data class ChromeState(
     val previous: Boolean = false,
     val next: Boolean = false,
     val filterAvailable: Boolean = false,
-    val filterOpen: Boolean = false,
-    val filterKey: String = "",
-    val filterQuery: String = "",
+    val filterInput: TextFieldState? = null,
     val focusRequest: Int = 0,
     val searchAvailable: Boolean = false,
-    val documentSearch: Boolean = false,
-    val documentQuery: String = "",
+    val documentInput: TextFieldState? = null,
     val documentSearchFocus: Int = 0,
     val selectedCount: Int = 0,
     val selectionEnabled: Boolean = true,
@@ -102,11 +101,11 @@ internal fun ChromeHeader(
     Surface(color = MaterialTheme.colorScheme.surface) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, end = 4.dp)
-                .then(readerFade(state.documentSearch || state.filterOpen)),
+                .then(readerFade(state.documentInput != null || state.filterInput != null)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (state.screen == "home" && state.documentSearch) {
-                HeaderSearchInput(state.documentQuery, state.documentSearchFocus, actions.searchChange,
+            if (state.screen == "home" && state.documentInput != null) {
+                HeaderSearchInput(state.documentInput, state.documentSearchFocus, actions.searchChange,
                     Modifier.weight(1f), R.string.search_hint, "document-search-input")
                 ReaderTooltip(stringResource(R.string.search)) {
                     IconToggleButton(checked = true, onCheckedChange = { actions.closeSearch() },
@@ -119,13 +118,11 @@ internal fun ChromeHeader(
                 }
             } else {
                 if (state.showUp) ChromeButton("back", state.upLabel, "up-folder", actions.up)
-                if (state.filterOpen)
-                    key(state.filterKey) {
-                        FilterInput(
-                            state.filterQuery,
-                            state.focusRequest,
-                            actions.filterChange,
-                            Modifier.weight(1f),
+                if (state.filterInput != null)
+                    key(state.filterInput) {
+                        HeaderSearchInput(
+                            state.filterInput, state.focusRequest, actions.filterChange,
+                            Modifier.weight(1f), R.string.filter_current_list, "list-filter-input",
                         )
                     }
                 else
@@ -157,7 +154,7 @@ internal fun ChromeHeader(
             }
             if (state.filterAvailable)
                 ReaderTooltip(stringResource(R.string.filter_current_list)) {
-                    IconToggleButton(checked = state.filterOpen,
+                    IconToggleButton(checked = state.filterInput != null,
                         onCheckedChange = { actions.filter() },
                         modifier = Modifier.testTag("list-filter-action"),
                         colors = IconButtonDefaults.iconToggleButtonColors(
@@ -174,24 +171,28 @@ internal fun ChromeHeader(
     }
 }
 
-@Composable
-private fun FilterInput(query: String, request: Int, change: (String) -> Unit, modifier: Modifier) =
-    HeaderSearchInput(query, request, change, modifier, R.string.filter_current_list, "list-filter-input")
+// A model update may echo an edit. Do not disturb selection or an active IME composition.
+internal fun TextFieldState.syncQuery(value: String) {
+    if (text.toString() != value) setTextAndPlaceCursorAtEnd(value)
+}
 
 @Composable
-internal fun HeaderSearchInput(query: String, request: Int, change: (String) -> Unit,
+internal fun HeaderSearchInput(fieldState: TextFieldState, request: Int, change: (String) -> Unit,
     modifier: Modifier, labelRes: Int, tag: String) {
     val focus = remember { FocusRequester() }
     val manager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val label = stringResource(labelRes)
+    val onChange by rememberUpdatedState(change)
+    LaunchedEffect(fieldState) {
+        snapshotFlow { fieldState.text.toString() }.collect { onChange(it) }
+    }
     LaunchedEffect(request) {
         focus.requestFocus()
         keyboard?.show()
     }
     BasicTextField(
-        value = query,
-        onValueChange = change,
+        state = fieldState,
         modifier =
             modifier
                 .heightIn(min = 48.dp)
@@ -200,20 +201,19 @@ internal fun HeaderSearchInput(query: String, request: Int, change: (String) -> 
                 .semantics { contentDescription = label },
         textStyle =
             MaterialTheme.typography.titleMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-        singleLine = true,
+        lineLimits = TextFieldLineLimits.SingleLine,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(imeAction = if (labelRes == R.string.filter_current_list) ImeAction.Done else ImeAction.Search, autoCorrectEnabled = false),
-        keyboardActions =
-            KeyboardActions(
-                onSearch = { manager.clearFocus(); keyboard?.hide() },
-                onDone = { manager.clearFocus(); keyboard?.hide() }
-            ),
-        decorationBox = { field ->
+        onKeyboardAction = {
+            manager.clearFocus()
+            keyboard?.hide()
+        },
+        decorator = { field ->
             Box(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                if (query.isEmpty())
+                if (fieldState.text.isEmpty())
                     Text(
                         label,
                         modifier = Modifier.clearAndSetSemantics {},

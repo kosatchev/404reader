@@ -38,7 +38,15 @@ internal object ReaderHintSettingsUi {
 @Composable
 internal fun ReaderHintSettingsDialog(initial: ReadingHintOptions, palette: AppPalette,
     dismiss: () -> Unit, save: (ReadingHintOptions) -> Unit) {
-    var value by remember { mutableStateOf(initial) }
+    var draft by remember { mutableStateOf(initial) }
+    val duration = remember { SliderState(initial.durationMs.toFloat(), trackRange = 500f..10000f) }
+    val textSize = remember { SliderState(initial.textSize.toFloat(), steps = 13, trackRange = 10f..24f) }
+    val opacity = remember { SliderState(initial.backgroundOpacity.toFloat(), steps = 19, trackRange = 0f..100f) }
+    val value = draft.copy(
+        durationMs = duration.value.roundToInt(),
+        textSize = textSize.value.roundToInt(),
+        backgroundOpacity = opacity.value.roundToInt(),
+    )
     val preview = ReadingHint(
         file = stringResource(R.string.hint_example_file),
         chapter = stringResource(R.string.hint_example_chapter),
@@ -65,7 +73,7 @@ internal fun ReaderHintSettingsDialog(initial: ReadingHintOptions, palette: AppP
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("hint-enabled")
                         .toggleable(value.enabled, role = Role.Switch,
-                            onValueChange = { value = value.copy(enabled = it) }),
+                            onValueChange = { draft = draft.copy(enabled = it) }),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.hint_show), Modifier.weight(1f).padding(end = 8.dp))
                         Switch(value.enabled, onCheckedChange = null)
@@ -79,7 +87,7 @@ internal fun ReaderHintSettingsDialog(initial: ReadingHintOptions, palette: AppP
                         val checked = field in value.fields
                         Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).testTag("hint-field:${field.id}")
                             .toggleable(checked, role = Role.Checkbox, onValueChange = { on ->
-                                value = value.copy(fields = if (on) value.fields + field else value.fields - field)
+                                draft = draft.copy(fields = if (on) value.fields + field else value.fields - field)
                             }), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked, onCheckedChange = null)
                             Text(stringResource(when (field) {
@@ -91,24 +99,24 @@ internal fun ReaderHintSettingsDialog(initial: ReadingHintOptions, palette: AppP
                         }
                     }
                     Text(stringResource(R.string.hint_duration, value.durationMs / 1000f))
-                    Slider(value.durationMs.toFloat(), valueRange = 500f..10000f,
+                    Slider(state = duration,
                         modifier = Modifier.testTag("hint-duration"),
-                        onValueChange = { value = value.copy(durationMs = (it / 100).roundToInt() * 100) })
+                        onValueChange = { duration.value = (it / 100).roundToInt() * 100f })
                     HorizontalDivider()
                     Text(stringResource(R.string.appearance), style = MaterialTheme.typography.titleSmall)
                     Text(stringResource(R.string.hint_text_size, value.textSize))
-                    Slider(value.textSize.toFloat(), valueRange = 10f..24f, steps = 13,
+                    Slider(state = textSize,
                         modifier = Modifier.testTag("hint-text-size"),
-                        onValueChange = { value = value.copy(textSize = it.roundToInt()) })
+                        onValueChange = { textSize.value = it })
                     Text(stringResource(R.string.hint_opacity, value.backgroundOpacity))
-                    Slider(value.backgroundOpacity.toFloat(), valueRange = 0f..100f, steps = 19,
+                    Slider(state = opacity,
                         modifier = Modifier.testTag("hint-opacity"),
-                        onValueChange = { value = value.copy(backgroundOpacity = it.roundToInt()) })
+                        onValueChange = { opacity.value = it })
                     Text(stringResource(R.string.hint_alignment))
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         HintAlignment.entries.forEachIndexed { index, alignment ->
                             SegmentedButton(selected = value.alignment == alignment,
-                                onClick = { value = value.copy(alignment = alignment) },
+                                onClick = { draft = draft.copy(alignment = alignment) },
                                 shape = SegmentedButtonDefaults.itemShape(index, HintAlignment.entries.size),
                                 modifier = Modifier.testTag("hint-alignment:${alignment.id}")) {
                                 Text(stringResource(when (alignment) {

@@ -21,7 +21,9 @@ internal object ScreenSettingsUi {
         ReaderDialogHost.show(app) { dismiss ->
             val control = app.screenControls
             val value = control.options
-            var level by remember(value.percent) { mutableFloatStateOf(value.percent.toFloat()) }
+            val brightness = remember(value.percent) {
+                SliderState(value.percent.toFloat(), trackRange = 1f..100f)
+            }
             var times by remember { mutableStateOf(false) }
             DisposableEffect(control) { onDispose { control.cancelPreview() } }
             AlertDialog(
@@ -33,11 +35,19 @@ internal object ScreenSettingsUi {
                         ScreenToggle(stringResource(R.string.screen_system_brightness), value.system, "screen-system") {
                             control.change(value.copy(system = it))
                         }
-                        Text(stringResource(R.string.screen_brightness_value, level.roundToInt()))
-                        Slider(value = level, valueRange = 1f..100f, enabled = !value.system,
+                        Text(stringResource(R.string.screen_brightness_value, brightness.value.roundToInt()))
+                        Slider(
+                            state = brightness,
+                            enabled = !value.system,
                             modifier = Modifier.testTag("screen-brightness"),
-                            onValueChange = { level = it; control.previewBrightness(it.roundToInt()) },
-                            onValueChangeFinished = { control.change(value.copy(percent = level.roundToInt())) })
+                            onValueChange = {
+                                brightness.value = it
+                                control.previewBrightness(it.roundToInt())
+                            },
+                            onValueChangeFinished = {
+                                control.change(value.copy(percent = brightness.value.roundToInt()))
+                            },
+                        )
                         ScreenToggle(stringResource(R.string.screen_brightness_gesture), value.gesture, "screen-gesture") {
                             control.change(value.copy(gesture = it))
                         }

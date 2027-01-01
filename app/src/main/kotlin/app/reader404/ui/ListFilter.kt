@@ -5,13 +5,19 @@ import app.reader404.MainActivity
 import android.content.Context
 import android.os.Bundle
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.foundation.text.input.TextFieldState
 import java.util.Locale
 import java.util.function.Consumer
 
 /** Header filter state and list callbacks; it does not own an input widget. */
 internal class ListFilter(@JvmField val app: MainActivity) {
     class State {
+        val input = TextFieldState()
         var query = ""
+            set(value) {
+                field = value
+                input.syncQuery(value)
+            }
         var open = false
     }
 
@@ -61,10 +67,15 @@ internal class ListFilter(@JvmField val app: MainActivity) {
         app.updateHeader()
     }
 
+    fun edit(value: String) {
+        // A pending edit from the previous folder must not filter the newly selected list.
+        if (active() && state().input.text.toString() == value) change(value)
+    }
+
     fun change(value: String) {
         if (!available()) return
         val state = state()
-        if (state.query == value) return
+        if (state.query == value && state.input.text.toString() == value) return
         state.query = value
         if (boundKey == key()) apply?.accept(needle())
         app.updateHeader()
@@ -96,7 +107,7 @@ internal class ListFilter(@JvmField val app: MainActivity) {
             data.putBundle(
                 key,
                 Bundle().apply {
-                    putString("query", state.query)
+                    putString("query", state.input.text.toString())
                     putBoolean("open", state.open)
                 },
             )

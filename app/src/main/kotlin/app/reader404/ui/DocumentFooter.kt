@@ -38,7 +38,7 @@ internal fun DocumentFooter(app: MainActivity, state: ReaderWorkspaceState) {
         compactPosition = state.sourceVisible,
         sourceControls = { if (state.sourceVisible) ReaderSourceControls(app, state) },
         sourceSearch = if (state.searchVisible && state.searchInCode) ({
-            HeaderSearchInput(state.query, app.searchFocusRequest, app::changeSearch,
+            HeaderSearchInput(app.searchInput, app.searchFocusRequest, app::editSearch,
                 androidx.compose.ui.Modifier.weight(1f), R.string.search_hint, "source-search-input")
         }) else null,
         entries = app::documentTools, expanded = expanded, dismiss = { expanded = false }, preferBelow = state.sourceVisible)

@@ -65,7 +65,7 @@ internal class BookmarkLibrary(private val app: MainActivity) {
                 is BookmarkBrowser.TreeEntry.Place -> {
                     val mark = entry.value
                     ListItem(
-                        headlineContent = { Text(mark.title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+                        content = { Text(mark.title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
                         supportingContent = { Text(mark.detail, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                         leadingContent = { ReaderGlyph("bookmark") },
                         trailingContent = {

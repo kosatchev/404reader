@@ -43,7 +43,6 @@ internal data class ReaderWorkspaceState(
     val searchTarget: Int = R.string.search,
     val searchWholeDocument: Boolean = true,
     val searchInCode: Boolean = false,
-    val query: String = "",
     val counter: String = "",
     val counterDescription: String = "",
 )
@@ -224,7 +223,7 @@ private fun DocumentSearch(app: MainActivity, state: ReaderWorkspaceState) {
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state.session is ZimReaderSession) {
-                    TextButton({ state.session.showTitles(state.query) }, Modifier.weight(1f)) {
+                    TextButton({ state.session.showTitles(app.searchInput.text.toString()) }, Modifier.weight(1f)) {
                         Text(stringResource(R.string.zim_find_title), maxLines = 2)
                     }
                 } else if (!state.searchInCode) {

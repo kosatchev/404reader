@@ -85,7 +85,7 @@ internal fun BookmarkPlacesList(
         onScreenDisposed,
     ) { mark ->
         ListItem(
-            headlineContent = { Text(mark.title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+            content = { Text(mark.title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
             supportingContent = {
                 Text(mark.detail, maxLines = 2, overflow = TextOverflow.Ellipsis)
             },
@@ -193,7 +193,7 @@ private fun LibraryDocumentRow(
             value = if (grouped) null else covers.load(document.cover)
         }
     ListItem(
-        headlineContent = { Text(document.title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
+        content = { Text(document.title, maxLines = 3, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Text(
                 if (grouped)

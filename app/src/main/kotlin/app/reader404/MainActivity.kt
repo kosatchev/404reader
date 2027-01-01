@@ -62,6 +62,7 @@ import app.reader404.ui.ReaderWorkspaceState
 import app.reader404.ui.destroyReaderView
 import app.reader404.ui.pageScale
 import app.reader404.ui.scrollToCss
+import app.reader404.ui.syncQuery
 import app.reader404.ui.ReadingThemeUi
 import app.reader404.ui.SourceViewClient
 import app.reader404.ui.WebReaderSession
@@ -83,6 +84,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
@@ -113,10 +115,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             previous = { moveInDocument(-1) },
             next = { moveInDocument(1) },
             search = { startSearch(standalone) },
-            searchChange = { changeSearch(it) },
+            searchChange = ::editSearch,
             closeSearch = { closeSearch() },
             filter = { listFilter.action() },
-            filterChange = { listFilter.change(it) },
+            filterChange = { listFilter.edit(it) },
             menu = {
                 if (screen == "folders" && folderLibrary.selectedCount > 0) fileActions.folderMenu()
                 else menuExpanded = true
@@ -237,6 +239,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
     @JvmField var screen: String = "home"
     @JvmField var returnScreen: String = ""
     @JvmField var sourceText: String = ""
+    val searchInput = TextFieldState()
     @JvmField var query: String = ""
     @JvmField var folderTree: String = ""
     @JvmField var folderPath: String = ""
@@ -395,7 +398,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
             formatSettings = savedInstanceState.getBoolean("formatSettings")
             auxiliary.addAll(savedInstanceState.getStringArrayList("auxiliary").orEmpty())
             display.full = savedInstanceState.getBoolean("fullscreen")
-            query = savedInstanceState.getString("query", "")
+            setSearchQuery(savedInstanceState.getString("query", ""))
             finding = savedInstanceState.getBoolean("finding")
             searchCode = savedInstanceState.getBoolean("searchCode")
             searchWholeDocument = savedInstanceState.getBoolean("searchWholeDocument", true)
@@ -564,13 +567,10 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                 previous = canMoveInDocument(-1),
                 next = canMoveInDocument(1),
                 filterAvailable = listFilter.available(),
-                filterOpen = listFilter.active(),
-                filterKey = listFilter.key(),
-                filterQuery = listFilter.query(),
+                filterInput = if (listFilter.active()) listFilter.state().input else null,
                 focusRequest = listFilter.focusRequest,
                 searchAvailable = current != null && readerSession !is ImageReaderSession,
-                documentSearch = finding && !searchCode,
-                documentQuery = query,
+                documentInput = if (finding && !searchCode) searchInput else null,
                 documentSearchFocus = searchFocusRequest,
                 selectedCount = if (screen == "folders") folderLibrary.selectedCount else 0,
                 selectionEnabled = !fileActions.busy,
@@ -1677,7 +1677,6 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
                     if (searchCode && readerSession !is PdfReaderSession) R.string.search_code else R.string.search,
                 searchWholeDocument = searchWholeDocument,
                 searchInCode = searchCode,
-                query = query,
                 counter = searchCounter(),
                 counterDescription =
                     if (query.isNotEmpty() && !busySearch && searchTotal == 0)
@@ -1846,7 +1845,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         searchCode = inCode || standalone
         searchWholeDocument = true
         finding = true
-        query = ""
+        setSearchQuery("")
         searchFocusRequest++
         updateHeader()
         attachFinder()
@@ -1895,8 +1894,17 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         }
     }
 
-    fun changeSearch(value: String) {
+    private fun setSearchQuery(value: String) {
         query = value
+        searchInput.syncQuery(value)
+    }
+
+    fun editSearch(value: String) {
+        if (finding && value != query) changeSearch(value)
+    }
+
+    fun changeSearch(value: String) {
+        setSearchQuery(value)
         main.removeCallbacks(searchRun)
         if (finder != null) {
             busySearch = query.isNotEmpty()
@@ -1911,7 +1919,7 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
 
     fun closeSearch() {
         finding = false
-        query = ""
+        setSearchQuery("")
         detachFinder()
         dismissKeyboard()
         updateHeader()
@@ -2322,7 +2330,8 @@ internal class MainActivity : androidx.activity.ComponentActivity() {
         outState.putBoolean("finding", finding)
         outState.putBoolean("searchCode", searchCode)
         outState.putBoolean("searchWholeDocument", searchWholeDocument)
-        outState.putString("query", query)
+        // An IME edit may arrive immediately before saving, ahead of the search collector.
+        outState.putString("query", searchInput.text.toString())
         outState.putString("bookmarkBook", bookmarkLibrary.document)
         outState.putString("tree", folderTree)
         outState.putString("path", folderPath)

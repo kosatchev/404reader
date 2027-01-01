@@ -5,6 +5,7 @@ import app.reader404.R
 import app.reader404.storage.DocRef
 import android.os.Looper
 import android.view.WindowManager
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import java.time.Duration
@@ -46,8 +47,11 @@ internal class ScreenSettingsTest {
             assertEquals(R.string.fullscreen, tools[instruments + 3].id)
             requireNotNull(ReaderToolEntry.find(tools, R.string.screen_controls)).activate()
         }
+        val brightness = compose.onNodeWithTag("screen-brightness")
+        brightness.assertIsNotEnabled()
         compose.onNodeWithTag("screen-system").assertIsOn().performClick()
-        compose.onNodeWithTag("screen-brightness").assertIsEnabled()
+        brightness.assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { it(37f) }
+        compose.runOnIdle { assertEquals(37, app.screenControls.options.percent) }
         compose.onNodeWithTag("screen-gesture").assertIsOff().performClick()
         compose.onNodeWithTag("screen-awake").performClick()
         compose.onNodeWithTag("screen-awake:10").performClick()
