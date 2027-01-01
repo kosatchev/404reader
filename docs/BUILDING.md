@@ -128,6 +128,10 @@ The build uses Kotlin DSL. Public version, application ID and SDK inputs are in
 export/metadata task block remain in `app/build.gradle.kts`. Edit these normal
 files directly; no shared build plugin or external template is needed to build.
 
+The `composeBom` entry in the version catalog aligns Compose UI, Foundation,
+Material 3 and the Compose test libraries. Change that entry to update them
+together. The Compose compiler plugin follows the Kotlin version.
+
 Use the same repository/lint profiles for direct wrapper commands:
 
 ```sh

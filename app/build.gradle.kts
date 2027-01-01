@@ -49,15 +49,19 @@ android {
     }
     sourceSets {
         getByName("main") {
-            jniLibs.srcDirs(layout.buildDirectory.dir("generated/mobi/jniLibs").get().asFile, layout.buildDirectory.dir("generated/djvu/jniLibs").get().asFile, layout.buildDirectory.dir("generated/images/jniLibs").get().asFile)
-            java.srcDirs("../third_party/jchmlib/src", "../third_party/rtfparserkit/src",
-                "../third_party/rars-java/src", "../third_party/zim-java/src")
+            jniLibs.directories += listOf("mobi", "djvu", "images").map { group ->
+                layout.buildDirectory.dir("generated/$group/jniLibs").get().asFile.path
+            }
+            java.directories += listOf(
+                "../third_party/jchmlib/src", "../third_party/rtfparserkit/src",
+                "../third_party/rars-java/src", "../third_party/zim-java/src",
+            )
         }
-        getByName("debug") { assets.srcDir("../testdata") }
-        getByName("test") { java.srcDir("src/sharedTest/java") }
+        getByName("debug") { assets.directories += "../testdata" }
+        getByName("test") { java.directories += "src/sharedTest/java" }
         getByName("androidTest") {
-            java.srcDir("src/sharedTest/java")
-            assets.srcDir("../third_party/rars-java/testdata")
+            java.directories += "src/sharedTest/java"
+            assets.directories += "../third_party/rars-java/testdata"
         }
     }
     signingConfigs {
@@ -95,6 +99,10 @@ android {
 }
 
 dependencies {
+    val composeBom = platform(libs.androidx.compose.bom)
+    implementation(composeBom)
+    testImplementation(composeBom)
+    androidTestImplementation(composeBom)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)

@@ -2,11 +2,10 @@
 commonmark = "0.32.0"
 animation = "3.0.5"
 lifecycle = "2.11.1"
-compose = "1.13.0"
-androidGradlePlugin = "9.4.0"
+composeBom = "2026.12.00"
+androidGradlePlugin = "9.5.3"
 kotlin = "2.4.21"
 androidx_activity_compose = "1.13.0"
-androidx_compose_material3 = "1.5.0"
 poi_scratchpad = "5.5.1"
 androidx_media3_exoplayer = "1.11.1"
 androidx_vectordrawable_animated = "1.2.0"
@@ -17,17 +16,18 @@ pdfiumandroid = "2.0.3"
 coroutines_android = "1.11.0"
 tesseract4android = "4.9.0"
 junit = "4.13.2"
-robolectric = "4.16.1"
+robolectric = "4.18.1"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx_activity_compose" }
-androidx-compose-ui = { module = "androidx.compose.ui:ui", version.ref = "compose" }
-androidx-compose-foundation = { module = "androidx.compose.foundation:foundation", version.ref = "compose" }
-androidx-compose-material3 = { module = "androidx.compose.material3:material3", version.ref = "androidx_compose_material3" }
+androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
+androidx-compose-ui = { module = "androidx.compose.ui:ui" }
+androidx-compose-foundation = { module = "androidx.compose.foundation:foundation" }
+androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
-androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4", version.ref = "compose" }
-androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "compose" }
+androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 poi-scratchpad = { module = "org.apache.poi:poi-scratchpad", version.ref = "poi_scratchpad" }
 androidx-media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "androidx_media3_exoplayer" }
 androidx-vectordrawable-animated = { module = "androidx.vectordrawable:vectordrawable-animated", version.ref = "androidx_vectordrawable_animated" }
