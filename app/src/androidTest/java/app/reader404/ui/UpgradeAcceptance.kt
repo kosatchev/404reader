@@ -14,7 +14,7 @@ import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
-/** Seed on the preceding QA APK, install its successor with -r, then verify without clearing data. */
+/** Seed on a baseline QA APK, install its successor with -r, then verify without clearing data. */
 internal object UpgradeAcceptance {
     private fun digest(file: File): String {
         val hash = MessageDigest.getInstance("SHA-256")
@@ -50,7 +50,11 @@ internal object UpgradeAcceptance {
             .put("versionCode", versionCode) else JSONObject(marker.readText())
         val modes = listOf(ReaderDataLocation.FOLDERS, ReaderDataLocation.INTERNAL)
         if (seed) {
-            r.check(info.versionName == "0.22.0", "seed must run on the preceding 0.22.0 APK")
+            r.check(
+                (info.versionName == "0.21.0" && versionCode == 28L) ||
+                    (info.versionName == "0.22.0" && versionCode == 29L),
+                "seed must run on a supported baseline APK (0.21.0 or 0.22.0)",
+            )
             root.mkdirs()
             val sample = File(root, "sample-${System.currentTimeMillis()}").apply { mkdirs() }
             data.put("sample", sample.absolutePath)
@@ -100,6 +104,7 @@ internal object UpgradeAcceptance {
                 r.check(File(folder, ".404reader").isFile == (mode == ReaderDataLocation.FOLDERS),
                     "seed uses the requested storage owner")
             }
+            checkHistory(r, data, modes)
             val portable = File(sample, "folders/.404reader")
             data.put("portableSha256", digest(portable))
             marker.writeText(data.toString(2) + "\n")
@@ -114,6 +119,8 @@ internal object UpgradeAcceptance {
                     "folder data preserved before opening")
                 r.check(!File(sample, "internal/.404reader").exists(), "internal mode has not written folder data")
             }
+            // Opening a sample would create a new visit and could hide lost history.
+            checkHistory(r, data, modes)
             for (mode in modes) r.step("Updated reader restores ${mode.id} progress and bookmark") {
                 val expected = data.getJSONObject(mode.id)
                 val file = File(Uri.parse(expected.getString("uri")).path!!)
@@ -136,6 +143,20 @@ internal object UpgradeAcceptance {
                 r.until { r.state { reader.sequence.part(reader.canvas.currentPage()).source == 2 } }
             }
             runBlocking { library.setReaderDataLocation(ReaderDataLocation.INTERNAL) }
+        }
+    }
+
+    private fun checkHistory(r: AcceptanceRunner, data: JSONObject, modes: List<ReaderDataLocation>) {
+        r.step("History retains both sample visits in reading order with their bookmarks") {
+            val expected = modes.asReversed().map { data.getJSONObject(it.id).getString("id") }
+            val rows = runBlocking {
+                val library = r.a.libraryState.library
+                library.awaitWrites()
+                library.window(true, "reader4.cbr", 0, 32).filter { it.id in expected }
+            }
+            r.check(rows.map { it.id } == expected, "most recent sample first, both visits present")
+            r.check(rows.all { it.bookmarks == 1 }, "one bookmark per history entry")
+            r.check(rows.all { it.snapshot.restore().pdfPage == 2 }, "history retains the physical page")
         }
     }
 }

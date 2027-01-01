@@ -190,6 +190,7 @@ public class PdfReaderTest {
     assertNull(a.page);
     assertNull(a.code);
     assertFalse(a.getWorkspace().getValue().getSourceVisible());
+    readerUi.libraryBarrier(a);
     assertEquals(1, a.store.documents(true).size());
     assertFalse(a.standalone);
     a.toggleSource();
