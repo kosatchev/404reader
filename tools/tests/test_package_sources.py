@@ -30,6 +30,7 @@ class SourcePackagingTest(unittest.TestCase):
                 'fastlane/metadata/android/ru-RU/images/phoneScreenshots/1.png',
             ]
             exclude = [
+                'testdata/book.ZIM', 'testdata/book.zimaa', 'testdata/index.glass', 'testdata/index.xapian',
                 'local/plans/private.md', 'local/notes/session.md', 'local/audits/commits.json',
                 'AGENTS.md', '.codex/config.toml', '.signing/reader.p12',
                 'releases/checks/summary.json', 'docs/MIGRATION_JOURNAL_RU.md',
@@ -69,6 +70,15 @@ class SourcePackagingTest(unittest.TestCase):
                     output.writestr(entry, b'changed' if entry.filename.endswith('/README.md') else source.read(entry))
             with self.assertRaisesRegex(ValueError, 'checksum mismatch'):
                 verify_archive(changed)
+
+    def test_packaging_rejects_a_renamed_zim_or_glass_sample(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'testdata').mkdir()
+            for header in (b'ZIM\x04', b'\x0f\rXapian Glass'):
+                (root / 'testdata/sample.bin').write_bytes(header)
+                with self.assertRaisesRegex(ValueError, 'ZIM or Glass data'):
+                    create_archive(root, root / 'sources.zip')
 
     def test_packaging_rejects_a_stale_application_license_notice(self):
         with tempfile.TemporaryDirectory() as temporary:

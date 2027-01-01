@@ -142,20 +142,19 @@ def provenance(directory, upstream):
     if directory == XZ:
         if digest(XZ / '0BSD.txt') != manifest['files']['LICENSES/0BSD.txt'] or license_file.read_bytes() not in NOTICE.read_bytes():
             raise ValueError('Missing XZ for Java license or attribution')
-        expected_sources = {name for name in manifest['files'] if name.endswith('.java')}
-        actual_sources = {p.relative_to(PORT).as_posix() for p in (PORT / 'src/org/tukaani/xz').rglob('*.java')}
-        if actual_sources != expected_sources:
-            raise ValueError('XZ source inventory differs from manifest')
     if directory == UNZSTD:
         notice = directory / 'NOTICE'
         if digest(notice) != manifest['files']['NOTICE'] or notice.read_bytes() not in NOTICE.read_bytes():
             raise ValueError('Missing unzstd and Aircompressor notice')
     if directory in (XZ, UNZSTD):
-        for name, expected in manifest['files'].items():
-            if name.endswith('.java'):
-                path = PORT / name.replace('src/main/java/', 'src/')
-                if digest(path) != expected and 'Modified by 404reader' not in path.read_text():
-                    raise ValueError('Unmarked port change in ' + name)
+        package = 'org/tukaani/xz' if directory == XZ else 'com/qyntrax/unzstd'
+        expected_sources = {PORT / name.replace('src/main/java/', 'src/'): sha
+                            for name, sha in manifest['files'].items() if name.endswith('.java')}
+        if set((PORT / 'src' / package).rglob('*.java')) != set(expected_sources):
+            raise ValueError(directory.name + ' source inventory differs from manifest')
+        for path, expected in expected_sources.items():
+            if digest(path) != expected and 'Modified by 404reader' not in path.read_text():
+                raise ValueError('Unmarked port change in ' + str(path.relative_to(PORT)))
     return manifest['commit']
 
 

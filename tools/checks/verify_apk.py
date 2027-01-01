@@ -7,7 +7,9 @@ from release_config import CHECKS, EXPECTED_SIGNER_SHA256
 from pathlib import Path
 import argparse,hashlib,json,re,subprocess,zipfile
 from release_config import VERSION, VERSION_CODE, STEM
+from dex_info import dex_types
 from elf_info import dynamic_info
+from zim_package import verify_zim_package
 from android_environment import sdk_home
 root=Path(__file__).resolve().parents[2]
 parser=argparse.ArgumentParser(description=__doc__)
@@ -56,28 +58,7 @@ for config,file in icon_files:
 assert has_monochrome
 with zipfile.ZipFile(apk) as z:
     assert z.testzip() is None
-    # References alone do not prove a dependency is packaged: read actual DEX class definitions.
-    import struct
-    defined_classes=set()
-    referenced_types=set()
-    for dexname in z.namelist():
-        if not re.fullmatch(r'classes(?:\d+)?\.dex',dexname):continue
-        dex=z.read(dexname)
-        assert dex[:4]==b'dex\n',dexname
-        _,strings_offset=struct.unpack_from('<II',dex,56)
-        type_count,types_offset=struct.unpack_from('<II',dex,64)
-        class_count,classes_offset=struct.unpack_from('<II',dex,96)
-        def type_name(type_index):
-            string_index=struct.unpack_from('<I',dex,types_offset+4*type_index)[0]
-            string_offset=struct.unpack_from('<I',dex,strings_offset+4*string_index)[0]
-            while dex[string_offset]&128:string_offset+=1
-            string_offset+=1
-            end=dex.index(b'\0',string_offset)
-            return dex[string_offset:end].decode('utf-8',errors='replace')
-        for index in range(type_count):referenced_types.add(type_name(index))
-        for index in range(class_count):
-            class_index=struct.unpack_from('<I',dex,classes_offset+32*index)[0]
-            defined_classes.add(type_name(class_index))
+    defined_classes, referenced_types = dex_types(z)
     required_compose_classes={'Lapp/reader404/reader/ReaderViewModel;','Lapp/reader404/reader/ReadingDocument;','Lapp/reader404/reader/DocumentOpening;','Lapp/reader404/reader/DocumentLocations;','Lapp/reader404/library/LibraryRepository;','Landroidx/compose/ui/platform/ComposeView;','Landroidx/compose/ui/node/LayoutNode;'}
     assert required_compose_classes <= defined_classes, 'Compose runtime missing: '+str(required_compose_classes-defined_classes)
     assert not {'Lapp/reader404/Glyph;','Lapp/reader404/DirectoryAdapter;','Lapp/reader404/ChmReaderSession;'} & defined_classes
@@ -121,18 +102,7 @@ with zipfile.ZipFile(apk) as z:
     rar_notice=z.read('assets/NOTICE_COMICS.txt').decode('utf-8')
     assert 'bitplane/rars 0.13.3' in rar_notice and '65eb9496f3ec7100f259b6fab12253fe59efd89b' in rar_notice
     assert 'Apache License' in rar_notice
-    zim = 'Lapp/reader404/formats/zim/'
-    assert {zim + name + ';' for name in (
-        'ZimArchive', 'ZimEntry', 'ZimBlob', 'ZimCluster', 'ZimZstd', 'ZimXz',
-    )} <= defined_classes
-    assert 'Lcom/qyntrax/unzstd/ZstdFrameDecompressor;' in defined_classes
-    assert {'Lorg/tukaani/xz/SingleXZInputStream;', 'Lorg/tukaani/xz/lz/LZDecoder;'} <= defined_classes
-    assert not any(name.startswith(zim) and 'Test' in name for name in defined_classes)
-    zim_notice = z.read('assets/NOTICE_ZIM.txt')
-    assert zim_notice == (root / 'app/src/main/assets/NOTICE_ZIM.txt').read_bytes()
-    assert (root / 'third_party/zim-java/unzstd/NOTICE').read_bytes() in zim_notice
-    assert (root / 'third_party/zim-java/xz-java/COPYING').read_bytes() in zim_notice
-    assert not any(name.endswith('.zim') for name in z.namelist()), 'Test ZIM in release APK'
+    verify_zim_package(root, z, manifest, defined_classes, referenced_types)
     assert {'Lapp/reader404/ui/ListFilter;','Lapp/reader404/ui/HistoryList;','Lapp/reader404/library/ReadingBookmark;','Lapp/reader404/library/BookmarkStore;','Lapp/reader404/ui/BookmarkController;','Lapp/reader404/ui/BookmarkNavigationDialog;','Lapp/reader404/ui/BookmarkLibrary;','Lapp/reader404/ui/ReaderDisplay;','Lapp/reader404/ui/PdfCanvas;','Lapp/reader404/ui/WrapTransition;','Lapp/reader404/reader/ReadingTheme;','Lapp/reader404/reader/ReadingStyle;','Lapp/reader404/formats/ThemeArchive;','Lapp/reader404/formats/MarkdownBook;','Lapp/reader404/formats/MarkdownAssets;','Lorg/commonmark/ext/footnotes/FootnotesExtension;'}<=defined_classes
     assert 'assets/NOTICE_MARKDOWN.txt' in z.namelist()
     for asset in ['reader.js','reader.css','mermaid.min.js','highlight.min.js','katex/katex.min.js','katex/katex.min.css']:

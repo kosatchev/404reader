@@ -283,6 +283,13 @@ The Gradle task `:app:checkZimKernel` runs before Android unit tests and writes
 its report to `app/build/reports/zim-kernel/`. See the project's
 [build instructions](../../docs/BUILDING.md) for the Gradle profiles.
 
+After building the Android app, run
+`python3 tools/checks/check_zim_package.py --apk PATH` from the project root
+on the app APK. This checks the reader and UI classes, MIME filters and
+attribution. It rejects test classes, ZIM and Glass files identified by name
+or header, Xapian Java bindings and references to Xapian in ELF library names,
+dependencies or dynamic symbols. Signature verification is a separate release step.
+
 To exercise the Android folder provider, run the following command on an
 isolated QA installation with the test APK installed.
 

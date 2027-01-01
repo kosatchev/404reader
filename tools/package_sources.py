@@ -14,6 +14,7 @@ import zipfile
 
 from release_config import STEM, VERSION
 from build_info import build_file
+from zim_package import KERNEL_CLASSES, SAMPLE_HEADERS, SAMPLE_NAME
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_FILES = (
@@ -36,6 +37,8 @@ def include_source(path):
     if parts and parts[0] == 'local':
         return False
     if LOCAL_PARTS.intersection(parts) or path.name in AGENT_FILES:
+        return False
+    if SAMPLE_NAME.search(path.name):
         return False
     if path.suffix in {'.pyc', '.pyo', '.log', '.jks', '.keystore', '.p12'}:
         return False
@@ -109,7 +112,10 @@ def verify_archive(archive):
         for entry in manifest['files']:
             name = STEM + '/' + entry['path']
             expected.add(name)
-            if hashlib.sha256(source.read(name)).hexdigest() != entry['sha256']:
+            data = source.read(name)
+            if SAMPLE_NAME.search(name) or data.startswith(SAMPLE_HEADERS):
+                raise ValueError('ZIM or Glass data in source archive: ' + entry['path'])
+            if hashlib.sha256(data).hexdigest() != entry['sha256']:
                 raise ValueError('Source checksum mismatch: ' + entry['path'])
         if set(source.namelist()) != expected:
             raise ValueError('Source archive contains files outside its manifest')
@@ -131,6 +137,8 @@ def main():
         'app/src/main/AndroidManifest.xml', 'gradlew',
         'gradle/wrapper/gradle-wrapper.jar', 'tools/build_release.py',
         'tools/checks/verify_apk.py', 'tools/checks/check_rars_java.py', 'tools/checks/check_zim_java.py',
+        'tools/checks/check_zim_package.py', 'tools/lib/zim_package.py', 'tools/lib/dex_info.py',
+        'tools/lib/elf_info.py', 'tools/tests/test_zim_package.py',
         'app/src/main/assets/NOTICE_ZIM.txt', 'tools/package_sources.py',
         'app/src/main/kotlin/app/reader404/formats/ZimDocument.kt',
         'app/src/main/kotlin/app/reader404/formats/ZimCatalog.kt',
@@ -141,8 +149,10 @@ def main():
         'app/src/main/kotlin/app/reader404/storage/ZimFiles.kt',
         'app/src/test/kotlin/app/reader404/reader/ZimDocumentTest.kt',
         'app/src/sharedTest/java/app/reader404/fixtures/ZimFixture.java',
+        'app/src/sharedTest/java/app/reader404/fixtures/GlassFixture.java',
         'app/src/test/kotlin/app/reader404/formats/ZimSiteTest.kt',
         'app/src/test/kotlin/app/reader404/ui/ZimReaderSessionTest.kt',
+        'app/src/test/kotlin/app/reader404/ui/ZimTitleDialogTest.kt',
         'app/src/androidTest/java/app/reader404/ui/ZimAcceptance.kt',
         'app/src/androidTest/java/app/reader404/ui/ZimArchiveAcceptance.kt',
         'app/src/androidTest/java/app/reader404/ui/ZimSearchStress.kt',
@@ -150,6 +160,7 @@ def main():
     ]
     required += ['app/src/main/assets/ocr/' + profile + '/tessdata/' + language + '.traineddata'
                  for profile in ['fast', 'best'] for language in ['rus', 'eng']]
+    required += [f'third_party/zim-java/src/app/reader404/formats/zim/{name}.java' for name in KERNEL_CLASSES]
     required += ['third_party/' + path for path in [
         'jchmlib/LICENSE', 'rars-java/LICENSE', 'rars-java/UPSTREAM.txt',
         'rars-java/upstream-manifest.json', 'rars-java/src/app/reader404/formats/rar/RarArchive.java',
@@ -157,18 +168,12 @@ def main():
         'zim-java/LICENSE', 'zim-java/UPSTREAM.txt', 'zim-java/README.md', 'zim-java/upstream-manifest.json',
         'zim-java/unzstd/LICENSE', 'zim-java/unzstd/NOTICE', 'zim-java/unzstd/upstream-manifest.json',
         'zim-java/xz-java/COPYING', 'zim-java/xz-java/0BSD.txt', 'zim-java/xz-java/upstream-manifest.json',
-        'zim-java/src/app/reader404/formats/zim/ZimArchive.java',
-        'zim-java/src/app/reader404/formats/zim/ZimSource.java',
-        'zim-java/src/app/reader404/formats/zim/ZimVolumes.java',
-        'zim-java/src/app/reader404/formats/zim/ZimBlob.java',
-        'zim-java/src/app/reader404/formats/zim/ZimTitles.java',
-        'zim-java/src/app/reader404/formats/zim/ZimZstd.java',
-        'zim-java/src/app/reader404/formats/zim/ZimXz.java',
         'zim-java/src/com/qyntrax/unzstd/ZstdFrameDecompressor.java',
         'zim-java/src/org/tukaani/xz/SingleXZInputStream.java',
         'zim-java/src/org/tukaani/xz/lz/LZDecoder.java',
         'zim-java/test/app/reader404/formats/zim/ZimBenchmark.java',
         'zim-java/test/app/reader404/formats/zim/ZimKernelTest.java',
+        'zim-java/test/app/reader404/formats/zim/ZimFullTextTest.java',
         'zim-java/test/app/reader404/formats/zim/ZimTitlesTest.java',
         'zim-java/test/app/reader404/formats/zim/ZimRangeTest.java',
         'zim-java/test/app/reader404/formats/zim/ZimVolumesTest.java',

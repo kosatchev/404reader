@@ -76,6 +76,19 @@ The kernel reads directories and extracts stored, XZ and Zstandard entries.
 The adapted unzstd (Apache-2.0) and XZ for Java (0BSD) decoders build from
 bundled sources.
 
+To inspect ZIM support in a local unsigned release, run this after
+`-PunsignedRelease=true :app:assembleRelease` from the project root.
+
+```sh
+python3 tools/checks/check_zim_package.py --apk app/build/outputs/apk/release/app-release-unsigned.apk
+```
+
+The same command accepts the debug app APK. Pass `--sdk "$ANDROID_HOME"` to
+override `sdk.dir`. It checks DEX classes, MIME filters, license notices,
+ZIM and Glass samples, and native library names, dependencies and symbols
+for Xapian. The release verifier runs these checks and also verifies the
+release signature. The standalone command checks contents only.
+
 ## Dependency repositories
 
 Local build tools and GitHub Actions load the same checked-in
